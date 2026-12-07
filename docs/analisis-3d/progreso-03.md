@@ -7,7 +7,7 @@ Memoria entre etapas de la mejora 3D (rama `mejora-3d`; 4 etapas: 1 base, cielo,
 - **Etapa 1 de 4 (infraestructura, cielo, IBL, sombras y posproceso): terminada.**
 - **Etapa 2 de 4 (materiales PBR, tapas de sección y agua): terminada.** Casa terminada de día y de tarde, de cerca y de lejos, con revoco, porcelánico con juntas, coronación de travertino con vuelo, gresite con barniz, aluminio, vidrio con las estancias trazadas detrás y agua trazada (refracción, vaso, cáusticas, absorción, reflejo de la casa en escritorio); la obra a medias enseña tapas de sección azules con trama. Consola limpia en los niveles 1, 2 y 3, a 1440 y 390, con movimiento reducido y en `file://`.
 - **Etapa 3 de 4 (coreografía): terminada.** Tabla única `AQF.FASES` (main.js) que mueve el HUD, el conmutador, los puntos y la obra 3D; plano ploteado con plumilla y cotas que se dibujan, cenital casi ortográfico que se inclina con *dolly-zoom* mientras se levantan los muros; secuencia de obra completa con la `Linea` del núcleo (replanteo con camillas y cordeles → excavación con talud → ferralla → gunitado con lanza y chorro → pilares y forjados con encofrados y puntales → hiladas con andamio → enfoscado y revoco en barrido → carpintería con destello → solado en ola, coronación, césped que se desenrolla y árboles → llenado con chorro, salpicaduras y espuma → luz de tarde), con su plano de cámara por fase; las 9 fichas con su plano (`js/maqueta-fichas.js`: cortes con cocina, baño y pladur, rayos X de instalaciones, despieces de capas, destello del sol en la piscina). Consola limpia en los niveles 1, 2 y 3: a 1440 la secuencia entera y las 9 fichas, a 390 los estados principales y las fichas de baño, instalaciones y piscina, con movimiento reducido (fotograma fijo) y en `file://` (alzado SVG). **Siguiente: etapa 4 (acabado)**, empezando por la vegetación y el alrededor (ver «Pendiente»).
-- **Etapa 4 de 4 (paisaje, atrezo, respaldo y revisión): en curso.** Hecho y capturado: `js/maqueta-paisaje.js` (olivos y cipreses procedurales con corteza y atlas CC0, núcleo de copa en sombra, olivar instanciado en bancales con calcos de sombra que siguen al sol, relieve con ladera, camino, matas de pasto seco, piedras, lavanda y buganvilla, viento), sol en time-lapse durante la obra, PCSS en escritorio y PCF 1024 en móvil. Falta: atrezo, césped con briznas, respaldo, QA completa y el resto del diario.
+- **Etapa 4 de 4 (paisaje, atrezo, respaldo y revisión): terminada.** Paisaje procedural (`js/maqueta-paisaje.js`: olivos y cipreses con corteza y atlas CC0, olivar en bancales con dos niveles de detalle, relieve, camino, matas, piedras, lavanda y buganvilla, viento), césped artificial con pelo de cerca, sol en time-lapse durante la obra, PCSS en escritorio y PCF 1024 en móvil, atrezo (`js/maqueta-atrezo.js`: tumbonas y mesita, escalera inoxidable que el agua traza también bajo la lámina; palés de ladrillo durante los cerramientos en `js/maqueta-obra.js`), respaldo sin WebGL con imágenes del motor, halo de papel en el inicio estático y revisión completa (ver «Revisión final de la etapa 4» en «Hecho por etapa»). Lo que queda está en «Pendiente»: sobre todo, medir la fluidez con GPU de verdad.
 
 ## Hecho por etapa
 
@@ -87,6 +87,26 @@ Memoria entre etapas de la mejora 3D (rama `mejora-3d`; 4 etapas: 1 base, cielo,
   - Calima más cercana en las fichas (fondo suave, como una foto con poco fondo de campo): lo de fuera de la parcela no compite con el detalle.
   - Rótulos HTML de las fichas (`.lbl--ficha`; los de capa, con su guía); si dos se pisarían (en móvil, «Termo» y «Agua y desagües»), el de abajo baja lo justo. Los puntos se apartan mientras la ficha está abierta.
 
+### Etapa 4 · Paisaje, atrezo, respaldo y revisión
+
+- **Paisaje** (`js/maqueta-paisaje.js`, nuevo, código propio):
+  - Olivos y cipreses de la parcela generados al cargar: tronco acanalado y retorcido (tubos con la corteza CC0 bark_brown_02; su normal solo en escritorio), brazos, ramas y tarjetas de hojas. El racimo del olivo se compone en un lienzo con hojas del atlas CC0 LeafSet013 (verde gris, un cuarto con el envés plateado); el ciprés usa las ramillas de LeafSet019 sobre un huso oscuro. Normal de copa (elipsoide) mezclada con la de la tarjeta, oclusión por profundidad dentro de la copa, luz que atraviesa la hoja a contraluz y un núcleo de copa con el mismo racimo proyectado y recortado: entre tarjeta y tarjeta se ve follaje en sombra, no bolas oscuras ni el fondo.
+  - Fuera de la parcela: relieve suave (la ladera sube hacia el norte), un olivar en marco real de 7 m repartido en bancales de 28 m con barbecho, un camino de tierra, matas de pasto seco (atlas Foliage008) y piedras de caliza. El olivar va instanciado con **dos niveles de detalle** (a menos de 26 m de la parcela 150-210 tarjetas y ramillas; más lejos 60-80, sin ramillas y con menos lados) y tres variantes por nivel; no entra en el mapa de sombras: cada olivo lleva un calco de sombra que sigue al sol. Densidad por nivel: radio del olivar 38 / 64 / 88 m y 320 / 1000 / 1700 matas (en móvil, 46 m y 520).
+  - Jardín: lavanda (dibujada en un lienzo, sin atlas) y una buganvilla sobre la tapia de levante (LeafSet004 teñido de fucsia para las brácteas).
+  - **Viento** suave en hojas, ramas, lavanda y matas (el césped artificial no se mueve); quieto con movimiento reducido o `?t`.
+  - Mipmaps propios del follaje: el color se extiende a los píxeles transparentes (sin halo oscuro) y cada nivel reescala su alfa para conservar la cobertura del recorte: las copas lejanas no se deshojan.
+  - Todo crece con el frente del mundo (el `uRev` del terreno) en «Solado y jardín»; los árboles de la parcela se siguen plantando uno a uno (grupos de la etapa 3 con `userData.i`).
+- **Césped artificial con pelo** (`js/maqueta-materiales.js`): de cerca, en escritorio de nivel 2 o 3, el rayo de vista baja por la capa de fibras de 2,6 cm en 6 o 10 pasos; cada celda de 8 mm es una fibra con su altura, su caída y su tono, con el fieltro pardo abajo. Solo donde la fibra ocupa 2-3 px o más (si no, moaré): de lejos se queda la textura.
+- **Sol en time-lapse durante la obra**: un solo arco de la mañana a la tarde, sin contar días (sale por levante con el replanteo, pasa por el sur con la estructura y llega al sol medido del HDR con los exteriores; después, la tarde de la etapa 3). Claves en el centro de cada fase con interpolación monótona: las sombras barren la obra con el scroll.
+- **Sombras**: en escritorio (nivel ≥ 2) **PCSS** sobre el mapa de profundidad de `BasicShadowMap` (2048²): 16 muestras de búsqueda de bloqueadores y 24 de filtro en disco de Vogel girado por píxel, con la profundidad del receptor corregida por su plano; la penumbra crece con la distancia al bloqueador (el sol con calima, ≈ 1,1°). En móvil y nivel 1, el PCF de r187 con mapa de 1024. El mapa solo se rehace cuando cambia la obra o el sol.
+- **Atrezo** (`js/maqueta-atrezo.js`, nuevo):
+  - Dos tumbonas de listones con el respaldo levantado y una mesita, piezas con aristas redondeadas en una sola malla con la madera de la maqueta; llegan al terminar el llenado y en planta se dibujan como su huella.
+  - **Escalera inoxidable** de la piscina en la pared norte, hacia el lado hondo: dos pasamanos de tubo (recorrido propio de tramos rectos y arcos, `TubeGeometry`), embellecedores y tres peldaños. Bajo la lámina no hay geometría que valga (el agua es opaca y trazada), así que **el agua traza las patas y los peldaños** (cilindros y cajas analíticos en `maqueta-agua.js`) con su refracción, sus cáusticas y la absorción del agua: la escalera entra en el agua como en una foto. Se baja a su sitio cuando acaba la coronación.
+  - **Acopio de obra** (`js/maqueta-obra.js`): dos europalés (1,2 × 0,8 m, tablas, tacos y patines) con su pila de ladrillo cerámico bajan con la grúa a la terraza al acabar la estructura, cada pila se gasta hilada a hilada mientras suben los muros de la planta alta y los palés vacíos se van al empezar el revoco. El ladrillo lleva la textura en coordenadas del palé para que no resbale mientras baja. Se ven en el plano de la fase (escritorio y móvil).
+- **Respaldo sin WebGL** regenerado con el motor nuevo: imágenes de la casa terminada (1600 y 800 px en WebP y JPG, y 780 × 1688 para móvil vertical), con el rótulo «Maqueta ilustrativa» de la página encima y carga diferida (`data-src`, `loading="lazy"`): solo se descargan si no hay 3D.
+- **Legibilidad del inicio estático** (movimiento reducido, casa terminada): con el paisaje, detrás de las letras cae la tierra del campo, una copa o una mata (gris medio). Un velo de papel detrás del bloque de texto que se desvanece antes de la casa (el mismo hueco que el velo oscuro del inicio animado), un halo pegado a cada letra (sombras de texto del color del papel) y el botón secundario con fondo de papel devuelven el fondo claro alrededor del trazo. Contraste medido en la captura, junto al trazo: ver «Revisión final de la etapa 4».
+- **Calima de las fichas** más lejana ahora que hay campo alrededor: 62 m más allá del objetivo por defecto (antes 28), 40 en baño y pladur; la de piscina, la de siempre.
+
 ## Decisiones
 
 - **Neutral y no AgX.** Comparadas en terminado y en obra (`?tono=agx`, exposición 0,62): AgX lava el turquesa del agua (62, 162, 178 → 133, 180, 188 en sRGB), el césped y el contraste de las fachadas; el resultado es lechoso. Neutral conserva el color del gresite y de la marca. AgX queda disponible por URL.
@@ -118,6 +138,17 @@ Etapa 3:
 - **Piscina con la cámara calculada desde el sol** y no con un ángulo fijo: si cambia la hora (`?hora=`) el destello sigue cayendo en el agua. Mirar al sol de la tarde es mirar al oeste-suroeste, hacia el lado abierto de la parcela: la cámara gira 5° al norte del sol (el destello queda algo a la izquierda, aún en el agua) y la calima se cierra antes.
 - **Sin vidrio en las ventanas con un corte de ficha.** El vidrio «traza» una sala o un exterior inventados detrás; con el corte, lo de detrás es la casa de verdad y se ve por el hueco. Quedan los perfiles, como en un plano de sección.
 - **Vegetación para la etapa 4.** Los árboles de la secuencia (se plantan uno a uno en «Solado y jardín») son grupos con `userData.i` (orden de plantado) y escala animada; la etapa 4 puede sustituir su contenido (olivos, cipreses, matorral) sin tocar la secuencia.
+
+Etapa 4:
+
+- **Árboles procedurales y no modelos.** En el registro de recursos CC0 no hay olivos ni cipreses, y un modelo de árbol con sus texturas pesa megas y no se presta a instanciar un olivar entero; un olivo generado aquí son unos cientos de tarjetas y un tronco de tubos, con la corteza y las hojas de los atlas CC0 que ya pesan poco, y se instancia. La forma (tronco retorcido, copa ancha y baja, envés plateado) es lo que hace que se lea «olivo» a la distancia de la maqueta.
+- **El olivar de fuera sin mapa de sombras.** Con 300-500 olivos instanciados el mapa de sombras costaba más que la escena; cada olivo lleva un calco de sombra (disco difuminado) que se desplaza con el sol. Los de la parcela sí proyectan sombra de verdad.
+- **PCSS y no VSM.** VSM daba fugas de luz (*light bleeding*) en las juntas de la casa (muros que se tocan, porche sobre la fachada) y pide un mapa de dos canales en coma flotante con desenfoque; PCSS sale del mismo mapa de profundidad, con penumbra que crece con la distancia y sin fugas. En móvil, PCF a 1024, que es lo pedido.
+- **Sin sombrilla.** La sombra la da el porche y la P5 ya lleva una: aquí sumaba poco y era otra pieza grande en el plano de la casa terminada.
+- **Sin balizas.** La secuencia acaba con luz de tarde (el anochecer solo existe por URL, para pruebas): apagadas, a la distancia de la maqueta serían puntos sin sentido, y encendidas pedirían una noche que la propuesta no enseña.
+- **Sin valla de obra.** (1) Los planos de las fases de obra encuadran la casa de cerca: el lindero queda fuera de cuadro o en el borde y la valla solo se vería en el replanteo, la excavación y los exteriores, tapando la falda de tierra y la retícula del plano, que son la identidad de la propuesta (la maqueta sobre el plano). (2) Una valla de malla necesita transparencia (sobre el fondo directo del plano, el posproceso la teñiría dos veces y quedaría un rectángulo fantasma) o un recorte de 2-3 px que a esa distancia hace moaré; una lona opaca taparía el plano. (3) Las tapias ya cierran la parcela por tres lados al final. Se ha preferido el acopio de ladrillo en la terraza, que se ve en el centro del cuadro mientras suben los muros.
+- **Velo que se desvanece más halo** para el texto del inicio estático, y no solo uno de los dos: con el halo solo, la letra pequeña quedaba a ≈ 3,3:1 sobre la tierra del campo (medido junto al trazo en la captura de 1440); un velo uniforme detrás del bloque taparía la casa, que empieza justo al lado. El velo radial llega casi a cero antes de la casa y el halo remata el borde de cada letra.
+- **Respaldo con la casa terminada** (no la obra): es la imagen que resume la propuesta y la que se ve en el inicio sin WebGL; el alzado SVG de `file://` sigue igual.
 
 ## Cómo capturar cada estado
 
@@ -160,6 +191,17 @@ Etapa 3 (con `t=8` y `etapa=` dentro de cada fase; las fases empiezan en la t de
 - Fichas: `etapa=1&ficha=<id>` (cocina, bano, suelos, fachada, terraza, instalaciones, pladur, piscina, jardin). Con `?t` el reloj queda fijo y todo salta a su sitio: la cámara en su plano, el corte bajado y las capas abiertas.
 - La intro del plano solo corre si se llega arriba del todo; `?etapa` > 0,035 la salta.
 
+Etapa 4:
+
+- Escalera de cerca (con las patas trazadas bajo el agua): `modo=terminado&vista=3.4,1.5,7.6,1.2,-0.3,3.9`.
+- Palés en la terraza: llegando `etapa=0.403`; llenos `etapa=0.45`; el primero vacío y el segundo a medias `etapa=0.49`.
+- Sol en time-lapse: cualquier `etapa=` entre 0,035 y 0,66 (la sombra de la casa gira de fase a fase).
+- Olivar y paisaje: `modo=terminado` (a 1440 el olivar ocupa la mitad izquierda); de cerca, `modo=terminado&vista=-14,3,16,-6,0,6`.
+- Pelo del césped: `calidad=alta&modo=terminado&vista=6,1.2,6,9,0,2` (solo en escritorio de nivel 2 o 3).
+- Inicio estático con halo: sin `t` y con `--reduced-motion`, `modo=terminado`.
+- Respaldo: `nivel=0` (con `modo=terminado` o cualquier `etapa`). Para regenerar sus imágenes: captura del lienzo solo, a 1600 de ancho y a 390 con `--dpr=2` (`modo=terminado&calidad=alta&t=8` y una evaluación que oculte todo menos `#maqueta`), recortes y conversión a WebP y JPG.
+- Coste por fotograma: `&debug` y una evaluación que envuelva `renderer.render` y lea `renderer.info` con `autoReset = false` (ver «Coste y peso por nivel»).
+
 ## Coste y peso por nivel
 
 Peso descargado del 3D (gzip para JS; los HDR y JPG van tal cual). La versión 1 cargaba three 0.170 de jsDelivr (≈ 170 KB gzip) y nada más.
@@ -187,16 +229,25 @@ Medido con `?debug` en la casa terminada (nivel 3): escena 3943 triángulos en 2
 - Geometría (medida con `?debug` y el recuento de mallas visibles): casa terminada **15,6 k triángulos** en 43 mallas visibles (279 instancias; antes 12,4 k en 30) por las estancias nuevas; obra a media altura (`etapa=0.465`) 13,6 k en 15 mallas (167 instancias: andamio, puntales, encofrados, camillas); ficha de instalaciones 24,3 k en 66 mallas (los tubos son ≈ 8,7 k). Capa del plano igual que antes: 3,2 k triángulos, 1602 trazos instanciados en una llamada. Programas: 84 con la casa terminada (52 en la etapa 2), 71 en obra.
 - Por fotograma: lo nuevo es poco y acotado en el tiempo. La obra son mallas instanciadas (camillas, ferralla, encofrados, puntales, andamio y baldosas del solado) que solo se dibujan en su fase, y lo demás es recorte o mezcla en el sombreador de lo que ya había (hiladas, enfoscado y revoco, coronación, vaso); el chorro de gunita (puntos aditivos) y el del llenado (un tubo y puntos) solo en su fase y sin movimiento reducido; los despieces son tres cajas por ficha y las instalaciones cinco tubos y una nube de puntas de luz, solo con su ficha. Render bajo demanda como antes: además del agua y el vaivén del plano, solo se anima en reposo el gunitado (el chorro).
 
+
+**Etapa 4** (peso medido con `gzip -9` y el tamaño de cada archivo; geometría y llamadas medidas con `?debug`):
+
+- JS (gzip): `maqueta-paisaje.js` 19,2 KB y `maqueta-atrezo.js` 3,3 KB (nuevos); `maqueta.js` 42,0 KB (+2,7), `maqueta-materiales.js` 17,0 (+1,2), `maqueta-obra.js` 12,1 (+1,0), `maqueta-agua.js` 6,2 (+1,0), `maqueta-fichas.js` 6,4 (+0,1): **+28,5 KB** en todos los niveles con 3D. CSS +0,2 KB.
+- Texturas nuevas (CC0, después del primer fotograma): atlas de hojas de olivo 19 KB, ramillas de ciprés 96, hojas de buganvilla 25, briznas 20 y corteza 87 (más su normal, 164, solo en escritorio): **≈ 0,25 MB en móvil y 0,41 MB en escritorio**. Los lienzos de follaje se componen en el navegador a partir de los atlas (sin descarga).
+- Respaldo sin WebGL (solo si no hay 3D, carga diferida, una de ellas): 1600 px 119 KB WebP / 169 KB JPG, 800 px 35 / 56 KB, móvil 780 × 1688 51 / 97 KB.
+- Totales aproximados del 3D: nivel 1 ≈ 3,1 MB, nivel 2 (móvil) ≈ 2,6 MB, nivel 3 ≈ 4,6 MB (lo pedido: ≈ 3 MB en móvil y 8-10 MB en escritorio).
+- Por fotograma, lo nuevo: el paisaje son mallas instanciadas (olivar en dos niveles de detalle y tres variantes, matas, piedras, calcos de sombra) y tarjetas con recorte; las PCSS cambian el coste de leer la sombra (hasta 16 + 24 lecturas por píxel donde hay penumbra) pero no el del mapa; el pelo del césped son 6-10 pasos solo donde la fibra ocupa varios píxeles; la escalera, dos tubos y unos cilindros y cajas trazados en el sombreador del agua; los palés, dos mallas instanciadas solo durante su fase. MEDIDAS_ETAPA4
+
 ## Pendiente
 
-- **Etapa 4 · Acabado** (lo que la etapa 3 deja a propósito):
-  - **Vegetación y alrededor.** Los árboles siguen siendo poliedros y fuera de la parcela sigue la explanada con calima (nota 2 del coordinador). Olivos, algarrobos o palmeras, matorral y setos con los atlas de follaje CC0 que ya hay en `assets/3d/`, sustituyendo el contenido de los grupos de árbol de `maqueta-obra.js` (cada uno con `userData.i`, su orden de plantado, y la escala que anima la secuencia); piedra y grava suelta y algo de relieve fuera de la parcela. Con eso se puede alejar la calima de las fichas.
-  - Atrezo: tumbonas, sombrilla, macetas (siguen siendo cajas); carpinterías sin bisel.
-  - Fotograma de lujo en reposo (más muestras de sombra y AO cuando la cámara para), sol con time-lapse, profundidad de campo para el aire de «maqueta fotografiada» (encaja con la calima de las fichas).
-  - La casa terminada vista de lejos queda algo plana con la luz de tarde y la calima: probar más contraste de sol o un cielo con más luz rasante cuando esté la vegetación.
-  - Detalles vistos en la QA de la etapa 3: en la ficha Piscina a 1440, en el borde izquierdo asoma una franja del terreno de fuera de la parcela (a la altura del vaso el encuadre abarca ±5,2 m y el lindero sur está a 4,5 m del objetivo) y, por encima, la calima: un seto o un murete con vegetación en el lindero sur lo taparía; el chorro del llenado y las salpicaduras se leen bien de cerca, pero desde la cámara de la fase son discretos (se pueden engordar algo cuando esté el fotograma de lujo).
-- **De la etapa 2 quedan:** tumbonas y atrezo de cajas (arriba). Resueltos en la etapa 3: el exterior de las ventanas traseras y el destello del sol en el agua (ficha Piscina y llenado).
-- La fluidez real (60 fps escritorio, ≥ 30 móvil) solo se puede medir con GPU: aquí WebGL va por software. Que el usuario lo mire en su PC y en el móvil, o una sesión local con `--gpu`. Lo más caro de la etapa 3 está acotado en el tiempo: el chorro de gunita (solo durante el gunitado) y el del llenado; con una ficha abierta, las transiciones y la punta de luz de los rayos X.
+Tras la etapa 4 (para quien siga con la propuesta):
+
+- **Fluidez real** (60 fps en escritorio, ≥ 30 en móvil): aquí WebGL va por software y no se puede medir. Que el usuario la mire en su PC y en el móvil, o una sesión local con `--gpu`. Lo más caro que añade la etapa 4, por si hay tirones: las sombras PCSS (hasta 40 lecturas del mapa por píxel en penumbra; solo escritorio), el pelo del césped (10 pasos, solo de cerca y en escritorio de nivel 3), el sobredibujo de las tarjetas de follaje con recorte y el olivar instanciado. Palancas, de menos a más visibles: `pelo` 10 → 6, `radioOlivar` 88 → 64, PCSS → PCF (ya lo hace el nivel 1). El gobernador ya baja DPR y posproceso.
+- **Fotograma de lujo en reposo** (más muestras de sombra y AO cuando la cámara para) y profundidad de campo para el aire de «maqueta fotografiada»: no se han hecho. Encajan con el render bajo demanda (solo cuando la cámara está quieta), pero hay que probarlos con GPU.
+- La casa terminada de lejos con luz de tarde aún queda algo plana (etapa 3); con el olivar alrededor ya no compite con un tablero marrón, pero se puede probar algo más de contraste de sol.
+- El chorro del llenado se lee bien de cerca y es discreto desde la cámara de la fase (etapa 3).
+- Carpinterías sin bisel (etapa 2).
+- Ficha Piscina a contraluz: el campo del oeste queda velado por la calima (buscado: el destello del agua manda). Si se quiere más nítido, `niebla` en `SHOTS.piscina` (m más allá del objetivo).
 
 ## Créditos de código
 
@@ -220,7 +271,19 @@ Medido con `?debug` en la casa terminada (nivel 3): escena 3943 triángulos en 2
   - Coordenadas esféricas con distancia en escala logarítmica para el viaje entre planos (técnica de libro).
   - Ningún recurso nuevo: la obra usa cinco texturas CC0 que ya estaban en `assets/3d/texturas/` (ladrillo-ceramico, hormigon-encofrado, hormigon-proyectado, tierra-talud y encofrado-tablas; autores en `assets/3d/CREDITOS.md`) y los despieces y estancias reutilizan los materiales de la etapa 2.
 
+- Etapa 4 (código propio en `js/maqueta-paisaje.js`, `js/maqueta-atrezo.js` y lo nuevo de `js/maqueta.js`, `js/maqueta-materiales.js`, `js/maqueta-agua.js` y `js/maqueta-obra.js`):
+  - Sombras suaves de penumbra variable: Randima Fernando, «Percentage-Closer Soft Shadows» (NVIDIA, 2005); profundidad del receptor corregida con su plano: Isidoro, «Shadow Mapping: GPU-based Tips and Techniques» (GDC 2006); muestras en espiral de ángulo áureo (disco de Vogel, 1979). Reimplementado sobre el `ShaderChunk` de `BasicShadowMap` de three.js r187 (MIT).
+  - Mipmaps de follaje que conservan la cobertura del recorte: Ignacio Castaño, «Computing Alpha Mipmaps» (2010).
+  - Pelo del césped por relieve con paralaje en un pase: ideas de Kaneko et al. (2001) y Tatarchuk (2006), aplicadas a un volumen de fibras.
+  - Ruido de valor con interpolación quíntica (el suavizado de Ken Perlin, «Improving Noise», 2002) y hash lowbias32 de Chris Wellons (dominio público), el mismo del núcleo.
+  - Escalera trazada bajo el agua: intersección rayo-cilindro (fórmula de libro) y rayo-caja por franjas (Kay y Kajiya, 1986).
+  - Interpolación monótona de Fritsch y Carlson (1980) también para el arco del sol.
+  - De three.js r187 (MIT), usados tal cual: `TubeGeometry` sobre una curva propia (pasamanos), `RoundedBoxGeometry` (tumbonas) y `mergeGeometries` / `mergeVertices` de `BufferGeometryUtils`.
+  - Recursos CC0 de `assets/3d/` (autores en `CREDITOS.md`): corteza bark_brown_02 (Poly Haven) y atlas LeafSet013, LeafSet019, LeafSet004 y Foliage008 (ambientCG). Ninguno nuevo en esta etapa fuera de esos.
+
 ## Peticiones al coordinador
+
+- Etapa 4: nada compartido tocado (ni el núcleo ni `assets/3d/`). Dos avisos: (1) la instantánea del coordinador `902aad0` recogió la escalera a medio hacer con un error de sombreador (`uEscalera` sin declarar en el sombreador del agua: no compilaba y daba errores de consola); está corregido en `9e99f0c`. Si alguna captura del índice se hizo entre esos dos commits, hay que repetirla. (2) Las capturas del índice (`assets/capturas/`) de la P3 son anteriores al paisaje: conviene rehacerlas con la etapa 4 (`?limpio`, casa terminada y una de obra, p. ej. `etapa=0.45` con los palés).
 
 - Etapa 3: ninguna petición nueva (no se ha tocado nada compartido). Para la etapa 4: si el núcleo va a tener un sistema común de vegetación con los atlas de follaje CC0 (olivo, ciprés…), P3 lo usaría dentro de sus grupos de árbol (`userData.i` + escala) en vez de hacer uno propio; si no, lo hará en `js/`.
 - Etapa 2: ninguna petición nueva. Ya se usa `entorno: false`. Aviso por si afecta a otras propuestas: un PMREM hecho a mano desde `cielo.equirect` con una `DataTexture` nueva necesita `flipY: true` (el HDRLoader lo pone); sin él el entorno queda del revés, que es lo que le pasaba a P3 en la etapa 1.

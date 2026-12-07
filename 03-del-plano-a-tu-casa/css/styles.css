@@ -357,8 +357,15 @@ html.menu-abierto [data-propuesta-nav] { display: none; }
 .stage.is-static.is-terminado:not(.no-webgl) .hero__pista { color: var(--tinta); }
 .stage.is-static.is-terminado:not(.no-webgl) .hero .btn--ghost { color: var(--tinta); border-color: var(--tinta); background: rgba(246, 251, 252, .84); }
 .stage.is-static.is-terminado:not(.no-webgl) .hero .btn--ghost:hover { background: rgba(246, 251, 252, .96); }
-/* Con el olivar de la maqueta, detrás de las letras puede caer una copa o una mata: un halo de papel pegado a
-   cada letra (no un velo, que taparía la casa) devuelve el fondo claro justo alrededor del trazo */
+/* Con el olivar de la maqueta, detrás de las letras cae la tierra del campo, una copa o una mata (gris medio):
+   un velo de papel que se desvanece antes de la casa (el mismo hueco que el velo oscuro del plano) y un halo
+   pegado a cada letra devuelven el fondo claro alrededor del trazo (contraste AA también en la letra pequeña) */
+@media (min-width: 768px) {
+  .stage.is-static.is-terminado:not(.no-webgl) .hero__copy::before {
+    opacity: 1; inset: -14% -22% -26% -40%;   /* más abajo: los datos y la pista quedan dentro de la meseta */
+    background: radial-gradient(closest-side, rgba(246, 251, 252, .88) 0%, rgba(246, 251, 252, .8) 55%, rgba(246, 251, 252, .52) 80%, rgba(246, 251, 252, 0) 100%);
+  }
+}
 .stage.is-static.is-terminado:not(.no-webgl) .hero__title,
 .stage.is-static.is-terminado:not(.no-webgl) .hero__lead,
 .stage.is-static.is-terminado:not(.no-webgl) .hero__datos,
