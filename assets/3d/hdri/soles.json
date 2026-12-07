@@ -21,12 +21,12 @@
   "kloppenheim_06_puresky": {
     "uso": "Hora dorada: atardecer cálido con nubes",
     "sol_dir": [
-      0.8358,
-      0.2848,
-      0.4694
+      0.7757,
+      0.1323,
+      0.617
     ],
-    "elevacion_grados": 16.5,
-    "azimut_grados": 29.3,
+    "elevacion_grados": 7.6,
+    "azimut_grados": 38.5,
     "sol_color": [
       1.0,
       0.674,
@@ -34,7 +34,8 @@
     ],
     "irradiancia_sol": 0.0,
     "irradiancia_cielo_horizontal": 2.55,
-    "pix_sol": 158
+    "pix_sol": 158,
+    "nota": "Corregido a mano con la medida del núcleo (centroide del exceso sobre medio pico): el sol velado engañaba al estimador. nucleo3d.js mide el sol en el propio HDR y no usa este archivo."
   },
   "qwantani_dusk_2_puresky": {
     "uso": "Hora azul: anochecer rosado",

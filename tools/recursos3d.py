@@ -405,10 +405,44 @@ def tex_ambientcg(id_):
     return abrir('Color'), abrir('NormalGL'), arm_ambientcg(abrir)
 
 
+def normal_desde_altura(r, color, normal):
+    """Refuerza un mapa de normales casi plano (p. ej. Tiles143 o Travertine009 de ambientCG).
+
+    r['normal_desde_altura'] = {'fuente': 'altura' | 'color', 'relieve': σ}: deriva una normal
+    (convenio OpenGL, Y+) del mapa de altura del recurso o, si no trae altura útil, del detalle fino
+    de la luminancia del color (paso alto); la escala para que la desviación típica de XY sea σ y la
+    combina con la normal original (mezcla «whiteout») para no perder su detalle.
+    """
+    op = r.get('normal_desde_altura')
+    if not op:
+        return normal
+    from PIL import ImageFilter
+    tam = normal.size
+    if op.get('fuente') == 'altura':
+        if r['fuente'] != 'ambientcg':
+            raise SystemExit('normal_desde_altura con fuente «altura» solo está hecho para ambientCG')
+        h = zip_ambientcg(r['id'])('Displacement').convert('L').resize(tam, Image.LANCZOS)
+        h = np.asarray(h).astype(np.float32) / 255
+    else:
+        lum = color.convert('L').resize(tam, Image.LANCZOS)
+        fondo = lum.filter(ImageFilter.GaussianBlur(8))
+        h = (np.asarray(lum).astype(np.float32) - np.asarray(fondo).astype(np.float32)) / 255
+    dx = (np.roll(h, -1, 1) - np.roll(h, 1, 1)) / 2
+    dy = (np.roll(h, -1, 0) - np.roll(h, 1, 0)) / 2   # filas hacia abajo; en OpenGL, V crece hacia arriba
+    k = float(op['relieve']) / max(1e-6, float(np.sqrt((dx.std() ** 2 + dy.std() ** 2) / 2)))
+    n1 = np.stack([-k * dx, k * dy, np.ones_like(h)], -1)
+    n1 /= np.linalg.norm(n1, axis=-1, keepdims=True)
+    n2 = np.asarray(normal.convert('RGB')).astype(np.float32) / 255 * 2 - 1
+    n = np.concatenate([n1[..., :2] + n2[..., :2], (n1[..., 2] * n2[..., 2])[..., None]], -1)
+    n /= np.linalg.norm(n, axis=-1, keepdims=True)
+    return Image.fromarray(np.clip(np.round((n * 0.5 + 0.5) * 255), 0, 255).astype(np.uint8), 'RGB')
+
+
 def textura(r, sal):
     carpeta = os.path.join(sal, 'texturas', r['nombre'])
     os.makedirs(carpeta, exist_ok=True)
     color, normal, arm = (tex_polyhaven if r['fuente'] == 'polyhaven' else tex_ambientcg)(r['id'])
+    normal = normal_desde_altura(r, color, normal)
     for tam in (1024, 512):
         guardar_tex(carpeta, 'color', color, 'color', tam)
         guardar_tex(carpeta, 'normal', normal, 'normal', tam)

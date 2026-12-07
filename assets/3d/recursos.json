@@ -165,16 +165,20 @@
       "descargado": "2026-12-07",
       "tamano_m": 2.0,
       "peso_kb": {
-        "1k": 264,
-        "512": 69
+        "1k": 466,
+        "512": 109
       },
       "archivos": {
         "texturas/caliza-pavimento/arm_1k.jpg": 119309,
         "texturas/caliza-pavimento/arm_512.jpg": 30232,
         "texturas/caliza-pavimento/color_1k.webp": 124660,
         "texturas/caliza-pavimento/color_512.webp": 35452,
-        "texturas/caliza-pavimento/normal_1k.jpg": 26053,
-        "texturas/caliza-pavimento/normal_512.jpg": 5105
+        "texturas/caliza-pavimento/normal_1k.jpg": 233424,
+        "texturas/caliza-pavimento/normal_512.jpg": 46036
+      },
+      "normal_desde_altura": {
+        "fuente": "altura",
+        "relieve": 0.07
       }
     },
     {
@@ -194,16 +198,20 @@
       "descargado": "2026-12-07",
       "tamano_m": 1.2,
       "peso_kb": {
-        "1k": 117,
-        "512": 33
+        "1k": 278,
+        "512": 60
       },
       "archivos": {
         "texturas/travertino/arm_1k.jpg": 29907,
         "texturas/travertino/arm_512.jpg": 8932,
         "texturas/travertino/color_1k.webp": 76204,
         "texturas/travertino/color_512.webp": 21402,
-        "texturas/travertino/normal_1k.jpg": 14031,
-        "texturas/travertino/normal_512.jpg": 3691
+        "texturas/travertino/normal_1k.jpg": 178814,
+        "texturas/travertino/normal_512.jpg": 31513
+      },
+      "normal_desde_altura": {
+        "fuente": "color",
+        "relieve": 0.035
       }
     },
     {
