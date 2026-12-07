@@ -1,6 +1,9 @@
 /* Aquareforma — Propuesta 3 "Del plano a tu casa"
    Script clásico (funciona con doble clic, file://, y por servidor).
-   La maqueta 3D está en index.html (módulo inline con three.js) y lee window.AQF.stage. */
+   La maqueta 3D está en js/maqueta.js (three.js y el núcleo 3D por ../assets/3d/importmap.js) y lee
+   window.AQF.stage y AQF.ficha.
+   Capturas deterministas: ?etapa=0..1 (o ?modo=plano|terminado) fija la fase y lleva el scroll a su
+   sitio; ?ficha=<id> abre esa ficha al cargar. */
 (function () {
   'use strict';
 
@@ -224,7 +227,16 @@
   const NOMBRE_CALIDAD = { basica: 'básica', media: 'media', alta: 'alta' };
 
   // Estado compartido con la maqueta 3D
-  const AQF = window.AQF = { stage: { t: 0, p: 0, estatico: false }, PRECIOS: PRECIOS, textoPrecio: textoPrecio };
+  const AQF = window.AQF = { stage: { t: 0, p: 0, estatico: false }, ficha: null, PRECIOS: PRECIOS, textoPrecio: textoPrecio };
+  // Parámetros para capturas deterministas (no cambian nada sin ellos)
+  const BUSCA = new URLSearchParams(location.search);
+  const ETAPA_URL = (function () {
+    const e = parseFloat(BUSCA.get('etapa'));
+    if (Number.isFinite(e)) return Math.min(1, Math.max(0, e));
+    const m = BUSCA.get('modo');
+    return m === 'plano' ? 0 : m === 'terminado' ? 1 : null;
+  })();
+  const MODO_TERMINADO_URL = BUSCA.get('modo') === 'terminado' && !Number.isFinite(parseFloat(BUSCA.get('etapa')));
   const emit = (name, detail) => document.dispatchEvent(new CustomEvent(name, { detail: detail }));
 
   /* =========================================================
@@ -327,6 +339,15 @@
       }
       return 1;
     };
+    // Inversa de mapT: el primer scroll en el que la fase llega a t
+    const yDeT = (t) => {
+      if (t <= 0) return 0;
+      for (let i = 1; i < PTS.length; i++) {
+        const a = PTS[i - 1], b = PTS[i];
+        if (b[1] >= t && b[1] > a[1]) return a[0] + (b[0] - a[0]) * ((t - a[1]) / (b[1] - a[1]));
+      }
+      return PTS[PTS.length - 1][0];
+    };
     let tPrev = -1, onPrev = null;
     function aplicar(t) {
       AQF.stage.t = t;
@@ -352,12 +373,20 @@
       // k3: cuánto ha salido ya la tarjeta final (en móvil no va fija y deja la maqueta a la vista)
       const c3 = pasos[2] && $('.step__card', pasos[2]);
       AQF.stage.k3 = c3 ? clamp((y - yTerminado) / (c3.offsetHeight + 100), 0, 1) : 0;
-      aplicar(clamp(mapT(y), 0, 1));
+      aplicar(ETAPA_URL !== null ? ETAPA_URL : clamp(mapT(y), 0, 1));
     }
     function modoEstatico() {
       AQF.stage.estatico = RM.matches;
       stage.classList.toggle('is-static', RM.matches);
-      if (RM.matches) { AQF.stage.p = 0; aplicar(stage.classList.contains('is-terminado') ? 1 : 0); } else medir();
+      if (RM.matches) { AQF.stage.p = 0; aplicar(ETAPA_URL !== null ? ETAPA_URL : stage.classList.contains('is-terminado') ? 1 : 0); } else medir();
+    }
+    // ?etapa / ?modo: lleva el scroll al sitio de esa fase (sin animación) y la deja fija
+    function irAEtapa() {
+      if (ETAPA_URL === null || AQF.stage.estatico) return;
+      tramos();
+      const y = MODO_TERMINADO_URL ? yVer + 2 : yDeT(ETAPA_URL);
+      window.scrollTo({ top: stage.getBoundingClientRect().top + scrollY + y, behavior: 'instant' });
+      medir();
     }
     let ticking = false;
     window.addEventListener('scroll', () => { if (!ticking) { ticking = true; requestAnimationFrame(() => { ticking = false; medir(); }); } }, { passive: true });
@@ -380,6 +409,12 @@
     tramos();
     modoEstatico();
     medir();
+    if (ETAPA_URL !== null) {
+      if ('scrollRestoration' in history) history.scrollRestoration = 'manual';
+      irAEtapa();
+      if (document.fonts && document.fonts.ready) document.fonts.ready.then(irAEtapa);
+      window.addEventListener('load', irAEtapa, { once: true });
+    }
 
     // Barra móvil: aparece al terminar el escenario
     const barra = () => {
@@ -423,6 +458,7 @@
       // El espacio separa "Anterior" del título también para el lector de pantalla ("Anterior Pladur y pintura")
       pasos[0].innerHTML = '<small>Anterior</small> ' + esc(FICHAS[prev].titulo); pasos[0].dataset.id = prev;
       pasos[1].innerHTML = '<small>Siguiente</small> ' + esc(FICHAS[next].titulo); pasos[1].dataset.id = next;
+      AQF.ficha = id;
       emit('aqf:ficha', { id: id });
     }
     function abrir(id, trigger) {
@@ -435,6 +471,7 @@
     function cerrar() { if (dlg.open) dlg.close(); }
     dlg.addEventListener('close', () => {
       const st = $('.stage'); if (st) st.classList.remove('is-ficha');
+      AQF.ficha = null;
       emit('aqf:ficha', { id: null });
       actual = null;
       let vuelta = origen;
@@ -453,6 +490,9 @@
       if (b && !dlg.contains(b)) abrir(b.dataset.ficha, b);
     });
     AQF.abrirFicha = abrir;
+    // ?ficha=<id>: abre esa ficha al cargar (capturas)
+    const fichaUrl = BUSCA.get('ficha');
+    if (fichaUrl && FICHAS[fichaUrl]) abrir(fichaUrl);
   }
 
   function irASimulador(tipo) {
