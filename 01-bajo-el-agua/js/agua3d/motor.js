@@ -186,6 +186,7 @@ export async function crearMotor({ Agua, cal, avisarListo, quedarseEnNivel1, not
       errorSombreador = String(gl.getShaderInfoLog(fs) || gl.getShaderInfoLog(vs) || gl.getProgramInfoLog(programa) || 'error de compilación').slice(0, 600);
     };
     if (!renderer.capabilities.isWebGL2) throw new Error('sin WebGL2');
+    renderer.info.autoReset = false;   // las cuentas de dibujo, de todo el fotograma (info().dibujo)
     fisico = !qs.has('analitico') && mediaRenderizable(renderer);
     conDisp = fisico && (qs.has('disp') ? qs.get('disp') !== '0' : cal.nivel >= 3 && !cal.movil);
 
@@ -518,6 +519,7 @@ export async function crearMotor({ Agua, cal, avisarListo, quedarseEnNivel1, not
   }
   function frame(e) {
     if (!vivo) return;
+    renderer.info.reset();
     if (tamSucio) redimensionar(); else if (escalaSucia) ponerEscala();
     const t = e.t != null ? e.t : Agua.ahora();
     if (!congelado && tAnterior !== null && t < tAnterior - 1) tDesfase += tAnterior - t;
@@ -933,7 +935,9 @@ export async function crearMotor({ Agua, cal, avisarListo, quedarseEnNivel1, not
           dpr: cal.dpr, escala: rtEscena ? +(u.uRes.value.x / bufW).toFixed(3) : 1, smaa: conSmaa, dispersion: conDisp,
           logo: campo ? 'svg' : 'a mano', sim: sim ? sim.info() : null, causticas: caus ? caus.info() : null,
           uLogo: u.uLogo.value.toArray().map((v) => +v.toFixed(1)), sombras: u.uNumSombras.value, particulas: part ? part.info() : null,
-          gobernador: { escalones: escalones.slice(), recortes: escalones.slice(0, gob.recortes), p90: +gob.p90.toFixed(1), fps: +gob.fps.toFixed(1) } }),
+          gobernador: { escalones: escalones.slice(), recortes: escalones.slice(0, gob.recortes), p90: +gob.p90.toFixed(1), fps: +gob.fps.toFixed(1) },
+          dibujo: { llamadas: renderer.info.render.calls, triangulos: renderer.info.render.triangles, texturas: renderer.info.memory.textures,
+            geometrias: renderer.info.memory.geometries, programas: renderer.info.programs ? renderer.info.programs.length : null } }),
         simEstadistica: () => (sim && depurar ? sim.estadistica() : null)
       };
       gob.ignorar();

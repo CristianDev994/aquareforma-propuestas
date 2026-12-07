@@ -74,7 +74,7 @@ Memoria entre etapas de la mejora 3D (rama `mejora-3d`). Lo escriben y lo leen l
      llega (más dentro de un haz) y no se ven detrás del texto. Misma proyección que la vista (bajo el
      agua, profundidad aparente z/1,333). Sin partículas con movimiento reducido ni en el nivel 1; el
      gobernador las quita después de los rayos.
-- **Etapa 4 de 4 (niveles, respaldos y revisión): en curso.** Por subtarea:
+- **Etapa 4 de 4 (niveles, respaldos y revisión): terminada.** Por subtarea:
   1. *Niveles: hecho* (commit b91e101). Gobernador con el orden del plan: dispersión → rayos → partículas →
      bloom → **simulación** (malla de cáusticas a la mitad por eje, ¼ de triángulos, y subpasos de 1/60 s)
      → 85 % → SMAA → 70 % → 55 % → **nivel 1** (el nivel 1 recupera su contexto con `restoreContext()`, sus
@@ -97,7 +97,43 @@ Memoria entre etapas de la mejora 3D (rama `mejora-3d`). Lo escriben y lo leen l
      con su aro mientras la pared se ve de lado. Ligado al scroll (también con movimiento reducido: fotograma
      fijo de noche); sin rayos de sol ni destellos de noche, así que el final cuesta menos que un vaso de día.
      `?noche=0` lo quita, `?noche=0.8` lo fija y `?led=10` cambia la luz. El nivel 1 no lo tiene.
-  4. *Revisión completa:* en curso.
+  4. *Revisión completa: hecho.*
+     - **Contratos**, uno a uno (en nivel 3 a 1440 y 390 y en nivel 1): `window.Agua` con sus 12 métodos en
+       el 3D (`frame`, `gota`, `ondaEn`, `logo`, `captura`, `sombras`, `mundo`, `redimensionar`,
+       `reiniciarMedida`, `estela`, `ahora`, `pedirMedida`) y los 10 del nivel 1 (sin `sombras` ni `estela`,
+       que main.js comprueba antes de llamar); `captura()` devuelve la imagen, `gota()` y `ondaEn()`
+       responden; los ganchos del DOM (lienzo, gota de la entrada, `.hero__flota`, la pista, los 3 filtros de
+       refracción, 6 `.agua-sec`, 5 secos con `data-orillas`, 11 `section[data-prof]`, 10 orillas SVG,
+       profundímetro, mosaico y un solo `h1`); `noindex`, 10 metadatos Open Graph, el JSON-LD
+       (`HomeAndConstructionBusiness`) y la línea de `propuesta-nav.js`; una sola instancia de three
+       (`__THREE__` = 187; ninguna en el nivel 1).
+     - **Consola limpia y ninguna petición fallida** en todas las pasadas, a 1440 y 390 con `--shots=8`: por
+       defecto (en la nube, nivel 1), nivel 3, movimiento reducido, nivel 1, sin WebGL y file://. Ningún
+       objetivo táctil por debajo de 24 × 24 px (WCAG 2.2 AA). Por debajo de 44 px quedan los mismos que en
+       la v1, sin cambios: las marcas del profundímetro (30 × 44, solo a partir de 1200 px), las etiquetas
+       de los campos del formulario (el objetivo es el campo, de 44 px o más) y la casilla «Es urgente», de
+       24 × 24 dentro de su etiqueta, que también la marca.
+     - En la pasada del nivel 3 a 1440, las fotos de Piscinas y Obras salen sin pintar: con WebGL por
+       software la carga diferida no llega a tiempo. Bajando a Obras y esperando (un `--eval-file` que
+       espera a las fotos), las 7 a la vista están completas (5,2 s en cargarse y 2 s en decodificarse) y
+       pintadas: no es un fallo de la página. A 390 salen todas.
+     - **Enlaces** (`linkcheck`, con la copia arreglada): los 14 del propio sitio, bien; de los 84 externos,
+       81 bien y 3 falsos positivos (ver «Peticiones al coordinador»).
+     - **Contenido igual que la v1** (`v1-entregada`): los mismos textos y atributos visibles; el `<head>`
+       solo añade `importmap.js` y `agua3d.js`. Sin cambios en precios, textos legales ni contacto.
+     - **Movimiento reducido:** fotograma fijo por vaso (el ojo en su centro), sin partículas ni nada que se
+       mueva solo; el final sale de noche y fijo. **Sin WebGL** (`?nivel=0`): el respaldo nuevo con el logo
+       por CSS (contraste en «Hecho por etapa»). **file://:** nivel 1, sin errores.
+     - **Teclado:** 40 tabulaciones en orden (saltar al contenido, marca, menú, teléfono, presupuesto,
+       profundímetro, botones de la portada…) y el anillo de foco visible en todos (3 px #0A6E9E sobre lo
+       claro, turquesa sobre el agua; las fotos del mosaico, con el anillo por encima).
+     - **Impresión:** sin agua, lienzos, mosaico, orillas ni profundímetro, y el texto del agua en negro.
+       Arreglado en esta revisión: la hoja impresa es estrecha y cogía la regla del móvil que deja sitio al
+       logo bajo la portada (≈ 620 px vacíos en la primera hoja), y salía el enlace «Saltar al contenido».
+
+  **Siguiente paso:** nada más de código en esta propuesta. Queda lo que solo se puede ver con GPU real y en
+  un iPhone («Pendiente», para el usuario) y lo compartido («Peticiones al coordinador»: capturas del índice,
+  `linkcheck.mjs`, el selector al imprimir).
 
 ## Hecho por etapa
 
@@ -257,6 +293,24 @@ Memoria entre etapas de la mejora 3D (rama `mejora-3d`). Lo escriben y lo leen l
   (9,4:1); 390 titular 13,0:1 (11,2:1), entradilla 10,1:1 (7,5:1), datos 7,7:1 (5,3:1); movimiento
   reducido 1440 datos 10,2:1 (6,6:1) y 390 datos 7,6:1 (5,3:1). Todo igual o mejor que en la etapa 2.
 
+### Etapa 4 · Niveles, respaldos, final de Contacto y revisión
+
+- **Gobernador completo y 30 fps en reposo** (b91e101): el orden del plan hasta devolver el agua al nivel 1;
+  `?recortes=n` para capturar cada escalón (detalle en «Estado y siguiente paso»).
+- **Respaldos con el motor** (6f33c12): `herramientas/respaldos.js` + `respaldos.py`; AVIF, WebP y JPG en
+  horizontal y en vertical; logo del respaldo por CSS (mismo SVG, juntas y máscara). Contraste del texto
+  blanco sobre el respaldo (texto quitado, mediana y p90 de cada bloque): 1440 titular 11,2:1 (8,7:1),
+  promesa 11,1:1 (9,2:1), entradilla 11,0:1 (8,8:1), datos 11,9:1 (9,9:1); 390 titular 10,4:1 (7,4:1),
+  promesa 12,0:1 (9,8:1), entradilla 12,5:1 (10,5:1), datos 11,1:1 (8,7:1).
+- **Final de Contacto** (6f33c12 y el ajuste siguiente): noche ligada al scroll y un foco LED en la pared
+  del pie (luz en el fondo y las motas, halo, lente y aro); se apaga la lente cuando la pared se ve de
+  canto (las ondas la rompían en esquirlas), las burbujas casi no se ven de noche y las motas no brillan
+  más que al sol. El texto de Contacto entra en la lista de lo que flota (tipo 2: sin rayos y con el halo
+  a menos de la mitad detrás).
+- **`info().dibujo`**: llamadas de dibujo y triángulos del último fotograma completo (el renderer ya no
+  pone las cuentas a cero en cada `render()`, sino al empezar cada fotograma), para la tabla de coste.
+- **Revisión completa:** ver «Coste y peso por nivel» y el cierre de «Estado y siguiente paso».
+
 ## Decisiones
 
 - **Escala del mundo:** S = clamp(0,75 × ancho, 700, 1100) px por metro en el plano del agua; ojo a H = 2,2 m
@@ -320,6 +374,25 @@ Memoria entre etapas de la mejora 3D (rama `mejora-3d`). Lo escriben y lo leen l
 - *(Etapa 3)* **Salpicaduras de la orilla en penachos** (4-13 por pared y pantalla, 4-12 gotas cada uno) y
   no repartidas a lo largo: así salta el agua cuando la ola llega antes a un punto de la pared.
 
+- *(Etapa 4)* **El póster no es el primer pintado.** La entrada empieza con el agua a oscuras (el sol sale
+  tras el frente de la gota) y el nivel 1 (`agua.js`, 10,6 KB gzip, ya en la página) pinta el primer
+  fotograma enseguida; una imagen de 95-190 KB en el camino crítico no se vería y Chrome no cuenta como LCP
+  una imagen de fondo que ocupa toda la ventana (el LCP es el titular). El póster se queda para el respaldo
+  sin WebGL, que solo lo descarga sin WebGL.
+- *(Etapa 4)* **Respaldo:** un solo vaso abierto a 1,4 m (`rfondo=0.6`) con `prof=0.42`: a 1,0 m (`0.3`)
+  el p90 del titular bajaba a 3,3:1; con 0,42 el contraste es el de la tabla de arriba. El logo no va
+  horneado (el fondo es fijo y el hueco del logo se mueve con la portada; además el logo es provisional y
+  se cambia con el SVG). Vertical a 780 × 1688 (2×), promediado desde 3×: a 1× se veía blando en un móvil.
+- *(Etapa 4)* **Un solo foco y en el centro:** a la escala del agua (1 m = 700-1100 px) el de al lado, a
+  1,5-2 m, cae fuera de la ventana en cualquier pantalla; se ahorra el bucle. **Noche ligada al scroll** y
+  no al tiempo: con movimiento reducido sale en el fotograma fijo y nada se mueve solo. Intensidad física
+  (el foco da 10 a 1 m de frente; el sol, unos 4) con la dispersión del agua de una piscina limpia
+  (σ = 0,035 m⁻¹) para el halo, más una extinción de 1,8 m⁻¹ solo en el halo para que quede recogido junto
+  al foco (si no, aclaraba media sección). Al final de la página, a 1440, el ojo queda casi encima de la
+  pared: la lente no se ve (está de espaldas) y queda el halo saliendo de debajo de la coronación; la lente
+  se ve mientras la pared sube por la mitad de abajo de la ventana.
+- *(Etapa 4)* **`linkcheck.mjs` con una copia arreglada** (ver «Peticiones al coordinador»).
+
 ## Cómo capturar cada estado
 
 Servidor en la raíz (`python3 -m http.server 8000`). Todas las URL con `&limpio` para quitar el selector.
@@ -344,6 +417,11 @@ Servidor en la raíz (`python3 -m http.server 8000`). Todas las URL con `&limpio
 | Nivel 1 / sin WebGL | `?nivel=1&t=7.3` / `?nivel=0` |
 | file:// | `file:///…/01-bajo-el-agua/index.html?t=7.3` (se queda en nivel 1, motivo «file://») |
 | Ajustes | `?debug` (panel con nivel, modo, tamaño, DPR, fps, S, H, vasos, simulación y cáusticas), `?tono=agx\|neutral\|aces`, `?expo=1.25`, `?vista=0.42`, `?grano=0.035`, `?simvista=1`, `?caushondo=0.009`, `?caushalo=0.3` |
+| Escalones del gobernador | `?recortes=n` (n escalones ya recortados; 99: el agua vuelve al nivel 1) |
+| Final de Contacto (noche) | `&ir=99999` con `ir.js` (el final: de noche del todo, el halo saliendo de debajo de la coronación); `&ir=17440` a 1440 y `&ir=25417` a 390 (la pared del pie al 75 % de la ventana: anochece y se ve la lente); `&noche=0` (sin el final), `&noche=0.8` (fija), `&led=10` (luz del foco) |
+| Respaldo sin WebGL | `?nivel=0` (imagen del motor y logo por CSS) |
+| Rehacer los respaldos | `tools/nube/captura.sh "…/01-bajo-el-agua/?calidad=alta&t=7.3&poster&limpio&rprof=0.42&rfondo=0.6" /tmp/r-h --widths=1600 --height=1000 --dpr=2 --no-scroll --wait=1500 --eval-file=01-bajo-el-agua/herramientas/respaldos.js` y `python3 01-bajo-el-agua/herramientas/respaldos.py /tmp/r-h/report.json /tmp/r-h/png --nombre=agua-estatica --destino=01-bajo-el-agua/img`; el vertical, con `--widths=390 --dpr=3` y `--ancho=780 --nombre=agua-estatica-movil` |
+| Coste de un fotograma | `Agua._nivel3.info().dibujo` (llamadas de dibujo, triángulos, texturas, programas del último fotograma) |
 
 Ejemplo: `tools/nube/captura.sh "http://127.0.0.1:8000/01-bajo-el-agua/?calidad=alta&t=7.3&limpio&gota=0.4,0.55,0.55" /tmp/…/p01 --widths=1440,390 --no-scroll --wait=1500 --eval-file=tools/nube/esperar-3d.js`.
 Para una secuencia de anillos, la misma URL con edades 0.4, 1.0, 1.8 y 3.0 (con `?t=` fijo cada captura sale
@@ -356,61 +434,84 @@ lee la simulación (altura mínima y máxima, pendiente máxima, rms) para compr
 Contraste: un `--eval-file` que espere al 3D y ponga `color: transparent` al texto de `.agua-sec` (sin tocar
 los botones), y la luminancia relativa WCAG por zonas de la captura (mediana y p90 detrás de cada bloque).
 
+**Guía rápida: las capturas que mejor enseñan la propuesta** (1440 y 390; con `?t=7.3` salen siempre
+iguales): la portada (`?calidad=alta&t=7.3&limpio`, `esperar-3d.js`); la entrada (`?calidad=alta&intro=1.05&limpio`);
+un toque con su corona (`&gota=0.16,0.75,0.42,1.1`); el paso por una orilla (`&ir=titulo-piscinas:-550`,
+`ir.js`); un vaso hondo con rayos (`&ir=metodo:-300`); el final de noche (`&ir=17440` a 1440, `&ir=25417` a
+390); sin WebGL (`?nivel=0&limpio`), y con `--reduced-motion` el final fijo (`&ir=99999`).
+
 ## Coste y peso por nivel
 
-- **Nivel 0** (sin WebGL): la imagen `img/agua-estatica.jpg` (229 KB). **Nivel 1:** `agua.js` en WebGL1, sin red.
-- **Nivel 3, escritorio** (1440 × 900, DPR ≤ 2), por fotograma, modo físico:
-  - Simulación: 2 subpasos a 60 fps (4 como mucho), cada uno un pase de 291 × 226 celdas con los impulsos
-    dentro. 2 RT RGBA16F (≈ 1 MB).
-  - Cáusticas: 3 pasadas (R, G, B) de una malla de 344 × 298 vértices (≈ 203 000 triángulos cada una,
-    ≈ 610 000 en total) a un RT de 1104 × 944 RGBA16F con mipmaps (≈ 11 MB). Sin dispersión, 1 pasada.
-  - Piscina: 1 pase a pantalla completa (1 triángulo) a DPR ≤ 2 × escala; por píxel 2 lecturas del cielo,
-    2 de las cáusticas (nítida y halo), 1-2 de la simulación, el logo solo cerca del logo, ~13 senos de la
-    vista, GGX de la tesela y del destello. Con escala < 1: RT HalfFloat reducido + pase de nitidez.
-  - Posproceso del núcleo: RenderPass + bloom con mipmap blur (~12-15 pases a ½ resolución y menos) +
-    EffectPass (tono) + SMAA. **≈ 25-30 llamadas de dibujo.** Logo: textura de 348 × 426 RGBA16F (≈ 1,2 MB),
-    hecha una vez al arrancar (4 transformadas de distancia en la CPU).
-- **Nivel 2, escritorio:** cáusticas 768² y malla 224² (1 pasada), sin SMAA; lo demás igual.
-- **Nivel 2, móvil** (390 × 844, DPR ≤ 1,5): simulación 82 × 202 celdas (≈ 0,26 MB), cáusticas 1 pasada de
-  118 × 217 vértices (≈ 50 000 triángulos) a 384 × 688 (≈ 2,8 MB con mipmaps), piscina a ≈ 0,74 Mpx, bloom,
-  sin SMAA. **≈ 22 llamadas de dibujo.**
-- **Etapa 3, lo que añade por fotograma (modo físico):** rayos, 12 lecturas de la textura de cáusticas + 1
-  del ruido azul por píxel de la piscina en nivel 3 (8 en nivel 2 de escritorio, 6 en móvil), saltadas
-  detrás del texto; primer escalón del gobernador tras la dispersión. Partículas: 1 llamada de dibujo
-  instanciada, 720 instancias (1440 triángulos) en escritorio y 310 (620) en móvil, 1 lectura de textura
-  por vértice en las motas y cuadrados de 2-10 px (relleno despreciable); la CPU solo sube 3 atributos
-  (≈ 35 KB) en los fotogramas en que nace alguna. Sombras de lo que flota: hasta 16 rectángulos por píxel
-  en la malla de cáusticas y en la vista. Ningún RT nuevo. **≈ 26-31 llamadas de dibujo** en nivel 3.
-- **Sin GPU no se puede medir la fluidez:** en SwiftShader, 1-3 s por fotograma. Con GPU real hay que mirar
-  `?debug` en el PC y en un móvil; el gobernador recorta si no llega a 60/30 fps.
-- **Peso extra del 3D** (se descarga después de `load`, no toca el LCP), gzip: three.module.min +
-  three.core.min 197 KB, postprocessing 116 KB, nucleo3d 16 KB, motor 39 KB en 6 archivos (cargador 2,4 KB,
-  motor 13,9, glsl 9,8, sim 5,6, logo 4,2, cáusticas 3,5; antes 16 KB), HDRLoader 2 KB y el HDR del cielo:
-  1,44 MB en escritorio (1k) y 0,38 MB en móvil (512). Ningún recurso nuevo descargado en la etapa 2.
-  **Total ≈ 1,8 MB en escritorio y ≈ 0,75 MB en móvil** (lejos del tope de 8-10 MB y 3 MB).
-  Etapa 3: `particulas.js` 4,2 KB, glsl 14,1 → 17,4 KB, motor 16,1 → 17,1 KB (gzip) y el ruido azul del
-  núcleo (`assets/3d/ruido-azul-64.png`, 16,5 KB, solo si hay rayos): **≈ +25 KB**.
+Medido en la nube al final de la etapa 4 con `Agua._nivel3.info()` en la portada (`?t=7.3`); las cuentas de
+`dibujo` son las del último fotograma completo (llamadas y triángulos no dependen de la GPU, así que
+SwiftShader cuenta lo mismo que una GPU de verdad). Por fotograma:
+
+| | Nivel 0 | Nivel 1 | Nivel 2 y 3, móvil | Nivel 2, escritorio | Nivel 3, escritorio |
+|---|---|---|---|---|---|
+| Qué pinta | imagen fija y logo por CSS | `agua.js` (WebGL1 propio), analítico | motor 3D, modo físico | motor 3D, modo físico | motor 3D, modo físico |
+| Píxeles de la piscina (390 × 844 / 1440 × 900) | — | DPR ≤ 1,25 / 1,5 y escala adaptativa | 0,74 Mpx (DPR ≤ 1,5) | 1,3-5,2 Mpx (DPR ≤ 2) | 1,3-5,2 Mpx (DPR ≤ 2) |
+| Llamadas de dibujo | 0 | 1 | 20 | 20 | 25 |
+| Triángulos | 0 | 1 | 51 182 | 100 818 | 612 687 |
+| Simulación (2 RT RGBA16F, 2 subpasos a 60 fps) | — | — | 82 × 202 celdas (0,26 MB) | 291 × 226 (1,05 MB) | 291 × 226 (1,05 MB) |
+| Cáusticas: malla → RT RGBA16F con mipmaps | — | por píxel (jacobiano) | 118 × 217 → 384 × 688, 1 pasada (2,8 MB) | 241 × 208 → 832 × 704, 1 pasada (6,3 MB) | 344 × 298 → 1104 × 944, 3 pasadas R, G, B (11,1 MB) |
+| Rayos (lecturas de cáusticas por píxel) | — | — | 6 | 8 | 12 |
+| Partículas (1 llamada instanciada) | — | — | 310 (110 motas) | 720 (300 motas) | 720 (300 motas) |
+| Posproceso | — | — | bloom + tono | bloom + tono | bloom + tono + SMAA |
+| Texturas / programas | 0 / 0 | 1 (azar 256², 256 KB) / 1 | 27 / 12 | 27 / 12 | 33 / 15 |
+| Descarga propia del nivel, gzip | 79-95 KB (AVIF; WebP 103-120, JPG 170-192) | 0 (va en la página) | ≈ 395 KB + cielo 0,38 MB | ≈ 395 KB + cielo 1,44 MB | ≈ 395 KB + cielo 1,44 MB |
+
+- **En móvil el nivel 3 es el 2** (mismas medidas: sin dispersión ni SMAA, DPR ≤ 1,5). El gobernador recorta,
+  en este orden: dispersión (solo nivel 3 de escritorio) → rayos → partículas → bloom → simulación (malla a
+  la mitad por eje, ¼ de triángulos, y subpasos de 1/60 s) → 85 % → SMAA → 70 % → 55 % → nivel 1.
+- **30 fps en reposo** (3 s sin scroll, puntero ni toques y con la entrada acabada): la mitad de todo lo de
+  arriba mientras nadie toca la página.
+- **El final de noche** cuesta menos que un vaso de día: las mismas 25 llamadas, pero sin los 12 rayos por
+  píxel (se saltan con la noche entera) y con el halo del foco en forma cerrada (dos `atan` y una `exp`).
+- Memoria de vídeo aparte de los RT de la tabla: los dos búferes HDR del compositor a la resolución del
+  lienzo (del núcleo), el logo (348 × 426 RGBA16F, 1,2 MB, una vez) y el cielo (PMREM).
+- **Peso común de la página**, gzip, igual en todos los niveles: HTML 18,0 KB, CSS 16,1, `main.js` 16,8,
+  `agua.js` 10,5, `agua3d.js` 2,3, `importmap.js` 1,4, `propuesta-nav.js` 2,0 (las fuentes de Google y las
+  fotos de ejemplo, como en la v1).
+- **Lo que descarga el 3D** después de `load` (no toca el LCP), gzip: three (module + core) 192,5 KB,
+  postprocessing 113,1, nucleo3d 16,3, HDRLoader 1,5, el motor en 6 archivos 55,2 (motor 18,9, glsl 18,7,
+  sim 5,6, logo 4,1, partículas 4,1, cáusticas 3,8) y el ruido azul 16,1 (solo con rayos): **≈ 395 KB** más
+  el cielo HDR (1,44 MB a 1k en escritorio, 0,38 MB a 512 en móvil). **Total ≈ 1,8 MB en escritorio y
+  ≈ 0,8 MB en móvil** (tope del plan: 8-10 MB y 3 MB).
+- **Lo que añade la etapa 4**, gzip: +1,5 KB en lo común (CSS del respaldo e impresión +0,55, `main.js`
+  +0,47 por el reposo y lo que flota, `agua.js` +0,51 por la vuelta del gobernador) y +4,8 KB en el 3D
+  (motor +2,29, glsl +1,82, cáusticas +0,33, sim +0,19). El respaldo sin WebGL baja de 229 KB (JPG de la v1)
+  a 95 KB en AVIF (79 KB en vertical).
+- **Sin GPU no se mide la fluidez:** en SwiftShader, 1-3 s por fotograma. Ver «Pendiente».
 
 ## Pendiente
 
-- **Fluidez con GPU real:** no se puede medir en la nube. Comprobar con `?debug` en el PC (1440, DPR 2) y en un
-  móvil de gama media. Si no llega: primero la dispersión y la resolución (ya en el gobernador); si hiciera
-  falta, bajar la malla de cáusticas a 224² en nivel 3 o el DPR inicial.
-- **30 fps en reposo** (plan §6): el bucle de main.js pinta a la velocidad del rAF mientras el agua está a la
-  vista. Limitarlo cuando no hay scroll, puntero ni ondas de la simulación (etapa de acabado).
-- **Gobernador hasta el nivel 1:** si con el 55 % aún no llega, hoy se queda ahí; el plan pide caer al nivel 1.
-- **Fluidez de la etapa 3 con GPU real:** los rayos son lo más caro (12 lecturas por píxel); si el
-  gobernador los quita enseguida en el PC, bajar a 8 en nivel 3.
-- **Las motas en una captura fija apenas se ven** (decisión de arriba): juzgar en movimiento con GPU.
-- **Corona de la entrada detrás del titular:** la gota cae donde emerge el H1 (es la coreografía), así que
-  la mitad de la corona queda tapada por las letras; se ve entera en los toques.
-- **Estrellas oscuras en las cáusticas** de una gota fuerte (cúspides de la malla plegada, 3-6 px), vistas
-  en los toques a 1440: son de la malla (etapa 2), no de las partículas; mirar si la revisión las nota.
-- **Más adelante:** respaldos (JPG/AVIF y versión vertical con logo) y capturas del índice regenerados con el
-  motor; final de Contacto («Tu primer chapuzón»).
-- **Detalles vistos en la QA:** en móvil los anillos de más de 1 s se ven poco en una captura fija (se apagan
-  como deben; en movimiento se siguen); `ondaEn` (lo que flota en el DOM) no ve la estela ni el chapoteo,
-  solo el oleaje y las gotas.
+**Lo que no se puede comprobar en la nube** (sin GPU y sin dispositivos reales); para el usuario, en su PC y
+en el móvil:
+
+1. **Fluidez con GPU real:** 60 fps en el PC (1440, DPR 2) y ≥ 30 en un móvil de gama media, y en qué
+   escalón se queda el gobernador: `?debug` (nivel, modo, escala, fps). `?recortes=n` enseña cada escalón y
+   `?recortes=99`, la vuelta al nivel 1 (en la nube solo se ha probado así, forzada). Si el PC no llega con
+   los rayos, bajarlos a 8 en nivel 3 (`RAYOS` en `motor.js`).
+2. **El reposo a 30 fps:** que no se note al quedarse quieto (las ondas siguen) y que el primer scroll o
+   movimiento del puntero vuelva a 60 sin tirón.
+3. **iPhone y Safari:** WebGL2 con RT de media precisión (con ellos, modo físico; sin ellos, analítico, que
+   también está probado aquí con `?analitico`); `image-set()` con `type()` (Safari 17 o más; antes cae al
+   JPG de la línea anterior) y la máscara del logo del respaldo (con `-webkit-mask`; sin máscara sale el
+   logo liso, sin juntas); el DPR 3 limitado a 1,5.
+4. **Táctil de verdad:** toques, la estela del dedo y el chapoteo del scroll con la inercia de iOS y Android.
+5. **El final de noche en una pantalla OLED** y con el brillo bajo: el halo del foco sobre negro de verdad.
+6. **Batería y temperatura** en el móvil con la página abierta un rato (el reposo a 30 fps ayuda).
+7. **Lectores de pantalla reales** (VoiceOver, TalkBack): aquí solo se ha comprobado el orden del teclado y
+   que el lienzo y lo decorativo no se anuncian.
+
+**Abierto de etapas anteriores** (decisiones conscientes o detalles menores):
+
+- Las motas casi no se ven en una captura fija: se notan al moverse y dentro de los haces (`VERT_PARTICULA`).
+- La corona de la entrada queda medio tapada por el titular (la gota cae donde emerge el H1); se ve entera
+  en los toques.
+- Estrellas oscuras de 3-6 px en las cáusticas de una gota muy fuerte (cúspides de la malla plegada).
+- `ondaEn` (lo que flota en el DOM) sigue al oleaje y a las gotas, no a la estela ni al chapoteo.
+- En móvil, los anillos de más de 1 s apenas se ven en una captura fija (en movimiento se siguen).
 
 ## Créditos de código
 
@@ -436,6 +537,11 @@ copiar código:
 - Tono Khronos PBR Neutral: `NeutralToneMapping` de three.js (MIT) en el efecto de tono del núcleo, sobre
   `postprocessing` (pmndrs, Zlib); SMAA y bloom de `postprocessing` a través del núcleo.
 - Cielo: HDRI «Kloofendal 48d Partly Cloudy (Pure Sky)» de Poly Haven, CC0 (`assets/3d/CREDITOS.md`).
+- *(Etapa 4)* El foco LED del final: irradiancia de una fuente con lóbulo de coseno y la dispersión simple
+  de una fuente puntual en un medio homogéneo integrada en forma cerrada a lo largo del rayo
+  (∫ ds/r² = (atan((t − s₀)/h) + atan(s₀/h))/h), física de manual; el código es propio. Los respaldos
+  (`herramientas/respaldos.js` y `.py`) y el logo en mosaico por CSS, propios; Pillow (HPND) solo en la
+  herramienta, no en la página.
 
 ## Peticiones al coordinador
 
@@ -473,3 +579,23 @@ de la etapa 3 se cortó por el límite de uso antes de guardar nada.
 **Respuesta del coordinador (etapa 4):** hecho. Con `--no-scroll`, `qa-shot.mjs` ya no vuelve arriba para la captura
 final: `<ancho>-00.jpg` sale donde dejó la página `--eval-file` (`tools/nube/ir.js`), igual que `<ancho>-eval.jpg`
 (comprobado: diferencia 0 entre las dos). Está en la tabla de opciones de `tools/README.md`.
+
+- Etapa 4: **`tools/linkcheck.mjs` se cae** con Node 22.23 contra `python3 -m http.server` (HTTP/1.0):
+  `AssertionError assert(!this.paused)` dentro de undici, porque no se lee el cuerpo de las respuestas de
+  la propia web. Arreglo de una línea en `check()`, justo antes de `return r.status;` (línea 21):
+  `try { await r.arrayBuffer(); } catch {}`. Con esa copia (en el scratchpad, sin tocar `tools/`): 14
+  referencias del propio sitio, todas bien; 84 externas, 79 de Unsplash bien; las 3 que marca como rotas son
+  falsos positivos: los `preconnect` a `fonts.googleapis.com` y `fonts.gstatic.com` (la raíz da 404) y la
+  base `https://cdn.jsdelivr.net/npm/` de `importmap.js` (rama sin vendor; esta propuesta no la usa:
+  en file:// se queda en el nivel 1).
+- Etapa 4: **capturas del índice** (`assets/capturas/01-*.jpg`) y `compartir.jpg` con el motor nuevo. Recetas
+  en «Cómo capturar cada estado»: la portada (`?calidad=alta&t=7.3&limpio` con `esperar-3d.js`), un toque
+  con su corona (`&gota=0.16,0.75,0.42,1.1`) y el final de noche (`&ir=17440` a 1440 con `ir.js`).
+- Etapa 4: **el selector de propuestas sale en todas las hojas al imprimir** (está fijo): un
+  `@media print { … { display: none } }` en `assets/propuesta-nav.js` lo quitaría en las cinco. En la
+  propuesta 1 ya no se imprimen el enlace «Saltar al contenido» ni el hueco del logo del móvil.
+- Etapa 4: `herramientas/respaldos.js` (evaluación en la página) y `respaldos.py` (promedio del
+  supermuestreo y AVIF, WebP y JPG con Pillow) valen para cualquier propuesta con un motor que sepa
+  pintar sin texto; si interesa, pasarlas a `tools/`.
+- Etapa 4: sigue en pie **medir con GPU real** (PC y móvil con `?debug`) y probar en iPhone/Safari: lista en
+  «Pendiente».

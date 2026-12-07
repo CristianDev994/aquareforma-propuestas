@@ -1192,7 +1192,8 @@ html.visor-abierto { overflow: hidden; }
 
 /* ---------- Impresión ---------- */
 @media print {
-  .agua, .albardilla, .profundimetro, .gota-wa, .menu-movil, .orilla, .hero__pista, .hero__mosaico { display: none !important; }
+  .agua, .albardilla, .profundimetro, .gota-wa, .menu-movil, .orilla, .hero__pista, .hero__mosaico, .saltar { display: none !important; }
   .agua-sec, .agua-sec .titulo, .agua-sec h3, .agua-sec p { color: #000 !important; text-shadow: none !important; }
-  .hero { min-height: 0; padding-top: 24px; }
+  /* (la hoja impresa es estrecha: sin el hueco del logo del móvil, que no se imprime) */
+  .hero { min-height: 0; padding-top: 24px; padding-bottom: 132px; }
 }
