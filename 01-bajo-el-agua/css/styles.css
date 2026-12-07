@@ -118,10 +118,20 @@ q { quotes: '“' '”'; }
 /* Motor 3D (agua3d.js): encima del nivel 1 mientras se funde; sin fundido en capturas y movimiento reducido */
 .agua #agua-lienzo-3d { position: absolute; inset: 0; }
 .agua canvas.al-instante { transition: none; }
-/* Sin WebGL: fotograma fijo del mismo agua */
+/* Sin WebGL: un fotograma fijo del motor 3D (agua abierta a 1,4 m; herramientas/respaldos.js lo rehace),
+   en AVIF, WebP o JPG, y en vertical en las pantallas verticales. Solo se descarga si hace falta. */
 .sin-webgl .agua {
   background: url(../img/agua-estatica.jpg) center / cover no-repeat,
               radial-gradient(110% 80% at 72% 28%, #1A8DB0 0%, #0B6990 45%, #05304A 100%);
+  background-image: image-set(url(../img/agua-estatica.avif) type('image/avif'), url(../img/agua-estatica.webp) type('image/webp'), url(../img/agua-estatica.jpg) type('image/jpeg')),
+                    radial-gradient(110% 80% at 72% 28%, #1A8DB0 0%, #0B6990 45%, #05304A 100%);
+}
+@media (orientation: portrait) {
+  .sin-webgl .agua {
+    background-image: url(../img/agua-estatica-movil.jpg), radial-gradient(110% 80% at 72% 28%, #1A8DB0 0%, #0B6990 45%, #05304A 100%);
+    background-image: image-set(url(../img/agua-estatica-movil.avif) type('image/avif'), url(../img/agua-estatica-movil.webp) type('image/webp'), url(../img/agua-estatica-movil.jpg) type('image/jpeg')),
+                      radial-gradient(110% 80% at 72% 28%, #1A8DB0 0%, #0B6990 45%, #05304A 100%);
+  }
 }
 .sin-webgl .agua canvas { display: none; }
 
@@ -374,6 +384,25 @@ main:focus { outline: none; }
   .hero { padding-bottom: calc(240px + 1.26 * min(60vw, 300px)); }
   .hero__mosaico { right: auto; left: 50%; top: auto; bottom: 110px; width: min(60vw, 300px); transform: translateX(-50%); --alfa: 1; }
 }
+/* Sin WebGL, el logo del fondo lo pone el CSS: el mismo SVG de la cabecera (fácil de cambiar), con las
+   juntas del gresite encima (solo dentro de la silueta: la máscara) y apagado por el agua */
+.sin-webgl .hero__mosaico {
+  --t: 17px;
+  background: url(../../assets/logo-aquareforma.svg) center / contain no-repeat;
+  opacity: calc(.6 * var(--alfa));
+  filter: saturate(.8);
+}
+@supports ((mask-image: none) or (-webkit-mask-image: none)) {
+  .sin-webgl .hero__mosaico {
+    background:
+      linear-gradient(90deg, rgba(3, 30, 46, .6) 0 1.5px, transparent 1.5px) center / var(--t) var(--t),
+      linear-gradient(rgba(3, 30, 46, .6) 0 1.5px, transparent 1.5px) center / var(--t) var(--t),
+      url(../../assets/logo-aquareforma.svg) center / contain no-repeat;
+    -webkit-mask: url(../../assets/logo-aquareforma.svg) center / contain no-repeat;
+    mask: url(../../assets/logo-aquareforma.svg) center / contain no-repeat;
+  }
+}
+@media (max-width: 767px) { .sin-webgl .hero__mosaico { --t: 13px; } }
 
 .hero__pista {
   position: absolute; right: var(--margen); bottom: 112px; margin: 0;
@@ -1163,7 +1192,7 @@ html.visor-abierto { overflow: hidden; }
 
 /* ---------- Impresión ---------- */
 @media print {
-  .agua, .albardilla, .profundimetro, .gota-wa, .menu-movil, .orilla, .hero__pista { display: none !important; }
+  .agua, .albardilla, .profundimetro, .gota-wa, .menu-movil, .orilla, .hero__pista, .hero__mosaico { display: none !important; }
   .agua-sec, .agua-sec .titulo, .agua-sec h3, .agua-sec p { color: #000 !important; text-shadow: none !important; }
   .hero { min-height: 0; padding-top: 24px; }
 }

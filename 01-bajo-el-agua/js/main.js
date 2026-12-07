@@ -274,7 +274,8 @@
     ['.agua-sec .calle__texto', 0.1, 2],
     // Solo «aquí hay texto» (sin oscurecer): el 3D no pinta rayos detrás
     ['.hero__flota', 0, 2], ['.agua-sec .pasos', 0, 2], ['.agua-sec .zonas__calle', 0, 2], ['.agua-sec .zonas__resto', 0, 2],
-    ['.agua-sec .faq', 0, 2], ['.agua-sec .preguntas__cabeza', 0, 2], ['.agua-sec .piscinas__extras', 0, 2]
+    ['.agua-sec .faq', 0, 2], ['.agua-sec .preguntas__cabeza', 0, 2], ['.agua-sec .piscinas__extras', 0, 2],
+    ['.agua-sec .contacto__texto', 0, 2]   // (y el halo del foco del final, a menos de la mitad detrás)
   ];
   let flotantes = [];
   function medirFlotantes(sy) {

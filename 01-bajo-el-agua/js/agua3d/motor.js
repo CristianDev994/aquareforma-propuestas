@@ -25,11 +25,14 @@
    cáusticas), ?vercaus (enseña la textura de cáusticas), ?debug, ?tono=agx|neutral|aces, ?expo=1.25,
    ?vista=0.42; ajustes finos: ?simgota, ?simestela, ?simlinea (fuerza de cada impulso, 1 = la de
    serie), ?simamort, ?simvisc, ?simvel, ?simvista, ?caushondo, ?caushalo; ?recortes=n (escalones del
-   gobernador ya recortados; 99: baja al nivel 1); ?poster (para renderizar los respaldos).
+   gobernador ya recortados; 99: baja al nivel 1); ?poster (para renderizar los respaldos); ?noche=0 (sin
+   el final de noche de Contacto) o ?noche=0.8 (fijo), ?led=10 (luz del foco).
    Niveles: el gobernador del núcleo recorta, por este orden, la dispersión de las cáusticas, los rayos,
    las partículas, el bloom, la simulación (malla de cáusticas a la mitad por eje y subpasos de 1/60 s),
    la resolución (85 %, SMAA, 70 %, 55 %) y, al final, devuelve el agua al nivel 1 (agua.js). En reposo
    (main.js pinta a 30 fps) no mide: esos fotogramas no son lentos.
+   Final de Contacto: al llegar la pared del pie (el fondo del último vaso) anochece y se enciende el
+   foco LED de esa pared (su luz en el fondo y en las motas, el agua que brilla a su alrededor y la lente).
    Código propio. Créditos de las técnicas en agua3d/glsl.js y en el diario.
    ============================================================================= */
 import {
@@ -87,6 +90,10 @@ const BORDE_M = Math.max(0, Math.min(0.3, num('borde', 0.15)));
 const DOLLY = Math.max(0, num('dolly', 0.6));
 // Chapoteo contra las paredes (un tirón del scroll): el nivel sube en una y baja en la otra, y oscila
 const CHAP_A = 0.035, CHAP_T = 1.0, CHAP_TAU = 1.1;   // m por unidad de fuerza, periodo y caída (s)
+// El final de Contacto: cuando la pared del pie (el fondo del último vaso) sube por la ventana, anochece y se
+// enciende el foco LED del centro de esa pared (?noche=0 lo quita; ?noche=0.8 lo fija, para capturas)
+const NOCHE_URL = qs.has('noche') ? Math.max(0, Math.min(1, num('noche', 1))) : null;
+const LED = [0.86, 0.96, 1.0], LED_I = Math.max(0, num('led', 10));   // color (blanco frío, lineal) e irradiancia a 1 m, de frente (el sol: 4)
 const suave = (x) => { const k = Math.max(0, Math.min(1, x)); return k * k * (3 - 2 * k); };
 
 /* ───────────── Azar propio (lowbias32 de Chris Wellons, dominio público) ───────────── */
@@ -166,7 +173,8 @@ export async function crearMotor({ Agua, cal, avisarListo, quedarseEnNivel1, not
     uEspuma: { value: V4() }, uOjosZ: { value: new Float32Array(4) },
     uSombras: { value: new Float32Array(64) }, uSombrasF: { value: new Float32Array(64) }, uNumSombras: { value: 0 },
     uIntro: { value: V4() }, uIntroOla: { value: V2() }, uIntroAnillo: { value: V4() },
-    uRuidoAzul: { value: null }, uRayos: { value: V4() }
+    uRuidoAzul: { value: null }, uRayos: { value: V4() },
+    uNoche: { value: V4() }, uLed: { value: V3(LED[0] * LED_I, LED[1] * LED_I, LED[2] * LED_I) }
   };
   const un = { uEntrada: { value: null }, uTamEntrada: { value: V2(1, 1) }, uTamSalida: { value: V2(1, 1) }, uNitidez: { value: 0.65 } };
   const conSmaa = !cal.movil && cal.nivel >= 3;
@@ -253,7 +261,7 @@ export async function crearMotor({ Agua, cal, avisarListo, quedarseEnNivel1, not
           uOjosZ: u.uOjosZ, uTramos: u.uTramos, uNumTramos: u.uNumTramos, uBorde: u.uBorde, uRes: u.uRes, uPx: u.uPx,
           uSolDir: u.uSolDir, uSolRad: u.uSolRad, uSolAgua: u.uSolAgua, uSolDesv: u.uSolDesv, uAbs: u.uAbs, uLuz: u.uLuz,
           uIntro: u.uIntro, uIntroOla: u.uIntroOla, uCausTex: u.uCausTex, uCausDom: u.uCausDom,
-          uSombras: u.uSombras, uSombrasF: u.uSombrasF, uNumSombras: u.uNumSombras }
+          uSombras: u.uSombras, uSombrasF: u.uSombrasF, uNumSombras: u.uNumSombras, uNoche: u.uNoche, uLed: u.uLed, uS: u.uS }
       });
       escena.add(part.malla);
     }
@@ -615,6 +623,15 @@ export async function crearMotor({ Agua, cal, avisarListo, quedarseEnNivel1, not
     }
     u.uNumTramos.value = k;
     ojoAgua.x = cssW / 2; ojoAgua.y = cssH / 2; ojoAgua.k = (Hef + borde) / Hef;
+    // El final de Contacto (el último vaso, el del pie): anochece mientras su pared del fondo sube del borde de
+    // abajo de la ventana a la mitad; el foco está en esa pared (la vista y las motas lo comparan con su vaso)
+    const ult = mundo.tramos[mundo.tramos.length - 1];
+    let noche = 0, yPie = -1e5;
+    if (ult && ult.semB < 0 && Number.isFinite(ult.yB) && NOCHE_URL !== 0) {
+      yPie = ult.yB - sy;
+      noche = NOCHE_URL !== null ? NOCHE_URL : suave((0.98 * cssH - yPie) / (0.5 * cssH));
+    }
+    u.uNoche.value.set(noche, yPie, cssW / 2, 0);
     // La entrada (main.js): el frente que enciende el sol, su ola y el anillo de espuma de la gota
     const it = e.intro;
     if (it && Number.isFinite(it.r)) {

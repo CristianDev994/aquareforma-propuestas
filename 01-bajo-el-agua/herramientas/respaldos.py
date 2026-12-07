@@ -3,10 +3,14 @@
 convierte en las imágenes del respaldo sin WebGL (AVIF, WebP y JPG). Necesita Pillow con AVIF (≥ 11).
 
   python3 respaldos.py <report.json> <carpeta-png> [--nombre=agua-estatica --prof=0.42 --destino=img]
+                      [--ancho=780]
 
 Sin --nombre solo escribe los PNG (a tamaño CSS: el 2× se promedia por bloques de 2 × 2, que es el
-supermuestreo) para elegir. Con --nombre escribe <destino>/<nombre>.avif, .webp y .jpg del fotograma con
-ese --prof (el primero si no se da). Código propio.
+supermuestreo; con --ancho, a ese ancho, también promediando) para elegir. Con --nombre escribe
+<destino>/<nombre>.avif, .webp y .jpg del fotograma con ese --prof (el primero si no se da).
+Los de serie: el horizontal, 1600 × 1000 desde 3200 × 2000 (--widths=1600 --height=1000 --dpr=2); el
+vertical, 780 × 1688 desde 1170 × 2532 (--widths=390 --dpr=3 y --ancho=780: nítido en un móvil a 2×-3×).
+Código propio.
 """
 import base64, io, json, os, sys
 
@@ -42,9 +46,13 @@ def main():
             continue
         for im in ev.get('imagenes', []):
             png = Image.open(io.BytesIO(base64.b64decode(im['url'].split(',', 1)[1]))).convert('RGB')
-            k = max(1, round(png.width / ev['w']))
-            if k > 1:
-                png = png.reduce(k)   # media de cada bloque k × k: el supermuestreo
+            if 'ancho' in o:   # a un ancho dado: la media de lo que cae en cada píxel (filtro de caja)
+                a = int(o['ancho'])
+                png = png.resize((a, round(png.height * a / png.width)), Image.Resampling.BOX)
+            else:
+                k = max(1, round(png.width / ev['w']))
+                if k > 1:
+                    png = png.reduce(k)   # media de cada bloque k × k: el supermuestreo
             nombre = f"{ancho}-p{im['prof']}.png"
             png.save(os.path.join(carpeta, nombre))
             print('escrito', nombre, png.size)

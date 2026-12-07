@@ -81,7 +81,23 @@ Memoria entre etapas de la mejora 3D (rama `mejora-3d`). Lo escriben y lo leen l
      métodos vuelven al mismo `window.Agua`, el 3D se funde y se libera). **30 fps en reposo** (main.js:
      3 s sin scroll, puntero ni toques y la entrada acabada; `e.reposo` y los motores no miden esos
      fotogramas). `?recortes=n` deja n escalones recortados para capturarlos (99: nivel 1).
-  2. *Respaldos:* pendiente. 3. *Final LED en Contacto:* pendiente. 4. *Revisión completa:* pendiente.
+  2. *Respaldos: hecho.* `herramientas/respaldos.js` (un `--eval-file` de qa-shot) renderiza con el motor
+     3D, con `?poster` (calidad de escritorio, sin partículas ni grano) y `?t=7.3`, un vaso abierto sin
+     paredes ni texto a 1,4 m de hondo (`rfondo=0.6`, `rprof=0.42`: el contraste del texto blanco queda como
+     con la imagen de la v1), y `herramientas/respaldos.py` promedia el supermuestreo y escribe AVIF, WebP y
+     JPG: horizontal 1600 × 1000 desde 3200 × 2000 (95/120/192 KB) y vertical 780 × 1688 desde 1170 × 2532
+     (79/103/170 KB). El CSS elige formato con `image-set()` (JPG antes, para los navegadores sin él) y el
+     vertical con `(orientation: portrait)`; solo se descargan sin WebGL. El logo del respaldo no va en la
+     imagen (el fondo es fijo y el logo provisional tiene que ser fácil de cambiar): lo pinta el CSS en
+     `.hero__mosaico` con el mismo SVG de la cabecera, juntas de gresite encima y máscara con su silueta.
+     Primer pintado: el póster no se usa (ver «Decisiones»).
+  3. *Final LED en Contacto: hecho.* Cuando la pared del pie (el fondo del último vaso) sube del 98 % al 48 %
+     de la ventana, anochece en ese vaso y se enciende un foco LED en el centro de esa pared, a 45 cm bajo el
+     agua: luz del foco en el fondo y en las motas, halo por dispersión simple (integral cerrada) y la lente
+     con su aro mientras la pared se ve de lado. Ligado al scroll (también con movimiento reducido: fotograma
+     fijo de noche); sin rayos de sol ni destellos de noche, así que el final cuesta menos que un vaso de día.
+     `?noche=0` lo quita, `?noche=0.8` lo fija y `?led=10` cambia la luz. El nivel 1 no lo tiene.
+  4. *Revisión completa:* en curso.
 
 ## Hecho por etapa
 

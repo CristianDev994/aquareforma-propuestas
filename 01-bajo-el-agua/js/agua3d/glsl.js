@@ -246,6 +246,8 @@ uniform float uVistaFinas;   // peso de las ondas finas en la refracción de la 
 uniform float uGrado;        // luz que llega al fondo según el profundímetro (bajar = menos luz)
 uniform float uContraste;    // contraste de las cáusticas (más hondo, más suaves: el texto se lee mejor)
 uniform vec2  uGrano;        // grano fino: amplitud y semilla del fotograma
+uniform vec4  uNoche;        // final de Contacto: noche (0..1), y de la pared del fondo del último vaso (ventana) y x del foco (px)
+uniform vec3  uLed;          // irradiancia de un foco LED a 1 m, de frente (lineal)
 #ifdef CON_CIELO
 uniform samplerCube envMap;  // PMREM del HDR (three 0.187: cubo con mipmaps)
 #endif
@@ -396,6 +398,40 @@ vec3 causticaSol(vec2 p, float d, vec4 tr, out float sombra) {
   return 5.0 * m / (5.0 + m);
 }
 #endif
+
+// ----- El final de Contacto: anochece y se enciende el foco LED de la pared del fondo (la del pie) -----
+// uNoche: cuánto es de noche (0..1), y de esa pared en la ventana y x del foco (px; en el centro: a la escala
+// del agua, 1 m son 700-1100 px y el foco de al lado, a 1,5-2 m, cae fuera de la ventana). Es una lente de
+// 20 cm a 45 cm bajo el agua que mira al vaso (−y), con un lóbulo de coseno; uLed, su irradiancia de frente
+// a 1 m (lineal; el sol da unos 4). Óptica geométrica y dispersión simple de una fuente en un medio
+// homogéneo (integral cerrada, más abajo); código propio.
+#define LED_Z 0.45
+#define LED_R 0.10
+#define LED_SIGMA 0.035   // dispersión del agua de una piscina limpia (1/m): el halo es σ/(4π) de la luz
+vec3 posLed(float yPared) { return vec3(uNoche.z, yPared, -LED_Z * uS); }
+vec3 luzLed(vec3 P, vec3 n, float yPared) {
+  vec3 dl = posLed(yPared) - P;
+  float r = max(length(dl), LED_R * uS);
+  vec3 l = dl / r;
+  return max(l.y, 0.0) * max(dot(n, l), 0.0) * (uS * uS) / (r * r) * exp(-uAbs * r) * uLed;
+}
+// La luz del foco que el agua dispersa hacia el ojo a lo largo del rayo (de W, en la superficie, a tH):
+// ∫ ds / r² = (atan((tH − s0)/h) + atan(s0/h)) / h, con h la distancia mínima al foco (suavizada con el
+// radio de la lente: no es un punto) y s0 dónde se da; el lóbulo y la extinción, los del punto más
+// cercano. El lóbulo se mide desde un vértice 15 cm detrás de la lente (cerca de ella, el haz ya es ancho);
+// la extinción del halo, más fuerte que la del agua (1,8/m: lo deja recogido junto al foco). Por σ/(4π).
+vec3 haloLed(vec3 W, vec3 T, float tH, float yPared) {
+  vec3 L = posLed(yPared), w = W - L;
+  float s0 = -dot(w, T);
+  float h = sqrt(max(dot(w, w) - s0 * s0, 0.0) + LED_R * LED_R * uS * uS);
+  float ang = atan((tH - s0) / h) + atan(s0 / h);
+  float sc = clamp(s0, 0.0, tH);
+  vec3 C = W + sc * T;
+  float rc = length(C - L);
+  vec3 Lv = L + vec3(0.0, 0.15 * uS, 0.0);
+  float lob = clamp((Lv.y - C.y) / max(length(C - Lv), 1.0) + 0.15, 0.0, 1.0);
+  return lob * ang * (uS / h) * exp(-uAbs * (rc + sc) - 1.8 * rc / uS) * uLed * (LED_SIGMA / (4.0 * PI));
+}
 
 #ifndef LOGO_SDF
 // ----- Logo provisional dibujado a mano (respaldo si no se pudo leer el SVG de la cabecera) -----
@@ -553,6 +589,8 @@ void main() {
     vec4 q = uTramos[i], w4 = uParedes[i];
     if (pv.y >= lineaPared(pv.x, q.x, w4.x) && pv.y < lineaPared(pv.x, q.y, w4.y)) { tr = q; pa = w4; ojoY = uOjosY[i]; ojoZ = uOjosZ[i]; dentro = 1.0; }
   }
+  // El vaso del final (Contacto) se queda de noche al acabar la página (uNoche: el de la pared del pie)
+  float noche = dentro > 0.5 && abs(tr.y - uNoche.y) < 1.0 ? uNoche.x : 0.0;
   // La página (y la coronación, el DOM) está en z = uBorde; el agua, en z = 0; el ojo, ojoZ sobre la página
   vec2 E = vec2(uOjo.x, ojoY);
   float Hef = ojoZ, Hw = Hef + uBorde;
@@ -653,10 +691,30 @@ void main() {
     : (1.0 - 0.5 * exp(-max(P.y - tr.x, 0.0) / r0)) * (1.0 - 0.5 * exp(-max(tr.y - P.y, 0.0) / r0));
   Ecielo *= mix(1.0, 0.55, pared) * ao;
   Ecielo += pared * 0.10 * uSolRad * exp(-uAbs * dFondo * 1.1) * uLuz;   // rebote del fondo en las paredes
+  // De noche se va el sol (queda algo del cielo del anochecer) y alumbran los focos de la pared del fondo
+  vec3 Eled = vec3(0.0);
+  // El foco visto en su pared: distancia al centro de la lente, en radios
+  float rLed = length(vec2(P.x - uNoche.z, P.z + LED_Z * uS)) / (LED_R * uS);
+  float aaLed = fwidth(rLed) + 1e-4;
+  if (noche > 0.0) {
+    Esol *= 1.0 - noche;
+    Ecielo *= mix(1.0, 0.16, noche);
+    Eled = noche * luzLed(P, n, uNoche.y) * mix(1.0, ao, 0.6);
+  }
   vec3 V = -T;
-  vec3 colT = gr.alb / PI * (Esol * max(dot(n, Ls), 0.0) + Ecielo) + especularGGX(n, V, Ls, gr.rug, vec3(0.016)) * Esol;
-  vec3 colJ = vec3(0.40, 0.52, 0.57) / PI * (Esol * max(dot(nGeo, Ls), 0.0) * 0.8 + Ecielo) * 0.62;
+  vec3 colT = gr.alb / PI * (Esol * max(dot(n, Ls), 0.0) + Ecielo + Eled) + especularGGX(n, V, Ls, gr.rug, vec3(0.016)) * Esol;
+  vec3 colJ = vec3(0.40, 0.52, 0.57) / PI * (Esol * max(dot(nGeo, Ls), 0.0) * 0.8 + Ecielo + Eled) * 0.62;
   vec3 colP = mix(colT, colJ, gr.junta);
+  if (noche > 0.0 && pared > 0.5 && lado > 0.5 && rLed < 1.4) {
+    // La lente del foco (más viva en el centro) y su aro de acero, que coge algo de su luz; muy de canto
+    // (el ojo casi encima de la pared), las ondas la rompen en esquirlas: se apaga
+    vec3 cLed = uLed / max(uLed.b, 1e-3);
+    float lente = 1.0 - smoothstep(1.0 - aaLed, 1.0 + aaLed, rLed);
+    float aro = 1.0 - smoothstep(1.24 - aaLed, 1.24 + aaLed, rLed) - lente;
+    float vis = noche * smoothstep(0.03, 0.08, T.y);
+    colP = mix(colP, vec3(0.035, 0.04, 0.045) + 0.15 * cLed, aro * vis);
+    colP = mix(colP, cLed * (1.5 + 3.5 * (1.0 - rLed * rLed)), lente * vis);
+  }
 
   // Detrás de los textos (tipo 2 de main.js): el agua se oscurece algo (legible, al final) y no hay rayos
   // (texto), sin bordes
@@ -673,13 +731,16 @@ void main() {
 
   // 7. Camino de vuelta por el agua: absorción por canal y luz dispersada
   vec3 tv = exp(-uAbs * tH);
-  vec3 dispersa = uHondo * mix(0.32, 1.0, uLuz) * (1.0 - tv);
+  vec3 dispersa = uHondo * mix(0.32, 1.0, uLuz) * (1.0 - tv) * mix(1.0, 0.28, noche);
 #if defined(CAUS_RT) && defined(RAYOS)
-  if (uRayos.x > 0.0 && texto < 0.999) {   // los haces y las sombras en el agua (más suaves al bajar: uContraste)
-    vec3 haz = uSolRad * uSolT * uLuz * uGrado * uContraste * (1.0 - texto) * (uRayos.x / uS) * rayosSol(W, T, tH, d);
+  if (uRayos.x > 0.0 && texto < 0.999 && noche < 0.999) {   // los haces y las sombras en el agua (más suaves al bajar: uContraste)
+    vec3 haz = uSolRad * uSolT * uLuz * uGrado * uContraste * (1.0 - texto) * (1.0 - noche) * (uRayos.x / uS) * rayosSol(W, T, tH, d);
     dispersa = max(dispersa + haz, 0.4 * dispersa);
   }
 #endif
+  // De noche, el agua alrededor del foco brilla (la luz que dispersa hacia el ojo, más la azul: el agua dispersa
+  // más las longitudes de onda cortas); detrás del texto, menos
+  if (noche > 0.0) dispersa += noche * vec3(0.6, 0.86, 1.0) * (1.0 - 0.6 * texto) * haloLed(W, T, tH, uNoche.y);
   vec3 bajo = colP * tv + dispersa;
 
   // 8. Superficie: reflejo del cielo (Fresnel) y destellos del sol. Las ondas capilares (de 1-2 cm) no
@@ -700,10 +761,11 @@ void main() {
   float solSup = smoothstep(-1.0, 1.0, xcS.y - lineaPared(xcS.x, tr.x, pa.x)) * smoothstep(-1.0, 1.0, lineaPared(xcS.x, tr.y, pa.y) - xcS.y);
   float luzB = uIntro.w > 0.5 ? trasFrente(pw) : uLuz;
   vec3 brillo = punto > 0.01 ? min(especularGGX(Nf, -v, uSolDir, 0.035, vec3(0.02)) * uSolRad, vec3(7.0)) * 3.0 * punto * solSup : vec3(0.0);
-  vec3 col = mix(bajo, cielo(R, 0.05), F) + brillo * luzB;
+  // (de noche, el reflejo es el del cielo del anochecer y no hay destellos del sol)
+  vec3 col = mix(bajo, cielo(R, 0.05) * mix(vec3(1.0), vec3(0.05, 0.075, 0.16), noche), F) + brillo * luzB * (1.0 - noche);
 
   // 9. Espuma junto a las paredes, en la superficie (con el oleaje y el chapoteo)
-  vec3 luzSup = (uSolRad * uSolDir.z * solSup * luzB + PI * cielo(vec3(0.0, 0.0, 1.0), 1.0) * mix(0.32, 1.0, uLuz)) / PI;
+  vec3 luzSup = (uSolRad * uSolDir.z * solSup * luzB + PI * cielo(vec3(0.0, 0.0, 1.0), 1.0) * mix(0.32, 1.0, uLuz)) / PI * mix(1.0, 0.12, noche);
   // La gota de la entrada: un anillo de espuma y burbujas que se abre desde el impacto y se deshace
   if (uIntroAnillo.w > 0.01 && dentro > 0.5) {
     vec2 va = pw - uIntroAnillo.xy;
@@ -749,7 +811,7 @@ void main() {
     // De canto, el vidriado es un espejo: refleja el agua de delante (oscura) y algo de cielo
     float Fs = fresnelSchlick(abs(dot(vS, nT)), 0.04) * mix(0.75, 0.95, mojada);
     vec3 agua = vec3(0.010, 0.075, 0.125) * mix(0.45, 1.0, uLuz) + 0.04 * cielo(vec3(0.0, -ladoS, 0.3), 0.3);
-    col = mix(cS, agua, Fs);
+    col = mix(cS, agua, Fs) * mix(1.0, 0.14, noche);
   }
 
   // 11. Menisco: donde el agua toca la pared sube y se curva; refleja el cielo en una línea fina (de un px
@@ -758,7 +820,7 @@ void main() {
   float men = exp(-(wpx + 0.35) * (wpx + 0.35) / 0.55) * dentro;
   float menO = exp(-(wpx + 2.2) * (wpx + 2.2) / 2.0) * dentro * (1.0 - seco);
   vec3 cMen = cielo(vec3(0.0, 0.0, 1.0), 0.3);
-  cMen = mix(vec3(dot(cMen, vec3(0.3, 0.5, 0.2))), cMen, 0.5) * 0.6 + 0.1 * luzSup;
+  cMen = (mix(vec3(dot(cMen, vec3(0.3, 0.5, 0.2))), cMen, 0.5) * 0.6 + 0.1 * luzSup) * mix(1.0, 0.2, noche);
   col *= 1.0 - 0.22 * menO;
   col = mix(col, cMen, men * 0.6);
 
@@ -803,6 +865,9 @@ uniform vec3  uPartCielo;    // lo que reflejan el borde de las gotas y las burb
 uniform vec4  uSombras[16];  // lo que flota (main.js): las motas no se ven detrás del texto (tipo 2)
 uniform vec4  uSombrasF[16];
 uniform int   uNumSombras;
+uniform vec4  uNoche;        // el final de Contacto (como en la vista): de noche las alumbra el foco LED
+uniform vec3  uLed;
+uniform float uS;
 #ifdef CAUS_RT
 uniform sampler2D uCausTex;
 uniform vec4  uCausDom;
@@ -884,7 +949,8 @@ void main() {
   vec3 hS = normalize(uSolDir + vec3(0.0, 0.0, 1.0));
   vForma = vec4(tipo, semi, dot(hS.xy, a), dot(hS.xy, b));
   float luzP = max(uLuz, trasFrente(Wp.xy));   // en la entrada, el sol sale tras el frente
-  float sol = max(max(uSolRad.r, uSolRad.g), uSolRad.b) * luzP;
+  float noche = dentro > 0.5 && abs(tr.y - uNoche.y) < 1.0 ? uNoche.x : 0.0;
+  float sol = max(max(uSolRad.r, uSolRad.g), uSolRad.b) * luzP * (1.0 - noche);
   if (tipo < 0.5) {          // gota en el aire: casi transparente, el cielo en el borde y el destello
     // (en la entrada, antes de que salga el sol, brillan como la gota que cae: la luz del cielo)
     float lg = mix(0.7, 1.0, luzP);
@@ -902,6 +968,12 @@ void main() {
     if (min(min(uv.x, uv.y), min(1.0 - uv.x, 1.0 - uv.y)) > 0.0) cs = textureLod(uCausTex, uv, 1.0).g;
 #endif
     vec3 luz = uSolRad * luzP * exp(-uAbs * (d / max(-uSolAgua.z, 0.2) + d)) * cs;
+    if (noche > 0.0) {   // de noche, la luz del foco (y nada del sol): las motas brillan en su haz, sin pasar
+      vec3 dl = vec3(uNoche.z, uNoche.y, -0.45 * uS) - Wp;   // de lo que brillan al sol
+      float rl = max(length(dl), 0.1 * uS);
+      vec3 led = uLed * max(dl.y / rl, 0.0) * (uS * uS) / (rl * rl) * exp(-uAbs * (rl + d));
+      luz = mix(luz, min(led, vec3(0.8 * max(max(uSolRad.r, uSolRad.g), uSolRad.b))), noche);
+    }
     // detrás del texto, nada (con el mismo borde suave que la máscara de legibilidad de la vista)
     float tx = 0.0;
     for (int i = 0; i < 16; i++) {
@@ -913,8 +985,8 @@ void main() {
     }
     vColor = vec4(luz * 0.3 * aTipo.w * alfa * (1.0 - tx), 0.0);
   }
-  vColor.rgb *= uParticulas.x;
-  vDestello *= uParticulas.x;
+  vColor.rgb *= uParticulas.x * (tipo < 1.5 ? mix(1.0, 0.08, noche) : 1.0);   // de noche, sin cielo que reflejar
+  vDestello *= uParticulas.x * (1.0 - noche);
   vec2 css = uRes / uPx;
   gl_Position = vec4(pos.x / css.x * 2.0 - 1.0, 1.0 - pos.y / css.y * 2.0, 0.0, 1.0);
 }`;
