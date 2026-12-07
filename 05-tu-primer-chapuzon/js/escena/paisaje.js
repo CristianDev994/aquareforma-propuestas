@@ -3,17 +3,22 @@
    Terraza (muros y pretil), ladera hacia la costa con pinos, mar, sierras y casa encalada.
    ========================================================================== */
 import * as THREE from 'three';
+import { glsl } from 'aqf3d';
 import { C, GLSL_COMUN, abollar, aleatorio, clamp, lerp, ruido2, suave } from './base.js';
 
 export function crearPaisaje(S) {
   const { Z_BORDE, mat, scene, std } = S;
-  /* Terraza: muro de contención, pretil y ladera */
-  var muroIzq = new THREE.Mesh(new THREE.BoxGeometry(1, 1, 1), mat.revoco);
-  var muroCen = new THREE.Mesh(new THREE.BoxGeometry(1, 1, 1), mat.revoco);
-  var muroDer = new THREE.Mesh(new THREE.BoxGeometry(1, 1, 1), mat.revoco);
-  var pretilIzq = new THREE.Mesh(new THREE.BoxGeometry(1, 1, 1), mat.revoco);
-  var pretilDer = new THREE.Mesh(new THREE.BoxGeometry(1, 1, 1), mat.revoco);
-  [muroIzq, muroCen, muroDer, pretilIzq, pretilDer].forEach(function (m) { m.castShadow = true; m.receiveShadow = true; scene.add(m); });
+  /* Terraza: muro de contención, pretil con su albardilla (vuela 5 cm a cada lado: la raya de sombra que
+     tienen todos los muros de verdad) y ladera. El muro lleva su propia cal (mat.muro: chorretones,
+     mechinales y humedad al pie en la cara del mar). obra.js los dimensiona con el hueco del desbordante. */
+  var muroIzq = new THREE.Mesh(new THREE.BoxGeometry(1, 1, 1), mat.muro);
+  var muroCen = new THREE.Mesh(new THREE.BoxGeometry(1, 1, 1), mat.muro);
+  var muroDer = new THREE.Mesh(new THREE.BoxGeometry(1, 1, 1), mat.muro);
+  var pretilIzq = new THREE.Mesh(new THREE.BoxGeometry(1, 1, 1), mat.muro);
+  var pretilDer = new THREE.Mesh(new THREE.BoxGeometry(1, 1, 1), mat.muro);
+  var albIzq = new THREE.Mesh(new THREE.BoxGeometry(1, 1, 1), mat.revocoSombra);
+  var albDer = new THREE.Mesh(new THREE.BoxGeometry(1, 1, 1), mat.revocoSombra);
+  [muroIzq, muroCen, muroDer, pretilIzq, pretilDer, albIzq, albDer].forEach(function (m) { m.castShadow = true; m.receiveShadow = true; scene.add(m); });
   // perfil: cae deprisa junto al muro (oculto tras el pretil) y se tiende al llegar a la costa
   var alturaLadera = function (x, zr) {
     var t = clamp((zr - 1.5) / 115, 0, 1);
@@ -36,7 +41,48 @@ export function crearPaisaje(S) {
     geoLadera.setAttribute('color', new THREE.BufferAttribute(cols, 3));
     geoLadera.computeVertexNormals();
   })();
-  var laderaMar = new THREE.Mesh(geoLadera, std({ vertexColors: true, roughness: 1 }));
+  /* Monte bajo pintado sobre la ladera (se ve desde arriba y desde el mar): matas de lentisco y coscoja
+     (celdas de Worley de 1,6 m, no todas con mata) con su sombra hacia el mar, pasto seco entre ellas,
+     claros y piedras sueltas. Multiplica el color por vértice (las manchas grandes de pinar y la arena de
+     la orilla). De lejos, cuando una mata ocupa menos de dos píxeles, su tono medio (sin centelleo). */
+  var matLadera = std({ vertexColors: true, roughness: 1 });
+  matLadera.onBeforeCompile = function (sh) {
+    sh.vertexShader = sh.vertexShader
+      .replace('#include <common>', '#include <common>\nvarying vec3 vMundoL;')
+      .replace('#include <begin_vertex>', '#include <begin_vertex>\nvMundoL = (modelMatrix * vec4(transformed, 1.0)).xyz;');
+    sh.fragmentShader = sh.fragmentShader
+      .replace('#include <common>', '#include <common>\nvarying vec3 vMundoL;\n' + glsl('hash', 'ruidoValor', 'celular'))
+      .replace('#include <color_fragment>', ['#include <color_fragment>',
+        '{ vec2 pL = vMundoL.xz; float pxL = length(fwidth(pL)) * 1.6;',
+        '  float lejos = smoothstep(0.35, 1.1, pxL);',
+        '  vec3 fL = vec3(0.9);',
+        '  if (lejos < 0.999) {',
+        '    float claro = smoothstep(0.3, 0.75, ruidoValor(pL / 7.0) * 0.7 + ruidoValor(pL / 2.3) * 0.3);',
+        '    float borde = (ruidoValor(pL * 5.0) - 0.5) * 0.16 + (ruidoValor(pL * 13.0) - 0.5) * 0.08;',
+        '    vec3 cel = celular(pL / 1.5 + (ruidoValor(pL * 0.9) - 0.5) * 0.4);',
+        '    float umbral = 0.25 + 0.5 * claro, hay = step(umbral, cel.z), tam = 0.3 + 0.16 * fract(cel.z * 7.31);',
+        '    float mata = (1.0 - smoothstep(tam - 0.06, tam + 0.04, cel.x + borde)) * hay;',
+        // sombra de la mata en el suelo, hacia el mar y algo a levante, difusa
+        '    vec2 pS = pL - vec2(0.18, -0.38);',
+        '    vec3 celS = celular(pS / 1.5 + (ruidoValor(pS * 0.9) - 0.5) * 0.4);',
+        '    float tamS = 0.3 + 0.16 * fract(celS.z * 7.31);',
+        '    float sombra = (1.0 - smoothstep(tamS - 0.1, tamS + 0.16, celS.x)) * step(umbral, celS.z) * (1.0 - mata);',
+        '    vec3 celP = celular(pL / 0.5); float piedra = (1.0 - smoothstep(0.09, 0.17, celP.x + borde * 0.5)) * step(0.88, celP.z) * (1.0 - mata);',
+        // pasto seco: manchas y una trama fina de matas de hierba
+        '    float seco = ruidoValor(pL * 0.8) * 0.5 + ruidoValor(pL * 3.1) * 0.3 + ruidoValor(pL * vec2(9.0, 23.0)) * 0.2;',
+        '    vec3 d = mix(vec3(1.02, 0.98, 0.8), vec3(1.26, 1.17, 0.86), seco);',
+        // la mata: más clara arriba (copa al sol) y oscura en el borde
+        '    float copa = smoothstep(tam, 0.0, cel.x + borde * 0.5);',
+        '    vec3 verde = mix(vec3(0.26, 0.36, 0.2), vec3(0.4, 0.5, 0.27), fract(cel.z * 3.7)) * mix(0.62, 1.12, copa);',
+        '    d *= 1.0 - 0.5 * sombra;',
+        '    d = mix(d, verde, mata);',
+        '    d = mix(d, vec3(1.4, 1.36, 1.28) * (0.8 + 0.3 * ruidoValor(pL * 11.0)), piedra);',
+        '    fL = mix(d, fL, lejos);',
+        '  }',
+        '  diffuseColor.rgb *= fL; }'].join('\n'));
+  };
+  matLadera.customProgramCacheKey = function () { return 'aqf-ladera'; };
+  var laderaMar = new THREE.Mesh(geoLadera, matLadera);
   laderaMar.frustumCulled = false;
   scene.add(laderaMar);
   /* Pinos sueltos por la ladera (más abajo de lo que se ve desde el jardín) */
@@ -165,17 +211,28 @@ export function crearPaisaje(S) {
     var tejado = new THREE.ConeGeometry(0.74, 0.38, 4, 1).rotateY(Math.PI / 4).translate(0, 1.19, 0);
     var mP = new THREE.InstancedMesh(cuerpo, std({ color: '#EDE8DF', roughness: 0.9 }), N);
     var mT = new THREE.InstancedMesh(tejado, std({ color: '#A85E45', roughness: 0.85 }), N);
+    // arboleda de cada cortijo (algarrobos, olivos, eucaliptos): masas oscuras que lo asientan en la loma
+    var NA = N * 3, mA = new THREE.InstancedMesh(abollar(new THREE.IcosahedronGeometry(1, 1), 0.25, 98), std({ color: '#FFFFFF', roughness: 1 }), NA);
+    var tonosA = ['#3F5233', '#4A5C38', '#55653D'].map(function (h) { return C(h); });
     var m = new THREE.Matrix4(), q = new THREE.Quaternion(), sc = new THREE.Vector3(), pp = new THREE.Vector3(), ey = new THREE.Vector3(0, 1, 0);
-    var n = 0;
+    var n = 0, na = 0;
     for (var i = 0; i < 400 && n < N; i++) {
       var x = (r() - 0.5) * 3200, z = -230 - Math.pow(r(), 1.4) * 1500;
       if (Math.abs(x) < 160 && z > -330) continue;
       var y = alturaCampo(x, z), w = 8 + r() * 7, d = 7 + r() * 5, h = r() < 0.4 ? 6 : 3.6;
-      q.setFromAxisAngle(ey, r() * 6.28); sc.set(w, h, d); pp.set(x, y - 0.3, z);
-      m.compose(pp, q, sc); mP.setMatrixAt(n, m); mT.setMatrixAt(n, m); n++;
+      q.setFromAxisAngle(ey, r() * 6.28);
+      // el tejado a su altura; las paredes bajan 3 m bajo tierra (en ladera no queda el cubo en el aire)
+      sc.set(w, h, d); pp.set(x, y - 0.3, z); m.compose(pp, q, sc); mT.setMatrixAt(n, m);
+      sc.set(w, h + 3, d); pp.set(x, y - 3.3, z); m.compose(pp, q, sc); mP.setMatrixAt(n, m);
+      n++;
+      for (var k = 0; k < 3 && na < NA; k++) {
+        var a = r() * 6.28, dd = 9 + r() * 9, e = 2.6 + r() * 2.2, xa = x + Math.cos(a) * dd, za = z + Math.sin(a) * dd;
+        q.setFromAxisAngle(ey, r() * 6.28); sc.set(e * 1.15, e * 0.85, e); pp.set(xa, alturaCampo(xa, za) + e * 0.6, za);
+        m.compose(pp, q, sc); mA.setMatrixAt(na, m); mA.setColorAt(na, tonosA[na % 3]); na++;
+      }
     }
-    mP.count = mT.count = n;
-    [mP, mT].forEach(function (o) { o.frustumCulled = false; scene.add(o); });
+    mP.count = mT.count = n; mA.count = na;
+    [mP, mT, mA].forEach(function (o) { o.frustumCulled = false; scene.add(o); });
   })();
   crearSierra(-3200, 3200, -980, 0, 240, 13, '#738F72', '#93A889');
   crearSierra(-4200, 4200, -1950, -10, 640, 21, '#8DA3AE', '#A9BDC4');
@@ -201,10 +258,13 @@ export function crearPaisaje(S) {
       // en cada hueco: vidrio metido y carpintería (marco y montantes cada ~1,45 m)
       huecos.forEach(function (h) {
         var ancho = h[1] - h[0], alto = h[3] - h[2], xc = x0 + 0.17, zc = (h[0] + h[1]) / 2, yc = (h[2] + h[3]) / 2;
-        var vid = new THREE.Mesh(new THREE.PlaneGeometry(ancho, alto), mat.cristal); vid.rotation.y = -Math.PI / 2; vid.position.set(xc + 0.01, yc, zc); casa.add(vid);
+        var paneles = Math.max(1, Math.round(ancho / 1.45));
+        // u de 0 al número de hojas: cada hoja tiene sus visillos (mat.cristal)
+        var geoV = new THREE.PlaneGeometry(ancho, alto), uvV = geoV.attributes.uv;
+        for (var iv = 0; iv < uvV.count; iv++) uvV.setX(iv, uvV.getX(iv) * paneles);
+        var vid = new THREE.Mesh(geoV, mat.cristal); vid.rotation.y = -Math.PI / 2; vid.position.set(xc + 0.01, yc, zc); casa.add(vid);
         caja(0.07, 0.06, ancho, matCarp, xc, h[3] - 0.03, zc); caja(0.07, 0.06, ancho, matCarp, xc, h[2] + 0.03, zc);
         caja(0.07, alto, 0.06, matCarp, xc, yc, h[0] + 0.03); caja(0.07, alto, 0.06, matCarp, xc, yc, h[1] - 0.03);
-        var paneles = Math.max(1, Math.round(ancho / 1.45));
         for (var k = 1; k < paneles; k++) caja(0.09, alto, 0.05, matCarp, xc - 0.01, yc, h[0] + ancho * k / paneles);
         caja(grosor - 0.17 + 0.05, 0.04, ancho + 0.06, mat.revocoSombra, x0 + (grosor - 0.17) / 2 - 0.02, h[2] - 0.02, zc);   // alféizar
       });
@@ -225,5 +285,5 @@ export function crearPaisaje(S) {
   /* La casa queda al fondo del jardín, de cara al mar: solo se ve al mirar desde el mar */
   casa.rotation.y = Math.PI / 2;
   casa.position.set(7.5, 0, -26.5);
-  Object.assign(S, { muroIzq, muroCen, muroDer, pretilIzq, pretilDer, matSierra, mar, laderaMar, pinos, casa });
+  Object.assign(S, { muroIzq, muroCen, muroDer, pretilIzq, pretilDer, albIzq, albDer, matSierra, mar, laderaMar, pinos, casa, alturaLadera });
 }

@@ -35,7 +35,7 @@ export function crearAtrezo(S) {
       g.scene.traverse(function (o) {
         if (!o.isMesh) return;
         o.castShadow = true; o.receiveShadow = true;
-        if (ajustar && o.material) ajustar(o.material);
+        if (ajustar && o.material && !o.material.userData.ajustado) { ajustar(o.material); o.material.userData.ajustado = true; }
       });
       caja.setFromObject(g.scene);
       const c = new THREE.Group();
@@ -103,7 +103,8 @@ export function crearAtrezo(S) {
   let promesaObra = null;
   S.cargarAtrezoObra = function () {
     if (!completo) return Promise.resolve();
-    const alu = function (m) { m.metalness = 0.25; };   // aluminio mate: el IBL no sabe que está dentro de un hoyo
+    // aluminio mate: casi sin metal (el IBL no sabe que está dentro de un hoyo y la teñía del azul del cielo)
+    const alu = function (m) { m.metalness = 0.05; m.roughness = Math.max(m.roughness, 0.5); m.color.multiplyScalar(1.15); };
     return (promesaObra ||= Promise.all([cargar('pala-obra'), cargar('pico-obra'), cargar('escalera-aluminio', alu)]).then(function (ms) {
       if (ms[0]) pala.add(ms[0]);
       if (ms[1]) pico.add(ms[1]);

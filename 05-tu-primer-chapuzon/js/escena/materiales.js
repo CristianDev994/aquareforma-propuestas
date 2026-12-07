@@ -104,7 +104,8 @@ export function crearMateriales(S) {
     tierra: std({ color: '#A37E57', map: texTierra, roughness: 1 }),
     revoco: std({ color: '#F5F3EE', roughness: 0.96 }),
     revocoSombra: std({ color: '#ECE9E2', roughness: 0.96 }),
-    cristal: std({ color: '#22343C', roughness: 0.05, metalness: 0.3, emissive: C('#FFD39A'), emissiveIntensity: 0 }),
+    muro: std({ color: '#F3F0E9', roughness: 0.96 }),
+    cristal: std({ color: '#050607', roughness: 0.06, metalness: 0, emissive: C('#FFD39A'), emissiveIntensity: 0 }),
     madera: std({ color: '#9C7556', map: texTarima, roughness: 0.82 }),
     tronco: std({ color: '#7E705E', roughness: 1, flatShading: true }),
     olivo: std({ color: '#8E9D6E', roughness: 0.95 }),
@@ -144,6 +145,65 @@ export function crearMateriales(S) {
         ' diffuseColor.rgb *= 0.935 + 0.09 * c - 0.06 * (1.0 - smoothstep(-2.9, -1.2, vMundoR.y)); }');
   };
   mat.revoco.customProgramCacheKey = function () { return 'aqf-revoco'; };
+  /* Muro de contención (se ve desde el mar): la misma cal con lo que deja el tiempo en la cara que da al
+     mar; la del jardín queda limpia. Chorretones grises que nacen bajo la albardilla (vetas finas, unas
+     largas y otras cortas), mechinales de drenaje cada 2,4 m con su reguero de cal y óxido, y la franja de
+     humedad y salpicaduras al pie, donde empieza la ladera. */
+  mat.muro.onBeforeCompile = function (sh) {
+    sh.vertexShader = sh.vertexShader
+      .replace('#include <common>', '#include <common>\nvarying vec3 vMundoM; varying vec3 vNorM;')
+      .replace('#include <begin_vertex>', '#include <begin_vertex>\nvMundoM = (modelMatrix * vec4(transformed, 1.0)).xyz; vNorM = normalize(mat3(modelMatrix) * objectNormal);');
+    sh.fragmentShader = sh.fragmentShader
+      .replace('#include <common>', '#include <common>\nvarying vec3 vMundoM; varying vec3 vNorM;\n' + GLSL_COMUN)
+      .replace('#include <map_fragment>', ['#include <map_fragment>',
+        '{ vec3 pM = vMundoM; float mar = step(0.5, vNorM.z), bajo = step(pM.y, -0.05);',
+        '  vec2 q = vec2(pM.x + pM.z, pM.y);',
+        '  float c = ruido(q * vec2(0.9, 1.6)) * 0.6 + ruido(q * 4.3 + 2.0) * 0.4;',
+        '  vec3 col = diffuseColor.rgb * (0.935 + 0.09 * c);',
+        // chorretones
+        '  float vet = ruido(vec2(pM.x * 5.0, 0.5)) * 0.6 + ruido(vec2(pM.x * 19.0, 4.5)) * 0.4;',
+        '  float largo = 0.25 + 2.6 * ruido(vec2(pM.x * 0.8, 9.5)) * ruido(vec2(pM.x * 2.9, 2.5));',
+        '  float d = max(0.0, 0.47 - pM.y);',
+        '  float chorro = smoothstep(0.5, 0.78, vet + 0.08 * ruido(vec2(pM.x * 40.0, pM.y * 3.0))) * exp(-d / largo) + 0.3 * exp(-d / 0.1);',
+        // mechinales
+        '  float xm = (fract(pM.x / 2.4 + 0.5) - 0.5) * 2.4, ym = pM.y + 2.3, rm = length(vec2(xm, ym));',
+        '  float hueco = 1.0 - smoothstep(0.044, 0.052, rm), aro = 1.0 - smoothstep(0.058, 0.066, rm) - hueco;',
+        '  float reguero = (1.0 - smoothstep(0.02, 0.06 + 0.05 * clamp(-ym, 0.0, 1.0), abs(xm + 0.015 * sin(ym * 7.0)))) * step(ym, -0.04) * exp(ym / 0.75);',
+        // humedad al pie
+        '  float pie = 1.0 - smoothstep(-3.05, -2.35, pM.y + (ruido(vec2(pM.x * 1.4, 1.5)) - 0.5) * 0.4);',
+        '  col = mix(col, col * vec3(0.66, 0.65, 0.62), clamp(chorro, 0.0, 1.0) * 0.6 * mar);',
+        '  col = mix(col, vec3(0.5, 0.42, 0.32), reguero * 0.42 * mar * bajo);',
+        '  col = mix(col, col * vec3(0.62, 0.64, 0.56), pie * 0.8);',
+        '  col = mix(col, vec3(0.8, 0.8, 0.78), max(aro, 0.0) * mar * bajo);',
+        '  col = mix(col, vec3(0.03), hueco * mar * bajo);',
+        '  diffuseColor.rgb = col; }'].join('\n'));
+  };
+  mat.muro.customProgramCacheKey = function () { return 'aqf-muro'; };
+  /* Vidrio de la casa: detrás, la habitación en penumbra (el suelo algo más claro) y visillos de lino
+     recogidos a los lados de cada hoja, distintos en cada una; delante, el reflejo del cielo con el Fresnel
+     del propio material (dieléctrico pulido). De noche (bucle.js), la luz cálida de dentro, más viva tras
+     los visillos. Las UV de cada vidrio van de 0 al número de hojas en u (paisaje.js). */
+  const uDiaV = S.uDiaV = { value: 1 };
+  mat.cristal.onBeforeCompile = function (sh) {
+    sh.uniforms.uDiaV = uDiaV;
+    sh.vertexShader = sh.vertexShader
+      .replace('#include <common>', '#include <common>\nvarying vec2 vUvV;')
+      .replace('#include <begin_vertex>', '#include <begin_vertex>\nvUvV = uv;');
+    sh.fragmentShader = sh.fragmentShader
+      .replace('#include <common>', '#include <common>\nvarying vec2 vUvV; uniform float uDiaV;\n' + GLSL_COMUN)
+      .replace('#include <emissivemap_fragment>', ['#include <emissivemap_fragment>',
+        '{ float hV = floor(vUvV.x), u = fract(vUvV.x), v = vUvV.y;',
+        '  float a = azar(hV + 0.37), b = azar(hV + 5.1);',
+        '  float izq = 0.1 + 0.32 * a, der = 0.1 + 0.32 * b;',
+        '  float pl = 0.68 + 0.32 * (0.6 * sin(u * 90.0 + a * 6.0) + 0.4 * sin(u * 37.0 + 1.3));',
+        '  float vis = max(1.0 - smoothstep(izq - 0.015, izq + 0.015, u), smoothstep(1.0 - der - 0.015, 1.0 - der + 0.015, u));',
+        '  vis *= smoothstep(0.0, 0.02, v) * (1.0 - smoothstep(0.975, 1.0, v));',
+        '  vec3 dentro = mix(vec3(0.02, 0.018, 0.016), vec3(0.06, 0.052, 0.044), smoothstep(0.3, 0.0, v));',
+        '  dentro += vec3(0.028, 0.025, 0.021) * smoothstep(0.4, 0.8, v) * (0.55 + 0.45 * ruido(vec2(vUvV.x * 2.3, 1.5)));',
+        '  vec3 diaV = mix(dentro, vec3(0.42, 0.4, 0.37) * pl * mix(0.8, 1.0, v), vis * 0.88);',
+        '  totalEmissiveRadiance = diaV * uDiaV + totalEmissiveRadiance * mix(0.5, 1.0, vis) * (0.75 + 0.25 * smoothstep(0.0, 0.6, v)); }'].join('\n'));
+  };
+  mat.cristal.customProgramCacheKey = function () { return 'aqf-cristal'; };
   variarSuelo(mat.ladera, false, 0.05);
   /* Pasos de piedra encajados en el césped: sombra de contacto (oclusión) alrededor de cada piedra
      (cesped.js). jardin.js pone su sitio: centro, giro y radios de la elipse que pisa cada una. */
@@ -191,6 +251,7 @@ export function crearMateriales(S) {
     suelo: inyectarPlanar(mat.suelo, { clave: 'suelo', tam: 2.0, contraste: 0.5, rug: [0.5, 0.95], normal: 1.0 }),
     revoco: inyectarPlanar(mat.revoco, { clave: 'revoco', tam: 2.2, contraste: 0.6, rug: [0.86, 1.0], normal: 0.7 }),
     revocoSombra: inyectarPlanar(mat.revocoSombra, { clave: 'revocoSombra', tam: 2.2, contraste: 0.6, rug: [0.86, 1.0], normal: 0.7 }),
+    muro: inyectarPlanar(mat.muro, { clave: 'muro', tam: 2.2, contraste: 0.7, rug: [0.86, 1.0], normal: 0.8 }),
     madera: inyectarPlanar(mat.madera, { clave: 'madera', tam: 1.5, rug: [0.55, 0.9], normal: 1.0 }),
     tierra: inyectarPlanar(mat.tierra, { clave: 'tierra', tam: 1.3, rug: [0.85, 1.0], normal: 1.2 }),
     lona: inyectarPlanar(mat.vertices, { clave: 'lona', tam: 0.4, rug: [0.72, 0.95], normal: 0.8 }),
@@ -226,7 +287,7 @@ export function crearMateriales(S) {
         uV.uGresMedia.value = m.media; uV.uGresUsa.value = m.map && m.armMap ? 1 : 0;
         S.despertar && S.despertar();
       }),
-      pbr.cargar('revoco-blanco', '512').then((m) => { pbr.asignar(pbrU.revoco, m); pbr.asignar(pbrU.revocoSombra, m); }),
+      pbr.cargar('revoco-blanco', '512').then((m) => { pbr.asignar(pbrU.revoco, m); pbr.asignar(pbrU.revocoSombra, m); pbr.asignar(pbrU.muro, m); }),
       pbr.cargar('lona-tecnica', '512').then((m) => pbr.asignar(pbrU.lona, m)),
       pbr.cargar('madera-tecnica', '512').then((m) => pbr.asignar(pbrU.madera, m)),
       S.texturasCesped(),

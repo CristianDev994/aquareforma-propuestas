@@ -8,6 +8,7 @@
      vaso      vaso, suelos, coronación       agua      lámina, desborde, cascada, halo, flotador
      chapuzon  corona, gotas y chorro del chapuzón (GPU, función del instante del impacto)
      jardin    vegetación y mobiliario        paisaje   terraza, ladera, mar, sierras, casa
+     finca     cipreses de la linde, pinos, olivos, monte bajo de la ladera y buganvillas (muro y pérgola)
      atrezo    modelos CC0: macetones, gazanias, mesa y sillas; pala, pico y escalera de la obra
      config    estado del configurador        obra      disposición por fases (obra 0..8)
      faenas    lo que se mueve en cada fase de la obra (estacas, cordel, polvo, boquilla, mangueras)
@@ -34,6 +35,7 @@ import { crearVaso } from './vaso.js';
 import { crearAgua } from './agua.js';
 import { crearJardin } from './jardin.js';
 import { crearPaisaje } from './paisaje.js';
+import { crearFinca } from './finca.js';
 import { crearAtrezo } from './atrezo.js';
 import { crearConfig } from './config.js';
 import { crearObra } from './obra.js';
@@ -106,6 +108,7 @@ export async function iniciar() {
   crearAgua(S);
   crearJardin(S);
   crearPaisaje(S);
+  crearFinca(S);
   crearAtrezo(S);
   crearConfig(S);
   crearObra(S);

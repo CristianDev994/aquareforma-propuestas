@@ -65,6 +65,7 @@ export function crearBucle(S) {
     halo.visible = led > 0.002 && S.faseObra >= 6;
     const farol = suave(0.25, 0.9, n);
     mat.cristal.emissiveIntensity = farol * 1.4;
+    if (S.uDiaV) S.uDiaV.value = 1 - 0.85 * farol;   // la habitación tras el vidrio, con luz de día
     mat.faroLuz.emissiveIntensity = farol * 3.0;
     lucesJardin.forEach(function (l) { l.intensity = farol * 3.2; });
     if ((n > 0.5) !== esNoche) { esNoche = n > 0.5; html.classList.toggle('es-noche', esNoche); }

@@ -76,7 +76,7 @@ export function crearJardin(S) {
     return g;
   }
   /* Ciprés mediterráneo: columna densa de ramillas escamosas verde oscuro sobre un núcleo liso */
-  function crearCipres(alto, semilla) {
+  function crearCipres(alto, semilla, densidad) {
     var F = crearFollaje(semilla), r = F.rnd;
     var radio = function (t) { return 0.62 * Math.pow(Math.sin(Math.PI * Math.min(1, t * 0.98 + 0.02)), 0.75) * (1 - t * 0.35); };
     var perfil = [];
@@ -84,7 +84,7 @@ export function crearJardin(S) {
     // núcleo: el torno de siempre, más oscuro, con normales de columna
     var nucleo = new THREE.LatheGeometry(perfil, 12), np = nucleo.attributes.position, nn = nucleo.attributes.normal;
     var tmp = new THREE.Vector3();
-    var n = Math.round(2300 * kH);
+    var n = Math.round(2300 * kH * (densidad || 1));
     for (var k = 0; k < n; k++) {
       var t = Math.pow(r(), 0.9), a = r() * Math.PI * 2, rr = radio(t);
       var b = 1 + 0.25 * (Math.sin(a * 3 + t * 17 + semilla) * 0.5 + Math.sin(t * 31 - a * 2) * 0.5);
@@ -120,6 +120,8 @@ export function crearJardin(S) {
   var palmera1 = crearPalmera(S, matsPalmera, Object.assign({ alto: 6.4, curva: 0.65, semilla: 4 }, detallePalmera)); scene.add(palmera1);
   var palmera2 = crearPalmera(S, matsPalmera, Object.assign({ alto: 5.3, curva: 0.45, semilla: 8 }, detallePalmera)); palmera2.rotation.y = 0.7; scene.add(palmera2);
   var olivo = crearOlivo(15); olivo.position.set(-14.5, 0, -3.2); scene.add(olivo);
+  // para la linde de la finca y la ladera (finca.js)
+  S.arboles = { rama: rama, crearCipres: crearCipres, crearArbusto: crearArbusto, olivo: olivo, matCorteza: matCorteza, kH: kH };
   [-14, -10.8, -7.6].forEach(function (z, i) { var c = crearCipres(5.4 + (i % 3) * 0.7, 80 + i); c.position.set(-18, 0, z); c.rotation.y = i * 2.1; scene.add(c); });
   // arbustos y buganvilla junto al pretil, solo del lado del solárium (en la portada quedan lejos del titular)
   for (var ia = 0; ia < 7; ia++) {
@@ -350,6 +352,7 @@ export function crearJardin(S) {
       var fl = formaLav[k], fila = k % 2;
       var lx = pavFinal[2] + 0.75 + Math.floor(k / 2) * 0.64 + fila * 0.32 + fl.dx, lz = Z_BORDE - 0.5 - fila * 0.54 + fl.dz;
       if (obras && lx < obraRect[2] + 1.6) continue;
+      if (Math.abs(lx - (pavFinal[2] + 1.0)) < 0.8) continue;   // la buganvilla que se asoma al muro (finca.js)
       tmpQ.setFromAxisAngle(EJE_Y, fl.rot);
       tmpS.set(fl.e, fl.e, fl.e); tmpP.set(lx, -0.01, lz);
       lavanda.setMatrixAt(n++, tmpM.compose(tmpP, tmpQ, tmpS));

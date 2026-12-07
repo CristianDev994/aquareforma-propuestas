@@ -142,8 +142,12 @@ export function crearObra(S) {
     muroCen.visible = gap1 - gap0 > 0.01;
     muroCen.scale.set(Math.max(gap1 - gap0, 0.001), hCen, 0.3); muroCen.position.set((gap0 + gap1) / 2, -3.0 + hCen / 2, Z_BORDE + 0.15);
     var pretilH = 0.5;
-    pretilIzq.scale.set(150 + gap0, pretilH, 0.24); pretilIzq.position.set((-150 + gap0) / 2, pretilH / 2, Z_BORDE + 0.15);
-    pretilDer.scale.set(150 - gap1, pretilH, 0.24); pretilDer.position.set((150 + gap1) / 2, pretilH / 2, Z_BORDE + 0.15);
+    // el pretil enrasado con la cara del muro que da al mar (sin escalón a la vista) y su albardilla, que
+    // vuela 5 cm a cada lado
+    pretilIzq.scale.set(150 + gap0, pretilH, 0.24); pretilIzq.position.set((-150 + gap0) / 2, pretilH / 2, Z_BORDE + 0.18);
+    pretilDer.scale.set(150 - gap1, pretilH, 0.24); pretilDer.position.set((150 + gap1) / 2, pretilH / 2, Z_BORDE + 0.18);
+    S.albIzq.scale.set(150 + gap0, 0.06, 0.34); S.albIzq.position.set((-150 + gap0) / 2, pretilH + 0.03, Z_BORDE + 0.18);
+    S.albDer.scale.set(150 - gap1, 0.06, 0.34); S.albDer.position.set((150 + gap1) / 2, pretilH + 0.03, Z_BORDE + 0.18);
     var vd = inf * (fase >= 7 ? 1 : 0);
     desborde.visible = canal.visible = aguaCanal.visible = vd > 0.01;
     desborde.scale.set(L, 1.06, 1); desborde.position.set(0, -0.04 - 0.53, Z_BORDE + 0.31);
@@ -196,6 +200,7 @@ export function crearObra(S) {
     lucesJardin[0].position.set(esqP[0][0], 0.6, esqP[0][1]);
     lucesJardin[1].position.set(esqP[1][0], 0.6, esqP[1][1]);
     if (S.atrezo) S.atrezo.disponer(fase, S.marco, pavFinal, vm);   // macetones, gazanias y herramientas (atrezo.js)
+    if (S.finca) S.finca.disponer(fase, pavFinal);                   // buganvillas que se asoman al muro (finca.js)
 
     // caseta, bomba de calor y focos
     S.montarCaseta(fase >= 6 ? 1 : fase >= 5 ? suave(0.2, 0.95, f(5)) : 0);
