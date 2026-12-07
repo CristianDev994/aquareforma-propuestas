@@ -73,10 +73,11 @@
   if ('requestIdleCallback' in window) requestIdleCallback(arrancar, { timeout: 900 }); else setTimeout(arrancar, 120);
 
   async function iniciar() {
-    const [THREE, N, BGU, MAT, AGUA, OBRA, FICH] = await Promise.all([
+    const [THREE, N, BGU, MAT, AGUA, OBRA, FICH, PAI] = await Promise.all([
       import('three'), import('aqf3d'), import('three/addons/utils/BufferGeometryUtils.js'),
       import(new URL('maqueta-materiales.js', BASE).href), import(new URL('maqueta-agua.js', BASE).href),
-      import(new URL('maqueta-obra.js', BASE).href), import(new URL('maqueta-fichas.js', BASE).href)
+      import(new URL('maqueta-obra.js', BASE).href), import(new URL('maqueta-fichas.js', BASE).href),
+      import(new URL('maqueta-paisaje.js', BASE).href)
     ]);
     const cal = N.detectarCalidad();
     if (cal.nivel === 0) { respaldo('nivel 0'); return; }
@@ -118,7 +119,54 @@
     const renderer = new THREE.WebGLRenderer({ canvas, antialias: !conPost, alpha: false, stencil: false, powerPreference: 'high-performance' });
     renderer.setClearColor(0x0a3d5c, 1);
     renderer.shadowMap.enabled = true;
-    renderer.shadowMap.type = THREE.PCFShadowMap;   // r187: PCF con disco de Vogel; shadow.radius sí cuenta
+    /* Sombras: en escritorio (nivel ≥ 2), PCSS: penumbra que crece con la distancia entre lo que tapa y lo que
+       recibe (Fernando, «Percentage-Closer Soft Shadows», NVIDIA 2005), sobre el mapa de profundidad sin
+       comparar de BasicShadowMap (se cambia su getShadow del ShaderChunk, ver más abajo); en móvil y nivel 1,
+       el PCF de r187 (disco de Vogel) con mapa de 1024. */
+    const conPCSS = nivel >= 2 && !movil;
+    renderer.shadowMap.type = conPCSS ? THREE.BasicShadowMap : THREE.PCFShadowMap;
+    if (conPCSS) {
+      const BASICA = `if ( frustumTest ) {
+				float depth = texture2D( shadowMap, shadowCoord.xy ).r;
+				#ifdef USE_REVERSED_DEPTH_BUFFER
+					shadow = step( depth, shadowCoord.z );
+				#else
+					shadow = step( shadowCoord.z, depth );
+				#endif
+			}`;
+      const chunk = THREE.ShaderChunk.shadowmap_pars_fragment;
+      if (chunk.split(BASICA).length === 2) {
+        // shadowRadius trae K: texels de penumbra por unidad de profundidad (orientarLuz). Profundidad del
+        // receptor corregida con el plano del receptor (Isidoro, «Shadow Mapping: GPU-based Tips and
+        // Techniques», GDC 2006): las derivadas se toman antes de cualquier rama. Muestras en disco de Vogel
+        // (espiral de ángulo áureo, Vogel 1979) giradas con ruido de gradiente entrelazado (Jimenez, SIGGRAPH
+        // 2014). Código propio.
+        THREE.ShaderChunk.shadowmap_pars_fragment = chunk.replace(BASICA, `vec3 aqfDx = dFdx( shadowCoord.xyz ), aqfDy = dFdy( shadowCoord.xyz );
+			float aqfDet = aqfDx.x * aqfDy.y - aqfDx.y * aqfDy.x;
+			vec2 aqfG = abs( aqfDet ) > 1e-14 ? vec2( aqfDy.y * aqfDx.z - aqfDx.y * aqfDy.z, aqfDx.x * aqfDy.z - aqfDy.x * aqfDx.z ) / aqfDet : vec2( 0.0 );
+			vec2 aqfTx = 1.0 / shadowMapSize;
+			aqfG = clamp( aqfG * aqfTx, vec2( -4e-4 ), vec2( 4e-4 ) ) / aqfTx;
+			if ( frustumTest ) {
+				float aqfPhi = fract( 52.9829189 * fract( dot( gl_FragCoord.xy, vec2( 0.06711056, 0.00583715 ) ) ) ) * 6.2831853;
+				float zb = 0.0, nb = 0.0;
+				for ( int i = 0; i < 16; i ++ ) {
+					float a = float( i ) * 2.39996323 + aqfPhi;
+					vec2 o = vec2( cos( a ), sin( a ) ) * sqrt( ( float( i ) + 0.5 ) / 16.0 ) * 10.0 * aqfTx;
+					float d = texture2D( shadowMap, shadowCoord.xy + o ).r;
+					if ( d < shadowCoord.z + dot( aqfG, o ) ) { zb += d; nb += 1.0; }
+				}
+				if ( nb > 0.0 ) {
+					float pen = clamp( ( shadowCoord.z - zb / nb ) * shadowRadius, 0.9, 14.0 ), s = 0.0;
+					for ( int i = 0; i < 24; i ++ ) {
+						float a = float( i ) * 2.39996323 + aqfPhi + 1.3;
+						vec2 o = vec2( cos( a ), sin( a ) ) * sqrt( ( float( i ) + 0.5 ) / 24.0 ) * pen * aqfTx;
+						s += step( shadowCoord.z + dot( aqfG, o ), texture2D( shadowMap, shadowCoord.xy + o ).r );
+					}
+					shadow = s / 24.0;
+				}
+			}`);
+      }
+    }
     renderer.shadowMap.autoUpdate = false;           // solo se rehace cuando cambia la obra (sombrasSucias)
     renderer.localClippingEnabled = true;
     const TONOS3 = { neutral: THREE.NeutralToneMapping, agx: THREE.AgXToneMapping };
@@ -610,7 +658,7 @@
     /* ───────── Terreno: aparece la parcela (tierra de obra) y después el mundo alrededor ─────────
        Opaco y con su propio frente de aparición (discard por distancia a la parcela, con un borde cian):
        así recibe tono, AO, sombras y niebla sin transparencias. */
-    const GLSL_TERRENO = N.glsl('fbm', 'ruidoValor') + `
+    const GLSL_TERRENO = N.glsl('fbm', 'ruidoValor') + PAI.GLSL_CAMPO + `
       // Distancia con signo a un rectángulo centrado (fórmula clásica de distancias con signo)
       float sdCaja(vec2 p, vec2 b) { vec2 q = abs(p) - b; return length(max(q, 0.0)) + min(max(q.x, q.y), 0.0); }
       // Albedos de tierra seca de secano (0,2-0,35); «mpp»: metros por píxel, para apagar el grano fino
@@ -622,6 +670,17 @@
         vec3 fuera = mix(vec3(0.36, 0.31, 0.25), vec3(0.38, 0.335, 0.24), smoothstep(-0.2, 0.35, n1));   // caliza → pasto seco
         fuera = mix(fuera, vec3(0.34, 0.255, 0.19), smoothstep(0.3, 0.65, -n1) * 0.5);                      // vetas rojizas
         fuera *= 0.9 + 0.12 * smoothstep(-0.4, 0.4, n2);                                                     // claros y sombras suaves
+        // Bancales (js/maqueta-paisaje.js): con olivar, tierra labrada más rojiza con surcos en el marco; en
+        // barbecho, pasto seco más claro. El camino: tierra pisada clara con dos rodadas y hierba en medio.
+        float olivar = bancalOlivar(p) * smoothstep(4.0, 9.0, dParcela);
+        float surco = 0.5 + 0.5 * cos(p.x * 6.2832 / 1.75);
+        vec3 labrada = vec3(0.33, 0.255, 0.19) * (0.92 + 0.14 * surco * (1.0 - smoothstep(0.08, 0.3, mpp)));
+        vec3 barbecho = vec3(0.43, 0.385, 0.27) * (0.9 + 0.2 * ruidoValor(p * 0.9));
+        fuera = mix(fuera, mix(barbecho, labrada, olivar), 0.55 * smoothstep(2.0, 7.0, dParcela));
+        float cD = caminoD(p), camino = 1.0 - smoothstep(1.35, 1.9, cD);
+        float rodada = smoothstep(0.32, 0.1, abs(cD - 0.72)) * (1.0 - smoothstep(0.1, 0.4, mpp));
+        vec3 pisada = vec3(0.47, 0.42, 0.34) * (1.0 - 0.13 * rodada) * mix(1.0, 0.86, smoothstep(0.25, 0.05, cD));
+        fuera = mix(fuera, pisada, camino);
         return mix(tierraObra * (0.88 + 0.24 * fino), fuera * (0.86 + 0.28 * fino), smoothstep(0.0, 2.5, dParcela));
       }`;
     const uTerr = { uRev: { value: -10 }, uRimA: { value: 0 }, uRim: { value: C('#1eb8c9').multiplyScalar(1.3 / exposicion) } };
@@ -645,11 +704,8 @@
   diffuseColor.rgb *= mix(1.0, clamp(1.0 + 0.5 * (aqfDet - 1.0), 0.6, 1.45), aqfCerca);`)
         .replace('#include <emissivemap_fragment>', '#include <emissivemap_fragment>\n  totalEmissiveRadiance += uRim * uRimA * (1.0 - smoothstep(0.0, aqfFw.y * 1.6 + 0.02, uRev - aqfD));');
     };
-    const tShape = new THREE.Shape();
-    tShape.moveTo(-2200, -2200); tShape.lineTo(2200, -2200); tShape.lineTo(2200, 2200); tShape.lineTo(-2200, 2200); tShape.closePath();
-    const hueco = new THREE.Path(); hueco.moveTo(CX0, -CZ0); hueco.lineTo(CX0, -CZ1); hueco.lineTo(CX1, -CZ1); hueco.lineTo(CX1, -CZ0); hueco.closePath();
-    tShape.holes.push(hueco);
-    const terrGeo = new THREE.ShapeGeometry(tShape); terrGeo.rotateX(-Math.PI / 2);
+    // La parcela, llana con el hueco del vaso, y alrededor el relieve del campo (js/maqueta-paisaje.js)
+    const terrGeo = PAI.geometriaTerreno([CX0, CX1, CZ0, CZ1]);
     const terreno = new THREE.Mesh(terrGeo, matTerreno);
     terreno.position.y = -0.03; terreno.receiveShadow = true; terreno.visible = false;
     scene.add(terreno);
@@ -839,31 +895,26 @@
     }
     const juntos = [];   // rótulos de ficha visibles en el fotograma (para separarlos si se pisan)
 
-    /* ───────── Árboles (olivos y cipreses), aparecen al final (la etapa 2 los rehace) ───────── */
-    const treeGroups = [];
-    const matTronco = new THREE.MeshStandardMaterial({ color: '#5e5043', roughness: 1 });
-    const matCopa = new THREE.MeshStandardMaterial({ color: '#7f9470', roughness: 1, flatShading: true });
-    const matCipres = new THREE.MeshStandardMaterial({ color: '#4d6a4a', roughness: 1, flatShading: true });
-    TREES.forEach(([x, z, r, tipo], i) => {
-      const g = new THREE.Group(); g.position.set(x, 0, z);
-      if (tipo === 'olivo') {
-        const tr = new THREE.Mesh(new THREE.CylinderGeometry(0.09, 0.15, 1.5, 7).translate(0, 0.75, 0), matTronco);
-        const cp = new THREE.Mesh(new THREE.IcosahedronGeometry(r, 1).scale(1, 0.72, 1).translate(0, 1.9, 0), matCopa);
-        tr.castShadow = cp.castShadow = true; g.add(tr, cp);
-      } else {
-        const cp = new THREE.Mesh(new THREE.ConeGeometry(r, 5.2, 9).translate(0, 2.9, 0), matCipres);
-        cp.castShadow = true; g.add(cp);
-      }
-      g.traverse((o) => o.layers.enable(2));
-      g.scale.setScalar(0.001); g.visible = false; g.userData.i = i; treeGroups.push(g); scene.add(g);
-    });
+    /* ───────── Paisaje (js/maqueta-paisaje.js): olivos y cipreses de la parcela (se plantan al final, uno
+       detrás de otro), lavanda y buganvilla del jardín, y fuera el olivar, las matas y las piedras ───────── */
+    const PA = PAI.crearPaisaje({ U: M.U, uRev: uTerr.uRev, nivel, movil, conPost, arboles: TREES, renderer });
+    const treeGroups = PA.arboles;
+    treeGroups.forEach((g) => scene.add(g));
+    scene.add(PA.jardin, PA.fuera);
 
     /* ───────── Sol, sombras e iluminación de entorno ───────── */
     const sun = new THREE.DirectionalLight('#fff3df', 9);
     sun.castShadow = true;
-    let tamSombra = nivel >= 3 ? 2048 : nivel === 2 && !movil ? 2048 : 1024;
+    let tamSombra = movil ? 1024 : nivel >= 2 ? 2048 : 1024;
     sun.shadow.mapSize.set(tamSombra, tamSombra);
     sun.shadow.bias = -0.00025; sun.shadow.normalBias = 0.025; sun.shadow.radius = nivel >= 3 ? 3 : 2;
+    // PCSS: tamaño aparente del sol para la penumbra (tan ≈ 1,1°: el disco más el halo de la calima)
+    const TAN_SOL = 0.02;
+    const ajustarPenumbra = () => {
+      if (!conPCSS) return;
+      const c = sun.shadow.camera;
+      sun.shadow.radius = (c.far - c.near) * TAN_SOL / ((c.right - c.left) / tamSombra);
+    };
     scene.add(sun, sun.target);
     const _v = new V3();
     // Sol en una dirección dada y cámara de sombras ajustada a la parcela vista desde el sol
@@ -882,6 +933,7 @@
       }
       Object.assign(cam, { left: x0 - 0.5, right: x1 + 0.5, bottom: y0 - 0.5, top: y1 + 0.5, near: Math.max(0.5, -z1 - 2), far: -z0 + 60 });
       cam.updateProjectionMatrix();
+      ajustarPenumbra();
       sombrasSucias = true;
     }
     let sombrasSucias = true;
@@ -1189,15 +1241,36 @@
        el agua para la ficha de la piscina. */
     const solBase = { dir: new V3(-14, 24, 13).normalize(), color: new THREE.Color('#fff3df'), intens: 9 };
     const dirSol = new V3(), TINTE_TARDE = new THREE.Color(1, 0.8, 0.62);
-    let claveSol = -1;
-    function solDeTarde(k) {
-      k = horaId === 'dia' ? Math.round(k * 240) / 240 : 0;
-      if (k === claveSol) return;
-      claveSol = k;
-      const b = solBase.dir, el = lerp(Math.asin(b.y), deg(21), k), az = Math.atan2(b.z, b.x) + deg(30) * k;
+    /* Durante la obra, el sol en time-lapse: un solo arco de la mañana a la tarde, sin contar días (no hay
+       noches): sale por levante con el replanteo, pasa por el sur mientras sube la estructura y llega al sol
+       medido en el HDR cuando aparece el cielo, con los exteriores. Clave en el centro de cada fase:
+       [fase, azimut (°, convenio atan2(z, x) de three: 0 levante, 90 sur), elevación (°)]. */
+    const ARCO_SOL = [['replanteo', 22, 21], ['excavacion', 38, 33], ['ferralla', 54, 44], ['gunitado', 70, 52], ['estructura', 88, 57],
+      ['cerramientos', 104, 56], ['revoco', 117, 53], ['carpinteria', 128, 50]];
+    let arcoAz = null, arcoEl = null, claveSol = '';
+    function arcoSol() {
+      const b = solBase.dir, xs = [0], az = [ARCO_SOL[0][1] - 6], el = [ARCO_SOL[0][2] - 4];
+      for (const [id, a, e] of ARCO_SOL) { xs.push(en(id, 0.5)); az.push(a); el.push(e); }
+      xs.push(F.exteriores.t); az.push(THREE.MathUtils.radToDeg(Math.atan2(b.z, b.x))); el.push(THREE.MathUtils.radToDeg(Math.asin(b.y)));
+      arcoAz = monotona(xs, az); arcoEl = monotona(xs, el);
+    }
+    // Sol del instante t y de la tarde k (0..1): más bajo, más cálido y algo más débil (más aire que cruzar)
+    function solDe(t, k) {
+      const dia = horaId === 'dia';
+      k = dia ? Math.round(k * 240) / 240 : 0;
+      const tq = dia ? Math.round(Math.min(t, F.exteriores.t) * 1500) / 1500 : 1;
+      const clave = tq + '|' + k;
+      if (clave === claveSol) return;
+      claveSol = clave;
+      if (!arcoAz) arcoSol();
+      const b = solBase.dir;
+      let el = Math.asin(b.y), az = Math.atan2(b.z, b.x);
+      if (dia && tq < F.exteriores.t) { el = deg(arcoEl(tq)); az = deg(arcoAz(tq)); }
+      el = lerp(el, deg(21), k); az += deg(30) * k;
       dirSol.set(Math.cos(el) * Math.cos(az), Math.sin(el), Math.cos(el) * Math.sin(az));
-      sun.color.copy(solBase.color).lerp(tmpCol.copy(solBase.color).multiply(TINTE_TARDE), k);
-      sun.intensity = solBase.intens * lerp(1, 0.82, k);
+      const bajo = dia ? (1 - sm(deg(16), deg(44), el)) * (1 - k) : 0;
+      sun.color.copy(solBase.color).lerp(tmpCol.copy(solBase.color).multiply(TINTE_TARDE), Math.max(k, 0.75 * bajo));
+      sun.intensity = solBase.intens * lerp(1, 0.82, k) * (1 - 0.2 * bajo);
       orientarLuz(dirSol);
     }
 
@@ -1279,21 +1352,24 @@
       lamina.u.uTurb.value = 0.9 * bulle; lamina.u.uEspuma.value = 0.6 * bulle;
       lamina.u.uTiempo.value = rm ? 7.3 : reloj.t;
 
-      // Árboles: se plantan uno detrás de otro (la etapa 4 cambia el sistema; esta interfaz se queda)
+      // Árboles: se plantan uno detrás de otro; la lavanda y la buganvilla, a la vez que los últimos
       treeGroups.forEach((g) => {
         const k = easeOut(clamp((v.arboles - g.userData.i * 0.06) / 0.52, 0, 1));
         vis(g, k > 0.002); g.scale.setScalar(Math.max(0.002, k));
       });
+      const kJ = easeOut(clamp((v.arboles - 0.3) / 0.7, 0, 1));
+      vis(PA.jardin, kJ > 0.002); PA.jardin.scale.set(1, Math.max(0.002, kJ), 1);
+      PA.actualizar({ tiempo: rm ? 7.3 : reloj.t });
 
       // Terreno: la parcela (tierra de obra) con el replanteo; el mundo alrededor, con los acabados
       const kParcela = v.parcela, kMundo = v.mundo;
       uTerr.uRev.value = lerp(-9.3, 0, kParcela) + (kMundo > 0 ? 13 * (Math.pow(140, kMundo) - 1) : 0);
       uTerr.uRimA.value = sm(0, 0.06, kParcela) * (1 - sm(0.85, 1, kParcela)) + sm(0, 0.06, kMundo) * (1 - sm(0.85, 1, kMundo));
       vis(terreno, kParcela > 0.001); vis(tapaHueco, kParcela > 0.001 && v.excav <= 0.0005);
-      vis(lomas, kMundo > 0.97);
+      vis(lomas, kMundo > 0.97); vis(PA.fuera, kMundo > 0.001);
       const sky = AQF.cielo ? AQF.cielo(t) : sm(F.exteriores.t, F.terminado.t, t);   // el mismo --sky de main.js
       fondoMat.uniforms.uSky.value = sky;
-      solDeTarde(v.tarde);
+      solDe(t, v.tarde);
 
       /* Líneas del plano: lo que falta por construir de cada grupo (por encima de su nivel) es plano y brilla;
          lo construido, trazo fino de maqueta que se apaga al final. Las cotas se van con el replanteo. */
@@ -1406,7 +1482,8 @@
       const moviendo = Math.abs(target - tCur) > 0.0004 || kTilt < 1 || plot < 1 || iExt < 1 || Math.abs(uThT - uTh) > 0.01 || kFmov || !!camDe
         || Math.abs(cx - vx) > 0.001 || Math.abs(cy - vy) > 0.001 || !!drag;
       primera = false;
-      const animado = !rm && !N.congelado && (water.visible || v.gunitaChorro > 0.01 || t < F.replanteo.t);
+      // (con árboles, el viento: a 30 fps en reposo, como el agua)
+      const animado = !rm && !N.congelado && (water.visible || v.gunitaChorro > 0.01 || t < F.replanteo.t || treeGroups[0].visible || PA.fuera.visible);
       return { moviendo, animado, rm, annA: annA * iGrid, plot: uPlot.uPlot.value, band, bandY, rect };
     }
 
@@ -1588,7 +1665,7 @@
         function dpr125(r) { fijarDpr(r ? Math.min(cal.dpr, 1.25) : Math.min(cal.dpr, 1.5)); },
         function sombras(r) {
           tamSombra = r ? Math.max(512, tamSombra / 2) : tamSombra * 2;
-          sun.shadow.mapSize.set(tamSombra, tamSombra);
+          sun.shadow.mapSize.set(tamSombra, tamSombra); ajustarPenumbra();
           if (sun.shadow.map) { sun.shadow.map.dispose(); sun.shadow.map = null; }
           sombrasSucias = true;
         },
@@ -1683,8 +1760,10 @@
     stage.classList.add('is-3d');
     pedir();
     // Texturas CC0 de los materiales (512 px, ≈ 1,1 MB), ya con el primer fotograma en pantalla
-    MAT.cargarTexturas(M, renderer, { movil }).catch((e) => { if (N.depurar) console.info('Maqueta 3D: materiales sin texturas', e); })
-      .then(() => { texturasListas = true; claveReflejo = ''; pedir(); });
+    Promise.all([
+      MAT.cargarTexturas(M, renderer, { movil }).catch((e) => { if (N.depurar) console.info('Maqueta 3D: materiales sin texturas', e); }),
+      PA.cargar().catch((e) => { if (N.depurar) console.info('Maqueta 3D: paisaje sin texturas', e); })
+    ]).then(() => { texturasListas = true; claveReflejo = ''; sombrasSucias = true; pedir(); });
 
     // Cielo HDR (IBL, sol medido y fondo). Si falla, se quedan el entorno y el cielo de respaldo.
     pCielo.then((cielo) => {
@@ -1694,7 +1773,7 @@
       const intens = sol.difuso ? hora.solVelado : Math.max(sol.intensidad, 3) * factorSol;
       sun.color.copy(sol.color); sun.intensity = intens;
       orientarLuz(dir);
-      solBase.dir.copy(dir); solBase.color.copy(sol.color); solBase.intens = intens; claveSol = -1;
+      solBase.dir.copy(dir); solBase.color.copy(sol.color); solBase.intens = intens; claveSol = ''; arcoAz = null;
       const rt = entornoConSuelo(cielo.equirect, intens * Math.max(0, dir.y), sol.color);
       if (envActual) envActual.dispose();
       envActual = rt;
@@ -1713,7 +1792,7 @@
 
     if (N.depurar) {
       AQF.maqueta3d = {
-        THREE, renderer, scene, capa, camera, cal, sun, gob, M, lamina, corte, reflejo, obra, LT, vT, FASES, get post() { return post; },
+        THREE, renderer, scene, capa, camera, cal, sun, gob, M, lamina, corte, reflejo, obra, paisaje: PA, LT, vT, FASES, get post() { return post; },
         info: () => ({ llamadas: renderer.info.render.calls, triangulos: renderer.info.render.triangles,
           programas: renderer.info.programs ? renderer.info.programs.length : 0, ...renderer.info.memory, dpr: dprActual, nivel })
       };

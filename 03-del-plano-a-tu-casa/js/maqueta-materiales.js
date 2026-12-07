@@ -229,8 +229,9 @@ export function crearMateriales(datos) {
   float aqfVar = 1.0 + 0.55 * (lumi(texture(uTCol, aqfUv).rgb) / 0.658 - 1.0);
   aqfVar *= 1.0 + 0.05 * (ruidoValor(vAqfP * 0.45) - 0.5);
   aqfVar *= 1.0 - 0.07 * (1.0 - smoothstep(0.03, 0.5, vAqfP.y)) * (1.0 - abs(aqfN.y));
-  float aqfF = 0.6 * (1.0 - clamp(vAqfP.y / 7.2, 0.0, 1.0)) + 0.4 * clamp((vAqfP.x - 0.45 * vAqfP.z + 12.0) / 19.0, 0.0, 1.0)
-    + 0.035 * fbm(vAqfP * 1.7, 3);
+  // (tope 0,97: el pie de la tapia de levante pasaba de 1 y se quedaba en ladrillo con la obra terminada)
+  float aqfF = min(0.6 * (1.0 - clamp(vAqfP.y / 7.2, 0.0, 1.0)) + 0.4 * clamp((vAqfP.x - 0.45 * vAqfP.z + 12.0) / 19.0, 0.0, 1.0)
+    + 0.035 * fbm(vAqfP * 1.7, 3), 0.97);
   float aqfE = smoothstep(aqfF - 0.006, aqfF + 0.006, uAcab.x);
   float aqfR = smoothstep(aqfF - 0.006, aqfF + 0.006, uAcab.y);
   float aqfHum = clamp(aqfE * (1.0 - smoothstep(0.0, 0.08, uAcab.x - aqfF)) * (1.0 - aqfR)
