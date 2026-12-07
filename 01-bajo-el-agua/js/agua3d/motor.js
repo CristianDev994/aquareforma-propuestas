@@ -24,7 +24,12 @@
    (resolución de la piscina, para ver el pase de nitidez), ?grano=0.035, ?disp=0|1 (dispersión de las
    cáusticas), ?vercaus (enseña la textura de cáusticas), ?debug, ?tono=agx|neutral|aces, ?expo=1.25,
    ?vista=0.42; ajustes finos: ?simgota, ?simestela, ?simlinea (fuerza de cada impulso, 1 = la de
-   serie), ?simamort, ?simvisc, ?simvel, ?simvista, ?caushondo, ?caushalo.
+   serie), ?simamort, ?simvisc, ?simvel, ?simvista, ?caushondo, ?caushalo; ?recortes=n (escalones del
+   gobernador ya recortados; 99: baja al nivel 1).
+   Niveles: el gobernador del núcleo recorta, por este orden, la dispersión de las cáusticas, los rayos,
+   las partículas, el bloom, la simulación (malla de cáusticas a la mitad por eje y subpasos de 1/60 s),
+   la resolución (85 %, SMAA, 70 %, 55 %) y, al final, devuelve el agua al nivel 1 (agua.js). En reposo
+   (main.js pinta a 30 fps) no mide: esos fotogramas no son lentos.
    Código propio. Créditos de las técnicas en agua3d/glsl.js y en el diario.
    ============================================================================= */
 import {
@@ -65,6 +70,9 @@ const PARTICULAS = num('particulas', 1) > 0;   // ?particulas=0: sin motas, burb
 const GRANO = num('grano', 0.035);  // grano fino: ±1,75 % de la luz, distinto en cada fotograma
 const ESCALA_URL = num('escala', 0);
 const SIM_VISTA = num('simvista', 1);   // peso de la simulación en la refracción de la vista
+// ?recortes=n (pruebas): los n primeros escalones del gobernador ya recortados al tomar el relevo (con un
+// número mayor que los escalones, baja hasta el nivel 1)
+const RECORTES_URL = Math.max(0, Math.round(num('recortes', 0)));
 // Borrosidad de las cáusticas en el fondo: el disco del sol (0,53°, 0,4° dentro del agua) da 0,007 px por
 // px de profundidad; con algo de turbidez, 0,009. Más un halo ancho (la luz dispersada hacia delante).
 const CAUS_BASE = 1.0, CAUS_HONDO = num('caushondo', 0.009), CAUS_HALO = num('caushalo', 0.3);
@@ -118,9 +126,10 @@ export async function crearMotor({ Agua, cal, avisarListo, quedarseEnNivel1, not
 
   let renderer = null, post = null, cielo = null, material = null, matNitidez = null, geo = null;
   let sim = null, caus = null, campo = null, rtEscena = null, pantalla = null, fisico = false, part = null;
-  let errorSombreador = null;
+  let errorSombreador = null, liberado = false;
   const escena = new Scene(), escenaRT = new Scene(), camara = new OrthographicCamera(-1, 1, 1, -1, 0, 1);
   const limpiar = () => {
+    liberado = true;   // la pérdida de contexto que provoca forceContextLoss no es un fallo
     const pasos = [() => post && post.liberar(), () => sim && sim.liberar(), () => caus && caus.liberar(), () => part && part.liberar(),
       () => campo && campo.liberar(), () => rtEscena && rtEscena.dispose(), () => material && material.dispose(),
       () => matNitidez && matNitidez.dispose(), () => geo && geo.dispose(), () => cielo && cielo.liberar(),
@@ -397,11 +406,13 @@ export async function crearMotor({ Agua, cal, avisarListo, quedarseEnNivel1, not
   const gotasUrl = listaUrl('gota'), estelaUrl = listaUrl('estela'), chapoteoUrl = listaUrl('chapoteo');
   let gotasUrlPuestas = !(gotasUrl.length || estelaUrl.length || chapoteoUrl.length);
 
-  /* ----- Gobernador: primero lo que menos se nota (dispersión, bloom), luego la resolución ----- */
+  /* ----- Gobernador: primero lo que menos se nota, luego la resolución y, al final, el nivel 1 ----- */
   const recortado = {};
-  // Orden del plan: dispersión → rayos → partículas → bloom → escala (con el SMAA antes de bajar del 85 %)
+  // Orden del plan: dispersión → rayos → partículas → bloom → simulación → escala (85 %, SMAA, 70 %, 55 %)
+  // → nivel 1. Cada escalón solo si existe en este equipo.
   const escalones = [].concat(conDisp ? ['dispersion'] : [], u.uRuidoAzul.value ? ['rayos'] : [], part ? ['particulas'] : [],
-    ['bloom', 'res85'], conSmaa ? ['smaa'] : [], ['res70', 'res55']);
+    ['bloom'], fisico ? ['simulacion'] : [], ['res85'], conSmaa ? ['smaa'] : [], ['res70', 'res55'],
+    nivel1.recuperar ? ['nivel1'] : []);
   const gob = new N.Gobernador({
     escalones, presupuestoMs: cal.movil ? 1000 / 30 : 1000 / 60,
     alCambiar(ev) {
@@ -409,6 +420,8 @@ export async function crearMotor({ Agua, cal, avisarListo, quedarseEnNivel1, not
       if (ev.nombre === 'dispersion') caus.ponerDispersion(!ev.recortado);
       else if (ev.nombre === 'bloom' || ev.nombre === 'smaa') post.activar(ev.nombre, !ev.recortado);
       else if (ev.nombre === 'rayos' || ev.nombre === 'particulas') { /* se miran en cada fotograma */ }
+      else if (ev.nombre === 'simulacion') { caus.ponerLigera(ev.recortado); sim.ponerLigera(ev.recortado); }
+      else if (ev.nombre === 'nivel1') { if (ev.recortado) bajarANivel1('gobernador (p90 ' + Math.round(ev.p90) + ' ms)'); }
       else {
         escala = recortado.res55 ? 0.55 : recortado.res70 ? 0.7 : recortado.res85 ? 0.85 : 1;
         if (fisico) escalaSucia = true; else tamSucio = true;
@@ -477,7 +490,8 @@ export async function crearMotor({ Agua, cal, avisarListo, quedarseEnNivel1, not
   }
 
   /* ----- Fotograma ----- */
-  let fotogramas = 0, ultimoMs = 0, fundiendo = false, oleaje = 0, ultimoSy = null, vivo = true;
+  let fotogramas = 0, ultimoMs = 0, fundiendo = false, oleaje = 0, ultimoSy = null, vivo = true, eraReposo = false;
+  let listoPendiente = null;   // aviso de «listo» que espera a que se vean los recortes de ?recortes=
   let tAnterior = null, tDesfase = 0, tcUltimo = null;   // Agua.ahora() da la vuelta cada hora: las ondas no deben saltar
   const frameViejo = Agua.frame;
   const TAU = 2 * Math.PI;
@@ -662,11 +676,15 @@ export async function crearMotor({ Agua, cal, avisarListo, quedarseEnNivel1, not
     post.render(1 / 60);
     fotogramas++;
     if (fundiendo) frameViejo(e);
+    // El gobernador mide la duración de los fotogramas en marcha; los de reposo (30 fps a propósito) y el
+    // primero tras ellos no cuentan
     if (e.medir && e.ahoraMs) {
-      if (ultimoMs) gob.registrar(e.ahoraMs - ultimoMs, e.ahoraMs);
+      if (ultimoMs && !e.reposo && !eraReposo) gob.registrar(e.ahoraMs - ultimoMs, e.ahoraMs);
       ultimoMs = e.ahoraMs;
     }
+    eraReposo = !!e.reposo;
     if (fotogramas === 1) primerFotograma();
+    if (listoPendiente && fotogramas >= listoPendiente.en) { avisarListo(listoPendiente.estado); listoPendiente = null; }
     if (panel) panel.cuadro(e);
   }
 
@@ -680,7 +698,11 @@ export async function crearMotor({ Agua, cal, avisarListo, quedarseEnNivel1, not
       fundiendo = false;
       viejo.style.display = 'none';
       nivel1.soltar();
-      avisarListo(estadoListo);
+      if (!RECORTES_URL) { avisarListo(estadoListo); return; }
+      // Pruebas: los escalones pedidos, y el aviso cuando ya se ven (o cuando el nivel 1 ha vuelto)
+      for (let i = 0; i < RECORTES_URL; i++) gob.bajar(performance.now());
+      estadoListo.recortes = escalones.slice(0, gob.recortes);
+      if (!bajando) listoPendiente = { estado: estadoListo, en: fotogramas + 2 };
     };
     if (alInstante) { lienzo.classList.add('al-instante', 'lista'); terminar(); return; }
     fundiendo = true;
@@ -701,16 +723,63 @@ export async function crearMotor({ Agua, cal, avisarListo, quedarseEnNivel1, not
 
   lienzo.addEventListener('webglcontextlost', (ev) => {
     ev.preventDefault();
+    if (liberado || !vivo) return;   // la que provoca el propio motor al liberarse (fallo o vuelta al nivel 1)
     Agua.ok = false;
     raiz.classList.add('sin-webgl');
   });
   lienzo.addEventListener('webglcontextrestored', () => {
+    if (liberado || !vivo) return;
     Agua.ok = true;
     raiz.classList.remove('sin-webgl');
     tamSucio = true;
     simW = 0;
     if (Agua.pedirMedida) Agua.pedirMedida();
   });
+
+  /* ----- Último escalón: el agua vuelve al nivel 1 (el equipo no llega ni con lo mínimo) -----
+     El nivel 1 recupera su contexto (lo había soltado con la extensión WEBGL_lose_context) y rehace su
+     programa; cuando está, sus métodos vuelven a window.Agua (el mismo objeto), el 3D se funde encima de
+     él con su último fotograma y se libera. Si el contexto no vuelve, el 3D sigue con lo mínimo. */
+  let bajando = false;
+  function bajarANivel1(motivo) {
+    if (bajando || !vivo) return;
+    if (fundiendo) { setTimeout(() => bajarANivel1(motivo), 400); return; }   // primero, que acabe el relevo
+    bajando = true;
+    nota('vuelta al nivel 1:', motivo);
+    const e1 = nivel1.estado();
+    if (e1.gotas && e1.gotas.length === gotas.length) e1.gotas.set(gotas);   // las ondas vivas siguen
+    viejo.style.display = '';
+    let cancelada = false;
+    const tope = setTimeout(() => {   // si el contexto no vuelve en 3 s, sigue el 3D con lo mínimo
+      cancelada = true;
+      viejo.style.display = 'none';
+      nota('el nivel 1 no ha vuelto: sigue el 3D con lo mínimo');
+      if (RECORTES_URL) avisarListo({ nivel: cal.nivel, bajada: 'sin contexto' });
+    }, 3000);
+    nivel1.recuperar((ok) => {
+      if (cancelada) { if (ok) nivel1.soltar(); return; }   // llegó tarde: se vuelve a soltar
+      clearTimeout(tope);
+      if (!ok || !vivo) {
+        viejo.style.display = 'none';
+        nota('el nivel 1 no ha vuelto: sigue el 3D con lo mínimo');
+        if (RECORTES_URL) avisarListo({ nivel: cal.nivel, bajada: 'sin contexto' });
+        return;
+      }
+      vivo = false;
+      Object.keys(previos).forEach((k) => { Agua[k] = previos[k]; });
+      delete Agua.estela;
+      raiz.classList.remove('agua-3d');
+      Agua._nivel3 = null;
+      Agua._bajada = { motivo, recortes: escalones.slice(0, gob.recortes) };
+      gob.liberar();
+      removeEventListener('resize', marcar);
+      const soltar3d = () => limpiar();
+      if (alInstante) { lienzo.style.display = 'none'; soltar3d(); }
+      else { lienzo.classList.remove('lista'); setTimeout(soltar3d, 1250); }   // se funde con su último fotograma
+      if (Agua.pedirMedida) Agua.pedirMedida();
+      if (RECORTES_URL) requestAnimationFrame(() => requestAnimationFrame(() => avisarListo({ nivel: 1, bajada: Agua._bajada })));
+    });
+  }
 
   /* ----- Panel de depuración (?debug) ----- */
   let panel = null;
@@ -728,7 +797,8 @@ export async function crearMotor({ Agua, cal, avisarListo, quedarseEnNivel1, not
         const si = sim ? sim.info() : null, ci = caus ? caus.info() : null;
         caja.textContent = 'agua3d · nivel ' + cal.nivel + ' · ' + (fisico ? 'físico' : 'analítico') + ' · ' + TONO + ' · expo ' + EXPO +
           '\n' + Math.round(cssW) + '×' + Math.round(cssH) + ' · dpr ' + cal.dpr.toFixed(2) + ' · escala ' + (rtEscena ? (u.uRes.value.x / bufW).toFixed(2) : '1') +
-          ' · ' + (gob.fps ? gob.fps.toFixed(0) + ' fps' : '…') + ' · recortes ' + gob.recortes +
+          ' · ' + (gob.fps ? gob.fps.toFixed(0) + ' fps' : '…') + (e.reposo ? ' (reposo: 30)' : '') +
+          '\nrecortes ' + gob.recortes + '/' + escalones.length + (gob.recortes ? ' (' + escalones.slice(0, gob.recortes).join(', ') + ')' : '') +
           '\nS ' + S.toFixed(0) + ' px/m · ojo ' + H.toFixed(0) + ' px · vasos ' + u.uNumTramos.value +
           (si ? '\nsim ' + si.nx + '×' + si.ny + ' (' + si.dx + ' px) · pasos ' + si.ultimoPasos + ' · cola ' + si.pendientes : '') +
           (ci ? '\ncáusticas ' + ci.rt + ' · malla ' + ci.malla + ' · paso ' + ci.paso + ' px · ' + ci.pasadas + ' pasada(s)' : '') +
@@ -800,7 +870,7 @@ export async function crearMotor({ Agua, cal, avisarListo, quedarseEnNivel1, not
     },
     mundo: ponerMundo,
     redimensionar() { tamSucio = true; return true; },
-    reiniciarMedida() { ultimoMs = 0; syC = null; gob.ignorar(); },
+    reiniciarMedida() { ultimoMs = 0; syC = null; eraReposo = false; gob.ignorar(); },
     captura(e, tipo, calidad) { frame(e); return lienzo.toDataURL(tipo || 'image/jpeg', calidad || 0.86); }
   };
 
@@ -841,7 +911,8 @@ export async function crearMotor({ Agua, cal, avisarListo, quedarseEnNivel1, not
         info: () => ({ fotogramas, scroll: ultimoScroll, S, H, vasos: mundo.tramos.slice(), modo: fisico ? 'fisico' : 'analitico',
           dpr: cal.dpr, escala: rtEscena ? +(u.uRes.value.x / bufW).toFixed(3) : 1, smaa: conSmaa, dispersion: conDisp,
           logo: campo ? 'svg' : 'a mano', sim: sim ? sim.info() : null, causticas: caus ? caus.info() : null,
-          uLogo: u.uLogo.value.toArray().map((v) => +v.toFixed(1)), sombras: u.uNumSombras.value, particulas: part ? part.info() : null }),
+          uLogo: u.uLogo.value.toArray().map((v) => +v.toFixed(1)), sombras: u.uNumSombras.value, particulas: part ? part.info() : null,
+          gobernador: { escalones: escalones.slice(), recortes: escalones.slice(0, gob.recortes), p90: +gob.p90.toFixed(1), fps: +gob.fps.toFixed(1) } }),
         simEstadistica: () => (sim && depurar ? sim.estadistica() : null)
       };
       gob.ignorar();

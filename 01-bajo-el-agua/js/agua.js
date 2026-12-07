@@ -454,11 +454,12 @@ void main() {
       móvil), el logo sale algo más arriba (d0) para pasar por el hueco a medio camino y no quedar
       lejos de él ni al empezar ni al centrarlo. El motor 3D usa el mismo d0 (agua3d/motor.js). */
   var reducidoLogo = window.matchMedia ? matchMedia('(prefers-reduced-motion: reduce)') : { matches: false };
-  Agua.logo = function (cx, cyPagina, alto, opacidad) {
+  function ponerLogo(cx, cyPagina, alto, opacidad) {
     logo = [cx, cyPagina, alto, opacidad];
     var d0 = reducidoLogo.matches ? 0 : 0.2 * Math.max(0, cyPagina - window.innerHeight / 2);
     gl.uniform4f(u.uLogo, cx, cyPagina - d0, alto, opacidad);
-  };
+  }
+  Agua.logo = ponerLogo;
 
   /**
    * Pinta un fotograma.
@@ -512,7 +513,8 @@ void main() {
       lienzo.classList.add('lista');
       raiz.classList.add('agua-lista');
     }
-    if (e.medir && !calidadFija) adaptarResolucion(e.ahoraMs);
+    // Los fotogramas de reposo (main.js pinta a 30 fps cuando no pasa nada) no cuentan: no son lentos
+    if (e.medir && !calidadFija) { if (e.reposo) ultimoT = 0; else adaptarResolucion(e.ahoraMs); }
   };
 
   // Resolución dinámica: si el equipo va justo, bajamos un poco la resolución del agua.
@@ -554,33 +556,57 @@ void main() {
   Agua.mundo = function () {};
 
   /* Lo que el motor 3D necesita para tomar el relevo sin saltos: las gotas vivas, el logo y el contexto
-     (para liberarlo cuando termine el fundido). */
+     (para liberarlo cuando termine el fundido) y, si el gobernador del 3D llega al final (el equipo no
+     puede ni con lo mínimo), recuperar este nivel: el contexto se pidió perder con la extensión, así
+     que se puede pedir de vuelta (restoreContext) y se rehace el programa. */
+  var perder = null, alRecuperar = null, avisada = false;   // avisada: ya llegó el aviso de la pérdida
+  // El navegador solo deja pedir el contexto de vuelta después de despachar ese aviso (con preventDefault)
+  function pedirVuelta() {
+    setTimeout(function () {
+      try { perder.restoreContext(); } catch (err) { var f = alRecuperar; alRecuperar = null; if (f) f(false); }
+    }, 0);
+  }
   Agua._nivel1 = {
     lienzo: lienzo, gl: gl,
     estado: function () { return { gotas: gotas, gotaSig: gotaSig, fuerteSig: fuerteSig, logo: logo.slice() }; },
     soltar: function () {       // libera el contexto WebGL1 (el 3D ya ha tomado el relevo)
       relevado = true;
-      var ext = gl.getExtension('WEBGL_lose_context');
-      if (ext) ext.loseContext();
+      perder = perder || gl.getExtension('WEBGL_lose_context');   // con el contexto perdido ya no se puede pedir
+      if (perder && !gl.isContextLost()) perder.loseContext();
+    },
+    /** Vuelve a pintar este nivel (el 3D se retira). listo(ok) cuando el contexto está de vuelta. */
+    recuperar: function (listo) {
+      if (!perder || !gl.isContextLost()) { listo(!gl.isContextLost()); return; }
+      alRecuperar = listo;
+      if (avisada) pedirVuelta();   // si no, en cuanto llegue el aviso de la pérdida
     }
   };
   var relevado = false;
 
   lienzo.addEventListener('webglcontextlost', function (ev) {
     ev.preventDefault();
-    if (relevado) return;       // pérdida provocada al dar el relevo al 3D: no es un fallo
+    avisada = true;
+    if (relevado) {             // pérdida provocada al dar el relevo al 3D: no es un fallo
+      if (alRecuperar) pedirVuelta();
+      return;
+    }
     Agua.ok = false;
     raiz.classList.add('sin-webgl');
   });
   lienzo.addEventListener('webglcontextrestored', function () {
+    avisada = false;
+    relevado = false;
+    var ok = false;
     try {
       preparar();
       redimensionar(true);
       gotasSucias = true;
-      Agua.logo(logo[0], logo[1], logo[2], logo[3]);
+      ponerLogo(logo[0], logo[1], logo[2], logo[3]);
       Agua.ok = true;
       raiz.classList.remove('sin-webgl');
+      ok = true;
     } catch (err) { /* se queda la imagen fija */ }
+    if (alRecuperar) { var f = alRecuperar; alRecuperar = null; f(ok); }
   });
 
   redimensionar(true);

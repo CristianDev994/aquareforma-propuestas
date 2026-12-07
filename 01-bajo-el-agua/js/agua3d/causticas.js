@@ -52,6 +52,19 @@ export function crearCausticas(renderer, { texels, vertices, aspecto = 1, disper
   const geo = new BufferGeometry();
   geo.setAttribute('position', new BufferAttribute(pos, 3));
   geo.setIndex(new BufferAttribute(idx, 1));
+  // Malla ligera (escalón «simulación» del gobernador): la misma rejilla saltando un vértice de cada dos
+  // en cada eje, con los mismos vértices (¼ de triángulos y de vértices que se transforman). La luz de cada
+  // triángulo es su razón de áreas, así que la red de cáusticas sale igual, solo más gruesa.
+  const lx = Math.floor((mx - 1) / 2), ly = Math.floor((my - 1) / 2);
+  const idxL = mx * my > 65535 ? new Uint32Array(lx * ly * 6) : new Uint16Array(lx * ly * 6);
+  for (let j = 0, k = 0; j < ly; j++) for (let i = 0; i < lx; i++) {
+    const a = 2 * j * mx + 2 * i, b = a + 2, c = a + 2 * mx, d = c + 2;
+    idxL[k++] = a; idxL[k++] = b; idxL[k++] = d; idxL[k++] = a; idxL[k++] = d; idxL[k++] = c;
+  }
+  const geoL = new BufferGeometry();
+  geoL.setAttribute('position', geo.getAttribute('position'));
+  geoL.setIndex(new BufferAttribute(idxL, 1));
+  let ligera = false;
 
   const propios = { uDomC: { value: new Vector4(0, 0, 1, 1) }, uAreaTexel: { value: 1 } };
   const defines = sim ? { SIM: 1 } : {};
@@ -82,6 +95,10 @@ export function crearCausticas(renderer, { texels, vertices, aspecto = 1, disper
     mallas.forEach((m, i) => { m.visible = conDispersion ? i > 0 : i === 0; });
   }
   ponerDispersion(dispersion);
+  function ponerLigera(si) {
+    ligera = !!si;
+    mallas.forEach((m) => { m.geometry = ligera ? geoL : geo; });
+  }
   const cam = new OrthographicCamera(-1, 1, 1, -1, 0, 1);
   const negro = new Color(0, 0, 0), guardado = new Color();
   let dom = [0, 0, 1, 1], paso = 1;
@@ -133,10 +150,13 @@ export function crearCausticas(renderer, { texels, vertices, aspecto = 1, disper
     get dominio() { return dom; },
     /** px de fondo por texel (media de los dos ejes) */
     get pxTexel() { return Math.sqrt((dom[2] / rtW) * (dom[3] / rtH)); },
-    ponerDispersion,
+    ponerDispersion, ponerLigera,
     /** Compila los programas antes del primer fotograma. */
     compilar() { mallas.forEach((m) => { m.visible = true; }); renderer.compile(escena, cam); ponerDispersion(conDispersion); },
-    info() { return { rt: rtW + '×' + rtH, malla: mx + '×' + my, paso: +paso.toFixed(2), pasadas: conDispersion ? 3 : 1 }; },
-    liberar() { rt.dispose(); geo.dispose(); materiales.forEach((m) => m.dispose()); }
+    info() {
+      return { rt: rtW + '×' + rtH, malla: ligera ? (lx + 1) + '×' + (ly + 1) + ' (ligera)' : mx + '×' + my, paso: +paso.toFixed(2),
+        pasadas: conDispersion ? 3 : 1 };
+    },
+    liberar() { rt.dispose(); geo.dispose(); geoL.dispose(); materiales.forEach((m) => m.dispose()); }
   };
 }

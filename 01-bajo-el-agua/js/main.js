@@ -389,6 +389,15 @@
   let rafId = 0;
   let medidaPendiente = true;
   let aguaVisible = true;
+  // 30 fps en reposo: si en 3 s no ha habido scroll, puntero ni toques (y la entrada ha acabado), el agua
+  // sigue viva pero se pinta un fotograma cada ~33 ms (uno de cada dos a 60 Hz, a cualquier frecuencia de
+  // pantalla). Los motores no miden esos fotogramas (e.reposo): no son lentos, son a propósito.
+  const REPOSO_MS = 3000;
+  let actividadMs = 0;          // performance.now() de lo último que movió el agua o la página
+  let ultimoPintado = 0;
+  let ultimoRaf = 0;
+  let intervaloRaf = 1000 / 60; // lo que tarda el navegador entre cuadros (media)
+  const actividad = () => { actividadMs = performance.now(); };
   let oleaje = 0;
   let ultimoSy = scrollActual();
   let ultimoMs = 0;
@@ -468,7 +477,7 @@
     mapa.setAttribute('scale', escalaRefraccion.toFixed(2));
   }
 
-  function pintar(t, sy, ms, vivo) {
+  function pintar(t, sy, ms, vivo, reposo) {
     if (vivo) {
       const dt = ultimoMs ? limitar((ms - ultimoMs) / 1000, 0.001, 0.1) : 0.016;
       const vel = Math.abs(sy - ultimoSy) / dt;           // px/s
@@ -501,6 +510,7 @@
         intro: vivo ? frenteIntro(sy) : null,
         orillas: lista,
         medir: vivo,
+        reposo: !!reposo,
         ahoraMs: ms
       });
     }
@@ -518,17 +528,22 @@
       return;
     }
     if (aguaVisible) {
-      pintar(ahora(), sy, ms, true);
+      if (ultimoRaf) intervaloRaf += (Math.min(100, ms - ultimoRaf) - intervaloRaf) * 0.1;
+      ultimoRaf = ms;
+      const reposo = intro === 'hecho' && T_CONGELADO === null && oleaje < 0.05 && ms - actividadMs > REPOSO_MS;
+      if (reposo && ms - ultimoPintado + intervaloRaf / 2 < 1000 / 30) { pedirCuadro(); return; }
+      ultimoPintado = ms;
+      pintar(ahora(), sy, ms, true, reposo);
       pedirCuadro();
-    }
+    } else ultimoRaf = 0;
   }
   function pedirCuadro() { if (!rafId) rafId = requestAnimationFrame(cuadro); }
   function programarMedida() { medidaPendiente = true; pedirCuadro(); }
   // El motor 3D (agua3d.js) pide una medida nueva cuando toma el relevo (mundo, logo y tamaño)
   Agua.pedirMedida = programarMedida;
 
-  window.addEventListener('scroll', () => { enMarcha(); pedirCuadro(); }, { passive: true });
-  window.addEventListener('resize', programarMedida);
+  window.addEventListener('scroll', () => { enMarcha(); actividad(); pedirCuadro(); }, { passive: true });
+  window.addEventListener('resize', () => { actividad(); programarMedida(); });
   window.addEventListener('load', programarMedida);
   if (document.fonts && document.fonts.ready) document.fonts.ready.then(programarMedida);
   if ('ResizeObserver' in window) new ResizeObserver(programarMedida).observe(document.body);
@@ -657,6 +672,7 @@
 
   window.addEventListener('pointerdown', (e) => {
     if (!Agua.ok || reducido.matches || !e.isPrimary || !sobreAgua(e.target)) return;
+    actividad();
     Agua.gota(e.clientX, e.clientY, e.pointerType === 'mouse' ? 1.1 : 0.95);
     ultimaGota = { x: e.clientX, y: e.clientY, ms: e.timeStamp };
     pedirCuadro();
@@ -664,6 +680,7 @@
 
   window.addEventListener('pointermove', (e) => {
     if (!Agua.ok || reducido.matches || !e.isPrimary) return;
+    actividad();
     // Con el motor 3D (superficie simulada), el puntero deja una estela continua; sin él, gotas sueltas
     if (Agua.estela) {
       if (sobreAgua(e.target)) Agua.estela(e.clientX, e.clientY, e.timeStamp);

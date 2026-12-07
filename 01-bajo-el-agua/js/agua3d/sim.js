@@ -123,6 +123,8 @@ export function crearSimulacion(renderer, { celdas = 65536, maxPasos = 4, congel
   const pendientes = [];       // impulsos por aplicar (en vivo)
   const historial = [];        // todos los impulsos (con el tiempo congelado, para reconstruir)
   let reconstruir = false, rebobinarA = null;
+  // Paso en vivo: 1/120 s; el escalón «simulación» del gobernador lo dobla (Courant ≈ 0,56 < 1/√2, estable)
+  let dtVivo = DT_SIM;
 
   function crearRT() {
     return new WebGLRenderTarget(nx, ny, { type: HalfFloatType, format: RGBAFormat, depthBuffer: false, stencilBuffer: false,
@@ -232,13 +234,14 @@ export function crearSimulacion(renderer, { celdas = 65536, maxPasos = 4, congel
     } else {
       if (tSim === null) tSim = tc;
       let tope = maxPasos;
-      if (rebobinarA !== null) { tSim = Math.max(rebobinarA - DT_SIM * 0.5, tc - 3); rebobinarA = null; tope = 400; }
-      if (tc - tSim > tope * DT_SIM + 0.05) tSim = tc - tope * DT_SIM;   // muy atrás (pestaña oculta, equipo lento): se salta
+      const dt = dtVivo;
+      if (rebobinarA !== null) { tSim = Math.max(rebobinarA - dt * 0.5, tc - 3); rebobinarA = null; tope = Math.round(400 * DT_SIM / dt); }
+      if (tc - tSim > tope * dt + 0.05) tSim = tc - tope * dt;   // muy atrás (pestaña oculta, equipo lento): se salta
       pendientes.sort((a, b) => a.t0 - b.t0);
-      while (tSim + DT_SIM <= tc + 1e-6 && n < tope) {
+      while (tSim + dt <= tc + 1e-6 && n < tope) {
         const lote = [];
-        while (pendientes.length && pendientes[0].t0 < tSim + DT_SIM && lote.length < MAX_IMP) lote.push(pendientes.shift());
-        paso(DT_SIM, desp, lote); desp = 0; tSim += DT_SIM; n++;
+        while (pendientes.length && pendientes[0].t0 < tSim + dt && lote.length < MAX_IMP) lote.push(pendientes.shift());
+        paso(dt, desp, lote); desp = 0; tSim += dt; n++;
       }
     }
     if (n === 0 && desp) paso(0, desp, []);   // solo desplazar (scroll sin tiempo: congelado)
@@ -262,7 +265,9 @@ export function crearSimulacion(renderer, { celdas = 65536, maxPasos = 4, congel
     },
     /** En vivo: vuelve atrás hasta t (s) para reproducir impulsos del pasado (las gotas del nivel 1). */
     rebobinar(t) { if (!congelado) rebobinarA = rebobinarA === null ? t : Math.min(rebobinarA, t); },
-    info() { return { nx, ny, dx: +dx.toFixed(2), pasos: pasosHechos, ultimoPasos, pendientes: pendientes.length, historial: historial.length }; },
+    /** Escalón «simulación» del gobernador: subpasos de 1/60 s en vez de 1/120 (la mitad de pases). */
+    ponerLigera(si) { dtVivo = si ? 2 * DT_SIM : DT_SIM; },
+    info() { return { nx, ny, dx: +dx.toFixed(2), paso: +(dtVivo * 1000).toFixed(1), pasos: pasosHechos, ultimoPasos, pendientes: pendientes.length, historial: historial.length }; },
     /** Solo para las pruebas (?debug): lee la textura (lento) y resume la altura y la pendiente. */
     estadistica() {
       if (!rtA) return null;
