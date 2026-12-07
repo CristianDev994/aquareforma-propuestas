@@ -383,7 +383,7 @@ function crearVentana(datos, U, clip) {
     // rebote del sol que entra por los vanos en suelo y paredes claras (≈ 4 % de su irradiancia)
     float prof = abs(dot(h - o, nVid));
     float cara = n.y > 0.5 ? 1.0 : n.y < -0.5 ? 0.6 : 0.75 + 0.25 * max(dot(n, nVid), 0.0);
-    vec3 cieloDentro = mix(vec3(lumi(uIrrCielo)), uIrrCielo, 0.45) * vec3(1.05, 1.0, 0.93);   // rebota en suelo y paredes cálidos
+    vec3 cieloDentro = mix(vec3(dot(uIrrCielo, vec3(0.2126, 0.7152, 0.0722))), uIrrCielo, 0.45) * vec3(1.05, 1.0, 0.93);   // rebota en suelo y paredes cálidos
     vec3 E = (cieloDentro * 0.35 * (0.35 + 0.65 * exp(-prof / 3.0)) + uSolCol * max(uSolDir.y, 0.0) * 0.05) * cara;
     // Rincones: más oscuros junto a las aristas de la sala
     vec3 dd = min(h - b0, b1 - h) + abs(n) * 9.0;
