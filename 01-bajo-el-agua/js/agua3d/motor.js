@@ -19,9 +19,12 @@
    Sin esas texturas: modo analítico (oleaje, gotas y cáusticas en fórmulas, como en la etapa 1).
 
    Parámetros de prueba: ?t=7.3 (congela el tiempo), ?gota=edad[,x,y[,fuerza]][;…] (gotas que ya
-   cayeron; x, y en px de la ventana, o en fracción si ≤ 1), ?analitico, ?escala=0.7 (resolución de
-   la piscina, para ver el pase de nitidez), ?grano=0.035, ?disp=0|1 (dispersión de las cáusticas),
-   ?debug, ?tono=agx|neutral|aces, ?expo=1.25, ?vista=0.42.
+   cayeron; x, y en px de la ventana, o en fracción si ≤ 1), ?estela=edad,x0,y0,x1,y1[,duración] (un
+   trazo del puntero), ?chapoteo=edad[,fuerza] (un frenazo del scroll), ?analitico, ?escala=0.7
+   (resolución de la piscina, para ver el pase de nitidez), ?grano=0.035, ?disp=0|1 (dispersión de las
+   cáusticas), ?vercaus (enseña la textura de cáusticas), ?debug, ?tono=agx|neutral|aces, ?expo=1.25,
+   ?vista=0.42; ajustes finos: ?simgota, ?simestela, ?simlinea (fuerza de cada impulso, 1 = la de
+   serie), ?simamort, ?simvisc, ?simvel, ?simvista, ?caushondo, ?caushalo.
    Código propio. Créditos de las técnicas en agua3d/glsl.js y en el diario.
    ============================================================================= */
 import {

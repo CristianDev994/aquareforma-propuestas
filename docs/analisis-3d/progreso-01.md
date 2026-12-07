@@ -6,14 +6,19 @@ Memoria entre etapas de la mejora 3D (rama `mejora-3d`). Lo escriben y lo leen l
 
 ## Estado y siguiente paso
 
-- **Etapa 1 de 4 (base, piscina trazada y óptica): terminada.** El motor nuevo `js/agua3d.js` (three 0.187 +
-  núcleo `aqf3d`) toma el relevo del nivel 1 en los equipos de nivel ≥ 2 y pinta una piscina trazada por
-  píxel con perspectiva real, paredes, fondo en pendiente, gresite de vidrio, cáusticas analíticas, sombra
-  de los bordes, cielo HDR y destellos del sol. El nivel 1 (`js/agua.js`) ya no lleva código no comercial.
-- **Siguiente paso (etapa 2, materiales y agua):** superficie viva (simulación de altura en GPU con estela
-  del puntero y chapoteo del scroll) que alimente también las cáusticas; logo por SDF desde los `path` del
-  SVG (hoy es el puerto del logo en teselas del nivel 1 y la refracción lo deforma); orillas con quiebro de
-  refracción, menisco y espuma. Ver «Pendiente».
+- **Etapa 1 de 4 (base, piscina trazada y óptica): terminada.**
+- **Etapa 2 de 4 (superficie viva, cáusticas físicas, logo y posproceso): terminada.** En los equipos que
+  pueden pintar en texturas de media precisión (casi todos con WebGL2), el motor está en **modo físico**:
+  la superficie es una simulación de ondas en la GPU (gotas, estela continua del puntero y chapoteo del
+  scroll) sumada al oleaje analítico; las cáusticas salen de una malla de la superficie que refracta el sol
+  y se proyecta en el fondo y en las paredes (razón de áreas, técnica de «WebGL Water»); el logo del fondo es
+  un campo de distancias generado desde el SVG de la cabecera, con teselas finas y cortadas en el contorno;
+  el posproceso suma bloom, SMAA (escritorio) y grano, y la escala dinámica pasa por un pase de nitidez
+  propio. Sin esas texturas: **modo analítico** (lo de la etapa 1, con el logo nuevo).
+- **Siguiente paso (etapa 3):** las orillas (pared en perspectiva bajo cada línea con quiebro de refracción,
+  menisco con `ola()` y espuma con el `oleaje`), la intro con anillo de cáustica real (ya basta con un
+  impulso de la simulación), rayos de luz que lean la textura de cáusticas, partículas (burbujas, motas) y
+  sombras de lo que flota (`Agua.sombras`). Ver «Pendiente».
 
 ## Hecho por etapa
 
@@ -34,16 +39,16 @@ Memoria entre etapas de la mejora 3D (rama `mejora-3d`). Lo escriben y lo leen l
   - Ganchos para el motor nuevo: `Agua._nivel1` (lienzo, `estado()` con gotas y logo, `soltar()` que pierde
     el contexto sin dar error), `Agua.mundo(secciones, extra)` (no hace nada en el nivel 1) y
     `Agua.pedirMedida()` en main.js.
-- **Motor `js/agua3d.js` (carga, relevo y respaldo).** Script clásico `defer` (index.html carga antes
+- **Motor (carga, relevo y respaldo).** Script clásico `defer` (index.html carga antes
   `../assets/3d/importmap.js` en el `<head>`). Tras `load` + `requestIdleCallback` (1,2 s como mucho):
   - Precomprobación sin importar nada: nivel 1 vivo, no file://, nivel pedido ≥ 2, sin Save-Data ni
     `prefers-reduced-data`, WebGL2 y renderizador no software (salvo nivel forzado). Si no, se queda el nivel 1.
-  - `import('aqf3d')` → `detectarCalidad()`; con nivel < 2 se queda el nivel 1; si no, `import('three')`.
-  - Segundo lienzo `#agua-lienzo-3d` en `.agua`, `compileAsync` del material, cielo con `cargarCielo`
+  - `import('aqf3d')` → `detectarCalidad()`; con nivel < 2 se queda el nivel 1; si no, carga el motor.
+  - Segundo lienzo `#agua-lienzo-3d` en `.agua`, compilación previa, cielo con `cargarCielo`
     (HDR de 1k en escritorio y 512 en móvil) y `crearPosproceso` del núcleo.
   - Relevo: sustituye los métodos del MISMO `window.Agua` (`frame, gota, ondaEn, logo, mundo, redimensionar,
     reiniciarMedida, captura`), funde en 1,1 s (al instante con `?t=` o movimiento reducido), oculta el lienzo
-    viejo y llama a `nivel1.soltar()`. Luego `senalarListo('p1', {nivel, dpr, tono, cielo, motivos})`.
+    viejo y llama a `nivel1.soltar()`. Luego `senalarListo('p1', {nivel, modo, dpr, tono, cielo, logo, motivos})`.
   - Cualquier fallo (red, sombreador, contexto) antes o durante el relevo deja el nivel 1 tal cual, sin
     errores en consola (solo `console.warn` con `?debug`) y con `senalarListo` del nivel 1. Pérdida de
     contexto: se pausa y se recupera.
@@ -62,19 +67,93 @@ Memoria entre etapas de la mejora 3D (rama `mejora-3d`). Lo escriben y lo leen l
 - **Óptica.** Absorción por canal σ = (0,42; 0,13; 0,115) m⁻¹ en el camino de la luz y en el de la vista,
   luz dispersada hacia Abismo #05304A, Fresnel de Schlick (F0 0,02) con el cielo HDR (PMREM), sol con el
   color y la intensidad medidos en el HDR (`soles.json`) y dirección propia, cáusticas por el jacobiano
-  analítico (hessiana de las ondas + matriz de enfoque anisótropa para el sol oblicuo, dispersión ±4,5 % por
-  canal en nivel 3, más suaves con la profundidad), sombra de las paredes con borde ondulado, destellos del sol
-  en puntos redondos que centellean.
+  analítico, sombra de las paredes con borde ondulado, destellos del sol en puntos redondos que centellean.
 - **Gresite de vidrio** procedural: teselas de 2,5 cm, junta de 2,2 mm hundida con AO, bisel, inclinación y
-  rugosidad por tesela (GGX), tres azules + alguna clara, logo en teselas en el fondo de la portada.
+  rugosidad por tesela (GGX), tres azules + alguna clara.
 - **Tono y color:** Neutral (Khronos PBR Neutral) frente a AgX con capturas; exposición en el shader, bloom
   del núcleo (umbral 1,15), espacio de color de three.
 - **Respaldo y movimiento:** movimiento reducido = fotograma fijo con el ojo centrado en cada vaso (sin
   paralaje); sin WebGL = la imagen de siempre; file:// = nivel 1 sin intentar el 3D; `?t=` congela.
-- **QA de cierre** (SwiftShader, sin GPU): consola limpia y sin peticiones fallidas en todos los estados
-  (portada 1440 y 390, piscinas, método, contacto, movimiento reducido 1440 y 390, `?nivel=1`, `?nivel=0` y
-  file://). Contraste del texto blanco con la mediana de luminancia del fondo: portada 8,3:1 (v1 9,9:1),
-  piscinas 7,2:1, método 8,4:1, movimiento reducido 9,2:1.
+- **QA de cierre**: consola limpia en todos los estados; contraste del texto blanco con la mediana de
+  luminancia del fondo: portada 8,3:1, piscinas 7,2:1, método 8,4:1, movimiento reducido 9,2:1.
+
+### Etapa 2 · Superficie viva, cáusticas físicas, logo por SDF y posproceso
+
+- **Archivos.** `js/agua3d.js` queda de cargador clásico (107 líneas) y el motor pasa a módulos ES en
+  `js/agua3d/`: `motor.js` (escena, relevo, gobernador, métodos de `window.Agua`), `glsl.js` (sombreadores),
+  `sim.js` (superficie viva), `causticas.js` (malla de cáusticas) y `logo.js` (campo de distancias). El
+  cargador importa el motor con `import(new URL('agua3d/motor.js', document.currentScript.src))`.
+- **Modo físico o analítico.** Al arrancar se prueba un RT HalfFloat de 4 × 4 (`EXT_color_buffer_float` o
+  `_half_float` + `FRAMEBUFFER_COMPLETE`). Si se puede pintar en él: modo físico. Si no (o con `?analitico`):
+  las fórmulas de la etapa 1. Se ve en `senalarListo` (`modo`) y en `Agua._nivel3.modo`.
+- **Superficie viva (`sim.js`).** Ecuación de ondas amortiguada en la GPU, ping-pong entre dos RT RGBA16F
+  (altura, velocidad y pendiente del subpaso anterior):
+  - Paso fijo de 1/120 s (Euler simpléctico, Courant ≈ 0,3), como mucho 4 subpasos por fotograma: no
+    depende de los fps. Amortiguamiento 0,3 s⁻¹ y una viscosidad pequeña que se come el ruido de la rejilla.
+  - Rejilla de 256² celdas en escritorio y 128² en móvil, repartidas con celdas cuadradas sobre la ventana y
+    sus márgenes (más por arriba, por donde entra la luz que alumbra lo que se ve): 291 × 226 celdas de 5,5 px
+    a 1440 × 900 y 82 × 202 de 5,8 px a 390 × 844. Se desplaza con el scroll por celdas enteras (sin volver a
+    muestrear): las ondas se quedan pegadas al contenido.
+  - Paredes de los vasos (las orillas del DOM): reflejan (Neumann). Bordes del dominio: capa esponja de 10 celdas.
+  - Impulsos (como mucho 8 por subpaso; los demás esperan): **gota** (anillo con su número de onda),
+    **estela** (segmento) y **línea** (chapoteo). `Agua.gota()` alimenta la simulación (y las gotas vivas
+    del nivel 1 se repiten en ella al tomar el relevo).
+  - **Estela continua del puntero:** `main.js` llama a `Agua.estela(x, y, ms)` en cada `pointermove` sobre el
+    agua (y `Agua.estela(null)` al salir, soltar o cancelar); el motor emite un segmento cada ≥ 3 px con
+    fuerza min(1,2; 0,15 + v/1600). El nivel 1 no tiene `estela` y sigue con sus gotas.
+  - **Chapoteo del scroll:** velocidad del scroll suavizada; si cambia más de 500 px/s (y han pasado 150 ms
+    desde el último), dos líneas de signo contrario junto a la pared de abajo y la de arriba de los vasos a la
+    vista, con fuerza Δv/3000 (tope 1). El agua «se va» hacia un lado y rebota.
+  - Con el tiempo congelado (`?t=`) la simulación se reconstruye desde el historial de impulsos: el mismo
+    fotograma siempre. `?gota=`, `?estela=` y `?chapoteo=` meten impulsos con una edad fija para capturar.
+  - El oleaje analítico (fases en la CPU) se queda y se suma. `ondaEn` sigue en la CPU (oleaje + gotas
+    analíticas), sin `readPixels`.
+- **Cáusticas físicas (`causticas.js`, técnica de «WebGL Water» de Evan Wallace, MIT, reescrita).**
+  - Una malla de la superficie (320² vértices en nivel 3, 224² en nivel 2 de escritorio, 160² en móvil;
+    344 × 298 a 1440 y 118 × 217 a 390) cubre la parte alumbrada de los vasos visibles. Cada vértice se mueve
+    con la pendiente de la simulación + el oleaje, refracta el rayo del sol (n = 1,333) y se proyecta al
+    plano de referencia del fondo (el punto de luz es P.xy + P.z · desvío del sol).
+  - Intensidad = área de la celda sin ondas / área refractada (`dFdx`/`dFdy` de las posiciones), con mezcla
+    aditiva en un RT RGBA16F con mipmaps: 1024² en nivel 3, 768² en nivel 2 de escritorio y 512² en móvil
+    (1104 × 944 a 1440; 384 × 688 a 390), con el aspecto de la zona alumbrada.
+  - La piscina lee la textura donde entra la luz de cada punto del fondo o de la pared (las paredes usan el
+    mismo plano de referencia: salen las franjas de cáusticas en la pared alumbrada) con un LOD que crece con
+    la profundidad (`?caushondo`) y un halo (`?caushalo`): nítidas en lo poco hondo, difusas en lo hondo.
+  - Dispersión RGB solo en nivel 3 de escritorio: tres pasadas (rojo, verde y azul con n ∓ 0,006). Es el
+    primer recorte del gobernador.
+- **Logo por SDF (`logo.js`).** Al arrancar se lee el SVG del logo de la cabecera (`#cabecera .marca__gota`):
+  la silueta (relleno sin recortar) y hasta 3 capas de detalle agrupadas por color y opacidad, con clip-path,
+  grosor, remates y uniones. Cada capa se rasteriza con Path2D a 3 px por unidad del SVG (348 × 426 con el
+  margen), se pasa a distancia con signo con una transformada euclídea exacta sembrada con la cobertura del
+  borde, y va a una textura RGBA16F. En el sombreador:
+  - Dentro del logo las teselas son la mitad (1,25 cm) y la junta sigue el contorno: las teselas del borde
+    salen cortadas, como en un mosaico de verdad. Los colores salen del propio SVG.
+  - **Cambiar el logo:** basta con cambiar el SVG de la cabecera (y `assets/logo-aquareforma.svg`); el
+    mosaico se rehace solo. Si Path2D falla, queda el logo escrito a mano de la etapa 1.
+  - Móvil: `.hero__mosaico` más grande (min(60vw, 300px)) y en agua libre, bajo los datos (antes quedaba
+    detrás del titular). Para que se vea entero con el scroll arriba se sube la mitad de lo que baja de la
+    mitad de la ventana (`d0`), lo mismo en el nivel 1 (`agua.js`) y en el 3D; sin paralaje con movimiento
+    reducido.
+- **Destellos sin aliasing.** La gaussiana del destello nunca es más estrecha que el píxel (anchura mínima
+  según `uPx`) y conserva la energía: a cualquier escala salen puntos redondos y no parpadean.
+  Juntas del gresite algo más finas y con menos bisel en las teselas pequeñas del logo.
+- **Posproceso.** Bloom del núcleo para destellos y cáusticas (intensidad 0,55 escritorio / 0,4 móvil,
+  umbral 1,15, radio 0,62), SMAA solo en escritorio de nivel 3, tono Neutral y grano fino propio dentro del
+  sombreador (`?grano=0.035`; semilla fija con el tiempo congelado o movimiento reducido). Sin TAA.
+- **Escala dinámica con nitidez propia.** Gobernador del núcleo con los escalones
+  [dispersión] → bloom → 85 % → [SMAA] → 70 % → 55 %. En modo físico, por debajo del 100 % la piscina se pinta
+  en un RT HalfFloat reducido y un pase de nitidez adaptativa al contraste (idea de AMD FidelityFX CAS,
+  fórmula propia, con compresión reversible del HDR) la lleva al tamaño del lienzo. En modo analítico se
+  baja el pixel ratio del lienzo. `?escala=0.7` fuerza la escala para verlo.
+- **Contraste.** La franja de cáusticas junto a la pared de abajo de la portada caía detrás de los datos
+  («Garantía…») en el fotograma fijo de movimiento reducido (3,1:1 en el p90 del fondo): una sombra en banda
+  de bordes suaves detrás de los datos (solo ≥ 640 px; en móvil ya la cubre la sombra del titular).
+- **QA de cierre** (SwiftShader forzado con `?calidad=alta`): consola limpia y sin peticiones fallidas en
+  portada 1440 y 390, movimiento reducido 1440 y 390, gotas, estela y chapoteo; nivel 1, nivel 0 y file://
+  revisados durante la etapa. Contraste del texto blanco con el fondo (texto quitado, luminancia WCAG):
+  portada 1440 titular 11,7:1 de mediana (8,1:1 en el p90), entradilla 7,5:1 (5,0:1), datos 8,4:1 (5,9:1);
+  390: todo ≥ 7,6:1 de mediana y ≥ 5,2:1 en el p90; movimiento reducido 1440, datos ≥ 7,6:1 de mediana
+  (≥ 4,6:1 en el p90, sin contar el halo de la letra).
 
 ## Decisiones
 
@@ -82,33 +161,45 @@ Memoria entre etapas de la mejora 3D (rama `mejora-3d`). Lo escriben y lo leen l
   (2,2 × S px). Así una tesela mide unos 17 px en móvil y 27 px en escritorio, y la portada de escritorio es
   un trozo de piscina de 1,3 m de ancho. La intro «ahonda» la piscina con un dolly: H × (1 + 1,2 (1 − luz)²).
 - **Profundidades** 1,0-3,0 m (no 0-3): lo menos hondo de una piscina ronda el metro y, con 0 m en la portada,
-  no habría perspectiva ni paredes. Fondo en pendiente por vaso, no escalones: la profundidad cambia de forma
-  continua como en el profundímetro.
+  no habría perspectiva ni paredes. Fondo en pendiente por vaso, no escalones.
 - **Sol a 70° de altura, desde arriba y algo a la derecha** (dirección de la luz (0,34; −0,94) en pantalla).
-  El destello especular cae arriba a la derecha, sobre el logo y lejos del texto alineado a la izquierda. Con el
-  sol abajo a la derecha salían manchas blancas grandes en esa esquina, y desde arriba a la izquierda los
-  destellos caían sobre el texto. La sombra de la albardilla de la cabecera cae en el fondo junto a la pared:
-  da escala sin tapar nada.
+  El destello especular cae arriba a la derecha, sobre el logo y lejos del texto alineado a la izquierda. La
+  sombra de la albardilla de la cabecera cae en el fondo junto a la pared: da escala sin tapar nada.
 - **Ondas finas al 42 % en la vista** (`?vista=`) y al 100 % en las cáusticas: con todas en la vista el fondo
   se revolvía demasiado (logo ilegible y ruido detrás del texto).
 - **Legibilidad por profundidad:** `uGrado` (luz que llega al fondo, baja hasta un 68 % al bajar) y
-  `uContraste` (contraste de las cáusticas, de 0,9 a 0,45) salen del `prof` de main.js. La portada queda clara
-  como en la v1 y las secciones hondas mantienen el texto blanco por encima de 7:1 en la mediana.
-- **Neutral y no AgX:** AgX lavaba los azules de la marca (turquesa grisáceo); Neutral conserva el turquesa y
-  el Abismo. Exposición 1,25 dentro del shader para que el umbral del bloom (1,15) esté en unidades expuestas.
-- **Destellos:** cada celda de 5 px de agua es una faceta con su inclinación, que gira con el tiempo; el
-  destello es una gaussiana de 0,8 px en un sitio al azar de la celda. Con celdas cuadradas parecían píxeles rotos.
-- **Cáusticas analíticas por píxel, no malla proyectada a un RT** (por ahora): filamentos nítidos a cualquier
-  resolución y sin pases extra, y el mismo modelo que el nivel 1. Cuando llegue la simulación de altura en
-  GPU (etapa 2) habrá que leer gradiente y hessiana de la textura (5-9 lecturas) o pasar a la malla de Evan
-  Wallace en un RT de 512²/1024²; decidir midiendo.
-- **Sin SMAA ni MSAA:** no hay aristas de geometría (un triángulo a pantalla completa); las juntas llevan su
-  propio antialias con `fwidth` y se apagan a lo lejos. SMAA solo emborronaba las cáusticas.
-- **PMREM de three r187:** ya es un cubo con mipmaps (no existe el fragmento `cube_uv`): `samplerCube` +
-  `textureLod(env, dir, LODS · r (2 − r))` con `LODS = mipmaps − 1`.
+  `uContraste` (contraste de las cáusticas, de 0,9 a 0,45) salen del `prof` de main.js.
+- **Neutral y no AgX:** AgX lavaba los azules de la marca; Neutral conserva el turquesa y el Abismo.
+  Exposición 1,25 dentro del shader para que el umbral del bloom (1,15) esté en unidades expuestas.
+- **PMREM de three r187:** ya es un cubo con mipmaps: `samplerCube` + `textureLod(env, dir, LODS · r (2 − r))`.
 - **Tiempo continuo para las fases:** `Agua.ahora()` da la vuelta cada hora (nivel 1); el motor acumula el
-  desfase para que las ondas no salten (las orillas siguen usando el tiempo de main.js, que manda en el DOM).
-- **Sin GSAP ni librerías nuevas;** el gobernador recorta bloom → 85 % → 70 % → 55 % de resolución.
+  desfase para que las ondas no salten.
+- **Sin GSAP ni librerías nuevas.**
+- *(Etapa 2)* **Cáusticas por malla en un RT, no analíticas por píxel** (sustituye la decisión de la etapa 1):
+  con la simulación, la versión analítica necesitaría la hessiana de la textura (5-9 lecturas por píxel y
+  ruido de rejilla); la malla da la razón de áreas exacta de la superficie simulada, sirve igual para el
+  fondo y las paredes y su coste no depende de la resolución de pantalla. La analítica se queda para el modo
+  sin texturas de media precisión.
+- *(Etapa 2)* **Simulación propia y no `GPUComputationRenderer`:** hace falta el desplazamiento por celdas
+  enteras con el scroll, las paredes de los vasos, la esponja, los impulsos en el mismo pase y la
+  reconstrucción determinista con `?t=`; son unas 150 líneas y ningún addon nuevo.
+- *(Etapa 2)* **Amplitudes:** con los valores físicos de partida los anillos apenas movían el fondo (±0,06 px
+  de altura a los 1,8 s). Gota ×4 (−7,6 px por unidad de fuerza), estela ×4, línea ×2, amortiguamiento de 0,85
+  a 0,3 s⁻¹ y viscosidad de 0,015 a 0,006: los anillos se ven nítidos hasta ~2 s y se apagan sin ruido.
+  `?simgota`, `?simestela`, `?simlinea`, `?simamort`, `?simvisc` y `?simvel` para afinar sin tocar código.
+- *(Etapa 2)* **Dispersión de las cáusticas ±0,006** (el doble de la real del agua entre rojo y azul): con la
+  real no se veía el borde de color en las capturas.
+- *(Etapa 2)* **SMAA sí, solo en nivel 3 de escritorio** (sustituye «sin SMAA» de la etapa 1): ahora hay
+  bordes duros dentro de la imagen (juntas de las teselas pequeñas del logo y destellos); en móvil la densidad
+  de píxeles ya los disimula. Se recorta en el gobernador antes de bajar del 85 %.
+- *(Etapa 2)* **Nitidez solo en modo físico:** reescalar desde un RT en modo analítico obligaba a otro
+  búfer HDR para nada; ahí basta con el pixel ratio.
+- *(Etapa 2)* **El gobernador no apaga la simulación:** 2-4 pases de unas 66 000 celdas cuestan poco al lado
+  del pase de la piscina; lo caro es la resolución (escalones de escala) y la malla con dispersión (primer
+  escalón). Pasar de físico a analítico en caliente obligaría a recompilar el material.
+- *(Etapa 2)* **Logo del móvil bajo los datos y en agua libre:** el titular ocupa casi toda la primera
+  pantalla; detrás del texto el logo competía con él y no se leía. Abajo se ve entero al bajar un poco y,
+  con `d0`, asoma ya la punta de la gota con el scroll arriba.
 
 ## Cómo capturar cada estado
 
@@ -117,92 +208,104 @@ Servidor en la raíz (`python3 -m http.server 8000`). Todas las URL con `&limpio
 | Estado | URL / opciones |
 |---|---|
 | Portada, nivel 3 | `/01-bajo-el-agua/?calidad=alta&t=7.3&limpio` + `--eval-file=tools/nube/esperar-3d.js` |
-| Una sección | lo mismo + `&ir=piscinas:-150` (o `metodo:-300`, `contacto:-200`) con el script `ir.js` de abajo y `--wait=3000` (con menos, las transiciones CSS del profundímetro salen a medias con SwiftShader) |
+| Una sección | lo mismo + `&ir=piscinas:-150` (o `metodo:-300`, `contacto:-200`) con `--eval-file=tools/nube/ir.js --wait=3000` |
 | Movimiento reducido | `--reduced-motion` (fotograma fijo con el ojo en el centro de cada vaso) |
+| Gota de edad fija | `&gota=1.2,0.62,0.5` (edad en s; x e y en fracción de la ventana, o en px si > 1; 4.º número: fuerza, 1,1 por defecto; varias con `;`) |
+| Estela del puntero | `&estela=0.15,0.3,0.75,0.75,0.45,0.6` (edad, x0, y0, x1, y1, duración del trazo) |
+| Chapoteo del scroll | `&chapoteo=0.6,0.8` (edad, fuerza; negativa = hacia el otro lado) |
+| Nitidez / escala | `&escala=0.7` (o 0.55) |
+| Modo analítico | `&analitico` |
+| Textura de cáusticas | `&vercaus` (enseña el RT tal cual) · `&disp=0\|1` (dispersión) |
 | Nivel 1 / sin WebGL | `?nivel=1&t=7.3` / `?nivel=0` |
 | file:// | `file:///…/01-bajo-el-agua/index.html?t=7.3` (se queda en nivel 1, motivo «file://») |
-| Ajustes | `?debug` (panel: nivel, tono, tamaño, DPR, fps, S, altura del ojo, vasos, gotas, prof, scroll, cielo), `?tono=agx\|neutral\|aces`, `?expo=1.25`, `?vista=0.42` |
+| Ajustes | `?debug` (panel con nivel, modo, tamaño, DPR, fps, S, H, vasos, simulación y cáusticas), `?tono=agx\|neutral\|aces`, `?expo=1.25`, `?vista=0.42`, `?grano=0.035`, `?simvista=1`, `?caushondo=0.009`, `?caushalo=0.3` |
 
-Ejemplo: `tools/nube/captura.sh "http://127.0.0.1:8000/01-bajo-el-agua/?calidad=alta&t=7.3&limpio" /tmp/…/p01 --widths=1440,390 --no-scroll --wait=1500 --eval-file=tools/nube/esperar-3d.js`
+Ejemplo: `tools/nube/captura.sh "http://127.0.0.1:8000/01-bajo-el-agua/?calidad=alta&t=7.3&limpio&gota=0.4,0.55,0.55" /tmp/…/p01 --widths=1440,390 --no-scroll --wait=1500 --eval-file=tools/nube/esperar-3d.js`.
+Para una secuencia de anillos, la misma URL con edades 0.4, 1.0, 1.8 y 3.0 (con `?t=` fijo cada captura sale
+igual siempre).
 
-`ir.js` (guardarlo fuera del repositorio; espera al 3D, va a la sección y espera dos fotogramas nuevos):
+`Agua._nivel3.info()` da fotogramas, scroll, S, H, vasos, modo, logo (`svg` o `a mano`), simulación
+(`nx, ny, dx`, pasos) y cáusticas (`rt`, `malla`, `pasadas`). Con `?debug`, `Agua._nivel3.simEstadistica()`
+lee la simulación (altura mínima y máxima, pendiente máxima, rms) para comprobar que una gota se mueve.
 
-```js
-const limite = new Promise((r) => setTimeout(() => r('tiempo agotado'), 90000));
-const listo = (window.AQF3D && window.AQF3D.listoPromesa) || new Promise((r) => addEventListener('aqf3d:listo', (e) => r(e.detail), { once: true }));
-await Promise.race([listo, limite]);
-const destino = new URLSearchParams(location.search).get('ir') || '0';
-let y = parseFloat(destino);
-if (!Number.isFinite(y)) { const [id, off] = destino.split(':'); const el = document.getElementById(id); y = el ? el.getBoundingClientRect().top + scrollY + (parseFloat(off) || 0) : 0; }
-window.scrollTo(0, y);
-const n3 = () => (window.Agua && Agua._nivel3 ? Agua._nivel3.info().fotogramas : -1);
-const n0 = n3(), t0 = performance.now();
-while (n3() >= 0 && n3() < n0 + 2 && performance.now() - t0 < 60000) await new Promise((r) => setTimeout(r, 100));
-await new Promise((r) => requestAnimationFrame(() => requestAnimationFrame(r)));
-return { y: scrollY, estado: window.AQF3D && window.AQF3D.estado };
-```
-
-`Agua._nivel3.info()` da fotogramas, scroll, S, H y los vasos (yT, yB, metros) para comprobar la geometría.
+Contraste: un `--eval-file` que espere al 3D y ponga `color: transparent` al texto de `.agua-sec` (sin tocar
+los botones), y la luminancia relativa WCAG por zonas de la captura (mediana y p90 detrás de cada bloque).
 
 ## Coste y peso por nivel
 
-- **Nivel 0** (sin WebGL): la imagen `img/agua-estatica.jpg` (229 KB, ya estaba). **Nivel 1:** `agua.js` en
-  WebGL1, sin red.
-- **Niveles 2-3** (móvil / escritorio), por fotograma:
-  - 1 pase a pantalla completa (1 triángulo) a DPR ≤ 1,5 en móvil y ≤ 2 en escritorio (× escala del
-    gobernador), en un búfer HalfFloat; luego bloom con mipmap blur del núcleo (luminancia + ~15 pases a media
-    resolución y menos) y un EffectPass con el tono. Unas 18 llamadas de dibujo, 1 triángulo cada una.
-    Sin sombras, sin AO, sin SMAA, sin RT propios. 1 muestra por píxel.
-  - Por píxel, en el peor caso: ~36 senos/cosenos (13 en la vista, 23 en las cáusticas) + 2 × gotas vivas
-    (≤ 16) con exp/sin, 2 lecturas del cielo (reflejo e irradiancia), 2 GGX (tesela y destello), hash entero
-    por tesela y por celda de destello, logo SDF solo en la portada. Nivel 2 sin dispersión.
-  - Sin GPU no se puede medir: en SwiftShader, ~1-2 s por fotograma a 1440 × 900. Con GPU real hay que mirar
-    `?debug` en el PC y en un móvil; el gobernador recorta bloom y resolución si no llega a 60/30 fps.
-- **Peso extra del 3D** (se descarga después de `load`, no toca el LCP), gzip:
-  three.module.min + three.core.min 197 KB, postprocessing 116 KB, nucleo3d 16 KB, agua3d.js 16 KB
-  (43 KB sin comprimir), HDRLoader 2 KB y el HDR del cielo (`kloofendal_48d_partly_cloudy_puresky`):
-  1,44 MB en escritorio (1k) y 0,38 MB en móvil (512). **Total ≈ 1,8 MB en escritorio y ≈ 0,7 MB en móvil.**
+- **Nivel 0** (sin WebGL): la imagen `img/agua-estatica.jpg` (229 KB). **Nivel 1:** `agua.js` en WebGL1, sin red.
+- **Nivel 3, escritorio** (1440 × 900, DPR ≤ 2), por fotograma, modo físico:
+  - Simulación: 2 subpasos a 60 fps (4 como mucho), cada uno un pase de 291 × 226 celdas con los impulsos
+    dentro. 2 RT RGBA16F (≈ 1 MB).
+  - Cáusticas: 3 pasadas (R, G, B) de una malla de 344 × 298 vértices (≈ 203 000 triángulos cada una,
+    ≈ 610 000 en total) a un RT de 1104 × 944 RGBA16F con mipmaps (≈ 11 MB). Sin dispersión, 1 pasada.
+  - Piscina: 1 pase a pantalla completa (1 triángulo) a DPR ≤ 2 × escala; por píxel 2 lecturas del cielo,
+    2 de las cáusticas (nítida y halo), 1-2 de la simulación, el logo solo cerca del logo, ~13 senos de la
+    vista, GGX de la tesela y del destello. Con escala < 1: RT HalfFloat reducido + pase de nitidez.
+  - Posproceso del núcleo: RenderPass + bloom con mipmap blur (~12-15 pases a ½ resolución y menos) +
+    EffectPass (tono) + SMAA. **≈ 25-30 llamadas de dibujo.** Logo: textura de 348 × 426 RGBA16F (≈ 1,2 MB),
+    hecha una vez al arrancar (4 transformadas de distancia en la CPU).
+- **Nivel 2, escritorio:** cáusticas 768² y malla 224² (1 pasada), sin SMAA; lo demás igual.
+- **Nivel 2, móvil** (390 × 844, DPR ≤ 1,5): simulación 82 × 202 celdas (≈ 0,26 MB), cáusticas 1 pasada de
+  118 × 217 vértices (≈ 50 000 triángulos) a 384 × 688 (≈ 2,8 MB con mipmaps), piscina a ≈ 0,74 Mpx, bloom,
+  sin SMAA. **≈ 22 llamadas de dibujo.**
+- **Sin GPU no se puede medir la fluidez:** en SwiftShader, 1-3 s por fotograma. Con GPU real hay que mirar
+  `?debug` en el PC y en un móvil; el gobernador recorta si no llega a 60/30 fps.
+- **Peso extra del 3D** (se descarga después de `load`, no toca el LCP), gzip: three.module.min +
+  three.core.min 197 KB, postprocessing 116 KB, nucleo3d 16 KB, motor 39 KB en 6 archivos (cargador 2,4 KB,
+  motor 13,9, glsl 9,8, sim 5,6, logo 4,2, cáusticas 3,5; antes 16 KB), HDRLoader 2 KB y el HDR del cielo:
+  1,44 MB en escritorio (1k) y 0,38 MB en móvil (512). Ningún recurso nuevo descargado en la etapa 2.
+  **Total ≈ 1,8 MB en escritorio y ≈ 0,75 MB en móvil** (lejos del tope de 8-10 MB y 3 MB).
 
 ## Pendiente
 
 - **Fluidez con GPU real:** no se puede medir en la nube. Comprobar con `?debug` en el PC (1440, DPR 2) y en un
-  móvil de gama media. Si no llega, la primera palanca es bajar el DPR del nivel 3 o fijar la escala inicial.
+  móvil de gama media. Si no llega: primero la dispersión y la resolución (ya en el gobernador); si hiciera
+  falta, bajar la malla de cáusticas a 224² en nivel 3 o el DPR inicial.
 - **30 fps en reposo** (plan §6): el bucle de main.js pinta a la velocidad del rAF mientras el agua está a la
-  vista. Limitarlo cuando no hay scroll ni puntero (etapa de acabado).
-- **Etapa 2:** simulación de altura en GPU (estela del puntero, chapoteo del scroll) y cáusticas que la usen;
-  logo por SDF desde el SVG con teselas cortadas en el contorno; orillas con pared, quiebro de refracción,
-  menisco y espuma; anillo de cáustica real en la intro.
-- **Más adelante:** rayos de luz y partículas, sombras de lo que flota (`Agua.sombras`), pase de nitidez tipo CAS
-  al bajar la resolución, respaldos (JPG/AVIF y versión vertical) y capturas del índice regenerados con el motor.
-- **Detalles vistos en la QA:** en móvil la parte de arriba de la portada es algo más oscura que en la v1 (la
-  pared y la sombra de la albardilla; la mediana de luminancia es la misma); la irradiancia del cielo se lee
-  por píxel en una dirección fija y podría pasar a uniforme.
+  vista. Limitarlo cuando no hay scroll, puntero ni ondas de la simulación (etapa de acabado).
+- **Gobernador hasta el nivel 1:** si con el 55 % aún no llega, hoy se queda ahí; el plan pide caer al nivel 1.
+- **Etapa 3:** orillas con pared, quiebro de refracción, menisco y espuma; intro con anillo de cáustica real
+  (un impulso `gota` en la simulación cuando cae `.hero__gota-caida`); rayos de luz que lean el RT de
+  cáusticas; partículas; sombras de lo que flota (`Agua.sombras`) y máscara de legibilidad.
+- **Más adelante:** respaldos (JPG/AVIF y versión vertical con logo) y capturas del índice regenerados con el
+  motor; final de Contacto («Tu primer chapuzón»).
+- **Detalles vistos en la QA:** en móvil los anillos de más de 1 s se ven poco en una captura fija (se apagan
+  como deben; en movimiento se siguen); `ondaEn` (lo que flota en el DOM) no ve la estela ni el chapoteo,
+  solo el oleaje y las gotas.
 
 ## Créditos de código
 
-Todo el código de `agua.js` y `agua3d.js` es propio. Técnicas publicadas que se reimplementan, sin copiar código:
+Todo el código de `agua.js`, `agua3d.js` y `agua3d/` es propio. Técnicas publicadas que se reimplementan, sin
+copiar código:
 
-- Cáusticas por el inverso del jacobiano de la proyección de la luz refractada (óptica geométrica; misma idea
-  que la razón de áreas de «WebGL Water», Evan Wallace, MIT), aquí analítica con la hessiana de las ondas y
-  una matriz de enfoque anisótropa para el sol oblicuo.
+- **Cáusticas por razón de áreas de una malla de la superficie refractada y proyectada** al fondo y las
+  paredes: «WebGL Water», Evan Wallace (2011, licencia MIT), reescrita para esta piscina (`agua3d/causticas.js`,
+  `agua3d/glsl.js`). La versión analítica (inverso del jacobiano con la hessiana de las ondas) es la misma
+  idea en fórmulas.
+- **Transformada de distancia euclídea exacta:** Felzenszwalb y Huttenlocher, «Distance Transforms of Sampled
+  Functions» (2012) (`agua3d/logo.js`).
+- **Nitidez adaptativa al contraste al reescalar:** la idea de AMD FidelityFX CAS (licencia MIT), con una
+  fórmula propia (`FRAG_NITIDEZ` en `agua3d/glsl.js`).
+- **Ecuación de ondas** con Euler simpléctico, paredes de Neumann y capa esponja: método numérico clásico.
 - Fresnel de Schlick (1994); GGX/Trowbridge-Reitz con Smith correlado (Walter et al. 2007; Heitz 2014);
   Beer-Lambert. Los fragmentos GLSL vienen del núcleo (`assets/3d/nucleo3d.js`).
 - Hash entero «lowbias32» de Chris Wellons (dominio público), en el núcleo y en JS en los dos niveles.
-- Tono Khronos PBR Neutral: la función `NeutralToneMapping` de three.js (MIT) en el efecto de tono del núcleo,
-  sobre `postprocessing` (pmndrs, Zlib).
-- El logo en teselas (SDF `enGota/trazosCasa/olaLogo`) es código del propio proyecto (v1).
+- Tono Khronos PBR Neutral: `NeutralToneMapping` de three.js (MIT) en el efecto de tono del núcleo, sobre
+  `postprocessing` (pmndrs, Zlib); SMAA y bloom de `postprocessing` a través del núcleo.
 - Cielo: HDRI «Kloofendal 48d Partly Cloudy (Pure Sky)» de Poly Haven, CC0 (`assets/3d/CREDITOS.md`).
 
 ## Peticiones al coordinador
 
-- Añadir a `tools/nube/` un script de captura «ir a una sección y esperar N fotogramas nuevos» como el `ir.js`
-  de arriba (sirve para las tres propuestas); de momento vive en este diario.
-- En la nube, las transiciones CSS de 0,3 s salen a medias en las capturas con 3D por software si `--wait` es
-  corto: quizá `esperar-3d.js` podría esperar también a que terminen las transiciones (`document.getAnimations()`).
+- Etapa 1: script de captura «ir a una sección» y espera a las transiciones CSS en `esperar-3d.js`.
 
-**Respuesta del coordinador (tras la etapa 1, commit 33e08ff):** hechas las dos. `tools/nube/ir.js` es el `ir.js` de
-arriba generalizado (`?ir=1200`, `?ir=piscinas` o `?ir=piscinas:-150`; usa `Agua._nivel3.info().fotogramas` si existe) y
-`esperar-3d.js` espera ahora a las fuentes y a las transiciones y animaciones CSS finitas (tope de 4 s). Revisión de las
-capturas de la etapa 1: la piscina trazada funciona (perspectiva, pared, corchera y cáusticas creíbles). Lo que más se
-nota ahora es el logo en teselas grandes y deformado por la refracción en la portada: es lo primero que ve Diego, que la
-etapa 2 lo deje nítido y reconocible.
+**Respuesta del coordinador (tras la etapa 1, commit 33e08ff):** hechas las dos. `tools/nube/ir.js` (`?ir=1200`,
+`?ir=piscinas` o `?ir=piscinas:-150`; usa `Agua._nivel3.info().fotogramas` si existe) y `esperar-3d.js` espera ahora a
+las fuentes y a las transiciones y animaciones CSS finitas (tope de 4 s). Revisión de las capturas de la etapa 1: la
+piscina trazada funciona (perspectiva, pared, corchera y cáusticas creíbles). Lo que más se nota ahora es el logo en
+teselas grandes y deformado por la refracción en la portada: es lo primero que ve Diego, que la etapa 2 lo deje nítido y
+reconocible.
+
+- Etapa 2: **medir con GPU real** la propuesta 1 (PC a 1440 con DPR 2 y un móvil de gama media) con `?debug`:
+  fps, escalón del gobernador y modo (`fisico`). Es lo único de la etapa que la nube no puede comprobar.
+- Etapa 2: nada que pedir del núcleo; no se ha tocado lo compartido.
