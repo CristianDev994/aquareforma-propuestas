@@ -482,3 +482,8 @@ Apunta aquí, con fecha, lo hecho, lo decidido y lo pendiente, para que otra ses
   - Capturas: `esperar-3d.js` espera también a las fuentes y a las transiciones CSS; `tools/nube/ir.js` captura una sección (`?ir=id:desplazamiento`).
   - README: las propuestas 1, 3 y 5 necesitan servidor para el 3D; librerías en `vendor/` y recursos en `assets/3d/`.
   - Siguiente: etapas 2-4 en marcha (materiales y agua, coreografía, acabado) y luego revisión y corrección por propuesta; después el índice, `compartir.jpg` y el PR.
+- 7 de diciembre de 2026, ~20:00 UTC · **Relevo.** El usuario pide subirlo todo para que otra sesión, sin contexto, continúe el trabajo. Punto en el que queda:
+  - **Etapas 1-4 de las propuestas 1, 3 y 5 terminadas** (cierres: P1 `68d63e8`; P3 `82508b5` y `0c49d99`; P5 `d5ca7cc` y `c79aa2d`). El detalle de cada etapa está en los diarios `docs/analisis-3d/progreso-0N.md`.
+  - **Ronda 1 de revisión cortada** por el límite de uso (≈17:45 UTC): solo terminó la revisión técnica de la P1 (13 hallazgos, 4 medios y 9 leves, sin corregir); la visual de la P1 y las dos de la P3 y la P5 no llegaron a conclusiones. No se ha hecho ninguna corrección.
+  - **Entrega sin empezar** (índice, capturas nuevas, `compartir.jpg`, README, antes y después, PR). No hay PR y `main` sigue sin tocar.
+  - **Documento del relevo: [`docs/relevo-3d.md`](relevo-3d.md)** (dónde estamos, qué falta y cómo trabajar), con anexos en `docs/relevo/`, `tools/relevo/` y `tools/verificacion/`.

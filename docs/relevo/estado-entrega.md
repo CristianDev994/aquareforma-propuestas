@@ -1,6 +1,6 @@
 # Estado de la entrega de la mejora 3D (tarea 5)
 
-Este documento es para quien haga la entrega sin contexto: un agente del flujo `tools/relevo/entrega.js` o una persona a mano. La entrega comprende las capturas de antes y después, el peso, las licencias y los créditos, el índice, la imagen para compartir, el README y el PR. Antes de empezar, lee `tools/relevo/LEEME.md`: explica la preparación (rama, servidores 8000 y 8001, carpeta `/tmp/aqf-bloc`, firma de los commits) y cómo se lanzan los flujos.
+Este documento es para quien haga la entrega sin contexto: un agente del flujo `tools/relevo/entrega.js` o una persona a mano. La entrega comprende las capturas de antes y después, el peso, las licencias y los créditos, el índice, la imagen para compartir, el README y el PR. Antes de empezar, lee `docs/relevo-3d.md` (el punto de entrada del relevo) y `tools/relevo/LEEME.md`, que explica la preparación (rama, servidores 8000 y 8001, carpeta `/tmp/aqf-bloc`, firma de los commits) y cómo se lanzan los flujos.
 
 **Comprobado el 7 de diciembre de 2026** sobre `0c49d99` (rama `mejora-3d`), con git, contra `v1-entregada` (`5332020`, la versión que se envió a Diego). Hay 84 commits y 402 archivos cambiados desde la v1, la mayoría en `vendor/`, `assets/3d/` y las carpetas 01, 03 y 05.
 
@@ -19,9 +19,9 @@ Al terminar cada punto, cambia su estado en la tabla del apartado 1 y guarda est
 | 7 | `assets/compartir.jpg` | **Sin hacer**: es la de la v1 | `git diff --stat v1-entregada -- assets/compartir.jpg` no devuelve nada |
 | 8 | `README.md` | **A medias.** Ya explica que 1, 3 y 5 necesitan servidor y qué hay en `vendor/` y `assets/3d/` (commits `eb82bab` y `17943c2`). Faltan las descripciones de 1, 3 y 5 en la tabla (líneas 9, 11 y 13) y el enlace a `CREDITOS-CODIGO.md` (línea 21). | `git diff v1-entregada -- README.md` |
 | 9 | Composiciones de antes y después en `docs/capturas-mejora-3d/` y su `README.md` | **No existe la carpeta.** Las capturas de partida de la v1 que se hicieron al empezar estaban en la carpeta de trabajo de la sesión anterior y se han perdido: se regeneran contra el 8001 (paso 6). | `ls docs/capturas-mejora-3d` da error |
-| 10 | Diario general (`docs/traspaso-3d.md` §10) | **Atrasado.** La última entrada es «Etapa 1 de las tres propuestas terminada». Faltan las etapas 2-4, la revisión y la entrega. | lectura |
+| 10 | Diario general (`docs/traspaso-3d.md` §10) | **Atrasado.** La última entrada es la del relevo (7 de diciembre, ~20:00 UTC), que solo dice en qué punto quedó todo y remite a `docs/relevo-3d.md`. Faltan las etapas 2-4 (una línea por propuesta), la revisión y la entrega (paso 9). | lectura |
 | 11 | `tools/linkcheck.mjs` sin caerse con Node 22 | **Hecho** en este relevo (paso 1.6) | probado contra el 8000 |
-| 12 | Revisión adversarial y corrección de 1, 3 y 5 | **Cortada** por el límite de uso; solo terminó la revisión técnica de la 1 (`tools/relevo/revision-tecnica-p1-ronda1.json`). Ver `docs/relevo/estado-p1.md`, `estado-p3.md` y `estado-p5.md` si existen. | — |
+| 12 | Revisión adversarial y corrección de 1, 3 y 5 | **Cortada** por el límite de uso; solo terminó la revisión técnica de la 1 (`tools/relevo/revision-tecnica-p1-ronda1.json`). Ver `docs/relevo/estado-p1.md`, `estado-p3.md` y `estado-p5.md`. | — |
 | 13 | PR | **No hay ninguno** | `gh api "repos/CristianDev994/aquareforma-propuestas/pulls?state=all"` devuelve `[]` |
 | 14 | Propuestas 2 y 4 sin tocar | **Bien** | `git diff --stat v1-entregada -- 02-antes-y-despues 04-costa-del-sol assets/propuesta-nav.js` no devuelve nada |
 | 15 | `noindex` y la línea de `propuesta-nav.js` en 1, 3 y 5 | **Bien** (una de cada en cada `index.html`) | `grep -c noindex` y `grep -c propuesta-nav.js` en cada una |
@@ -50,10 +50,10 @@ El usuario pidió ir «con pies de plomo»: la web es de una empresa y todo lo q
    git diff --name-status v1-entregada..HEAD -- . ':!vendor' ':!docs'
    ```
 
-2. **Patrones prohibidos.** El 7 de diciembre no había ninguno: el comando sale con código 1 y sin líneas. En `docs/` solo aparecen descritos, para explicar que se quitaron. En `vendor/three/build/three.module.min.js` hay un `rand()` con 43758.5453: es código de three.js, con licencia MIT, no nuestro.
+2. **Patrones prohibidos.** El 7 de diciembre no había ninguno en el código: el comando sale con código 1 y sin líneas. En `docs/` y en `tools/relevo/` (los encargos de los agentes, su `LEEME.md` y la revisión técnica de la P1) solo aparecen descritos, para explicar que están prohibidos o que se quitaron; por eso se excluyen. En `vendor/three/build/three.module.min.js` hay un `rand()` con 43758.5453: es código de three.js, con licencia MIT, no nuestro.
 
    ```bash
-   git grep -nE "fract\(sin\(|43758|fract\(p ?\* ?vec2|p ?\+= ?dot\(p, ?p ?\+" -- . ':!vendor' ':!docs'
+   git grep -nE "fract\(sin\(|43758|fract\(p ?\* ?vec2|p ?\+= ?dot\(p, ?p ?\+" -- . ':!vendor' ':!docs' ':!tools/relevo'
    ```
 
 3. **Citas de terceros.** El 7 de diciembre este comando no devolvía nada. Además, revisa a ojo los bloques de GLSL y JS que parezcan copiados.

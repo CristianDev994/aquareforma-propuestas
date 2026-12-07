@@ -1,0 +1,239 @@
+[
+ {
+  "etiqueta": "P03 · Infraestructura, cielo, IBL, sombras y posproceso",
+  "agente": "a655db2444e61cebb",
+  "resultado": {
+   "resumen": "Etapa 1 de P3 terminada, guardada y empujada a mejora-3d (último commit ec24b13). La maqueta ya no está en línea en index.html: vive en 03-del-plano-a-tu-casa/js/maqueta.js, un script clásico con defer que carga three 0.187, el núcleo aqf3d y BufferGeometryUtils con await import() a través de ../assets/3d/importmap.js. Se quitaron el importmap en línea con three 0.170 de jsDelivr y el preconnect.\nTiene niveles 0-3 con un gobernador de escalones, dibuja solo cuando hace falta y se pausa fuera de pantalla.\nEl lienzo es opaco. El fondo de plano se replica en GLSL y se funde con el cielo HDRI «puresky». El terreno es opaco, aparece con un borde y tiene niebla. Esa niebla, la banda del cielo y las lomas del horizonte comparten un solo color de calima, así que se juntan sin costura.\nLa luz viene del HDRI con el sol medido y girado delante a la izquierda, como en la v1, y con un suelo lambertiano en el hemisferio de abajo. Las sombras PCF son suaves y se ajustan a la parcela. El posproceso del núcleo hace AO, bloom HDR, tono y SMAA. Elegí Neutral 0,46 frente a AgX comparando capturas, porque AgX lava el turquesa del agua.\nLas líneas del plano son trazos instanciados con antialias. Las ocultas salen a trazos gracias a la profundidad de un proxy, y la capa del plano va fuera del posproceso para que no cambie de color ni de grosor.\nPlano, obra a medias y casa terminada se capturan de forma determinista con ?etapa, ?modo, ?ficha, ?t, ?hora y ?tono, y la página avisa con senalarListo, también en el respaldo. Quité las cáusticas de Shadertoy y los hashes con seno. Se ve el rótulo «Maqueta ilustrativa». En estático con la casa terminada el texto cumple AA (≥ 6:1).\nQA hecha a 1440 y 390, con movimiento reducido, con ficha abierta, con el respaldo (nivel 0), en los niveles 1 y 2, a otras horas, con file:// y bajando por toda la página: consola limpia y ninguna petición fallida. El diario docs/analisis-3d/progreso-03.md está al día.",
+   "hecho": [
+    "js/maqueta.js (≈1270 líneas, script clásico con defer) en lugar del módulo en línea; three 0.187 + aqf3d por ../assets/3d/importmap.js; fuera el importmap en línea (three 0.170 por CDN) y el preconnect; adaptado a r187: PCFShadowMap con shadow.radius, precompilación contra el inputBuffer del compositor, compileAsync solo con KHR_parallel_shader_compile",
+    "Niveles 0-3 con N.detectarCalidad (?calidad / ?nivel): 0 respaldo (alzado y foto), 1 render directo con MSAA, 2 posproceso a media resolución (móvil), 3 completo. Gobernador con histéresis, por escalones: DPR 1,5 → sin AO → DPR 1,25 → sombras a la mitad → sin bloom → sin cáusticas",
+    "Render bajo demanda: en reposo solo el agua y el vaivén del plano, a 30 fps; si no hay nada animado, se para; pausa fuera de pantalla y con la pestaña oculta (N.vigilar)",
+    "Lienzo opaco: el fondo .stage__bg replicado en GLSL (degradado y retícula por píxel de dispositivo) se funde con el JPG del cielo HDRI según --sky. --sky queda solo para el texto y el degradado CSS para la precarga y el respaldo",
+    "Terreno opaco en vez del plano con alfa: frente de aparición por distancia con signo a la parcela, con borde cian; tierra de secano procedural con el ruido del núcleo; niebla con el color «des-revelado» (inverso numérico del tono). Calima como un único uniforme (uCalima) para la banda del cielo, las lomas genéricas a 1,6 km y la niebla",
+    "IBL: HDRI puresky por hora (?hora=dia|tarde|anochecer). Sol medido por cargarCielo y girado al azimut de la v1. Hemisferio inferior cambiado por un suelo lambertiano (L = ρE/π) con PMREM propio. Sol ×1,9 y cielo ×1,5 (día con calima)",
+    "Sombras suaves alineadas con el sol: PCF con radio 2-3, mapa 2048/1024, frustum ortográfico ajustado en el espacio de la luz, bias afinados, shadowMap.autoUpdate=false (se rehace solo cuando cambia algo)",
+    "Posproceso del núcleo: N8AO, bloom HDR, tono y SMAA. Neutral con exposición 0,46 elegido frente a AgX con capturas de terminado y de obra (AgX lava el turquesa y el contraste)",
+    "Capa del plano fuera del posproceso: trazos instanciados con antialias analítico. Saben si están ocultos por la profundidad de un proxy propio (casa entera y lo que tapa, recortado como la obra) y entonces salen a trazos; los colores del plano quedan exactos",
+    "Parámetros deterministas: ?etapa, ?modo, ?ficha, ?t, ?hora, ?tono, ?exposicion, ?sol, ?ibl, ?debug (main.js: AQF.ficha, irAEtapa, scrollRestoration manual). senalarListo('p3', estado) tras 3 fotogramas estables, y {respaldo:true, motivo} en el respaldo",
+    "Licencias: fuera la caustic() de Shadertoy y los hashes con sin(); cáusticas propias por bordes de celdas de Worley (F2−F1) con celular/ruidoGradiente del núcleo; tonos de three r187 (MIT) portados a JS con cita",
+    "Rótulo visible «Maqueta ilustrativa» (.stage__tag3d) cuando hay 3D. AA en estático + terminado: textos a --tinta, cifras a --plano y anillo de foco a --tinta (≥ 6:1 medido sobre la captura)",
+    "QA: 1440 y 390 (plano, obra 0.35, transición 0.72, terminado, ficha piscina), movimiento reducido, respaldo con nivel 0, niveles 1 y 2, tarde, anochecer, file://, cámara baja (horizonte) y la página entera con scroll: ISSUES none en todo",
+    "Diario docs/analisis-3d/progreso-03.md completo: hecho, decisiones argumentadas, cómo capturar cada estado, coste y peso, pendiente, créditos de código y peticiones al coordinador"
+   ],
+   "pendiente": [
+    "Etapa 2 (materiales y agua): PBR con las texturas CC0 que ya hay en assets/3d/texturas (revoco, hormigón, caliza, gresite, tierra, grava, césped) con cargarMaterial o triplanar; biseles y tapas de sección; tierra y grava texturizadas junto a la parcela, fundidas con la calima; agua analítica del vaso en lugar de causticas()",
+    "Etapa 3 (coreografía): tabla única AQF.FASES para main.js y la maqueta; secuencia constructiva por scroll; cámara por ficha con cortes y rayos X; paso de cenital a perspectiva; vegetación mediterránea en lugar de los árboles de juguete",
+    "Etapa 4 (acabado): fotograma de lujo en reposo (más muestras de sombra y AO), sol en time-lapse, atrezo y escala; profundidad de campo opcional",
+    "Medir la fluidez real (60 fps en escritorio, ≥ 30 en móvil) y el comportamiento del gobernador con GPU real: en la nube WebGL va por software"
+   ],
+   "problemas": [
+    "Petición al coordinador: cargarCielo del núcleo genera siempre su PMREM y P3 no lo usa, porque construye el suyo con el suelo lambertiano. Se pierden unos 6-8 MB de GPU y un PMREM más al arrancar. Propongo una opción entorno:false (o sueloLambert:{albedo} en el núcleo)",
+    "Decisión de diseño que conviene validar: con el encuadre de la v1 (28° de campo, cámara a 22°) el horizonte queda fuera de pantalla, así que en la casa terminada la tierra lejana acaba en una calima clara y cálida y no en el cielo azul de la v1. Probé también una calima fría y quedaba gris de día nublado. El cielo solo se ve al arrastrar la cámara hacia abajo",
+    "El suelo cercano sigue siendo procedural y liso (parece fieltro) y los árboles siguen siendo de juguete hasta las etapas 2 y 3. En móvil la tierra beis ocupa mucho encuadre y se ve más sobria que el cielo azul de la v1",
+    "?hora=tarde y ?hora=anochecer funcionan, pero quedan oscuras y con la tierra embarrada. Son opcionales; la coreografía de horas es de etapas posteriores",
+    "Memoria de GPU del posproceso en escritorio a DPR 2: unos 200 MB de render targets. El primer escalón del gobernador baja a DPR 1,5; hay que comprobarlo en GPU real",
+    "file:// cae al alzado SVG sin errores, como marca importmap.js (los recursos no cargan). La v1 sí enseñaba el 3D con doble clic gracias al CDN"
+   ],
+   "capturas": [
+    "/tmp/aqf-bloc/p03/final/antes-despues-terminado-1440.jpg",
+    "/tmp/aqf-bloc/p03/final/antes-despues-plano-1440.jpg",
+    "/tmp/aqf-bloc/p03/final/antes-despues-terminado-390.jpg",
+    "/tmp/aqf-bloc/p03/final/terminado/1440-eval.jpg",
+    "/tmp/aqf-bloc/p03/e1/r7-obra/1440-eval.jpg",
+    "/tmp/aqf-bloc/p03/qa1/plano/1440-eval.jpg",
+    "/tmp/aqf-bloc/p03/qa1/ficha/1440-eval.jpg",
+    "/tmp/aqf-bloc/p03/qa1/rm-terminado3/1440-eval.jpg",
+    "/tmp/aqf-bloc/p03/qa1/rm-inicio/390-eval.jpg",
+    "/tmp/aqf-bloc/p03/e1/cmp-tono-term.jpg",
+    "/tmp/aqf-bloc/p03/qa1/horizonte2/1440-eval.jpg",
+    "/tmp/aqf-bloc/p03/qa1/respaldo/1440-eval.jpg",
+    "/tmp/aqf-bloc/antes-qa/p03/1440-00.jpg",
+    "/tmp/aqf-bloc/p03/e1/v1-term/1440-eval.jpg"
+   ],
+   "coste": "Nivel 1 (WebGL por software o equipos justos): render directo con el tono de three y MSAA, sin posproceso. Por fotograma: escena + proxy de profundidad (2 dibujados de la casa) + capa del plano. Sombra 1024 que solo se rehace al cambiar algo. Render target: el proxy (R8 + profundidad). Peso ≈ 0,75 MB: JS 245 KB gzip (three 197 + núcleo 16 + maqueta 26 + utilidades 6), HDR 512 (380 KB) y fondo 2k (122 KB).\nNivel 2 (móvil): suma N8AO a media resolución, bloom con mipmaps y SMAA medio, unas 18 pasadas a pantalla completa o a una fracción. Render targets: compositor RGBA16F ×2, profundidad, N8AO, SMAA y proxy, unos 30 MB a 390×844 con DPR 1,5. Sombra 1024 (2048 en escritorio). Peso ≈ 1 MB: JS 470 KB con postprocessing 116 y N8AO 108, más HDR 512 y fondo 2k.\nNivel 3 (escritorio): N8AO completo «Medium», SMAA alto, sombra 2048 con radio 3, HDR 1k y fondo 4k. Render targets: unos 200 MB a 1440×900 con DPR 2 y unos 100 MB con DPR 1,5. Peso ≈ 2,3 MB: JS 470 KB, HDR 1,43 MB y fondo 355 KB.\nTriángulos medidos en la casa terminada: escena 3943 en 27 mallas y capa del plano 3180 (1589 trazos instanciados); 45 programas, 46 texturas y 33 geometrías. La geometría no es el cuello de botella: lo son las pasadas a pantalla completa y el DPR, que es lo que recorta el gobernador.\nAñadido frente a la v1 (three 0.170 ≈ 170 KB gzip): +0,6 MB en nivel 1, +0,8 MB en móvil y +2,1 MB en escritorio, dentro del presupuesto de 3 MB en móvil y 8-10 MB en escritorio.",
+   "commit": "ec24b13"
+  }
+ },
+ {
+  "etiqueta": "P03 · Materiales PBR, tapas de sección y agua",
+  "agente": "a5d98db79a2861e0e",
+  "resultado": {
+   "resumen": "La etapa 2 de la propuesta 3 está terminada y subida a la rama mejora-3d. El último commit de P3 es 6352303 y encima hay uno de P1, 38eb103.\nLa maqueta tiene materiales PBR propios en dos módulos nuevos, js/maqueta-materiales.js y js/maqueta-agua.js. Hay biseles solo en las aristas que dan al aire, revoco proyectado en el espacio del mundo, porcelánico de 60×60 con juntas, coronación de travertino con 3 cm de vuelo, gresite con capa de barniz, madera, césped y aluminio antracita.\nEl vidrio deja ver las salas, los muebles y los huecos reales de la casa (interior mapping), con el sol entrando por las ventanas.\nEn la obra a medias, los muros cortados muestran tapas de sección en azul de plano, con trama a 45° y contorno solo en los lados que dan al aire.\nEl agua se calcula para el vaso real: refracción, paredes y fondo inclinado, cáusticas propias, absorción (Beer-Lambert), Fresnel, menisco y espuma. El reflejo de la casa usa el Reflector de three a media resolución, solo en escritorio de nivel 3. Quedan listos los parámetros del llenado: nivel, turbulencia, espuma y chorro.\nTambién he encontrado y corregido un fallo de la etapa 1: el entorno IBL salía del revés (flipY), y por eso la tarde se veía parda.\nAdemás: exposición distinta por hora, grano de tierra cerca de la parcela, calima más clara y cielo cargado con entorno:false.\nConsola limpia en los niveles 1, 2 y 3, a 1440 y 390 px, con movimiento reducido y en file://. El diario está al día.",
+   "hecho": [
+    "Módulos nuevos js/maqueta-materiales.js y js/maqueta-agua.js, cargados con import() desde js/maqueta.js (ruta relativa a su script). Todo va sobre MeshStandard/Physical con onBeforeCompile, así que sombras, IBL, niebla, recorte de obra y tono siguen funcionando.",
+    "Biseles propios (cajaBiselada + aristasExteriores) en lugar de RoundedBoxGeometry. Se redondean solo las aristas exteriores, detectadas probando qué tocan las demás cajas y el terreno: 1,5 cm en revoco, 1,2 en coronación y madera, 1 en muebles y 0,8 en solado. Las líneas del plano y el proxy de profundidad siguen saliendo de la caja recta.",
+    "Revoco Plaster001 proyectado en el espacio del mundo con marco tangente diestro, manchas grandes y zócalo más sucio. Porcelánico de 60×60 con juntas de 4 mm sin dientes de sierra y variación por pieza. Coronación de travertino en piezas de 50 cm, veta a lo largo y 3 cm de vuelo. Gresite Tiles132A con barniz (clearcoat). Madera con la veta en su dirección. Césped en dos escalas sin repetición visible. Tierra de obra desaturada. Aluminio antracita.",
+    "Vidrio con interiores trazados (interior mapping de Van Dongen 2008, código propio) sobre las dos salas, el tabique y los muebles reales: isla, encimera, sofás, cama y cabecero. Lleva luz de cielo, rincones oscuros, sol por los vanos con la sombra del porche, exterior visto por otra ventana y Fresnel con transmisión verdosa. Barandillas de vidrio con mezcla premultiplicada.",
+    "Tapas de sección: malla de caras traseras con intersección analítica con el plano de corte y gl_FragDepth. Relleno azul de plano, trama a 45° de 1 px que nunca baja de 7 px entre rayas y contorno de 1 px solo hacia el aire (aLadoA/B). Colores compensados con el tono. También tapan las líneas en el proxy, capa 3.",
+    "Agua trazada: nueve ondas con dispersión gravedad-capilar, Snell 1/1,333, choque con las 4 paredes y el fondo inclinado de 1,20 a 1,80 m, gresite del trazado alineado con las paredes y sol refractado con sombra de coronación. Cáusticas propias con 1/|det(I−kH)|, Beer-Lambert (0,32/0,055/0,022 por metro), dispersión turquesa, Schlick y 1/n², GGX de three (rugosidad 0,06) que alimenta el bloom, menisco y orilla.",
+    "Reflector de three (MIT) a 0,5×, sin MSAA y solo en escritorio de nivel 3. Se pide a mano y solo cuando cambian cámara, obra, tamaño o sol, con el lienzo a (0,0,0,0) y mezcla premultiplicada. El escalón «agua» del gobernador quita cáusticas y reflejo.",
+    "Llenado preparado: uNivel, uTurb, uEspuma y uChorro, ya conectados con una curva provisional entre t=0,6 y 0,84.",
+    "Corregido el fallo de la etapa 1: el PMREM propio (DataTexture sin flipY) dejaba el entorno del revés; ahora el relleno viene del cielo y el rebote del suelo. Exposición por hora: día 0,46, tarde 0,54, anochecer 0,62.",
+    "Notas del coordinador atendidas: cargarCielo con entorno:false; grano de tierra seca de verdad cerca de la parcela, que se apaga a 26 m y con la distancia en píxeles; calima más luminosa y menos saturada.",
+    "Texturas de 512 px cargadas después del primer fotograma, con sustitutos neutros de 1×1 sin recompilar. El aviso de «listo» espera a las texturas. Nuevo ?vista=x,y,z,ox,oy,oz para revisar detalles; el modo debug expone M, lamina, corte y reflejo.",
+    "QA final: niveles 1, 2 y 3, 1440 y 390 px, movimiento reducido a 1440 y 390 px y file:// (sin WebGL), todo con «ISSUES: none». Diario docs/analisis-3d/progreso-03.md al día (hecho, decisiones, cómo capturar, coste, pendiente, créditos, peticiones). Guardado y empujado."
+   ],
+   "pendiente": [
+    "Etapa 3 (coreografía): secuencia de obra por scroll (excavación, ferralla, gunitado, encofrados, hiladas, revoco en barrido, carpintería, solado) sobre M.U.uObra, M.U.uCesped, la opacidad de M.ventana/M.cristal y las tapas (corte).",
+    "Etapa 3: llenado de la piscina con un chorro de verdad (geometría o partículas) usando lamina.u.uNivel/uTurb/uEspuma/uChorro; hoy la curva es provisional (sin(π·llenado)).",
+    "Etapa 3: vegetación mediterránea (olivos, matorral, setos) en lugar de los árboles de poliedros, y piedra o grava suelta fuera de la parcela. De lejos, el terreno de alrededor sigue algo uniforme.",
+    "Quedan de la etapa 2: las tumbonas y el atrezo siguen siendo cajas (atrezo de la etapa 4 o GLB CC0); las carpinterías no tienen bisel; por las ventanas traseras se ve un exterior de dos tonos, que de cerca parecen paneles claros, en vez del jardín.",
+    "Con la luz de tarde y el encuadre por defecto el sol queda detrás de la cámara y no hay destello en el agua; revisarlo con la cámara de la etapa 3.",
+    "Medir la fluidez real (60 fps en escritorio y al menos 30 en móvil) con GPU: el usuario o una sesión local con --gpu.",
+    "Etapa 4: acabado."
+   ],
+   "problemas": [
+    "Sin GPU en la nube: no he medido fps reales. Aquí el nivel automático sale 1 (WebGL por software), y los niveles 2 y 3 los he probado forzándolos (?nivel=2, ?calidad=alta).",
+    "He encontrado y corregido un fallo de la etapa 1: el entorno IBL estaba del revés porque el PMREM propio usaba una DataTexture sin flipY; la tarde salía parda. Lo dejo avisado en «Peticiones al coordinador» por si otra propuesta hace un PMREM a mano desde cielo.equirect.",
+    "Desviación justificada: no uso RoundedBoxGeometry tal cual. Con todas las aristas redondeadas, cada junta entre cajas que se tocan salía como una ranura; los biseles selectivos dan el mismo resultado donde se ve. Coste: 12,4 k triángulos de escena (antes 3,9 k).",
+    "Sin KTX2: el núcleo carga WebP/JPG y 512 px basta a la escala de la maqueta. KTX2 pediría el transcodificador Basis (unos 250 KB) para ahorrar una VRAM que aquí no hace falta.",
+    "El Reflector va sin MSAA: con MSAA ×4 y DPR 2 su búfer pasaba de 60 MB.",
+    "No hay peticiones nuevas al coordinador. El árbol de trabajo tiene cambios sin guardar de otros agentes en 01-bajo-el-agua y 05-tu-primer-chapuzon; no los he tocado ni incluido en mis commits."
+   ],
+   "capturas": [
+    "/tmp/aqf-bloc/p03/e2/final/dia/1440-eval.jpg",
+    "/tmp/aqf-bloc/p03/e2/final/tarde/1440-eval.jpg",
+    "/tmp/aqf-bloc/p03/e2/final/cerca/1440-eval.jpg",
+    "/tmp/aqf-bloc/p03/e2/final/tardecerca/1440-eval.jpg",
+    "/tmp/aqf-bloc/p03/e2/t12/suelo/1440-eval.jpg",
+    "/tmp/aqf-bloc/p03/e2/final/obra/1440-eval.jpg",
+    "/tmp/aqf-bloc/p03/e2/final/cortes/1440-eval.jpg",
+    "/tmp/aqf-bloc/p03/e2/t7/obra2/zoom.png",
+    "/tmp/aqf-bloc/p03/e2/final/nivel2/1440-eval.jpg",
+    "/tmp/aqf-bloc/p03/e2/final/movil/390-eval.jpg",
+    "/tmp/aqf-bloc/p03/e2/final/rm/1440-eval.jpg",
+    "/tmp/aqf-bloc/p03/e2/final/rm/390-eval.jpg",
+    "/tmp/aqf-bloc/antes-qa/p03/1440-03.jpg",
+    "/tmp/aqf-bloc/antes-qa/p03/390-00.jpg"
+   ],
+   "coste": "Medido con la casa terminada en nivel 3.\nEscena: 12,4 k triángulos en 30 mallas (en la etapa 1, 3,9 k en 27). Tapas: 960 triángulos, solo en obra.\nProgramas de sombreado: 52.\nFotograma completo con reflejo: 86 llamadas de dibujo y unos 24 k triángulos entre todas las pasadas.\nReflejo: un render extra de la escena a 0,5×, sin MSAA y solo cuando cambian la cámara o la obra. Ocupa unos 4 MB de GPU con DPR 1 y unos 15 MB con DPR 2. Solo en escritorio de nivel 3.\nSombreadores caros: el agua (nueve ondas, trazado del vaso y una textura; turbulencia y espuma solo durante el llenado) y el vidrio (2 salas, 6 muebles, 12 vanos). Ocupan poca pantalla.\nPeso añadido en todos los niveles: texturas de 512 px por 1,12 MB, que se cargan después del primer fotograma (revoco 113 KB, travertino 62, gresite 144, madera 86, césped 303, tierra 413). En GPU son unos 24 MB (18 mapas con mipmaps).\nJS en gzip: maqueta-materiales.js 10,9 KB y maqueta-agua.js 5,1 KB; maqueta.js pasa a 28,2 KB. Reflector.js, 1,6 KB, solo en nivel 3.\nTotales aproximados: nivel 1 unos 1,9 MB, nivel 2 (móvil) unos 2,1 MB y nivel 3 unos 3,4 MB; dentro del presupuesto de 3 MB en móvil y 8-10 MB en escritorio.",
+   "commit": "6352303"
+  }
+ },
+ {
+  "etiqueta": "P03 · Plano ploteado, secuencia de obra y cámaras de ficha",
+  "agente": "ad5219649fdbf6277",
+  "resultado": {
+   "resumen": "Etapa 3 de 4 de la propuesta 3 «Del plano a tu casa» terminada, guardada y empujada a la rama mejora-3d (último commit d27845f).\n- Una sola tabla, AQF.FASES en js/main.js, mueve el HUD, el aria-pressed, los puntos, el cielo y toda la obra 3D. No cuenta días ni semanas.\n- Plano ploteado: líneas instanciadas propias de unos 1,5 px, dibujadas en el orden de la obra con una plumilla brillante y cotas que se dibujan solas. Arranca cenital casi ortográfico y se inclina con un dolly-zoom mientras los muros se extruyen.\n- Secuencia de obra completa en una Linea gobernada por tCur, de replanteo a luz de tarde, con su plano de cámara por fase. Se conserva la identidad del plano: fondo azul, tapas de sección y línea amarilla de nivel.\n- Las 9 fichas tienen su plano en la tabla SHOTS de js/maqueta-fichas.js:\n  - cortes con estancias (cocina, baño, suelos, pladur);\n  - rayos X en instalaciones;\n  - despieces de capas con el vocabulario de la ficha, sin grosores ni cifras;\n  - piscina con el destello del sol.\n- La transición es esférica, no entra en la casa y respeta setViewOffset.\n- Cierre de la etapa: rebote del gunitado, chorro del llenado más grueso, calima por plano de ficha y rótulos de ficha que ya no se pisan en móvil.\n- QA: consola limpia en los niveles 1, 2 y 3, a 1440 y 390, con movimiento reducido y en file://.",
+   "hecho": [
+    "AQF.FASES (js/main.js) como fuente única de HUD (#fase-txt), aria-pressed de Plano/Terminado, puntos (T_PUNTOS), --sky (AQF.cielo) y obra 3D; sin días ni semanas",
+    "Plano ploteado: líneas instanciadas propias (justificado en el diario) con orden de dibujo, plumilla con halo, cotas que se dibujan y rótulo al terminar; cenital fov 9° con dolly-zoom a 28° mientras se extruyen los muros",
+    "Secuencia de obra en js/maqueta-obra.js: replanteo (camillas y cordeles) → excavación con talud y montón → ferralla instanciada → gunitado con lanza, manguera, chorro y rebote → pilares y forjados con encofrado y puntales → hiladas y andamio → enfoscado y revoco en barrido → carpintería con destello → solado en ola, coronación, césped que se desenrolla y árboles → llenado con chorro curvo, salpicaduras, turbulencia y espuma → luz de tarde",
+    "Cámara por fase: tabla PLANOS con dos claves por fase e interpolación monótona de Fritsch y Carlson",
+    "Fichas (js/maqueta-fichas.js): SHOTS con giro, elevación, radio encajado, objetivo, fov, corte y niebla",
+    "Cortes con cocina, baño (alicatado, plato extraplano blanco a ras, mampara de vidrio claro) y pladur (la placa se aparta y deja ver los montantes de acero)",
+    "Rayos X de instalaciones con punta de luz; despieces de suelos, terraza, fachada y jardín; piscina con la cámara calculada desde el sol (destello en el agua)",
+    "Transición esférica que no cruza muros (guarda CASA_CAJA) y respeta setViewOffset del panel y de la hoja inferior",
+    "Sin vidrio en las ventanas con un corte de ficha; calima por plano (18-20 m en baño, pladur y piscina) para que ninguna ficha enseñe la explanada vacía",
+    "Exterior creíble tras las ventanas traseras: tapia, césped, setos y cielo trazados",
+    "Árboles como grupos con userData.i y escala animada, sustituibles en la etapa 4 sin tocar la secuencia",
+    "Corregido: el chorro del llenado no compilaba (mvPosition para clipping_planes_vertex)",
+    "Corregido: el rótulo del nivel de obra ya no se sale de la pantalla a 390",
+    "Corregido: rótulos de ficha que se pisaban (Termo / Agua y desagües)",
+    "QA: secuencia entera y 9 fichas a 1440; estados principales y fichas a 390; niveles 1 y 2 (gunitado, llenado, terminado, instalaciones); reduced-motion a 1440 y 390; file:// con alzado SVG. Todo con ISSUES: none",
+    "Diario docs/analisis-3d/progreso-03.md actualizado: estado, hecho, decisiones, cómo capturar, coste, pendiente, créditos y peticiones",
+    "Commits: 757745c y d27845f (más los anteriores de la etapa: d3020ed, 7118660, 3456a12), empujados a origin/mejora-3d"
+   ],
+   "pendiente": [
+    "Etapa 4, vegetación y alrededor: los árboles siguen siendo poliedros y fuera de la parcela sigue la explanada con calima. Hay que sustituir el contenido de los grupos de árbol de maqueta-obra.js (userData.i + escala), poner piedra y grava y algo de relieve fuera; con eso se puede alejar la calima de las fichas",
+    "Ficha Piscina a 1440: en el borde izquierdo asoma una franja del terreno de fuera de la parcela. El lindero sur está a 4,5 m del objetivo y el encuadre abarca ±5,2 m; un seto en el lindero sur lo taparía (etapa 4)",
+    "Atrezo de cajas (tumbonas, sombrilla, macetas) y carpinterías sin bisel",
+    "Casa terminada de lejos algo plana con la luz de tarde y la calima: probar más contraste de sol cuando esté la vegetación",
+    "Fotograma de lujo en reposo (más muestras de sombra y AO) y profundidad de campo",
+    "Chorro y salpicaduras del llenado discretos desde la cámara de la fase (plano amplio); un plano más cerrado metería la explanada sur en el cuadro, así que se deja para la etapa 4 con el alrededor",
+    "Fluidez real (60 fps escritorio, ≥30 móvil) por medir con GPU: aquí WebGL va por software"
+   ],
+   "problemas": [
+    "Sin GPU en la nube: el aspecto se juzgó con capturas y secuencias de fotogramas; los fps los tiene que comprobar el usuario en su PC o móvil, o una sesión local con --gpu",
+    "Riesgo bajo: los programas de sombreado suben a 84 con la casa terminada (52 en la etapa 2) por las estancias y variantes de recorte. renderer.compile() no precompila las variantes con recorte por material, así que se compilan en el primer dibujado de cada fase o ficha (posible tirón breve la primera vez)",
+    "Nada compartido tocado (núcleo, vendor, tools, assets, índice): sin peticiones nuevas al coordinador. Para la etapa 4: si el núcleo va a tener un sistema común de vegetación con los atlas CC0, P3 lo usaría dentro de sus grupos de árbol",
+    "Licencias: todo el código es propio o con técnicas citadas (Fritsch-Carlson, curva back de Penner BSD reescrita, TubeGeometry/CatmullRomCurve3 de three MIT, hash lowbias32 del núcleo). Ningún recurso nuevo: cinco texturas CC0 que ya estaban en assets/3d/texturas"
+   ],
+   "capturas": [
+    "/tmp/aqf-bloc/p03/e3/qa/seq/i1-1440.jpg",
+    "/tmp/aqf-bloc/p03/e3/qa/seq/i2-1440.jpg",
+    "/tmp/aqf-bloc/p03/e3/qa/seq/e007-1440.jpg",
+    "/tmp/aqf-bloc/p03/e3/qa/seq/e013-1440.jpg",
+    "/tmp/aqf-bloc/p03/e3/qa/seq/e020-1440.jpg",
+    "/tmp/aqf-bloc/p03/e3/qa/r2/e027-1440.jpg",
+    "/tmp/aqf-bloc/p03/e3/qa/seq/e0355-1440.jpg",
+    "/tmp/aqf-bloc/p03/e3/qa/seq/e0465-1440.jpg",
+    "/tmp/aqf-bloc/p03/e3/qa/seq/e056-1440.jpg",
+    "/tmp/aqf-bloc/p03/e3/qa/seq/e063-1440.jpg",
+    "/tmp/aqf-bloc/p03/e3/qa/seq/e072-1440.jpg",
+    "/tmp/aqf-bloc/p03/e3/qa/r3/e084-1440.jpg",
+    "/tmp/aqf-bloc/p03/e3/qa/seq/e100-1440.jpg",
+    "/tmp/aqf-bloc/p03/e3/f5/cocina.jpg",
+    "/tmp/aqf-bloc/p03/e3/f6/bano.jpg",
+    "/tmp/aqf-bloc/p03/e3/f5/suelos.jpg",
+    "/tmp/aqf-bloc/p03/e3/f3/fachada.jpg",
+    "/tmp/aqf-bloc/p03/e3/f3/terraza.jpg",
+    "/tmp/aqf-bloc/p03/e3/f7a/instalaciones.jpg",
+    "/tmp/aqf-bloc/p03/e3/f6/pladur.jpg",
+    "/tmp/aqf-bloc/p03/e3/f6/piscina.jpg",
+    "/tmp/aqf-bloc/p03/e3/f3/jardin.jpg",
+    "/tmp/aqf-bloc/p03/e3/qa/mosaico390.jpg",
+    "/tmp/aqf-bloc/p03/e3/qa/m390/e0465-390.jpg",
+    "/tmp/aqf-bloc/p03/e3/f7/instalaciones.jpg",
+    "/tmp/aqf-bloc/p03/e3/qa/niv/n2-obra-1440.jpg",
+    "/tmp/aqf-bloc/p03/e3/qa/niv/n1-obra-1440.jpg",
+    "/tmp/aqf-bloc/p03/e3/qa/rm/inicio-1440.jpg",
+    "/tmp/aqf-bloc/p03/e3/qa/rm/obra-390.jpg",
+    "/tmp/aqf-bloc/p03/e3/qa/file/1440-00.jpg"
+   ],
+   "coste": "Peso total aproximado del 3D (después del primer fotograma): nivel 1 ≈ 2,7 MB, nivel 2 (móvil) ≈ 2,3 MB, nivel 3 ≈ 4,2 MB. Está dentro de lo pedido (≈3 MB móvil, 8-10 MB escritorio).\n\nAñadido en la etapa 3:\n- JS gzip: +34 KB en todos los niveles con 3D. maqueta.js pasa de 28,1 a 38,9 KB y maqueta-materiales.js de 10,9 a 15,9; maqueta-obra.js (10,9) y maqueta-fichas.js (6,3) son nuevos; main.js pasa de 21,5 a 22,3. CSS +0,2 KB.\n- Texturas CC0 de obra que ya existían: ≈0,79 MB en escritorio (color, normal y ARM) y ≈0,19 MB en móvil (solo color).\n\nTriángulos (nivel 3, ?debug):\n- casa terminada: 15,6 k en 43 mallas visibles (279 instancias); en la etapa 2 eran 12,4 k en 30;\n- obra a media altura: 13,6 k en 15 mallas (167 instancias);\n- ficha Instalaciones: 24,3 k en 66 mallas;\n- capa del plano: 3,2 k en 1 llamada (1602 trazos).\n\nProgramas: 84 con la casa terminada y 71 en obra.\n\nPases y render targets: los mismos que en la etapa 2 (N8AO, bloom, SMAA, proxy de profundidad y reflejo a 0,5x); no hay RT nuevos. Lo nuevo por fotograma va acotado a su fase: mallas instanciadas de obra, chorros de puntos aditivos y un tubo, y en las fichas tres cajas de despiece o cinco tubos con puntas de luz. El render sigue siendo bajo demanda: en reposo solo se anima el agua, el vaivén del plano y el chorro del gunitado.",
+   "commit": "d27845f"
+  }
+ },
+ {
+  "etiqueta": "P03 · Paisaje, atrezo, respaldo y revisión completa",
+  "agente": "a61745f522fc7b85a",
+  "resultado": {
+   "resumen": "Etapa 4 de la propuesta 3 terminada y empujada a la rama mejora-3d (último commit 0c49d99). El paisaje, el atrezo y el respaldo ya estaban de antes: olivar y cipreses procedurales con corteza y atlas CC0, dos niveles de detalle y viento; césped con pelo; lavanda y buganvilla; sol en time-lapse; sombras PCSS en escritorio y PCF 1024 en móvil; escalera inoxidable que el agua traza también bajo la lámina; tumbonas; palés de ladrillo; respaldo sin WebGL hecho con el motor nuevo.\n\nEn este tramo hice la revisión completa con 60 cargas (46 informes). En todas: 0 errores de consola, 0 excepciones y 0 peticiones fallidas.\n- **Contratos:** revisados uno a uno en 3D, con movimiento reducido y sin WebGL.\n- **Simulador y Gantt:** 106 estados idénticos a la v1.\n- **Teclado:** la ficha se abre, se cierra y el foco vuelve a su sitio.\n- **Contraste del texto sobre la maqueta:** medido en las capturas; todo pasa AA.\n- **Resto:** fichas, obra, file:// y objetivos táctiles revisados en capturas.\n\nLa revisión destapó tres fallos y los corregí:\n- **Contraste en móvil:** las cifras del inicio estático quedaban a 2,8:1 junto a una copa de olivo. Una franja de calima detrás de ellas las deja en 11,3:1.\n- **Anillo de foco de los puntos:** el amarillo apenas se veía sobre el cielo claro o la fachada blanca. Ahora lleva una banda azul por fuera y se lee igual sobre cielo, fachada, césped y agua.\n- **Sombras en la obra:** el mapa de sombras se rehacía en cada fotograma por el montón de tierra. Ahora solo cuando cambia (de 64 a 54 llamadas de dibujo).\n\nEl diario está completo: medidas, guía de capturas, lo que no se puede comprobar aquí y peticiones al coordinador.",
+   "hecho": [
+    "Revisión de consola y red: 60 cargas (46 informes) sin errores de consola, excepciones, peticiones fallidas ni errores HTTP. Incluye la página entera a 1440 y 390 con --shots=8, también con --reduced-motion, estático terminado, sin WebGL, teclado, 9 fichas a 1440 más baño y piscina a 390, 7 momentos de obra, niveles 1, 2 y 3, file://, contratos, costes y foco. Lo único que registra Chrome son avisos de SwiftShader («GPU stall due to ReadPixels») al leer el lienzo para la captura.",
+    "Contratos revisados uno a uno con contratos.js en 3D (1440 y 390), con movimiento reducido y sin WebGL (1440 y 390): AQF, lienzo, 9 puntos de ≥ 44 px, lista de fichas, diálogo, HUD, clases, cifras del modelo, rótulo «Maqueta ilustrativa», un solo h1, noindex, Open Graph, JSON-LD, propuesta-nav.js, enlaces de WhatsApp y teléfono e importmap. Entre modos solo cambia lo esperado; sin WebGL falta «18,00 m», igual que en la v1.",
+    "Simulador y Gantt comparados con la v1 (puerto 8001) con sim.js: 106 estados (tipos, medidas, calidades, extras, modos del Gantt y zonas) idénticos.",
+    "Teclado: el diálogo se cierra con requestClose(), que sigue los mismos pasos que Escape, y con el botón «Cerrar»; el foco vuelve al punto, o a la lista de fichas sin WebGL; «Siguiente» cambia de ficha sin sacar el foco del diálogo.",
+    "Contraste medido en la captura (color del texto contra un anillo de fondo a 2-4 px del trazo; mediana y percentil 5). A 1440: título 11,7:1, entradilla 10,8, rótulos de las cifras 10,0 (8,0) y pista 9,3 (7,8). A 390: rótulos 11,3 (10,2).",
+    "Nuevo (CSS): franja de calima detrás de las cifras del inicio estático en móvil, que se desvanece antes del tejado.",
+    "Nuevo (CSS): anillo de foco de los puntos con el amarillo entre dos azules (el rótulo por dentro y una banda de 3 px por fuera); comprobado sobre cielo, fachada, césped y agua.",
+    "Nuevo (maqueta-obra.js): escala del montón de tierra y de los palés en caché; en obra el mapa de sombras ya no se rehace en cada fotograma.",
+    "Enlaces: linkcheck pasa contra un servidor HTTP/1.1 (contra el de HTTP/1.0 la herramienta se cae por un fallo de undici en Node 22, no de la página); las imágenes del respaldo en data-srcset, comprobadas con curl.",
+    "Diario docs/analisis-3d/progreso-03.md completado: «Revisión final de la etapa 4», coste por fotograma y nivel, guía de capturas de la revisión, lo que no se puede comprobar aquí y peticiones al coordinador. Guardado en 82508b5 y 0c49d99."
+   ],
+   "pendiente": [
+    "Medir la fluidez con GPU real: 60 fps en escritorio y al menos 30 en móvil, en el PC del usuario con --gpu y en un móvil de gama media. Si hay tirones, las palancas están en el diario: pelo del césped de 10 a 6 pasos, radio del olivar de 88 a 64 y PCSS a PCF.",
+    "Comprobar con un teclado y un lector de pantalla reales (VoiceOver, NVDA) la tecla Escape y el anillo de foco. Aquí se verificaron con requestClose() y copiando las reglas de :focus-visible a una clase.",
+    "Rehacer las capturas del índice (assets/capturas/) de la propuesta 3 con el paisaje nuevo; es tarea del coordinador.",
+    "Mejoras que pasan a quien siga (anotadas en «Pendiente» del diario): fotograma de lujo en reposo y profundidad de campo, algo más de contraste en la casa de tarde vista de lejos, carpinterías con bisel y la calima de la ficha Piscina."
+   ],
+   "problemas": [
+    "Con el cerrojo de Chrome compartido con otros agentes, varias capturas se perdieron sin aviso: captura.sh espera 7 minutos (flock -w 420) y sale callado si no consigue el cerrojo. Las repetí con un script de reintento. Petición al coordinador: que dé un mensaje de error y espere más.",
+    "qa-shot.mjs no puede mandar teclas de verdad: un Escape sintético no cierra un <dialog> y el foco por código no activa :focus-visible. Petición: una opción tipo --teclas basada en Input.dispatchKeyEvent de CDP.",
+    "tools/linkcheck.mjs se cae con Node 22 contra python3 -m http.server, que habla HTTP/1.0 (assert de undici). Con --protocol HTTP/1.1 pasa; convendría anotarlo en tools/README.md.",
+    "Recordatorio: la instantánea del coordinador 902aad0 contenía el error de sombreador uEscalera (corregido en 9e99f0c). Si alguna captura del índice se hizo entre esos dos commits, hay que repetirla.",
+    "No se ha tocado nada compartido: ni el núcleo ni assets/3d/."
+   ],
+   "capturas": [
+    "/tmp/aqf-bloc/p03/final4/final-term/1440-eval.jpg",
+    "/tmp/aqf-bloc/p03/final4/terminado/390-eval.jpg",
+    "/tmp/aqf-bloc/p03/final4/final-obra/1440-eval.jpg",
+    "/tmp/aqf-bloc/p03/final4/hoja-etapas.jpg",
+    "/tmp/aqf-bloc/p03/final4/ficha-piscina/1440-eval.jpg",
+    "/tmp/aqf-bloc/p03/final4/hoja-fichas-a.jpg",
+    "/tmp/aqf-bloc/p03/final4/rm-terminado2/1440-eval.jpg",
+    "/tmp/aqf-bloc/p03/final4/hoja-rm390.jpg",
+    "/tmp/aqf-bloc/p03/final4/foco3-recortes.png",
+    "/tmp/aqf-bloc/p03/final4/sin-webgl/1440-eval.jpg",
+    "/tmp/aqf-bloc/p03/final4/hoja-pagina1440.jpg",
+    "/tmp/aqf-bloc/p03/final4/hoja-pagina390.jpg",
+    "/tmp/aqf-bloc/p03/e4b/escalera/1440-eval.jpg",
+    "/tmp/aqf-bloc/p03/e4b/pales2/1440-eval.jpg",
+    "/tmp/aqf-bloc/antes-qa/p03/"
+   ],
+   "coste": "Medido con ?debug (los recuentos valen; los tiempos no, porque es SwiftShader).\n- Nivel 3, casa terminada, 1440×900: 34 pasadas. En reposo 143 llamadas de dibujo y 270 k triángulos; rehaciendo el mapa de sombras 183 y 305 k; girando la cámara con el reflejo 215 y 501 k. Escena: 233 k triángulos en 76 mallas (3234 instancias), 105 programas, 108 texturas, sombra 2048² con PCSS.\n- Nivel 3, obra (etapa 0,45): 35 pasadas, 54 llamadas y 34 k triángulos (64 y 45 k con sombras), 84 programas.\n- Nivel 2, móvil 390×844: 35 pasadas, 140 llamadas y 139 k triángulos (180 y 170 k con sombras), 106 programas, sombra 1024² con PCF, sin reflejo.\n- Nivel 1, 1440×900: 4 pasadas, 102 llamadas y 116 k triángulos (142 y 148 k con sombras), 60 programas.\nPeso añadido en la etapa 4:\n- JS: +28,5 KB gzip (maqueta-paisaje 19,2, maqueta-atrezo 3,3 y el resto repartido); CSS ≈ +0,3 KB.\n- Texturas CC0: ≈ 0,25 MB en móvil y 0,41 MB en escritorio.\n- Respaldo sin WebGL (solo si no hay 3D; carga diferida): 35-169 KB según tamaño y formato.\nTotales aproximados del 3D: nivel 1 ≈ 3,1 MB, nivel 2 (móvil) ≈ 2,6 MB, nivel 3 ≈ 4,6 MB. Lo pedido era ≈ 3 MB en móvil y 8-10 MB en escritorio.",
+   "commit": "0c49d99"
+  }
+ }
+]

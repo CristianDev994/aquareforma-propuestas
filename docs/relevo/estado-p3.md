@@ -1,6 +1,6 @@
 # Relevo · Propuesta 3 · «Del plano a tu casa» (`03-del-plano-a-tu-casa/`)
 
-Estado a 7 de diciembre de 2026, hacia las 21:00 UTC, para un agente que llega sin contexto. Rama `mejora-3d`
+Estado a 7 de diciembre de 2026, hacia las 20:00 UTC, para un agente que llega sin contexto. Rama `mejora-3d`
 (último commit de la P3: `0c49d99`, que solo toca el diario; el último con código es `82508b5`). **No toques
 `main`** (ni merge ni push): el usuario no ha dado el visto bueno.
 
@@ -428,9 +428,9 @@ En el nivel 3, girando la cámara con el reflejo del agua rehecho, salen 215 lla
   completa, su 3D no sale.
 - **Datos de contacto:** las salidas de `eval/sim.js` y `eval/pequenos.js` llevan el correo y el teléfono de la
   página. No los copies en documentos ni en el PR.
-- **El diario remite a capturas antiguas:** la línea 112 cita una carpeta temporal de la sesión anterior, que
-  ya no existe. Rehaz las capturas con `tools/verificacion/p3/qa/revision-final.sh`, que deja la salida en
-  `/tmp/aqf-bloc/p03/final4`.
+- **El diario remite a capturas que ya no existen:** la línea 112 cita las de la revisión final en
+  `/tmp/aqf-bloc/p03/final4`, una carpeta temporal que se perdió con el contenedor. Rehazlas con
+  `tools/verificacion/p3/qa/revision-final.sh`, que deja la salida en esa misma carpeta.
 - **Convivencia con otros agentes:** no pises archivos ajenos en carpetas compartidas de `/tmp`. En la ronda 1,
   un revisor sobrescribió el lote de otro.
 - **Licencias:**

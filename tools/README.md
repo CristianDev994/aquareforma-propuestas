@@ -2,6 +2,8 @@
 
 Sin dependencias de npm (Node 22 o superior). Funcionan en Windows, macOS y Linux, también en una sesión en la nube.
 
+Para la mejora 3D hay además guiones de orquestación de la revisión y la entrega en `tools/relevo/` y scripts de verificación de las propuestas 1, 3 y 5 en `tools/verificacion/p1|p3|p5/` (algunos usan Playwright). Cada una de esas carpetas tiene su `LEEME.md`; el punto de entrada es `docs/relevo-3d.md`.
+
 ## Servir las páginas
 
 Las propuestas con 3D pueden necesitar un servidor (para cargar HDRIs, modelos o módulos locales):

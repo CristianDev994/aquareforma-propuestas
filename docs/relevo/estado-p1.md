@@ -140,8 +140,8 @@ Sobre las rutas de evidencia:
 
 - Las rutas `/tmp/aqf-bloc/p01/revision/…` eran salidas de aquella sesión y **se pierden al cerrar el
   contenedor**. Se rehacen con los scripts de `tools/verificacion/p1/` (abreviados aquí sin ese prefijo).
-- El informe en bruto, en JSON, lo sube otro agente del relevo a
-  `tools/relevo/revision-tecnica-p1-ronda1.json`. Si no está, lo esencial está aquí.
+- El informe en bruto, en JSON, está en `tools/relevo/revision-tecnica-p1-ronda1.json` (y es la última
+  entrada de `docs/relevo/resultados/resultados-p1.json`). Lo esencial está aquí.
 
 ### Medios
 
@@ -267,8 +267,8 @@ Sobre las rutas de evidencia:
       se lee el cuerpo de las respuestas. Con el arreglo `try { await r.arrayBuffer(); } catch {}` quedan 3
       falsos positivos: las raíces de Google Fonts (`preconnect`) y `https://cdn.jsdelivr.net/npm/` de
       `importmap.js`.
-    - **Estado.** En la copia de trabajo hay un cambio sin confirmar de otro agente que añade justo esa
-      línea. Comprueba `git log -- tools/linkcheck.mjs`; mientras tanto, `herr/linkcheck-arreglado.mjs`.
+    - **Estado.** Arreglado en `0f3edcb`: `tools/linkcheck.mjs` ya lee el cuerpo de cada respuesta y termina
+      con salida 0, con los 3 falsos positivos. `herr/linkcheck-arreglado.mjs` ya sobra.
     - **Propuesta.** Además, saltar las URL base de CDN y los `preconnect`.
 
 12. **Créditos.**
@@ -393,15 +393,15 @@ Para cada punto: qué, dónde y cómo comprobarlo.
    - `assets/compartir.jpg`;
    - el texto del índice y el README;
    - el antes/después;
-   - el PR desde la tarjeta de cambios de la sesión (en la nube no va `gh pr`).
+   - el PR, con `gh api` (paso 10 de `docs/relevo/estado-entrega.md`; en la nube no va `gh pr`).
 
    Recetas en §7.
 7. **Para el usuario, en su PC y su móvil:** todo lo de «No se ha podido verificar» (§3), con `?debug`.
 
 ## 6. Peticiones al coordinador que siguen abiertas
 
-- **`tools/linkcheck.mjs`.** Hay un arreglo de otro agente sin confirmar en la copia de trabajo (hallazgo
-  11); faltaría saltar los `preconnect` y la base de jsDelivr.
+- **`tools/linkcheck.mjs`.** Ya no se cae (arreglo de undici en `0f3edcb`, hallazgo 11); faltaría saltar los
+  `preconnect` y la base de jsDelivr.
 - **Capturas del índice y `compartir.jpg` con el motor nuevo.** Recetas:
   - portada: `?calidad=alta&t=7.3&limpio` con `esperar-3d.js`;
   - toque con corona: `&gota=0.16,0.75,0.42,1.1`;

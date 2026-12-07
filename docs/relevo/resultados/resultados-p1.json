@@ -1,0 +1,319 @@
+[
+ {
+  "etiqueta": "P01 · Base, piscina trazada y óptica",
+  "agente": "a60fa662e0f34a65b",
+  "resultado": {
+   "resumen": "Etapa 1 de la propuesta 1 terminada, guardada y empujada a la rama mejora-3d (último commit mío: 816e838).\n- Nivel 1 (js/agua.js): ya no tiene código no comercial. Las cáusticas salen de un jacobiano propio y el azar de lowbias32.\n- Motor nuevo js/agua3d.js (three 0.187 y el núcleo aqf3d): se carga después de load más requestIdleCallback y solo en nivel 2 o superior. Sustituye los métodos del mismo window.Agua con un fundido, libera el contexto viejo y, si algo falla o se abre con file://, se queda en el nivel 1 sin errores.\n- Piscina trazada píxel a píxel con cámara vertical que nunca se inclina. El plano del agua va a 1 px CSS, así que las orillas del DOM cuadran a cualquier altura de scroll.\n- Hay un vaso entre cada par de orillas, con fondo en pendiente (de 1 a 3 m según data-prof), paredes con cenefa, Snell, absorción por canal hacia el Abismo, Fresnel con el cielo HDR, sol medido, cáusticas analíticas, sombra de los bordes, destellos redondos y gresite de vidrio.\n- Tono Neutral elegido frente a AgX con capturas.\n- QA en SwiftShader: consola limpia en portada a 1440 y 390, piscinas, método, contacto, movimiento reducido a 1440 y 390, ?nivel=1, ?nivel=0, file:// y el modo sin congelar.\n- El contraste del texto blanco sobre el fondo, medido en la mediana, queda por encima de 7:1.\n- Diario docs/analisis-3d/progreso-01.md al día.",
+   "hecho": [
+    "js/agua.js (nivel 1): quitada la cáustica derivada de Shadertoy (CC BY-NC-SA) y los hashes vetados; en su lugar, cáustica por jacobiano propia, tabla de azar lowbias32, ?t=/?congelar, ?nivel=0 y los ganchos _nivel1, mundo y pedirMedida",
+    "js/agua3d.js: carga diferida (load + requestIdleCallback), comprobación previa (file://, Save-Data, WebGL2, renderizador por software, nivel pedido), detectarCalidad, compileAsync, relevo sobre el mismo window.Agua con fundido de 1,1 s (al instante si está congelado o con movimiento reducido), nivel1.soltar(), respaldo sin errores ante fallos y pérdida de contexto, y senalarListo en todos los caminos",
+    "Piscina trazada por píxel en un solo pase: ojo vertical en el centro de la ventana a 2,2 m, z=0 a 1 px CSS, vasos entre las orillas del DOM, fondo en pendiente de 1 a 3 m, paredes con cenefa y AO, y paralaje que sale de la geometría; con movimiento reducido, el ojo va en el centro de cada vaso",
+    "Óptica: Snell 1/1,333, absorción por canal (0,42; 0,13; 0,115) m⁻¹ con luz dispersada hacia el Abismo #05304A, Fresnel de Schlick con el HDRI CC0 (PMREM con samplerCube en r187), sol con color e intensidad medidos y dirección propia (70°, arriba a la derecha), cáusticas analíticas con matriz de enfoque para el sol oblicuo y dispersión RGB en nivel 3, y sombra de las paredes con borde ondulado",
+    "Gresite de vidrio procedural: teselas de 2,5 cm, juntas hundidas con antialias por fwidth, bisel, inclinación y rugosidad por tesela (GGX), logo en teselas en la portada",
+    "Legibilidad: la luz y el contraste de las cáusticas bajan con la profundidad (uGrado, uContraste); texto blanco por encima de 7:1 en la mediana (portada 8,3:1, piscinas 7,2:1, método 8,4:1)",
+    "Tono Neutral frente a AgX (AgX lavaba los azules), exposición dentro del shader y bloom del núcleo; gobernador: bloom, 85 %, 70 % y 55 % de resolución",
+    "Mejoras finales de calidad: destellos del sol como gaussianas redondas (antes eran celdas cuadradas que parecían píxeles rotos) y fases de las ondas continuas cuando Agua.ahora() da la vuelta a la hora",
+    "QA a 1440 y 390, con --reduced-motion, ?nivel=1, ?nivel=0, file:// y sin congelar: ISSUES none en todas; index.html solo suma importmap.js y agua3d.js (noindex, un solo h1, Open Graph y propuesta-nav.js intactos)",
+    "Diario progreso-01.md completo: hecho, decisiones, cómo capturar cada estado (con el script ir.js), coste y peso, pendiente, créditos de código y peticiones"
+   ],
+   "pendiente": [
+    "Medir la fluidez con GPU real (?debug en el PC a 1440 con DPR 2 y en un móvil de gama media): en la nube no se puede. Si no llega, bajar el DPR del nivel 3",
+    "Limitar a 30 fps en reposo (plan §6): ahora pinta a la velocidad del rAF mientras el agua está a la vista",
+    "Etapa 2: simulación de altura en GPU (estela del puntero, chapoteo del scroll) y cáusticas que la usen, leyendo la hessiana de la textura o con la malla de Evan Wallace en un RT (decidir midiendo)",
+    "Etapa 2: logo por SDF desde los path del SVG (hoy es el puerto en teselas del nivel 1 y la refracción lo deforma)",
+    "Etapa 2: orillas con pared, quiebro de refracción, menisco y espuma; anillo de cáustica real en la intro",
+    "Más adelante: rayos de luz, partículas, sombras de lo que flota, pase de nitidez tipo CAS, y respaldos y capturas del índice regenerados con el motor",
+    "Detalle: en móvil, la parte de arriba de la portada es algo más oscura que en la v1 por la pared y la sombra de la albardilla (la mediana de luminancia es la misma)"
+   ],
+   "problemas": [
+    "Sin GPU en la nube: WebGL por software tarda unos 1-2 s por fotograma, así que el rendimiento (60/30 fps) no está comprobado. Lo tiene que ver el usuario en su PC o en el móvil",
+    "Con SwiftShader, las transiciones CSS de 0,3 s (el profundímetro) salen a medias en las capturas si --wait es corto; con --wait=3000 salen bien. No es un fallo de la página",
+    "Petición al coordinador: añadir a tools/nube/ un script «ir a una sección y esperar N fotogramas nuevos» (el ir.js del diario, útil para las tres propuestas)",
+    "Petición al coordinador: que esperar-3d.js espere también a que terminen las transiciones CSS (document.getAnimations())",
+    "Peso del 3D: el HDR de 1k pesa 1,44 MB en escritorio, dentro del presupuesto, pero es lo que más pesa. Si hiciera falta, hay versión de 512 (0,38 MB)"
+   ],
+   "capturas": [
+    "/tmp/aqf-bloc/p01/e1/final3/1440-eval.jpg",
+    "/tmp/aqf-bloc/p01/e1/final2/390-eval.jpg",
+    "/tmp/aqf-bloc/p01/e1/final2-piscinas/1440-eval.jpg",
+    "/tmp/aqf-bloc/p01/e1/final2-metodo/1440-eval.jpg",
+    "/tmp/aqf-bloc/p01/e1/final2-contacto/1440-eval.jpg",
+    "/tmp/aqf-bloc/p01/e1/final2-rm/1440-eval.jpg",
+    "/tmp/aqf-bloc/p01/e1/final2-rm/390-eval.jpg",
+    "/tmp/aqf-bloc/p01/e1/final2-n1/1440-eval.jpg",
+    "/tmp/aqf-bloc/p01/e1/final2-n0/1440-eval.jpg",
+    "/tmp/aqf-bloc/p01/e1/vivo/1440-eval.jpg",
+    "/tmp/aqf-bloc/p01/e1/cmp-destellos.png",
+    "/tmp/aqf-bloc/p01/e1/zoom-orillas.png",
+    "/tmp/aqf-bloc/antes-qa/p01/1440-00.jpg",
+    "/tmp/aqf-bloc/antes-qa/p01/390-00.jpg"
+   ],
+   "coste": "Nivel 0: la imagen fija agua-estatica.jpg (229 KB, ya estaba). Nivel 1: agua.js en WebGL1, sin red. Niveles 2-3, por fotograma: 1 pase a pantalla completa (1 triángulo) a DPR de 1,5 como máximo en móvil y 2 en escritorio (por la escala del gobernador), en un búfer HalfFloat, más bloom con mipmap blur (luminancia y unos 15 pases a media resolución o menos) y un EffectPass de tono. Son unas 18 llamadas de dibujo de 1 triángulo cada una, 1 muestra por píxel, sin sombras, AO, SMAA ni RT propios. Por píxel, en el peor caso: unos 36 senos y cosenos, dos veces las gotas vivas (16 como máximo), 2 lecturas del cielo, 2 GGX y un hash entero por tesela y por celda de destello; el nivel 2 va sin dispersión. Peso añadido (se descarga después de load, gzip): three 197 KB, postprocessing 116 KB, nucleo3d 16 KB, agua3d.js 16 KB, HDRLoader 2 KB y el HDR del cielo (1,44 MB en 1k para escritorio, 0,38 MB en 512 para móvil). En total, unos 1,8 MB en escritorio y 0,7 MB en móvil.",
+   "commit": "816e838"
+  }
+ },
+ {
+  "etiqueta": "P01 · Agua viva, cáusticas, logo y posproceso",
+  "agente": "ad2493ea9752cee7f",
+  "resultado": {
+   "resumen": "Etapa 2 de la propuesta 1 terminada. Todo está guardado y empujado a mejora-3d (último commit: 06d4306).\n- Modo físico (equipos que pueden pintar en texturas de media precisión): la superficie del agua es una simulación de ondas en la GPU que se suma al oleaje analítico. La mueven las gotas, una estela continua del puntero y un chapoteo cuando el scroll frena de golpe.\n- Las cáusticas salen de una malla de la superficie que refracta el sol y se proyecta en el fondo y en las paredes. Es la técnica de «WebGL Water» de Evan Wallace (MIT), reescrita desde cero y citada. Son nítidas en lo poco hondo y se difuminan en lo hondo; la separación de colores (dispersión RGB) solo va en escritorio de nivel alto.\n- El logo del fondo se genera al arrancar desde el SVG de la cabecera, como un campo de distancias. Dentro del logo las teselas son la mitad y salen cortadas en el contorno. Para cambiar al logo definitivo basta con cambiar ese SVG.\n- En el móvil el logo está más grande y en agua libre, bajo los datos.\n- Posproceso: bloom, SMAA solo en escritorio de nivel 3, grano propio y escala dinámica con un pase de nitidez propio (idea de AMD FidelityFX CAS). Los destellos ya no tienen aliasing.\n- Sin esas texturas sigue el modo analítico de la etapa 1, ya con el logo nuevo.\n- Las secuencias a tiempo fijo muestran anillos nítidos que se propagan, deforman el logo y dejan cáusticas en anillo. El logo se lee a 1440 y a 390.\n- Al medir el contraste salió un fallo: con movimiento reducido, a 1440, la línea de datos de la portada quedaba sobre una franja de cáusticas (3,1:1 en el p90 del fondo). Lo arreglé con una sombra en banda detrás de los datos y ahora da 4,6:1 o más.\n- QA final sin errores de consola ni peticiones fallidas a 1440 y 390, con y sin movimiento reducido. El diario progreso-01.md está al día.",
+   "hecho": [
+    "Superficie viva en la GPU (js/agua3d/sim.js): rejilla equivalente a 256² en escritorio (291×226 a 1440) y a 128² en móvil (82×202 a 390). Paso fijo de 1/120 s, paredes de los vasos que reflejan, esponja en los bordes y desplazamiento con el scroll por celdas enteras. Con ?t= se reconstruye siempre igual desde los impulsos guardados",
+    "Agua.gota alimenta la simulación. Agua.estela(x, y, ms) es nueva y main.js la llama en pointermove (se corta al salir, soltar o cancelar). El chapoteo del scroll mete dos líneas de signo contrario junto a las paredes. ondaEn sigue en la CPU, sin readPixels",
+    "Cáusticas por malla en un render target de media precisión con mipmaps (js/agua3d/causticas.js): 1104×944 a 1440 y 384×688 a 390. Llegan al fondo y a las paredes, se difuminan según la profundidad y la dispersión RGB (3 pasadas) va solo en nivel 3 de escritorio",
+    "Logo por SDF (js/agua3d/logo.js): Path2D, transformada de distancia exacta (Felzenszwalb y Huttenlocher) y textura de 348×426 de media precisión. Teselas de 1,25 cm dentro del logo, juntas que siguen el contorno y colores sacados del SVG",
+    "Móvil: el hueco del logo (.hero__mosaico) es más grande, está bajo los datos y se sube igual en el nivel 1 y en el 3D",
+    "Posproceso: bloom 0,55/0,4, SMAA en escritorio de nivel 3, grano y gobernador ([dispersión] → bloom → 85 % → [SMAA] → 70 % → 55 %) con pase de nitidez propio desde un render target reducido",
+    "Destellos sin aliasing (nunca más estrechos que un píxel y con la misma energía) y juntas más finas en las teselas del logo",
+    "Parámetros deterministas para capturar: ?gota=, ?estela=, ?chapoteo=, ?escala=, ?analitico, ?vercaus, ?disp, ?grano y ajustes ?sim*/?caus*. Están documentados en motor.js y en el diario",
+    "Contraste medido con el texto quitado: a 1440 la mediana es ≥ 7,5:1 y el p90 ≥ 5,0:1; a 390 la mediana es ≥ 7,6:1 y el p90 ≥ 5,2:1. Se añadió una sombra en banda detrás de los datos (≥ 640 px) por la franja de cáusticas que se veía con movimiento reducido",
+    "Diario docs/analisis-3d/progreso-01.md al día: lo hecho, decisiones (con lo que sustituyen de la etapa 1), cómo capturar cada estado, coste y peso, pendiente y créditos de código"
+   ],
+   "pendiente": [
+    "Medir la fluidez con GPU real (PC a 1440 con DPR 2 y un móvil de gama media) con ?debug. En la nube no se puede",
+    "30 fps en reposo y que el gobernador caiga al nivel 1 si con el 55 % de resolución sigue sin llegar (lo pide el plan; hoy se queda en el 55 %)",
+    "Etapa 3: orillas (pared, quiebro de refracción, menisco y espuma), intro con anillo de cáustica real (un impulso de gota en la simulación), rayos de luz que lean las cáusticas, partículas, sombras de lo que flota (Agua.sombras) y máscara de legibilidad",
+    "Más adelante: respaldos JPG/AVIF y capturas del índice regenerados con el motor"
+   ],
+   "problemas": [
+    "La fluidez no se puede comprobar aquí: SwiftShader tarda 1-3 s por fotograma. Pido al coordinador o al usuario mirar ?debug con GPU real (fps, escalón del gobernador y modo «fisico»)",
+    "En móvil, en una captura fija, los anillos de más de 1 s se ven poco: se apagan como deben y en movimiento se siguen. A 0,3-0,7 s se ven nítidos",
+    "ondaEn (lo que flota en el DOM) solo ve el oleaje y las gotas, no la estela ni el chapoteo. Es así a propósito, para no usar readPixels",
+    "No he tocado nada compartido ni he pedido cambios en el núcleo"
+   ],
+   "capturas": [
+    "/tmp/aqf-bloc/p01/final/portada/1440-00.jpg",
+    "/tmp/aqf-bloc/p01/final/portada/390-00.jpg",
+    "/tmp/aqf-bloc/p01/final/reducido/1440-00.jpg",
+    "/tmp/aqf-bloc/p01/final/reducido/390-00.jpg",
+    "/tmp/aqf-bloc/p01/final/gota/1440-00.jpg",
+    "/tmp/aqf-bloc/p01/e2/s2/mosaico.jpg",
+    "/tmp/aqf-bloc/p01/e2/movil-gota/mosaico.jpg",
+    "/tmp/aqf-bloc/p01/e2/contraste/banda-comparar.jpg"
+   ],
+   "coste": "Cifras estimadas de configuración y tamaños de textura, sin medir fps.\nNivel 3, escritorio (1440×900, DPR ≤ 2):\n- Simulación: 2 subpasos por fotograma (4 como mucho), cada uno un pase de 291×226 celdas en 2 render targets de media precisión (≈1 MB).\n- Cáusticas: 3 pasadas de una malla de 344×298 vértices (≈203.000 triángulos cada una, ≈610.000 en total) a un render target de 1104×944 con mipmaps (≈11 MB).\n- Piscina: 1 pase a pantalla completa (1 triángulo).\n- Posproceso: bloom (~12-15 pases a media resolución o menos), tono y SMAA.\n- En total ≈25-30 llamadas de dibujo. Logo: textura de 348×426 (≈1,2 MB) hecha una vez al arrancar.\nNivel 2, escritorio: cáusticas a 768² con malla de 224², 1 pasada, sin SMAA.\nNivel 2, móvil (390×844, DPR ≤ 1,5): simulación de 82×202 celdas (≈0,26 MB), cáusticas en 1 pasada de ≈50.000 triángulos a 384×688 (≈2,8 MB), piscina a ≈0,74 Mpx, bloom y sin SMAA. Unas 22 llamadas de dibujo.\nPeso: el motor pasa de 16 KB a 39 KB gzip (6 archivos) y no se descarga ningún recurso nuevo. El 3D suma ≈1,8 MB en escritorio y ≈0,75 MB en móvil.",
+   "commit": "06d4306"
+  }
+ },
+ {
+  "etiqueta": "P01 · Intro, orillas espectaculares, rayos y partículas",
+  "agente": "a60a1321a706e0930",
+  "resultado": {
+   "resumen": "La etapa 3 de la propuesta 1 está terminada y empujada a la rama mejora-3d (último commit 7ae9681).\n- Entrada: la gota cae, hace corona de gotas y anillo de espuma, el anillo de cáustica se abre, el sol se enciende y el logo aparece tras el frente. Dura 2,45 s y el H1 se lee a los 1,1-1,2 s, también a 390 y en el nivel 1.\n- Orillas: pared en perspectiva con cenefa, menisco, espuma y dolly; ya iban en commits anteriores. Ahora, con el chapoteo del scroll, saltan salpicaduras en penachos.\n- Rayos de luz: se calculan solo en modo físico, con 12/8/6 muestras de la textura de cáusticas y el ruido azul del núcleo. No aclaran el agua, solo reparten la luz, y detrás del texto no hay.\n- Partículas: un solo dibujo instanciado con gotas, burbujas y motas, que sale siempre igual con ?t=. Las motas no se ven detrás del texto.\n- Sombras de lo que flota y máscara de legibilidad: hechas.\n- Fallo que tenía ocultas las partículas: el cuadrado de cada una se construía en px CSS y quedaba de espaldas a la cámara, así que se descartaba entero. Se arregla con DoubleSide.\n- Al relevar al nivel 1, el 3D repite la corona de la gota de la entrada.\n- Las partículas entran en el gobernador después de los rayos, como pide el plan.\n- QA: sin errores de consola en 1440, 390, movimiento reducido, nivel 1 y file://. El contraste del texto queda igual o mejor que en la etapa 2.\n- Diario actualizado.",
+   "hecho": [
+    "Entrada de 2,45 s (antes 1,7 s de luz, ahora 1,55 s; LUZ_S en main.js): la gota cae, corona de 14-36 gotas (muchas lentas junto al borde y pocas lejos; muchas pequeñas y pocas grandes), chorro de Worthington en las gotas fuertes, 6-15 burbujas, anillo de espuma, frente de luz sincronizado con el círculo del H1 y logo tras el frente. Titular legible a 1,1-1,2 s (1440, 390 y nivel 1)",
+    "Al relevar al nivel 1, el 3D repite la gota de la entrada desde que cayó, corona incluida (relevar() en motor.js)",
+    "Partículas (agua3d/particulas.js, código propio, generador xorshift32): un dibujo instanciado (720 en escritorio / 310 en móvil) con el movimiento en el sombreador de vértices. Gotas balísticas con g real y estela de 1/150 s, como lente clara con el cielo en el borde y un destello del sol sin dientes. Burbujas que suben con vaivén. Motas en suspensión que solo brillan con la luz que les llega y se apagan detrás del texto",
+    "Corregido que las partículas no se vieran: con la y hacia abajo el cuadrado quedaba de espaldas y se descartaba (side: DoubleSide). Quitado todo el código de depuración",
+    "Salpicaduras de la orilla en penachos (4-13 por pared, 4-12 gotas cada uno) con el chapoteo del scroll; con ?chapoteo= de la URL salen en todas las orillas, porque ?ir= baja después del primer fotograma",
+    "Rayos de luz por dispersión dentro del agua: 12 muestras en nivel 3, 8 en nivel 2 y 6 en móvil de la textura de cáusticas, con el desfase del ruido azul del núcleo y Beer-Lambert. Se suma la desviación respecto a la media (σ 0,12 m⁻¹, ?rayos=) y no hay rayos detrás del texto",
+    "Sombras de lo que flota y máscara de legibilidad (Agua.sombras, commit 2a88c09)",
+    "Gobernador: dispersión → rayos → partículas → bloom → escala (con el SMAA antes de bajar del 85 %). Con movimiento reducido las partículas no se dibujan",
+    "QA sin errores de consola ni peticiones fallidas: portada 1440/390, movimiento reducido 1440/390, entrada congelada (0,6-2,45 s), toque, chapoteo, paso por una orilla, nivel 1 (con la entrada a 390) y file://",
+    "Contraste (mediana y p90 del fondo con el texto quitado): 1440 titular 13,1:1 (10,5:1), entradilla 9,2:1 (5,7:1), datos 11,7:1 (9,4:1); 390 titular 13,0:1 (11,2:1), datos 7,7:1 (5,3:1); movimiento reducido: datos 10,2:1 (6,6:1) a 1440 y 7,6:1 (5,3:1) a 390. Igual o mejor que la referencia de la etapa 2",
+    "Diario docs/analisis-3d/progreso-01.md: estado, hecho de la etapa 3, decisiones, cómo capturar (?intro=, ?gota=, chapoteo, paso por una orilla, ?rayos=, ?particulas=0, ?borde=, ?dolly=), coste y peso, pendiente, créditos (xorshift de Marsaglia 2003; Evan Wallace, WebGL Water, MIT) y peticiones"
+   ],
+   "pendiente": [
+    "Etapa 4 (acabado): regenerar con el motor los respaldos (JPG/AVIF y versión vertical con logo) y las capturas del índice",
+    "30 fps en reposo y gobernador que pueda bajar hasta el nivel 1 (vienen de la etapa 2)",
+    "Medir con GPU real (PC a 1440 con DPR 2 y un móvil con ?debug): los rayos son lo más caro; si el gobernador los quita enseguida en el PC, bajar a 8 muestras en nivel 3",
+    "En una captura fija las motas apenas se ven; está hecho a propósito, pero hay que juzgarlo en movimiento con GPU",
+    "Revisar si molestan las pequeñas estrellas oscuras que hace la malla de cáusticas (etapa 2) con las gotas fuertes"
+   ],
+   "problemas": [
+    "Sin GPU en la nube no se puede medir la fluidez (SwiftShader va a 1-3 s por fotograma); el aspecto se ha juzgado con capturas y secuencias de fotogramas",
+    "En la entrada, la gota cae donde emerge el H1, así que la mitad de la corona queda tapada por las letras; en un toque sobre agua libre se ve entera",
+    "Para el coordinador (tools/, que no puedo tocar): con ir.js y --no-scroll, el 1440-00.jpg de qa-shot sale con el DOM arriba del todo y el lienzo de la sección bajada. La buena es 1440-eval.jpg. Convendría que el disparo final no vuelva a subir la página, o avisarlo en el README",
+    "La instantánea del coordinador b6d0003 se llevó mi código de depuración de las partículas a medio hacer; el commit 6241520 ya lo quita",
+    "No he tocado nada compartido (núcleo, vendor, tools) ni las carpetas 03 y 05"
+   ],
+   "capturas": [
+    "/tmp/aqf-bloc/p01/etapa3/antes-despues-portada.png",
+    "/tmp/aqf-bloc/p01/etapa3/secuencia-intro.png",
+    "/tmp/aqf-bloc/p01/etapa3/secuencia-orilla.png",
+    "/tmp/aqf-bloc/p01/etapa3/portada/1440-eval.jpg",
+    "/tmp/aqf-bloc/p01/etapa3/portada/390-eval.jpg",
+    "/tmp/aqf-bloc/p01/etapa3/reducido/1440-eval.jpg",
+    "/tmp/aqf-bloc/p01/etapa3/reducido/390-eval.jpg",
+    "/tmp/aqf-bloc/p01/etapa3/final/toque-zoom.png",
+    "/tmp/aqf-bloc/p01/part/chap3-zoom.png",
+    "/tmp/aqf-bloc/p01/etapa3/n1-file.png",
+    "/tmp/aqf-bloc/p01/final/portada/1440-00.jpg"
+   ],
+   "coste": "Lo que añade la etapa 3 por fotograma, en modo físico. Nivel 3 de escritorio: rayos con 12 lecturas de la textura de cáusticas + 1 del ruido azul por píxel de la piscina (se saltan detrás del texto; es el primer escalón del gobernador tras la dispersión). Partículas: 1 llamada de dibujo instanciada con 720 instancias (1440 triángulos), 1 lectura de textura por vértice en las motas y cuadrados de 2-10 px, así que el relleno es despreciable; la CPU solo sube unos 35 KB de atributos en los fotogramas en que nace alguna. Sombras de lo que flota: hasta 16 rectángulos por píxel en la malla de cáusticas y en la vista. Ningún RT nuevo; unas 26-31 llamadas de dibujo en total. Nivel 2 de escritorio: rayos con 8 muestras y las mismas partículas. Móvil: rayos con 6 muestras y 310 instancias (620 triángulos). Nivel 1 y movimiento reducido: sin rayos ni partículas. Peso añadido (gzip): particulas.js 4,2 KB, glsl.js de 14,1 a 17,4 KB, motor.js de 16,1 a 17,1 KB, más el ruido azul del núcleo (16,5 KB, solo si hay rayos). En total unos 25 KB; el 3D sigue en unos 1,8 MB en escritorio y 0,75 MB en móvil.",
+   "commit": "7ae9681"
+  }
+ },
+ {
+  "etiqueta": "P01 · Niveles, respaldos y revisión completa",
+  "agente": "a4532f93ead77512a",
+  "resultado": {
+   "resumen": "Etapa 4 de la propuesta 1 terminada y empujada a la rama mejora-3d (último commit 68d63e8).\nNiveles (b91e101): el gobernador recorta en el orden del plan hasta devolver el agua al nivel 1, recuperando su contexto, y la página pinta a 30 fps cuando está en reposo.\nRespaldos sin WebGL (6f33c12): renderizados con el motor 3D en AVIF, WebP y JPG, en horizontal 1600×1000 y vertical 780×1688. Pesan 95 y 79 KB en AVIF, frente a los 229 KB del JPG de la v1. El logo en mosaico lo pinta el CSS con el SVG de la cabecera.\nFinal de Contacto (6f33c12): cuando llega la pared del pie anochece y se enciende un foco LED en ella (luz física, halo por dispersión simple en forma cerrada, lente con aro). Va ligado al scroll y cuesta menos que un vaso de día.\nRevisión completa (68d63e8): contratos uno a uno, consola limpia y sin peticiones fallidas, enlaces, QA a 1440 y 390 con --shots=8, movimiento reducido, nivel 0, nivel 1, file://, teclado e impresión.\nEn la impresión arreglé el hueco del logo del móvil y el enlace «Saltar al contenido». info() da ahora las cuentas de dibujo de cada fotograma.\nEl diario tiene la tabla de coste y peso por nivel, la guía de capturas, lo que solo se puede comprobar con GPU real o en un iPhone y las peticiones al coordinador.",
+   "hecho": [
+    "Gobernador completo (b91e101): dispersión, rayos, partículas, bloom, simulación ligera, 85 %, SMAA, 70 %, 55 % y vuelta al nivel 1 con restoreContext(). 30 fps en reposo sin que esos fotogramas cuenten para el gobernador. ?recortes=n enseña cada escalón.",
+    "Respaldos con el motor (6f33c12), hechos con herramientas/respaldos.js y respaldos.py: horizontal 1600×1000 (AVIF 95, WebP 120, JPG 192 KB) y vertical 780×1688 (79, 103, 170 KB). El CSS los elige con image-set() y (orientation: portrait). Logo por CSS desde el SVG de la cabecera, con juntas y máscara. Contraste del texto blanco: p90 de 7,4:1 o más.",
+    "Final de Contacto (6f33c12): la noche va ligada al scroll y se enciende un foco LED a 45 cm bajo el agua en la pared del pie. Alumbra el fondo y las motas, el halo es de dispersión simple en forma cerrada (σ = 0,035 1/m) y la lente con su aro se apaga cuando la pared se ve de canto. Con movimiento reducido sale como fotograma fijo. ?noche= y ?led= para capturas.",
+    "info().dibujo (68d63e8): llamadas, triángulos, texturas, geometrías y programas del último fotograma completo (renderer.info con autoReset desactivado y puesto a cero al empezar cada fotograma).",
+    "Impresión (68d63e8): quitado el hueco del logo del móvil, que dejaba unos 620 px vacíos en la primera hoja porque la hoja estrecha cogía la regla del móvil, y el enlace «Saltar al contenido».",
+    "Contratos uno a uno: window.Agua tiene sus 12 métodos en el 3D y 10 en el nivel 1 (sombras y estela, que main.js comprueba antes de usarlos, no están en el nivel 1). captura, gota y ondaEn responden. Están todos los ganchos del DOM y un solo h1. noindex, 10 metadatos Open Graph, JSON-LD y la línea de propuesta-nav.js intactos. Una sola instancia de three (187).",
+    "QA sin errores de consola ni peticiones fallidas: por defecto, nivel 3, movimiento reducido, nivel 1, nivel 0 y file://, a 1440 y 390 con --shots=8. Ningún objetivo táctil por debajo de 24 px; los que no llegan a 44 son exactamente los mismos que en la v1.",
+    "Enlaces: los 14 del propio sitio están bien y de los 84 externos, 81 bien. Las 3 «roturas» son falsos positivos: los preconnect de Google Fonts y la base del CDN en importmap.js.",
+    "Contenido idéntico a v1-entregada (textos y atributos visibles). El head solo añade importmap.js y agua3d.js.",
+    "Teclado: 40 tabulaciones en orden lógico y foco visible en todos los elementos.",
+    "Diario docs/analisis-3d/progreso-01.md: estado de la etapa 4, tabla de coste y peso por nivel, guía rápida de capturas, lo que no se puede comprobar aquí y peticiones al coordinador."
+   ],
+   "pendiente": [
+    "Probar con GPU real (PC a 1440 con DPR 2 y un móvil de gama media) usando ?debug: fps, en qué escalón se queda el gobernador y si el reposo a 30 fps se nota. ?recortes=n enseña cada escalón.",
+    "Probar en iPhone y Safari: WebGL2 con texturas de media precisión (modo físico o analítico), image-set() con type() (Safari 17 o más; antes cae al JPG), la máscara del logo del respaldo (sin ella sale el logo liso, sin juntas) y el límite de DPR.",
+    "Probar en dispositivos reales: el táctil (toques, estela del dedo, chapoteo con la inercia del scroll), el final de noche en una pantalla OLED, la batería y la temperatura, y los lectores de pantalla.",
+    "Detalles abiertos de etapas anteriores: las motas apenas se ven en una captura fija, la corona de la entrada queda medio tapada por el titular, hay estrellas oscuras en las cáusticas de una gota muy fuerte, y ondaEn no sigue la estela ni el chapoteo.",
+    "Regenerar las capturas del índice y compartir.jpg con el motor nuevo; le toca al coordinador."
+   ],
+   "problemas": [
+    "Petición al coordinador: tools/linkcheck.mjs se cae con Node 22.23 contra python3 -m http.server (undici lanza assert(!this.paused) porque no se leen los cuerpos de las respuestas). El arreglo es una línea en check(), justo antes de return r.status;: try { await r.arrayBuffer(); } catch {}. Usé una copia arreglada en el bloc de notas, sin tocar tools/.",
+    "Petición al coordinador: regenerar assets/capturas/01-*.jpg y compartir.jpg con el motor nuevo. Las recetas están en «Cómo capturar cada estado» del diario: portada con ?calidad=alta&t=7.3&limpio, toque con &gota=0.16,0.75,0.42,1.1 y final de noche con &ir=17440 e ir.js.",
+    "Petición al coordinador: el selector de propuestas (div[data-propuesta-nav], en posición fija) sale en todas las hojas al imprimir. Un @media print en assets/propuesta-nav.js lo quitaría en las cinco. Además su botón mide 40 px de alto.",
+    "Petición opcional al coordinador: herramientas/respaldos.js y respaldos.py valen para cualquier propuesta y se podrían pasar a tools/.",
+    "Aviso: en la pasada del nivel 3 a 1440 con SwiftShader, las fotos de carga diferida de Piscinas y Obras salen sin pintar. Lo comprobé bajando a Obras y esperando: las 7 fotos a la vista cargan (5,2 s) y se pintan, así que no es un fallo de la página.",
+    "Para decidir: quedan por debajo de 44 px los mismos objetivos que en la v1, sin cambios: las marcas del profundímetro (30×44, solo a partir de 1200 px), las etiquetas del formulario y la casilla «Es urgente» de 24×24 dentro de su etiqueta. No los he tocado para no cambiar el diseño de la v1.",
+    "Sin GPU no se puede medir la fluidez: con SwiftShader cada fotograma tarda 1-3 s."
+   ],
+   "capturas": [
+    "/tmp/aqf-bloc/p01/e4b/antes-despues-respaldo-1440.jpg",
+    "/tmp/aqf-bloc/p01/e4b/antes-despues-contacto-1440.jpg",
+    "/tmp/aqf-bloc/p01/e4b/n0-390.jpg",
+    "/tmp/aqf-bloc/p01/e4b/led3-ab.jpg",
+    "/tmp/aqf-bloc/p01/e4b/led3-cd.jpg",
+    "/tmp/aqf-bloc/p01/e4b/qa/n3b/1440-00.jpg",
+    "/tmp/aqf-bloc/p01/e4b/qa/n3b-1440-hoja.jpg",
+    "/tmp/aqf-bloc/p01/e4b/qa/n3b-390-hoja.jpg",
+    "/tmp/aqf-bloc/p01/e4b/qa/rm/1440-07.jpg",
+    "/tmp/aqf-bloc/p01/e4b/qa/c-n3-noche/1440-eval.jpg",
+    "/tmp/aqf-bloc/p01/e4b/qa/tecl2/pag/hoja.jpg",
+    "/tmp/aqf-bloc/p01/e4b/qa/f3/1440-eval.jpg"
+   ],
+   "coste": "Coste por fotograma (medido con info().dibujo):\n- Nivel 0: imagen fija, 0 pases.\n- Nivel 1 (agua.js en WebGL1): 1 pase, 1 llamada, 1 triángulo; DPR hasta 1,25 en móvil y 1,5 en escritorio, con escala adaptativa; 1 textura de 256².\n- Niveles 2 y 3 en móvil (390×844, DPR 1,5; los dos son iguales): 20 llamadas y 51 182 triángulos. Simulación de 82×202 celdas (2 RT RGBA16F, 0,26 MB). Cáusticas: malla de 118×217 a un RT de 384×688, 1 pasada (2,8 MB). 6 lecturas de rayos por píxel, 310 partículas, bloom y tono, sin SMAA. 27 texturas y 12 programas.\n- Nivel 2 en escritorio: 20 llamadas y 100 818 triángulos. Simulación de 291×226 (1,05 MB). Cáusticas: malla de 241×208 a 832×704, 1 pasada (6,3 MB). 8 rayos, 720 partículas, sin SMAA.\n- Nivel 3 en escritorio (DPR hasta 2, hasta 5,2 Mpx): 25 llamadas y 612 687 triángulos. Simulación de 291×226. Cáusticas: malla de 344×298 a 1104×944 con dispersión, 3 pasadas R, G, B (11,1 MB). 12 rayos, 720 partículas, bloom, tono y SMAA. 33 texturas y 15 programas.\n- Final de noche: las mismas llamadas, pero sin rayos y con el halo en forma cerrada, así que cuesta menos que un vaso de día.\n- En reposo, todo a 30 fps.\n\nPeso (gzip):\n- Común a todos los niveles: unos 68 KB.\n- Nivel 0: 79-95 KB en AVIF (WebP 103-120, JPG 170-192), frente a los 229 KB del JPG de la v1.\n- 3D: unos 395 KB (three 192,5, postprocessing 113,1, nucleo3d 16,3, motor 55,2, ruido azul 16,1, HDRLoader 1,5), más el cielo HDR de 1,44 MB en escritorio o 0,38 MB en móvil. Total de unos 1,8 MB en escritorio y 0,8 MB en móvil (topes del plan: 8-10 MB y 3 MB).\n- Lo que añade la etapa 4: +1,5 KB en lo común y +4,8 KB en el 3D.",
+   "commit": "68d63e8"
+  }
+ },
+ {
+  "etiqueta": "P01 · revisión técnica 1",
+  "agente": "a1bef8756560eaf8d",
+  "resultado": {
+   "veredicto": "Técnicamente P1 está sana: se mantienen los contratos (mismo window.Agua, un solo bucle, nivel 1 intacto y sin código no comercial, relevo que libera el contexto viejo, NO_AGUA, profundímetro, file://, sin WebGL y sin WebGL2). No hay errores de consola ni peticiones fallidas a 1440 y 390 px, ni con movimiento reducido, nivel 0 o file://; textos, enlaces y orden de tabulación son los de v1, el LCP no empeora (1124 ms frente a 1136 ms a 390 px con red y CPU lentas), las pausas funcionan y el peso añadido (unos 0,8 MB en móvil y 1,8 MB en escritorio) queda muy por debajo del presupuesto. Ningún fallo es grave, pero el 3D se rompe fuera del caso ideal: todos los iPhone se quedan en el nivel 1, al restaurar el contexto WebGL el agua vuelve sin el reflejo del cielo, un fotograma que llega tarde al scroll deja texto blanco sobre la coronación clara (1,27:1) y el logo del nivel 1 sigue escrito a mano aunque la documentación diga lo contrario; los fps, los tirones al compilar los sombreadores y el Gobernador en uso real no se pueden juzgar con SwiftShader y hay que comprobarlos en un PC y un móvil reales (iPhone incluido) con ?debug.",
+   "hallazgos": [
+    {
+     "gravedad": "media",
+     "area": "Niveles de calidad (iPhone y Safari)",
+     "descripcion": "Ningún iPhone ve el 3D nuevo. detectarCalidad() baja un nivel a cualquier móvil con navigator.hardwareConcurrency ≤ 4, y WebKit (el motor de todos los navegadores de iOS) devuelve 4 en cualquier equipo con menos de 8 núcleos. Los iPhone tienen 6, así que bajan del nivel 2 al 1 (el agua de v1, agua.js) y encima descargan three y el núcleo sin usarlos. Esto contradice lo que el diario da por hecho para el iPhone (modo físico con DPR 1,5). Como el núcleo es común, también afecta a P3 y P5, y a los iPad de 6 núcleos.",
+     "evidencia": "assets/3d/nucleo3d.js:95 (móvil = puntero grueso y lado corto de pantalla < 900) y :100 (`nucleos <= (movil ? 4 : 2)` → nivel--). WebKit, NavigatorBase::hardwareConcurrency: `numberOfProcessorCores() < 8 ? 4 : 8`. Simulación de iPhone (UA de iOS 18.5, 390×844, DPR 3, renderer «Apple GPU», deviceMemory sin definir), resultado en /tmp/aqf-bloc/p01/revision/extra/iphone.json: con 4 núcleos → {nivel:1, motivo:'calidad 1 (móvil o tableta, equipo justo (4 núcleos, ? GB))'} y peticiones a nucleo3d.js, three.module.min.js, three.core.min.js y HDRLoader.js; con 6 u 8 núcleos → nivel 2, modo físico, dpr 1,5. docs/analisis-3d/progreso-01.md:497-500 espera modo físico en el iPhone.",
+     "propuesta": "No usar hardwareConcurrency en WebKit/iOS, porque allí siempre vale 4 u 8; o bajar de nivel solo con menos de 4 núcleos o con deviceMemory bajo. El recorte fino ya lo hace el Gobernador, que baja hasta el nivel 1. Después, comprobarlo en un iPhone real con ?debug."
+    },
+    {
+     "gravedad": "media",
+     "area": "Pérdida y restauración del contexto WebGL",
+     "descripcion": "Cuando el contexto WebGL se pierde y vuelve (cambiar de app en el móvil, reinicio de la GPU), el 3D se pinta otra vez pero sin el reflejo del cielo. El entorno PMREM del HDRI vive en un render target que se pierde con el contexto y nadie lo rehace: la caché de cargarCielo guarda b.rt, y el manejador de webglcontextrestored solo marca el tamaño y la simulación. La mitad de arriba de la portada queda casi negra, con vetas de colores, hasta recargar la página. Al restaurar salen además dos avisos en la consola: «WebGL: INVALID_OPERATION: delete: object does not belong to this context». Mientras el contexto está perdido, el respaldo (imagen fija) funciona bien.",
+     "evidencia": "Prueba en /tmp/aqf-bloc/p01/revision/pw/extra.mjs, caso contexto: loseContext y restoreContext sobre #agua-lienzo-3d a 1440. Luma media RGB antes [44.5, 122.9, 162.9], después [32.7, 87.9, 105.7] (entre un 27 % y un 35 % menos); clase html y Agua.ok vuelven bien. Capturas antes / perdido / después en /tmp/aqf-bloc/p01/revision/extra/contexto-comparativa.jpg. Código: assets/3d/nucleo3d.js:338 (`if (entorno && !b.rt)`: el PMREM se genera una sola vez); 01-bajo-el-agua/js/agua3d/motor.js:753-760 (restored: Agua.ok, tamSucio y simW=0, sin tocar cielo ni u.envMap); motor.js:198-203 (u.envMap = cielo.entorno).",
+     "propuesta": "Al restaurar, rehacer el PMREM: invalidar b.rt en la caché del núcleo para ese renderer y volver a asignar u.envMap. Más sencillo: tratar la restauración como un fallo y devolver el agua al nivel 1, que ya rehace su programa al restaurar. Revisar lo mismo en P3 y P5, que también usan cargarCielo."
+    },
+    {
+     "gravedad": "media",
+     "area": "Legibilidad con scroll rápido (desfase entre DOM y WebGL)",
+     "descripcion": "Fuera de las piscinas el 3D pinta la coronación clara (0,74, 0,86, 0,88) porque la tapa el DOM. Pero el lienzo es fixed y se repinta desde el hilo principal, así que siempre va al menos un fotograma por detrás del scroll, y en móvil el Gobernador acepta fotogramas de hasta unos 40 ms. Cualquier fotograma que llegue tarde deja una franja clara bajo el texto blanco del principio de cada sección de agua. A 390 px, con 120 px de retraso (un fotograma a 30 fps con un scroll de 3600 px/s), el título «Piscinas: las construimos…» queda a 1,27:1. Con el mismo retraso, el nivel 1 enseña agua y da 6,3:1. En escritorio el margen superior es mayor y 100 px de retraso no llegan al texto, pero la franja clara se ve igual. Es el riesgo «desfase DOM/WebGL con scroll rápido en móvil» que señala el traspaso.",
+     "evidencia": "01-bajo-el-agua/js/agua3d/glsl.js:832 (`col = mix(vec3(0.74, 0.86, 0.88), col, dentro); // la coronación (la tapa el DOM)`); css/styles.css:110-111 (.agua es position: fixed). Simulación con el lienzo congelado (/tmp/aqf-bloc/p01/revision/pw/congelar.mjs: Agua.frame deja de pintar, scroll de +120 px y captura). Fondo junto al título: nivel 3 con retraso L = 0,777 → 1,27:1; nivel 3 al día 14,6:1; nivel 1 con el mismo retraso 6,31:1 (p90 4,32:1). Capturas en /tmp/aqf-bloc/p01/revision/congelar/comparativa-390.jpg (al día / 120 px tarde / al día / nivel 1 tarde) y en /tmp/aqf-bloc/p01/revision/congelar/n3-1440-B-100px-tarde.jpg. Con SwiftShader el retraso es mucho mayor: en /tmp/aqf-bloc/p01/revision/qa-alta/1440-02-vs-nivel1.jpg toda la pantalla queda clara bajo «Con playa o solárium» (1,27:1), frente a 8–9:1 en el nivel 1.",
+     "propuesta": "Fuera de los vasos, pintar agua honda y oscura (como el nivel 1, que pinta agua en toda la pantalla) en lugar de la coronación clara. El DOM la tapa igual, y así un fotograma tardío ya no rompe el contraste."
+    },
+    {
+     "gravedad": "media",
+     "area": "Logo provisional y fácil de cambiar",
+     "descripcion": "La documentación nueva dice que para cambiar el logo basta con cambiar el SVG de la cabecera, pero el nivel 1 sigue dibujando el logo provisional (gota, casa y olas) escrito a mano en GLSL. El nivel 1 es lo que se ve en todos los iPhone (primer hallazgo), en file://, con WebGL por software, en equipos justos y en el último escalón del Gobernador. Cuando llegue el logo real, en todos esos casos seguiría saliendo el viejo. El código viene de v1, pero el traspaso exige un «logo PROVISIONAL y fácil de cambiar» y la documentación ahora lo da por resuelto.",
+     "evidencia": "01-bajo-el-agua/js/agua.js:136-210 (enGota :142, trazosCasa :148, olaLogo :159; igual que en v1). Dicen lo contrario: 01-bajo-el-agua/js/agua3d/logo.js:4-5, agua3d/motor.js:194 y docs/analisis-3d/progreso-01.md:246-247. Requisito: docs/traspaso-3d.md, P1, «Lo que no se puede romper».",
+     "propuesta": "Hacer que el nivel 1 lea el mismo SVG: rasterizarlo en un canvas 2D con Image o Path2D y subirlo como textura de máscara. Como mínimo, corregir la documentación: «cambiar el SVG y además agua.js:136-210»."
+    },
+    {
+     "gravedad": "leve",
+     "area": "Contraste AA sobre el 3D",
+     "descripcion": "Con el 3D al día, todo el texto sobre el agua cumple con la luminancia mediana del fondo: 333 bloques medidos a 390 y 1440 px, el peor a 5,15:1. Pero 6 bloques bajan de 4,5:1 si se mide contra el 10 % más claro del fondo, sin contar el halo de la letra. A 390 son los extras y el mantenimiento de Piscinas (3,83–4,49:1); a 1440, «Toca el agua» (4,24:1) y «Renovación de gresite…» (4,39:1). Son cáusticas claras en zonas donde la máscara de legibilidad no oscurece: .piscinas__extras tiene opacidad 0 y .mantenimiento no está en la lista.",
+     "evidencia": "Método en /tmp/aqf-bloc/p01/revision/pw/contraste.mjs: texto transparente, captura y luminancia WCAG bajo cada línea. /tmp/aqf-bloc/p01/revision/contraste/n3-390.json: 161 bloques, ninguno falla en la mediana y 4 fallan en el p90 («Escalera de obra» 4,49; «Bomba de calor» 4,05; «Renovación de gresite y revestimiento» 3,87; «Si nos pides presupuesto…» 3,83). /tmp/aqf-bloc/p01/revision/contraste/n3-1440.json: 172 bloques, 2 fallan en el p90. Lista de la máscara: 01-bajo-el-agua/js/main.js:270-278 (`['.agua-sec .piscinas__extras', 0, 2]`).",
+     "propuesta": "Dar a .piscinas__extras una máscara de 0,12–0,2, añadir .mantenimiento (precios y regalo) y .hero__pista a FLOTANTES, y volver a medir con el halo quitado."
+    },
+    {
+     "gravedad": "leve",
+     "area": "Carga del 3D en equipos que se quedan en el nivel 1",
+     "descripcion": "La comprobación previa de agua3d.js busca «swiftshader», «llvmpipe», etc. en gl.RENDERER, que en Chrome y Safari siempre devuelve «WebKit WebGL», así que nunca detecta el WebGL por software. Además, detectarCalidad() está en nucleo3d.js, que importa three. Resultado: los equipos que acaban en el nivel 1 (WebGL por software, equipos justos y, hoy, todos los iPhone) descargan y compilan unos 800 KB de JS (unos 212 KB con gzip) para nada.",
+     "evidencia": "01-bajo-el-agua/js/agua3d.js:63-71 y :96-98 (import('aqf3d') antes de detectarCalidad). /tmp/aqf-bloc/p01/revision/extra/renderer.json: RENDERER «WebKit WebGL», UNMASKED «ANGLE (… SwiftShader …)». /tmp/aqf-bloc/p01/revision/peso/lento-a-390-1.json: termina en el nivel 1 («WebGL por software») después de descargar three.module.min.js (367,8 KB), three.core.min.js (386,9 KB), nucleo3d.js (44,1 KB) y HDRLoader.js (3,5 KB).",
+     "propuesta": "Leer UNMASKED_RENDERER_WEBGL (extensión WEBGL_debug_renderer_info) en precomprobar() y sacar detectarCalidad() a un módulo que no importe three, o repetir en agua3d.js las comprobaciones baratas (núcleos, memoria, móvil). Así se decide el nivel antes de importar."
+    },
+    {
+     "gravedad": "leve",
+     "area": "Peso del HDRI",
+     "descripcion": "En escritorio se descarga el HDRI de 1k (1,4 MB; unos 0,93 MB si el servidor lo comprime) solo para el reflejo del cielo, que el PMREM emborrona de todas formas. El traspaso de P1 pedía 300 KB como máximo (UltraHDR o RGBE). Aun así, el total queda muy por debajo del presupuesto: unos 1,8 MB de 3D en escritorio y 0,8 MB en móvil, frente a 8–10 MB y 3 MB.",
+     "evidencia": "01-bajo-el-agua/js/agua3d/motor.js:193 (resolucion: cal.movil ? '512' : '1k'). assets/3d/hdri/kloofendal_48d_partly_cloudy_puresky_1k.hdr ocupa 1.435.119 bytes y la versión _512.hdr, 380.181. docs/traspaso-3d.md, P1, «Recursos»: «1k → UltraHDR o RGBE de ≤300 KB». Resto del 3D con gzip: three 193 KB, postprocessing 113 KB, núcleo y agua3d unos 75 KB.",
+     "propuesta": "Usar también en escritorio el HDRI de 512, o convertirlo a UltraHDR (JPG con mapa de ganancia), y comprobar a ojo que el reflejo no cambia."
+    },
+    {
+     "gravedad": "leve",
+     "area": "Gobernador: vuelta al nivel 1",
+     "descripcion": "Forzando el último escalón del Gobernador (?calidad=alta&recortes=10), el nivel 1 no recuperó su contexto antes del tope de 3 s y el agua se quedó en el 3D «con lo mínimo», sin errores. Puede deberse a la carga de la máquina con SwiftShader, pero el caso real que llega a ese escalón es justo una GPU saturada, así que no está demostrado que la vuelta funcione cuando más falta hace. Con 9 escalones, el 3D recortado se ve bien.",
+     "evidencia": "Prueba en /tmp/aqf-bloc/p01/revision/pw/bajada.mjs, resultado en /tmp/aqf-bloc/p01/revision/extra/bajada10.json: listo {nivel: 3, bajada: 'sin contexto'}, #agua-lienzo con display none y #agua-lienzo-3d con display block, sin excepciones ni errores. El tope está en 01-bajo-el-agua/js/agua3d/motor.js:776-781. Capturas: /tmp/aqf-bloc/p01/revision/extra/bajada-10.jpg y /tmp/aqf-bloc/p01/revision/extra/bajada-9.jpg.",
+     "propuesta": "No cortar a los 3 s: dejar el 3D al mínimo y pasar al nivel 1 cuando llegue webglcontextrestored (o reintentar), anotándolo en ?debug. Probarlo en un móvil real."
+    },
+    {
+     "gravedad": "leve",
+     "area": "Consumo en pantallas de 90/120 Hz",
+     "descripcion": "Mientras hay scroll o interacción, main.js pinta en cada requestAnimationFrame. En los Android de 90/120 Hz, el 3D (simulación, cáusticas, rayos y posproceso) se dibuja a 90–120 fps, el doble de trabajo de GPU que a 60, y el Gobernador no lo frena porque esos fotogramas caben en su presupuesto. Solo hay tope (30 fps) en reposo. Además, el renderer pide powerPreference 'high-performance', que en portátiles con dos GPU enciende la dedicada; el análisis proponía 'default' para el nivel 2.",
+     "evidencia": "01-bajo-el-agua/js/main.js:531-538 (sin tope fuera de reposo; el tope de 30 fps de :535 solo vale en reposo). agua3d/motor.js:430 (presupuesto de 1000/30 ms en móvil y 1000/60 ms en escritorio). motor.js:184 (powerPreference 'high-performance'). docs/analisis-3d/01-bajo-el-agua.md:196 y :342. Riesgo «calor y batería» del traspaso.",
+     "propuesta": "Limitar a 60 fps cuando el intervalo medio entre requestAnimationFrame baje de 12 ms (con el mismo mecanismo que el reposo) y usar 'default' en el nivel 2."
+    },
+    {
+     "gravedad": "leve",
+     "area": "Impresión (problema previo, igual en v1)",
+     "descripcion": "El agua no se imprime, que es lo correcto. Pero el titular y los datos de la portada siguen en blanco en @media print: la regla de impresión pone en negro .agua-sec .titulo, h3 y p, pero no .hero__titulo ni .hero__datos. En Chrome, con «Gráficos de fondo» desactivado (la opción por defecto), no tendrían nada detrás y se imprimirían en blanco sobre blanco. Con los fondos activados es al revés: la promesa y la entradilla salen en negro sobre el degradado oscuro. No lo ha traído el 3D.",
+     "evidencia": "/tmp/aqf-bloc/p01/revision/extra/print.json (media print): .agua con display none en el nivel 1 y en el 3, pero el h1 con color rgb(255, 255, 255). Reglas: 01-bajo-el-agua/css/styles.css:1194-1196; las mismas reglas de color en v1 (copia en /tmp/aqf-bloc/p01/revision/v1/css/styles.css:1141-1143). PDF con fondos: /tmp/aqf-bloc/p01/revision/extra/print-pag-01.jpg.",
+     "propuesta": "En @media print, añadir .hero__titulo y .hero__datos a la regla de color negro y quitar los fondos ::before de .hero__contenido y .hero__datos."
+    },
+    {
+     "gravedad": "leve",
+     "area": "QA: comprobador de enlaces",
+     "descripcion": "tools/linkcheck.mjs se cae con Node 22 contra python3 -m http.server (undici: assert(!this.paused)) porque no lee el cuerpo de las respuestas. Con ese arreglo, P1 sale limpia salvo tres falsos positivos: las raíces de fonts.googleapis.com y fonts.gstatic.com (son preconnect) y la nueva https://cdn.jsdelivr.net/npm/, que el comprobador lee de importmap.js. Tal como está, el requisito «linkcheck limpio» no se puede cumplir.",
+     "evidencia": "/tmp/aqf-bloc/p01/revision/linkcheck-oficial.txt (AssertionError … Parser.finish … Node.js v22.23.5). /tmp/aqf-bloc/p01/revision/linkcheck-arreglado.txt (14 enlaces internos bien; «BROKEN EXT 400 https://cdn.jsdelivr.net/npm/ from /assets/3d/importmap.js»). Arreglo probado: `try { await r.arrayBuffer(); } catch {}` después de cada fetch.",
+     "propuesta": "En linkcheck.mjs, leer o cancelar el cuerpo de cada respuesta y saltar las URL base de CDN y las de preconnect."
+    },
+    {
+     "gravedad": "leve",
+     "area": "Licencias y créditos",
+     "descripcion": "Las licencias están bien: el nivel 1 ya no lleva la cáustica con licencia CC BY-NC-SA, three es MIT, postprocessing es Zlib, el HDRI es CC0, y las técnicas de Evan Wallace y de CAS están citadas y reescritas sin copiar identificadores. Pero assets/3d/CREDITOS.md dice que todo lo de esa carpeta es CC0 descargado con recursos3d.py y no menciona ruido-azul-64.png, que es propio (se genera con tools/ruido_azul.py).",
+     "evidencia": "assets/3d/CREDITOS.md:3-6 (no hay entrada para ruido-azul-64.png). tools/ruido_azul.py:1-20 (void-and-cluster programado aquí, «misma licencia que el repositorio»). grep de 43758, fract(sin, shadertoy, by-nc, oldArea e IOR_WATER en 01-bajo-el-agua/js: sin resultados. vendor/three/LICENSE, vendor/postprocessing/LICENSE.md y vendor/n8ao/LICENSE presentes.",
+     "propuesta": "Añadir una línea en CREDITOS.md: ruido azul generado con tools/ruido_azul.py (propio)."
+    },
+    {
+     "gravedad": "leve",
+     "area": "Mantenimiento: la función ola()",
+     "descripcion": "La ola de las orillas está en cuatro copias idénticas: el GLSL del nivel 1, el GLSL del 3D, main.js y particulas.js. El comentario de main.js solo nombra agua.js, así que quien cambie una copia puede dejar el 3D desalineado del SVG de las orillas.",
+     "evidencia": "01-bajo-el-agua/js/agua.js:91-96, agua3d/glsl.js:60-62, main.js:412-417 (comentario «Misma ola que el shader de agua.js»), agua3d/particulas.js:37-40. Los coeficientes son iguales en las cuatro.",
+     "propuesta": "Poner en los cuatro comentarios la lista completa de copias, o generar el GLSL a partir de unas constantes comunes."
+    }
+   ],
+   "capturas": [
+    "/tmp/aqf-bloc/p01/revision/congelar/comparativa-390.jpg",
+    "/tmp/aqf-bloc/p01/revision/congelar/n3-1440-B-100px-tarde.jpg",
+    "/tmp/aqf-bloc/p01/revision/qa-alta/1440-02-vs-nivel1.jpg",
+    "/tmp/aqf-bloc/p01/revision/extra/contexto-comparativa.jpg",
+    "/tmp/aqf-bloc/p01/revision/contraste/n3-390/sin-texto-09195.png",
+    "/tmp/aqf-bloc/p01/revision/contraste/n3-1440/sin-texto-00000.png",
+    "/tmp/aqf-bloc/p01/revision/qa-alta/1440-eval.jpg",
+    "/tmp/aqf-bloc/p01/revision/qa-alta/390-eval.jpg",
+    "/tmp/aqf-bloc/p01/revision/qa-rm/1440-eval.jpg",
+    "/tmp/aqf-bloc/p01/revision/qa-rm/390-eval.jpg",
+    "/tmp/aqf-bloc/p01/revision/qa-n0/390-eval.jpg",
+    "/tmp/aqf-bloc/p01/revision/extra/sinwebgl-1440.jpg",
+    "/tmp/aqf-bloc/p01/revision/extra/sinwebgl2-390.jpg",
+    "/tmp/aqf-bloc/p01/revision/qa-file/1440-eval.jpg",
+    "/tmp/aqf-bloc/p01/revision/extra/bajada-9.jpg",
+    "/tmp/aqf-bloc/p01/revision/extra/bajada-10.jpg",
+    "/tmp/aqf-bloc/p01/revision/extra/print-pag-01.jpg",
+    "/tmp/aqf-bloc/p01/revision/cmp-profundimetro.png"
+   ]
+  }
+ }
+]

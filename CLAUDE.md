@@ -8,7 +8,9 @@ Cinco propuestas de web estáticas (HTML, CSS y JavaScript sin compilar) para Aq
 
 ## Tarea actual
 
-**[docs/traspaso-3d.md](docs/traspaso-3d.md): llevar el 3D y las animaciones de las propuestas 1, 3 y 5 al máximo realismo posible.** Empieza por ahí: tiene el encargo del usuario con sus palabras, el estado del código, el plan por propuesta y cómo entregar.
+**Relevo en curso de la mejora 3D (rama `mejora-3d`): falta la revisión final de las propuestas 1, 3 y 5 y la entrega.** Lee primero [docs/relevo-3d.md](docs/relevo-3d.md): dónde estamos, qué falta, cómo trabajar y el mapa de los anexos.
+
+Después, **[docs/traspaso-3d.md](docs/traspaso-3d.md): llevar el 3D y las animaciones de las propuestas 1, 3 y 5 al máximo realismo posible.** Tiene el encargo del usuario con sus palabras, el plan por propuesta y cómo entregar.
 
 ## Dónde está cada cosa
 
@@ -20,6 +22,10 @@ Cinco propuestas de web estáticas (HTML, CSS y JavaScript sin compilar) para Aq
 | `docs/contexto.md` | Datos reales, tono, reglas de honestidad, precios y requisitos técnicos. **Única fuente de verdad del contenido** |
 | `docs/conceptos/` | La idea y el elemento firma de cada propuesta |
 | `tools/` | QA: capturas y errores (`qa-shot.mjs`), enlaces (`linkcheck.mjs`), comprobación de red en la nube. Ver `tools/README.md` |
+| `docs/relevo-3d.md` | Punto de entrada del relevo de la mejora 3D: estado, lo que falta y cómo trabajar |
+| `docs/relevo/` | Anexos del relevo: estado de las propuestas 1, 3 y 5 y de la entrega, y resultados de los agentes (`resultados/`) |
+| `tools/relevo/` | Guiones de orquestación de la revisión y la entrega, peso por página y composiciones de antes y después (`LEEME.md`) |
+| `tools/verificacion/` | Scripts de verificación de las propuestas 1, 3 y 5 (`p1/`, `p3/`, `p5/`, cada uno con su `LEEME.md`) |
 
 En local puede existir `_brief/` (ignorada por git) con los briefs internos completos: léelos si están, pero no los subas nunca (el repositorio es público).
 

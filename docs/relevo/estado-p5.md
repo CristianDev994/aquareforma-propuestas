@@ -1,6 +1,6 @@
 # Relevo · Propuesta 5 «Tu primer chapuzón» (`05-tu-primer-chapuzon/`)
 
-Estado a 7 de diciembre de 2026, hacia las 21:00 UTC, para un agente que llega sin contexto. Rama `mejora-3d`
+Estado a 7 de diciembre de 2026, hacia las 20:00 UTC, para un agente que llega sin contexto. Rama `mejora-3d`
 (nada fusionado en `main`: GitHub Pages sigue sirviendo la v1, etiqueta `v1-entregada`). Lee antes
 `CLAUDE.md`, `docs/traspaso-3d.md` §6 «Propuesta 5» y el diario `docs/analisis-3d/progreso-05.md`, que tiene
 el detalle de todo lo que aquí se resume. Los scripts de verificación están en `tools/verificacion/p5/`
