@@ -1,6 +1,6 @@
 # Relevo de la mejora 3D: guiones de orquestación
 
-Para quien coja el trabajo sin contexto (otra sesión u otra persona). Lee antes `CLAUDE.md`, `docs/traspaso-3d.md` (§1, §4, §7 y §10) y `docs/relevo/estado-entrega.md`. Si existen, también `docs/relevo/estado-p1.md`, `estado-p3.md` y `estado-p5.md`: los escriben otros agentes del relevo con el estado de cada propuesta. Si no están, el estado de cada una está en su diario, `docs/analisis-3d/progreso-0N.md`.
+Para quien coja el trabajo sin contexto (otra sesión u otra persona). Empieza por `docs/relevo-3d.md`, el punto de entrada (orden de lectura en su §1, punto 5): después `CLAUDE.md`, `docs/traspaso-3d.md` §1-§9, `docs/relevo/estado-entrega.md` y el estado de cada propuesta en `docs/relevo/estado-p1.md`, `estado-p3.md` y `estado-p5.md`.
 
 ## Dónde estamos (7 de diciembre de 2026)
 
@@ -36,7 +36,7 @@ Los guiones trabajan en `/tmp/aqf-bloc` (capturas, scripts, cuerpo del PR; no se
    git status                    # limpio
    ```
 
-2. **Firma de los commits.** `tools/nube/guardar.sh` añade a cada commit las líneas de atribución que hay en su variable `FIRMA`, y ahora mismo son las de la sesión anterior. En tu primer guardado, cámbialas por las líneas de atribución de commit que indique el entorno de tu sesión. No escribas en ningún otro sitio nombres ni versiones de modelos de IA.
+2. **Firma de los commits.** Escribe en `/tmp/aqf-firma.txt` las líneas de atribución de commit que indique el entorno de tu sesión: `tools/nube/guardar.sh` las lee de ahí y las añade a cada commit. Ese archivo no se sube y hay que repetirlo si el contenedor es nuevo; sin él, `guardar.sh` sale con 7 sin guardar. No edites `guardar.sh` ni escribas en ningún archivo del repositorio nombres ni versiones de modelos de IA.
 3. **Red.** Ejecuta `node tools/nube-comprobar.mjs` (el hook de inicio ya lo hace). Si algo sale BLOQUEADO, pide al usuario que ponga la red del entorno en **Full**. La v1 de las propuestas 3 y 5 carga three.js de jsDelivr, y las fotos de ejemplo vienen de Unsplash.
 4. **Carpeta de trabajo y servidores:**
 
@@ -48,7 +48,8 @@ Los guiones trabajan en `/tmp/aqf-bloc` (capturas, scripts, cuerpo del PR; no se
    [ -d /tmp/aqf-antes ] || { git -C /home/user/aquareforma-propuestas fetch -q origin tag v1-entregada; \
      git -C /home/user/aquareforma-propuestas worktree add --detach /tmp/aqf-antes v1-entregada; }
    (cd /tmp/aqf-antes && nohup python3 -m http.server 8001 --bind 127.0.0.1 >/dev/null 2>&1 &)
-   curl -s -o /dev/null -w "%{http_code}\n" http://127.0.0.1:8000/ http://127.0.0.1:8001/   # 200 y 200
+   for p in 8000 8001; do curl -s -o /dev/null -w "$p %{http_code}\n" http://127.0.0.1:$p/; done   # 8000 200 y 8001 200
+   readlink /proc/$(pgrep -f '[h]ttp.server 8001' | head -1)/cwd   # /tmp/aqf-antes; si no, pkill -f '[h]ttp.server 8001' y repite el nohup
    ```
 
 5. **Herramientas.** Chrome ya viene instalado (`CHROME_PATH`). Comprueba Pillow con `python3 -c "import PIL"`; si falta, instálalo con `pip install pillow`. Los guiones usan Playwright solo para medir el peso. Si `require('playwright')` falla, el agente de peso puede usar `tools/qa-shot.mjs` con un `--eval-file` que lea `performance.getEntriesByType('resource')`.
@@ -63,6 +64,7 @@ Los guiones trabajan en `/tmp/aqf-bloc` (capturas, scripts, cuerpo del PR; no se
 
 **No lances más de dos flujos a la vez.** Cada flujo puede tener dos agentes trabajando a la vez y la máquina solo tiene 4 CPU sin GPU. Chrome hace cola con un cerrojo (`/tmp/aqf-chrome.lock`), y `tools/nube/captura.sh` sale sin captura y sin avisar si no consigue el turno en 7 minutos.
 
+0. **El núcleo común, antes de lanzar nada** (`docs/relevo-3d.md` §4 a, punto 1): el nivel de los iPhone (`assets/3d/nucleo3d.js:95-100`) y la restauración del contexto WebGL (`:338`), a mano y por un solo agente, en un commit «Núcleo: …», anotado en los tres diarios y en los tres `estado-pN.md`. Pruebas en `tools/verificacion/nucleo/` (`unidad.mjs` y `contexto.mjs`). Si dos flujos a la vez corrigieran el núcleo (sus reglas se lo permiten para un fallo claro), chocarían.
 1. **Propuesta 1: revisión y corrección.** Reutiliza la revisión técnica ya hecha. Workflow no lee archivos, así que lee `tools/relevo/revision-tecnica-p1-ronda1.json` y pega su contenido como valor de `previas.tecnica` (un objeto JSON, no un texto):
 
    ```js
@@ -78,6 +80,8 @@ Los guiones trabajan en `/tmp/aqf-bloc` (capturas, scripts, cuerpo del PR; no se
    ```
 
 3. **Propuesta 5,** cuando termine una de las dos anteriores: lo mismo con `{ id: 'p5', desde: 4 }`.
+
+   Al acabar cada flujo, pon tú al día §4-§5 de su `docs/relevo/estado-pN.md` con el resultado (commits, qué se corrigió, qué se descartó y por qué, qué queda) y guárdalo con `tools/nube/guardar.sh "…" docs/relevo/estado-pN.md`: los agentes de los flujos tienen `docs/relevo/` como solo lectura y la entrega parte de esos archivos.
 4. **Entrega,** cuando hayan terminado las tres (ver más abajo cómo se construye `resultados`):
 
    ```js
@@ -87,7 +91,7 @@ Los guiones trabajan en `/tmp/aqf-bloc` (capturas, scripts, cuerpo del PR; no se
    ```
 
    Si no pasas `atribucionPR`, el cuerpo del PR termina con el marcador `<!-- ATRIBUCION -->`. Antes de crear el PR, sustitúyelo por esas líneas: el flujo te lo recuerda en el registro y devuelve `pieConMarcador: true`.
-5. **Crear el PR** a partir de los archivos que deja la entrega. `gh pr` no funciona en la nube y `gh api` sí. El comando exacto y las comprobaciones previas están en `docs/relevo/estado-entrega.md` (paso 10).
+5. **Crear el PR** a partir de los archivos que deja la entrega, una sola vez y después de comprobar que no hay ya uno abierto desde `mejora-3d`. `gh pr` no funciona en la nube y `gh api` sí. El comando exacto y las comprobaciones previas están en `docs/relevo/estado-entrega.md` (paso 10). Si `gh api` rechaza la creación, deja título y cuerpo en `/tmp/aqf-bloc/entrega/` y crea el PR desde la tarjeta de cambios de la sesión (o pide al usuario que lo cree con ese cuerpo).
 6. **Contar al usuario** lo hecho, el enlace del PR y lo que tiene que comprobar él: GPU real, móvil, Safari e iPhone. **No fusiones.**
 
 ### Qué hace `desde` (comprobado con el ensayo en seco)
@@ -182,7 +186,7 @@ Para gastar menos:
   3. Pasa en `previas` las revisiones de la ronda 1 que hubieran terminado.
   4. La entrega se puede relanzar entera: cada agente mira antes lo que ya está en la rama y no rehace lo que esté bien.
 - **Para no perder revisiones terminadas:** si ves que se acaba el uso, lee el `journal.jsonl` del flujo, que guarda el resultado de cada agente (su carpeta sale en el resultado de la herramienta Workflow). Guarda cada revisión terminada como JSON en `tools/relevo/`, con el mismo formato que `revision-tecnica-p1-ronda1.json`, rutas de la máquina sustituidas por `/tmp/aqf-bloc` y nada personal, y súbela con `tools/nube/guardar.sh`.
-- **Despertar tras el límite.** El usuario pidió esto: «Cada vez que estemos a punto de quedarnos sin uso para y luego cuando volvamos a tenerlo levántate para continuar el trabajo». Para en un punto seguro: diario al día, todo guardado y lo que falta apuntado en `docs/relevo/estado-entrega.md` o en el PR. Después programa tú un aviso para retomar cuando vuelva el uso. Un aviso programado de otra sesión no despierta a la tuya.
+- **Despertar tras el límite.** El usuario pidió esto: «Cada vez que estemos a punto de quedarnos sin uso para y luego cuando volvamos a tenerlo levántate para continuar el trabajo». Para en un punto seguro: diario al día, todo guardado y dónde te has quedado apuntado en el §1 de `docs/relevo/estado-entrega.md` (o en el PR, si ya existe). Para retomar cuando vuelva el uso, ten creada tu tarea programada (`create_trigger` sin otra sesión de destino, cada 3 horas; cómo, en `docs/relevo-3d.md` §1, punto 6). Una tarea programada de otra sesión no despierta a la tuya, y la de la sesión anterior está desactivada.
 
 ## Reglas que no se negocian
 

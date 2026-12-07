@@ -170,6 +170,9 @@ Sobre las rutas de evidencia:
        no toca el cielo ni `u.envMap`); `motor.js:198-203`.
      - Prueba: `pw/extra.mjs contexto`. Luma media RGB antes [44.5, 122.9, 162.9], después
        [32.7, 87.9, 105.7].
+     - Reproducido en este relevo con `tools/verificacion/nucleo/contexto.mjs`, que vale para las tres
+       páginas (`?calidad=alta&t=7.3`, `#agua-lienzo-3d`): luma 103,3 → 81,8 (−20,8 %) y 4 avisos
+       `INVALID_OPERATION`. En la 3 sale bien y en la 5 falla (sus `estado-pN.md`, §4).
    - **Propuesta.** Invalidar `b.rt` para ese renderer y volver a asignar `u.envMap`. Más sencillo: tratar
      la restauración como fallo y volver al nivel 1. Revisar lo mismo en P3 y P5 (`cargarCielo`).
 

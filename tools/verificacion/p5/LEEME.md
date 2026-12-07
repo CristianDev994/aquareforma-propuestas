@@ -23,7 +23,7 @@ fuera y copiarlos a `img/` ya es un cambio de la web. El estado, los hallazgos y
   - `tools/nube/captura.sh` espera turno con el cerrojo `/tmp/aqf-chrome.lock` hasta 420 s; `qa/cap.sh`
     lo reintenta hasta 6 veces.
   - Playwright y `herr/multi.mjs`, envueltos en el mismo cerrojo: `flock -w 3600 /tmp/aqf-chrome.lock
-    timeout 900 node …` (`qa/visual.sh` ya lo hace).
+    timeout 900 node …` (`qa/visual.sh` ya lo hace). Es la receta común de `docs/relevo-3d.md` §5.
 - **Nivel de calidad:** sin `?calidad=` ni `?nivel=`, SwiftShader cae al nivel 1. Para ver el 3D completo,
   `?calidad=alta` (nivel 3) a 1440 y `?calidad=media` (nivel 2) a 390.
 - **`?debug`:** deja en `window` el contexto `AQF_P5` y `AQF_P5_ir({...})`, que colocan la página en un

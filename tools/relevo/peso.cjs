@@ -7,7 +7,7 @@
 // (mismo origen) y lo externo (Google Fonts, Unsplash, jsDelivr…) se cuentan aparte.
 //
 // Uso (Chrome por turnos con el cerrojo común; WebGL por software, así que tarda):
-//   flock -w 600 /tmp/aqf-chrome.lock node tools/relevo/peso.cjs --perfil=escritorio --salida=/tmp/aqf-bloc/peso/ahora-escritorio.json \
+//   flock -w 3600 /tmp/aqf-chrome.lock timeout 1800 node tools/relevo/peso.cjs --perfil=escritorio --salida=/tmp/aqf-bloc/peso/ahora-escritorio.json \
 //     "http://127.0.0.1:8000/01-bajo-el-agua/?calidad=alta" "http://127.0.0.1:8001/01-bajo-el-agua/"
 // Perfiles: escritorio (1440 × 900) y movil (390 × 844, táctil, DPR 2 y agente de usuario de Android).
 // Para la versión actual pon tú el nivel en la URL: ?calidad=alta en escritorio (un ordenador con GPU) y

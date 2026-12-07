@@ -66,7 +66,8 @@ la etapa 4»). Los scripts están en `tools/verificacion/p5/` (`qa/revision.sh` 
 - **Qué nivel elige `detectarCalidad`** en equipos reales (los iPhone, en particular: ver §4, hallazgo B1).
 - **iPhone y Safari**: memoria con el HDR y las texturas, WebGL2 en WebKit, el relevo póster → lienzo sin salto
   y el tacto del arrastre del configurador. Tampoco un Android real.
-- **Pérdida y restauración del contexto WebGL**: no se ha probado nunca en la 5 (§4, B2).
+- **Pérdida y restauración del contexto WebGL en un equipo real.** Con SwiftShader se probó en este relevo y
+  falla (§4, B2).
 - **Red lenta**: el orden de carga por fases y el primer pintado con 3G no se han medido en la 5.
 - **Transiciones a medio camino**: los cambios de hora, el chapoteo y el encendido de los LED solo se han visto
   a 1-2 fps; con el reloj fijo los cambios son de golpe.
@@ -76,8 +77,8 @@ la etapa 4»). Los scripts están en `tools/verificacion/p5/` (`qa/revision.sh` 
 
 ## 4. Hallazgos de la ronda 1
 
-**La ronda 1 no terminó.** Las dos revisiones (técnica y visual) arrancaron a las 17:28 UTC y se cortaron a
-las 17:46 por el límite de uso, sin escribir conclusiones. Lo que sigue es lo que llegaron a medir y lo que se
+**La ronda 1 no terminó.** Las dos revisiones (técnica y visual) arrancaron a las 17:28 UTC; la técnica se
+cortó a las 17:46 y la visual a las 17:48, por el límite de uso, sin escribir conclusiones. Lo que sigue es lo que llegaron a medir y lo que se
 ve en sus capturas. Nada de esto se ha corregido.
 
 ### A. Medido por la revisión técnica antes del corte (confirmado)
@@ -97,12 +98,12 @@ ve en sus capturas. Nada de esto se ha corregido.
   390 están sin correr con este script.
 - En el JS de la 5 no hay `setInterval`, `fillText` ni `readPixels`.
 
-### B. Riesgos vistos en el código, sin probar en la 5
+### B. Riesgos vistos en el código (B2 ya se ha probado en este relevo)
 
 | # | Qué | Dónde | Gravedad |
 |---|---|---|---|
-| B1 | **Los iPhone se quedarían en el nivel 1** (sin posproceso, sin reflejo plano, cáusticas analíticas). `detectarCalidad()` baja un nivel a cualquier móvil con `hardwareConcurrency` ≤ 4, y según la revisión de la 1 WebKit devuelve 4 en los iPhone (6 núcleos). Es del núcleo común: lo encontró la revisión de la 1 (`docs/relevo/estado-p1.md`, hallazgo 1) | `assets/3d/nucleo3d.js:95` (móvil), `:97` (nivel 2 de partida), `:100` (`nivel--`) | alta (sin confirmar en un iPhone) |
-| B2 | **Nada atiende la pérdida del contexto WebGL**: ni la 5 ni el núcleo escuchan `webglcontextlost`/`restored`. three rehace el contexto, pero el contenido de los render targets se pierde: el PMREM del HDR (`nucleo3d.js:338`, se genera una vez), el cubo del mezclador de entorno (`cielo.js:104`, solo se rellena en los cambios de hora) y los RT de ondas, cáusticas y reflejo. En la 1 el cielo quedó casi negro tras restaurar (`estado-p1.md`, hallazgo 2) | `05-tu-primer-chapuzon/js/escena/cielo.js:101-135`, `render.js`, `assets/3d/nucleo3d.js:338` | media (sin probar) |
+| B1 | **Los iPhone se quedarían en el nivel 1** (sin posproceso, sin reflejo plano, cáusticas analíticas). `detectarCalidad()` baja un nivel a cualquier móvil con `hardwareConcurrency` ≤ 4, y según la revisión de la 1 WebKit devuelve 4 en los iPhone (6 núcleos). Es del núcleo común: lo encontró la revisión de la 1 (`docs/relevo/estado-p1.md`, hallazgo 1). **Simulado en la 5 en este relevo** (caso `iphone` de `tools/verificacion/p1/pw/extra.mjs` con `BASE` en la 5, a 390 con UA de iOS): con 4 núcleos, nivel 1 («móvil o tableta», «equipo justo (4 núcleos, ? GB)»); con 6 u 8, nivel 2 con posproceso y DPR 1,5; sin errores | `assets/3d/nucleo3d.js:95` (móvil), `:97` (nivel 2 de partida), `:100` (`nivel--`) | media (del núcleo, como en la 1 y la 3; sin confirmar en un iPhone) |
+| B2 | **Nada atiende la pérdida del contexto WebGL**: ni la 5 ni el núcleo escuchan `webglcontextlost`/`restored`. three rehace el contexto, pero el contenido de los render targets se pierde: el PMREM del HDR (`nucleo3d.js:338`, se genera una vez), el cubo del mezclador de entorno (`cielo.js:104`, solo se rellena en los cambios de hora) y los RT de ondas, cáusticas y reflejo. En la 1 el cielo quedó casi negro tras restaurar (`estado-p1.md`, hallazgo 2). **Probado en este relevo** con `tools/verificacion/nucleo/contexto.mjs` (SwiftShader, 1440, `?calidad=alta`): en tiempo real vuelve a pintar a los 10 s, más o menos, pero el mar pierde el reflejo del cielo (queda verde azulado liso), el pretil del fondo de la terraza sale negro y el vaso, más oscuro (luma −12,7 %); con el reloj fijo (`?t=5`) no vuelve a pintar en 60 s y el lienzo se queda vacío, con el degradado CSS de detrás (luma +49 %). Con movimiento reducido (fotograma fijo) puede pasar lo mismo: sin probar. Sin errores ni avisos en la consola | `05-tu-primer-chapuzon/js/escena/cielo.js:101-135`, `render.js`, `assets/3d/nucleo3d.js:338` | media (confirmado con SwiftShader) |
 | B3 | Tope de radiancia a 64 en `opaque_fragment`: el núcleo ya sanea Inf/NaN (4eb8d70) y el coordinador dejó en manos de la 5 quitarlo; a 64 también recorta los destellos del sol en el agua | `js/escena/render.js:48` | baja |
 
 ### C. Revisión visual: capturas sin veredicto (lecturas sin confirmar)
@@ -126,8 +127,8 @@ por estado y con SwiftShader: **todo sin confirmar**):
 |---|---|---|---|
 | 1 | **Terminar la ronda 1**: la revisión técnica (la obra a 1440 y todo a 390 con Playwright) y la visual (leer cada captura de 1440 y sacar las de 390), y decidir qué de §4 se arregla | `tools/verificacion/p5/pw/contratos.mjs`, `qa/visual.sh`, `qa/revision.sh` | `$L node tools/verificacion/p5/pw/contratos.mjs 390` y `… 1440` (ver `LEEME.md`): sin errores y la secuencia de fases 0-7 con el chapuzón al final; `tools/verificacion/p5/qa/visual.sh` y mirar cada JPG |
 | 2 | **Medir con GPU real y en teléfonos**: fps por nivel, nivel que elige `detectarCalidad` y escalones del gobernador, sobre todo en «Desde el mar» (lo más caro) y la obra | PC del usuario; un iPhone y un Android | En el PC: `node tools/qa-shot.mjs "http://localhost:8000/05-tu-primer-chapuzon/?debug" /tmp/qa/p5gpu --widths=1440,390 --gpu --fps=4000`, y a mano el configurador y la obra con el medidor de fotogramas de Chrome; en la consola, `AQF_P5.calidad` y `AQF_P5.gobernador`. En el móvil: el PC sirviendo en la red local (`python3 -m http.server 8000 --bind 0.0.0.0`) o la página publicada cuando se fusione |
-| 3 | **iPhone en el nivel 1** (B1). Cambia el núcleo común: coordínalo con quien lleve la 1 y la 3 | `assets/3d/nucleo3d.js:100` | Simularlo como en la 1: copia el caso `iphone` de `tools/verificacion/p1/pw/extra.mjs` con `BASE` apuntando a la 5 (4 núcleos → nivel 1; 6 u 8 → nivel 2). Después, en un iPhone real con `?debug`: `AQF_P5.calidad.nivel` y `AQF_P5.calidad.motivos` |
-| 4 | **Contexto WebGL perdido** (B2): al restaurar, rehacer PMREM, mezclador y RT, o volver al póster | `cielo.js:101-135`, `render.js`, `nucleo3d.js:338` | Copia el caso `contexto` de `tools/verificacion/p1/pw/extra.mjs` con `BASE` apuntando a la 5 (`WEBGL_lose_context`): luma media de la portada antes y después de restaurar, y consola sin `INVALID_OPERATION` |
+| 3 | **iPhone en el nivel 1** (B1). Cambia el núcleo común: coordínalo con quien lleve la 1 y la 3 | `assets/3d/nucleo3d.js:100` | Simulación (hecha en este relevo; repítela tras el arreglo): `BASE=http://127.0.0.1:8000/05-tu-primer-chapuzon/ SAL=/tmp/aqf-bloc/p05/extra flock -w 3600 /tmp/aqf-chrome.lock timeout 900 node tools/verificacion/p1/pw/extra.mjs iphone > iphone.json`. Hoy: 4 núcleos → nivel 1; 6 u 8 → nivel 2. Después, en un iPhone real con `?debug`: `AQF_P5.calidad.nivel` y `AQF_P5.calidad.motivos` |
+| 4 | **Contexto WebGL perdido** (B2): al restaurar, rehacer PMREM, mezclador y RT, o volver al póster | `cielo.js:101-135`, `render.js`, `nucleo3d.js:338` | `flock -w 3600 /tmp/aqf-chrome.lock timeout 900 node tools/verificacion/nucleo/contexto.mjs "http://127.0.0.1:8000/05-tu-primer-chapuzon/?calidad=alta&limpio" "[data-escenario] canvas.escenario-lienzo" > p5.json`, y otra vez con `&t=5` (reloj fijo): `cambioLuma` cerca de 0, `restaurar.dibujos` > 0, `errores` vacío y las tres capturas iguales a ojo (ver `tools/verificacion/nucleo/LEEME.md`) |
 | 5 | **Lecturas visuales C1-C5**: confirmar en captura y arreglar las que se vean (C1 y C2, las primeras) | ver §4 C | `tools/verificacion/p5/qa/estados.sh /tmp/aqf-bloc/p05/c 1440 f70 "fase=7&chapuzon=0" ladera "fase=0.9"`; con `?debug`, ocultar piezas en la consola (`AQF_P5.scene.children.filter((o) => o.material?.customProgramCacheKey?.() === 'aqf-sierra-3').forEach((o) => o.visible = false); await AQF_P5_ir({})`) para saber cuál es |
 | 6 | **Entrega** (común a las tres): capturas del índice `assets/capturas/05-escritorio.jpg` y `05-movil.jpg` (siguen siendo de la v1), fila «Peso en el móvil» del índice, composiciones antes/después y PR | `index.html`, `assets/capturas/`, `docs/relevo/estado-entrega.md` | Lo que dice `estado-entrega.md` (tabla de la propuesta 5 y comandos) |
 | 7 | **Móvil con la obra: ~3,7 MB** (el encargo: ~3 MB). Las cuatro texturas de la obra ya van a 512; quedaría cargarlas más tarde o quitar alguna | `js/escena/pbr.js`, `obra.js` | `qa/coste.sh` → `tabla-peso.py`: «pesoObra» a 390 |

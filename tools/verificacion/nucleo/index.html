@@ -1,0 +1,25 @@
+<!doctype html>
+<html lang="es">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<meta name="robots" content="noindex">
+<title>Banco de pruebas · nucleo3d</title>
+<link rel="icon" href="data:,">
+<style>
+  html, body { margin: 0; height: 100%; background: #1d2126; color: #eee; font: 13px/1.35 system-ui, sans-serif; }
+  canvas { display: block; width: 100vw; height: 100vh; }
+  #info { position: fixed; left: 8px; top: 8px; background: #000b; padding: 6px 9px; white-space: pre; border-radius: 4px; }
+  #info:empty { display: none; }
+  .marca { position: fixed; width: 54px; height: 54px; margin: -27px 0 0 -27px; border: 3px solid #ff2bd6; border-radius: 50%; pointer-events: none; box-shadow: 0 0 0 2px #0008; }
+  .etiqueta { position: fixed; transform: translate(-50%, 0); background: #000c; color: #fff; padding: 1px 5px; font-size: 12px; border-radius: 3px; pointer-events: none; }
+</style>
+<script src="../../../assets/3d/importmap.js"></script>
+</head>
+<body>
+<h1 style="position:absolute;width:1px;height:1px;overflow:hidden;clip:rect(0 0 0 0)">Banco de pruebas del núcleo 3D</h1>
+<canvas id="lienzo"></canvas>
+<div id="info"></div>
+<script type="module" src="banco.js"></script>
+</body>
+</html>

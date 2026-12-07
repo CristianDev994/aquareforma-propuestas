@@ -1,12 +1,16 @@
 // Revisión técnica P1 (solo lectura del repo): pruebas sueltas de robustez, pausa, DPR e impresión.
 // Uso: node extra.mjs <caso> > salida.json   (casos: sinwebgl2 sinwebgl sinthree contexto print dpr pausa rm iphone renderer)
+// BASE (URL de la página) y SAL (carpeta de las capturas) se pueden cambiar con variables de entorno. Casi todos
+// los casos leen window.Agua y solo valen para la propuesta 1; para la pérdida de contexto en la 3 y la 5, usa
+// tools/verificacion/nucleo/contexto.mjs. El caso iphone solo lee AQF3D (el núcleo común): con BASE vale para las
+// tres (probado en la 5 el 7 de diciembre: 4 núcleos → nivel 1; 6 u 8 → nivel 2).
 import { createRequire } from 'node:module';
 import fs from 'node:fs';
 const require = createRequire((process.env.AQF_PLAYWRIGHT || '/opt/node-tools').replace(/\/?$/, '/'));
 const { chromium } = require('playwright');
 const caso = process.argv[2];
-const BASE = 'http://127.0.0.1:8000/01-bajo-el-agua/';
-const SAL = '/tmp/aqf-bloc/p01/revision/extra';
+const BASE = process.env.BASE || 'http://127.0.0.1:8000/01-bajo-el-agua/';
+const SAL = process.env.SAL || '/tmp/aqf-bloc/p01/revision/extra';
 fs.mkdirSync(SAL, { recursive: true });
 const ARGS = ['--use-angle=swiftshader', '--enable-unsafe-swiftshader', '--ignore-gpu-blocklist'];
 

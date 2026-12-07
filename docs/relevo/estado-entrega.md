@@ -10,7 +10,7 @@ Al terminar cada punto, cambia su estado en la tabla del apartado 1 y guarda est
 
 | # | Entregable | Estado | Cómo se ha comprobado |
 |---|---|---|---|
-| 1 | Auditoría de licencias del diff completo | **A medias.** Hay una auditoría inicial (`docs/traspaso-3d.md` §10) y una por etapa en «Créditos de código» de cada diario. Falta la pasada final sobre todo el diff. | Patrones prohibidos: ninguno fuera de `vendor/` y `docs/` (paso 1.2). |
+| 1 | Auditoría de licencias del diff completo | **A medias.** Hay una auditoría inicial (`docs/traspaso-3d.md` §10) y una por etapa en «Créditos de código» de cada diario. Falta la pasada final sobre todo el diff. | Patrones prohibidos: ninguno fuera de `vendor/`, `docs/` y `tools/relevo/` (paso 1.2). |
 | 2 | `assets/3d/CREDITOS-CODIGO.md` | **No existe** | `git ls-files assets/3d/CREDITOS-CODIGO.md` no devuelve nada |
 | 3 | Nota del mapa de la propuesta 4 (teselas de OpenStreetMap) para el PR | **Sin escribir** | — |
 | 4 | Peso por propuesta, v1 y ahora, escritorio y móvil | **Solo la propuesta 1**, medida en la prueba de `tools/relevo/peso.cjs` (apartado 4). Los diarios traen medidas de lo suyo, cada uno con su método. | — |
@@ -18,7 +18,7 @@ Al terminar cada punto, cambia su estado en la tabla del apartado 1 y guarda est
 | 6 | Textos del índice: tarjetas de 1, 3 y 5 y tabla «Qué trae cada una», con la fila «Peso en el móvil» | **Sin hacer**: `index.html` es el de la v1 | `git diff --stat v1-entregada -- index.html` no devuelve nada |
 | 7 | `assets/compartir.jpg` | **Sin hacer**: es la de la v1 | `git diff --stat v1-entregada -- assets/compartir.jpg` no devuelve nada |
 | 8 | `README.md` | **A medias.** Ya explica que 1, 3 y 5 necesitan servidor y qué hay en `vendor/` y `assets/3d/` (commits `eb82bab` y `17943c2`). Faltan las descripciones de 1, 3 y 5 en la tabla (líneas 9, 11 y 13) y el enlace a `CREDITOS-CODIGO.md` (línea 21). | `git diff v1-entregada -- README.md` |
-| 9 | Composiciones de antes y después en `docs/capturas-mejora-3d/` y su `README.md` | **No existe la carpeta.** Las capturas de partida de la v1 que se hicieron al empezar estaban en la carpeta de trabajo de la sesión anterior y se han perdido: se regeneran contra el 8001 (paso 6). | `ls docs/capturas-mejora-3d` da error |
+| 9 | Composiciones de antes y después en `docs/capturas-mejora-3d/` y su `README.md` | **No existe la carpeta.** Las capturas de partida de la v1 que se hicieron al empezar estaban en la carpeta de trabajo de la sesión anterior y se han perdido: se regeneran contra el 8001 (paso 6). Como referencia (no para las composiciones, que tienen que ser pares justos), `docs/analisis-3d/capturas/` tiene 29 capturas de la v1 hechas antes de la mejora (`live-*` y `mapa-*`): sirven para comprobar cómo se veía la v1 si el 8001 no carga three de jsDelivr. | `ls docs/capturas-mejora-3d` da error |
 | 10 | Diario general (`docs/traspaso-3d.md` §10) | **Atrasado.** La última entrada es la del relevo (7 de diciembre, ~20:00 UTC), que solo dice en qué punto quedó todo y remite a `docs/relevo-3d.md`. Faltan las etapas 2-4 (una línea por propuesta), la revisión y la entrega (paso 9). | lectura |
 | 11 | `tools/linkcheck.mjs` sin caerse con Node 22 | **Hecho** en este relevo (paso 1.6) | probado contra el 8000 |
 | 12 | Revisión adversarial y corrección de 1, 3 y 5 | **Cortada** por el límite de uso; solo terminó la revisión técnica de la 1 (`tools/relevo/revision-tecnica-p1-ronda1.json`). Ver `docs/relevo/estado-p1.md`, `estado-p3.md` y `estado-p5.md`. | — |
@@ -30,7 +30,7 @@ Al terminar cada punto, cambia su estado en la tabla del apartado 1 y guarda est
 
 Todo se hace desde la raíz del repositorio (`cd /home/user/aquareforma-propuestas`), en la rama `mejora-3d`.
 
-**Capturas.** Se hacen con `tools/nube/captura.sh`, que admite los mismos argumentos que `tools/qa-shot.mjs` y hace cola con un cerrojo: hay 4 CPU y no hay GPU. Si en 7 minutos no consigue turno, **sale sin captura y sin avisar**, así que comprueba siempre que la imagen existe y es nueva. Si lanzas Chrome de otra forma, envuélvelo en `flock -w 600 /tmp/aqf-chrome.lock`.
+**Capturas.** Se hacen con `tools/nube/captura.sh`, que admite los mismos argumentos que `tools/qa-shot.mjs` y hace cola con un cerrojo: hay 4 CPU y no hay GPU. Si en 7 minutos no consigue turno, **sale sin captura y sin avisar**, así que comprueba siempre que la imagen existe y es nueva. Si lanzas Chrome o Playwright de otra forma, envuélvelo en el mismo cerrojo con la receta de `docs/relevo-3d.md` §5: `flock -w 3600 /tmp/aqf-chrome.lock timeout 900 node …` (`timeout 1800` para tandas largas, como las de peso del paso 2).
 
 **Guardar.** Se guarda con `tools/nube/guardar.sh "Mensaje en español" <rutas>`, que hace commit solo de esas rutas y las empuja a `mejora-3d`.
 
@@ -75,7 +75,7 @@ El usuario pidió ir «con pies de plomo»: la web es de una empresa y todo lo q
 
 5. **`assets/3d/CREDITOS-CODIGO.md`** (nuevo, en español claro). Tiene tres partes:
    - **Librerías:** nombre, versión, licencia y archivo de licencia.
-   - **Técnicas reimplementadas,** por propuesta y del núcleo: técnica, autoría, fuente y licencia, o «técnica publicada, implementación propia». La fuente son los apartados «Créditos de código» de los diarios: `progreso-01.md` (10 entradas), `progreso-03.md` (4) y `progreso-05.md` (12). El núcleo cita en sus comentarios las curvas de Robert Penner (BSD) y el hash lowbias32 de Chris Wellons (dominio público). Verifica la licencia real de cada fuente; si la red no lo permite, dilo.
+   - **Técnicas reimplementadas,** por propuesta y del núcleo: técnica, autoría, fuente y licencia, o «técnica publicada, implementación propia». La fuente son los apartados «Créditos de código» de los diarios: `progreso-01.md` (10 entradas), `progreso-03.md` (24 entradas en 4 apartados: los tres archivos de las etapas 1-2, lowbias32, etapa 3 y etapa 4) y `progreso-05.md` (12). El núcleo cita en sus comentarios las curvas de Robert Penner (BSD) y el hash lowbias32 de Chris Wellons (dominio público). Verifica la licencia real de cada fuente; si la red no lo permite, dilo.
    - **Generadores propios:** `tools/recursos3d.py`, `tools/ruido_azul.py`, `tools/vendor.mjs`, `01-bajo-el-agua/herramientas/respaldos.js` y `.py`, y los pósters y respaldos hechos con el propio motor.
 
    Para enlazarlo desde `assets/3d/CREDITOS.md`, ten en cuenta que ese archivo lo genera `tools/recursos3d.py`, que **solo conserva lo escrito a mano debajo de una sección `## Recursos propios`**. Una línea puesta arriba se perdería al regenerarlo. Pon el enlace en esa sección (créala al final si no existe, con los recursos generados por código) o en la plantilla del generador. Enlázalo también desde la línea 21 del `README.md`.
@@ -92,6 +92,8 @@ El usuario pidió ir «con pies de plomo»: la web es de una empresa y todo lo q
    ```bash
    node tools/linkcheck.mjs http://127.0.0.1:8000/ "" 01-bajo-el-agua/ 02-antes-y-despues/ 03-del-plano-a-tu-casa/ 04-costa-del-sol/ 05-tu-primer-chapuzon/
    ```
+
+   **Sale con 0 aunque haya rotos: lee las líneas `BROKEN`.** Con todas las páginas (7 de diciembre: 6 páginas, 51 referencias propias y 333 externas) marca 5, que son los falsos positivos conocidos: los `preconnect` a `fonts.googleapis.com` y `fonts.gstatic.com`, la base `cdn.jsdelivr.net/npm/` de `assets/3d/importmap.js`, el `url(#n)` de un SVG en el CSS de la propuesta 2 (sale como `02-antes-y-despues/css/%23n`) y el prefijo `images.unsplash.com/photo-` que compone en JS la propuesta 4. Cualquier otro `BROKEN` es un fallo.
 
 7. **Mapa de la propuesta 4.** Su código no se toca; esto es solo una nota para el PR.
    - **Cómo funciona hoy:** carga Leaflet 1.9.4 (BSD-2-Clause) de jsDelivr, con SRI, y pinta en el navegador teselas de `tile.openstreetmap.org`. La atribución «© colaboradores de OpenStreetMap» enlaza a su página de copyright (`04-costa-del-sol/js/main.js`, `datos.js` e `i18n-en.js`).
@@ -121,13 +123,13 @@ Cuenta lo propio y lo externo por separado, y los archivos de texto con gzip, co
 mkdir -p /tmp/aqf-bloc/entrega/peso && cd /home/user/aquareforma-propuestas
 P="01-bajo-el-agua 02-antes-y-despues 03-del-plano-a-tu-casa 04-costa-del-sol 05-tu-primer-chapuzon"
 for perfil in escritorio movil; do
-  flock -w 900 /tmp/aqf-chrome.lock node tools/relevo/peso.cjs --perfil=$perfil --salida=/tmp/aqf-bloc/entrega/peso/v1-$perfil.json \
+  flock -w 3600 /tmp/aqf-chrome.lock timeout 1800 node tools/relevo/peso.cjs --perfil=$perfil --salida=/tmp/aqf-bloc/entrega/peso/v1-$perfil.json \
     "http://127.0.0.1:8001/" $(for p in $P; do echo "http://127.0.0.1:8001/$p/"; done)
 done
-flock -w 900 /tmp/aqf-chrome.lock node tools/relevo/peso.cjs --perfil=escritorio --salida=/tmp/aqf-bloc/entrega/peso/ahora-escritorio.json \
+flock -w 3600 /tmp/aqf-chrome.lock timeout 1800 node tools/relevo/peso.cjs --perfil=escritorio --salida=/tmp/aqf-bloc/entrega/peso/ahora-escritorio.json \
   "http://127.0.0.1:8000/" "http://127.0.0.1:8000/01-bajo-el-agua/?calidad=alta" "http://127.0.0.1:8000/02-antes-y-despues/" \
   "http://127.0.0.1:8000/03-del-plano-a-tu-casa/?calidad=alta" "http://127.0.0.1:8000/04-costa-del-sol/" "http://127.0.0.1:8000/05-tu-primer-chapuzon/?calidad=alta"
-flock -w 900 /tmp/aqf-chrome.lock node tools/relevo/peso.cjs --perfil=movil --salida=/tmp/aqf-bloc/entrega/peso/ahora-movil.json \
+flock -w 3600 /tmp/aqf-chrome.lock timeout 1800 node tools/relevo/peso.cjs --perfil=movil --salida=/tmp/aqf-bloc/entrega/peso/ahora-movil.json \
   "http://127.0.0.1:8000/" "http://127.0.0.1:8000/01-bajo-el-agua/?calidad=media" "http://127.0.0.1:8000/02-antes-y-despues/" \
   "http://127.0.0.1:8000/03-del-plano-a-tu-casa/?calidad=media" "http://127.0.0.1:8000/04-costa-del-sol/" "http://127.0.0.1:8000/05-tu-primer-chapuzon/?calidad=media"
 ```
@@ -205,13 +207,15 @@ tools/nube/guardar.sh "Índice: capturas y textos de las propuestas 1, 3 y 5 con
 1. **Imagen para compartir.** Haz este paso después del 3: la plantilla monta las cinco capturas de escritorio. Necesita red para Google Fonts. Tiene que quedar en 1200 × 630 y por debajo de 300 KB; hoy pesa 79 KB.
 
    ```bash
-   flock -w 600 /tmp/aqf-chrome.lock node tools/qa-shot.mjs tools/compartir.html /tmp/aqf-bloc/entrega/og --widths=1200 --height=630 --no-scroll --wait=2000
+   flock -w 3600 /tmp/aqf-chrome.lock timeout 900 node tools/qa-shot.mjs tools/compartir.html /tmp/aqf-bloc/entrega/og --widths=1200 --height=630 --no-scroll --wait=2000
    cp /tmp/aqf-bloc/entrega/og/1200-00.jpg assets/compartir.jpg && ls -la assets/compartir.jpg
    ```
 
 2. **`README.md`.**
    - Actualiza una línea por propuesta en la tabla de las líneas 9, 11 y 13, en el mismo estilo.
    - Enlaza `assets/3d/CREDITOS-CODIGO.md` en la línea 21.
+   - La línea 19 dice «N8AO (CC0)», que es lo que pone `vendor/n8ao/LICENSE`; npm la declara ISC. Las dos se
+     admiten: si la tocas, «N8AO (CC0 1.0; ISC según npm)», como en `docs/relevo-3d.md` §2.
    - No toques las filas de la 2 y la 4.
    - Guarda con:
 
@@ -221,7 +225,7 @@ tools/nube/guardar.sh "Índice: capturas y textos de las propuestas 1, 3 y 5 con
 
 ### Paso 6. Capturas de antes y después para el PR
 
-Haz pares justos entre la v1 (8001) y la actual (8000): el mismo momento, la misma posición de la página y el mismo ancho. Los archivos se llaman `docs/capturas-mejora-3d/pN-<momento>-1440.jpg` (composición `vertical`) y `pN-<momento>-390.jpg` (`lado`), más una tira por propuesta, `pN-animacion.jpg`.
+Haz pares justos entre la v1 (8001) y la actual (8000): el mismo momento, la misma posición de la página y el mismo ancho. Como referencia (no para las composiciones), `docs/analisis-3d/capturas/` tiene 29 capturas de la v1 hechas antes de la mejora (`live-*` y `mapa-*`): sirven para comprobar cómo se veía la v1 si el 8001 no carga three de jsDelivr. Los archivos se llaman `docs/capturas-mejora-3d/pN-<momento>-1440.jpg` (composición `vertical`) y `pN-<momento>-390.jpg` (`lado`), más una tira por propuesta, `pN-animacion.jpg`.
 
 **Cómo llega cada versión al momento:**
 
@@ -303,11 +307,11 @@ tools/nube/guardar.sh "Capturas de antes y después de la mejora 3D para el PR" 
    - Repítelo con `--reduced-motion`.
    - Repítelo sin WebGL: `?nivel=0` en la 1 y la 3, `?sin3d` en la 5.
    - Repítelo también con el índice.
-2. Comprueba los enlaces con `node tools/linkcheck.mjs` sobre todas las páginas (paso 1.6). Solo pueden salir los falsos positivos conocidos.
+2. Comprueba los enlaces con `node tools/linkcheck.mjs` sobre todas las páginas (paso 1.6). Sale con 0 aunque haya rotos: lee las líneas `BROKEN`. Solo pueden salir los 5 falsos positivos conocidos: los `preconnect` a `fonts.googleapis.com` y `fonts.gstatic.com`, la base `cdn.jsdelivr.net/npm/`, el `url(#n)` del CSS de la propuesta 2 y el prefijo `images.unsplash.com/photo-` de la propuesta 4.
 3. Comprueba que no se ha añadido ningún archivo de más de 5 MB desde la v1:
 
    ```bash
-   git diff --name-only v1-entregada..HEAD | xargs -I{} sh -c 'test -f "{}" && find "{}" -size +5M'
+   git diff --diff-filter=AM --name-only v1-entregada..HEAD | while read -r f; do find "$f" -size +5M; done   # ninguna línea
    ```
 
 4. Pasa la comprobación de privacidad del paso 8.
@@ -319,16 +323,24 @@ Comprueba dos cosas en las rutas que vas a subir y en el cuerpo del PR.
 **Correos, rutas de esta máquina, enlaces de sesión y la carpeta temporal del sistema.** Los corchetes del patrón evitan que esta misma línea salga como coincidencia.
 
 ```bash
-grep -rniE "[A-Za-z0-9._%+-]+@[A-Za-z0-9.-]+\.[a-z]{2,}|/tmp/clau[d]e|/roo[t]/\.claude|sessio[n]_|scratc[h]pad" <rutas que vas a subir> /tmp/aqf-bloc/entrega/pr-cuerpo.md
+grep -rniIE "[A-Za-z0-9._%+-]+@[A-Za-z0-9.-]+\.[a-z]{2,}|/tmp/clau[d]e|/roo[t]/\.claude|sessio[n]_|scratc[h]pad" <rutas que vas a subir> /tmp/aqf-bloc/entrega/pr-cuerpo.md
 ```
 
 **Nombres y versiones de modelos de IA.** Pon en `MODELOS` las familias de modelos y el prefijo de sus identificadores, separados por `|`. Te los dan las instrucciones de tu sesión; no los escribas en ningún archivo.
 
 ```bash
-grep -rniE "$MODELOS" <rutas que vas a subir> /tmp/aqf-bloc/entrega/pr-cuerpo.md
+grep -rniIE "$MODELOS" <rutas que vas a subir> /tmp/aqf-bloc/entrega/pr-cuerpo.md
 ```
 
-Lo único admitido son las líneas de atribución del final del cuerpo del PR (las que indique el entorno de la sesión) y las que `guardar.sh` añade a los commits. Las propuestas tienen direcciones de correo de contacto en su HTML y su JS, que son contenido de la web y no se tocan, pero no las copies a documentos nuevos. Nada de `_brief/`.
+Lo único admitido son las líneas de atribución del final del cuerpo del PR (las que indique el entorno de la sesión) y las que `guardar.sh` añade a los commits; `guardar.sh` las lee de `/tmp/aqf-firma.txt`, fuera del repositorio, así que ningún archivo del repositorio las lleva. Las propuestas tienen direcciones de correo de contacto en su HTML y su JS, que son contenido de la web y no se tocan, pero no las copies a documentos nuevos. Nada de `_brief/`. (`-I` salta los binarios: sin él salen coincidencias sin sentido en HDR, WebP y JPG de `assets/3d/`.)
+
+Coincidencias conocidas que no son fallo (7 de diciembre, pasando los dos `grep` por `docs/` y `tools/` enteros):
+
+- `docs/relevo/resultados/resultados-p5.json` y `docs/analisis-3d/progreso-05.md`: nombres de imagen con `@2x` (`poster-movil@2x…`, `poster-escritorio@2x…`), no son correos;
+- `docs/contexto.md`: el correo de contacto de la empresa, que es contenido de la web (no lo copies a otros documentos);
+- con `MODELOS`, `docs/analisis-3d/01-bajo-el-agua.md`: sale por el nombre del códec de audio de WebM, que coincide con el de una familia de modelos; no es un fallo.
+
+Se admiten también las rutas del sistema de la imagen de la nube usadas como valor por defecto en las herramientas (`/opt/node-tools`, `/opt/pw-browsers`, `/usr/bin/google-chrome`, `/usr/local/lib/node_modules_global`, `/usr/share/fonts/…`), que se cambian con `AQF_PLAYWRIGHT`, `PLAYWRIGHT_BROWSERS_PATH` y `CHROME_PATH`: no tienen datos personales.
 
 ### Paso 9. Diario general (`docs/traspaso-3d.md` §10)
 
@@ -379,6 +391,8 @@ gh api repos/CristianDev994/aquareforma-propuestas/pulls -f title="$(cat /tmp/aq
   -f head=mejora-3d -f base=main -F body=@/tmp/aqf-bloc/entrega/pr-cuerpo.md --jq .html_url
 ```
 
+Si la llamada da 403 o 404 (proxy o permisos), no insistas: deja título y cuerpo en `/tmp/aqf-bloc/entrega/` y crea el PR desde la tarjeta de cambios de la sesión, o pide al usuario que lo cree con ese cuerpo. Hasta el 7 de diciembre solo se había probado la lectura (`GET …/pulls`), nunca la creación.
+
 Si ya existe un PR abierto desde `mejora-3d`, no crees otro: actualiza su cuerpo.
 
 ```bash
@@ -411,11 +425,11 @@ En pocas líneas y sin jerga:
 | 3 | Rehacer las capturas del índice de la 3 con la etapa 4 (casa terminada, y una de obra con `etapa=0.45`) | **Bloquea la entrega** (parte de ella) | Paso 3 |
 | 3 | `linkcheck` con HTTP/1.0 | Resuelta | Paso 1.6. Con `python3 -m http.server --protocol HTTP/1.1` también pasaba. |
 | 3 | `qa-shot.mjs` no manda teclas de verdad: Escape no cierra un `<dialog>` y el foco por código no activa `:focus-visible` | No bloquea | Mientras tanto, los trucos de los diarios: `requestClose()` para el diálogo y una clase `.qa-foco` que copia las reglas de `:focus-visible`. Una opción `--teclas=Tab,Enter,Escape` con `Input.dispatchKeyEvent` de CDP queda como mejora de herramientas. |
-| 3 | `captura.sh` espera el cerrojo 7 minutos (`flock -w 420`) y sale sin decir nada | No bloquea | Comprobar siempre que la imagen existe y es nueva. Con esperas largas, usar `flock -w 1800 /tmp/aqf-chrome.lock node tools/qa-shot.mjs …` directamente. |
+| 3 | `captura.sh` espera el cerrojo 7 minutos (`flock -w 420`) y sale sin decir nada | No bloquea | Comprobar siempre que la imagen existe y es nueva. Con esperas largas, usar directamente la receta de `docs/relevo-3d.md` §5: `flock -w 3600 /tmp/aqf-chrome.lock timeout 900 node tools/qa-shot.mjs …`. |
 | 3 | Sistema común de vegetación en el núcleo | Obsoleta: la 3 hizo el suyo en la etapa 4 | Ninguna |
 | 3 | `cargarCielo(…, { entorno: false })` | Hecha (tras la etapa 1) | Ninguna |
 | 5 | `linkcheck` se cae con Node 22 | Resuelta | Paso 1.6 |
-| 5 | Falsos positivos de `linkcheck`: los `preconnect` de Google Fonts y el prefijo de jsDelivr de `importmap.js` | No bloquea | Ya están en «Falsos positivos conocidos» de `tools/README.md` (los de Google Fonts). Añadir el prefijo de jsDelivr es opcional. |
+| 5 | Falsos positivos de `linkcheck`: los `preconnect` de Google Fonts y el prefijo de jsDelivr de `importmap.js` | No bloquea | Hecho en el relevo: los 5 falsos positivos de la pasada con todas las páginas están en «Falsos positivos conocidos» de `tools/README.md` y en el paso 1.6. Que `linkcheck` se los salte sigue siendo opcional (`docs/relevo-3d.md` §4 c). |
 | 5 | Medir con GPU real: portada, configurador («Desde el mar» es lo más caro) y obra; el nivel que elige `detectarCalidad`; y la página publicada en un móvil | No bloquea: va al PR | Sección «Lo que no se ha podido verificar», con el comando: `node tools/qa-shot.mjs "http://localhost:8000/05-tu-primer-chapuzon/?debug" /tmp/qa/p5gpu --widths=1440,390 --gpu --fps=4000` |
 | 5 | El mensaje de `c272833` es incorrecto | No bloquea | No reescribir la historia. En el PR, usar las cifras del diario. |
 

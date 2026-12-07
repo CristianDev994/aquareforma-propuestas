@@ -79,6 +79,8 @@ Hay margen de sobra en escritorio. En móviles de gama media no se ha medido: ha
 
 ## 5. Libertad técnica y recomendaciones
 
+> **Nota del relevo (7 de diciembre de 2026):** GSAP y EZ-Tree se descartaron por licencia (diario del §10 y `docs/relevo-3d.md` §2): no los uses aunque este apartado o el §6 los recomienden. Las curvas, `Linea` y el reloj del núcleo (`assets/3d/nucleo3d.js`) hacen su papel.
+
 - **Dependencias:** el usuario te da permiso para instalar y descargar lo que haga falta.
   - Puedes actualizar three.js a la última estable (revisa la guía de migración; hoy 0.170.0).
   - Recomendado: servir las librerías desde el repositorio (`vendor/`, instaladas con npm y con versión fija) en vez de desde un CDN. Así funcionan aunque la red bloquee jsDelivr y quedan congeladas.
@@ -101,6 +103,8 @@ Hay margen de sobra en escritorio. En móviles de gama media no se ha medido: ha
 - **Pósters estáticos:** renderiza la escena nueva a 1440×900 y 390×844 (WebP o JPEG). Sirven para movimiento reducido, para cuando no hay WebGL y para el primer pintado.
 
 ## 6. Propuesta por propuesta
+
+> **Nota del relevo:** donde este apartado dice GSAP, usa las curvas y la `Linea` del núcleo: GSAP se descartó por licencia (nota del §5).
 
 Cada sección resume el análisis del código de la versión `v1-entregada`, con archivos, líneas y un plan por prioridades. El detalle completo, en inglés y con capturas, está en `docs/analisis-3d/`.
 
@@ -460,7 +464,7 @@ Detalle completo (archivos y líneas, fallos con capturas, mejoras con coste y p
   - Máquina Ubuntu 24.04 con 4 vCPU, 16 GB de RAM y sin GPU: WebGL por software, muy lento.
   - Red "Limited" por defecto, que bloquea jsDelivr, Unsplash, Poly Haven, ambientCG, Fontshare y OpenStreetMap. Hace falta "Full"; el hook de inicio te lo dice.
   - Chrome en `/usr/bin/google-chrome`.
-  - `gh pr` no funciona (el PR se crea desde la tarjeta de cambios).
+  - `gh pr` no funciona: el PR se crea con `gh api repos/…/pulls` (paso 10 de `docs/relevo/estado-entrega.md`) y, si se rechaza, desde la tarjeta de cambios.
   - Si la sesión se queda inactiva, la máquina se recicla y los procesos en segundo plano se pierden.
 
 ## 10. Diario
@@ -474,7 +478,7 @@ Apunta aquí, con fecha, lo hecho, lo decidido y lo pendiente, para que otra ses
   - **Plan:** cada propuesta en 4 etapas (base y luz → materiales y agua → coreografía → acabado), una revisión adversarial y una corrección. Diario de cada propuesta en `docs/analisis-3d/progreso-0N.md`.
   - Capturas de partida (`v1-entregada`) hechas para el PR.
 - 2026-12-07 · **Núcleo común y recursos** (dos agentes en paralelo, revisados con capturas):
-  - `assets/3d/nucleo3d.js` (especificador `aqf3d`, solo por http): niveles de calidad 0-3 y gobernador con histéresis, reloj, curvas y línea de tiempo propias (sin GSAP), cielos HDR con el sol medido en el propio HDR, materiales PBR, posproceso (N8AO, bloom, SMAA, AgX/Neutral), captura determinista (`window.AQF3D.listoPromesa`, `tools/nube/esperar-3d.js`) y fragmentos GLSL propios (hash lowbias32, ruidos, Voronoi, triplanar, GGX, Beer-Lambert, ruido azul propio en `ruido-azul-64.png`). Banco de pruebas local en `_prueba/nucleo/` (no se sube).
+  - `assets/3d/nucleo3d.js` (especificador `aqf3d`, solo por http): niveles de calidad 0-3 y gobernador con histéresis, reloj, curvas y línea de tiempo propias (sin GSAP), cielos HDR con el sol medido en el propio HDR, materiales PBR, posproceso (N8AO, bloom, SMAA, AgX/Neutral), captura determinista (`window.AQF3D.listoPromesa`, `tools/nube/esperar-3d.js`) y fragmentos GLSL propios (hash lowbias32, ruidos, Voronoi, triplanar, GGX, Beer-Lambert, ruido azul propio en `ruido-azul-64.png`). Banco de pruebas local en `_prueba/nucleo/` (no se sube; en el relevo se copió, con las pruebas en Node, a `tools/verificacion/nucleo/`).
   - `tools/recursos3d.py` con registro `assets/3d/recursos.json` y `--anadir` con cerrojo: 7 texturas, 5 atlas de follaje y 10 modelos CC0 nuevos (descartados los que llevaban marcas o texto). Relieve de caliza y travertino regenerado desde su altura o su color; sol del atardecer corregido.
   - Siguiente: un flujo por propuesta (1, 3 y 5 en paralelo) con cuatro etapas, revisión visual y técnica, y corrección. Diario de cada una en `docs/analisis-3d/progreso-0N.md`.
 - 2026-12-07 · **Etapa 1 de las tres propuestas terminada** (base, luz, cielo HDR, posproceso; ver los diarios). Revisión del coordinador con capturas y respuestas en los diarios:

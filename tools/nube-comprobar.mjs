@@ -9,7 +9,7 @@ if (process.env.CLAUDE_CODE_REMOTE !== 'true') process.exit(0);
 
 const HOSTS = [
   ['registry.npmjs.org', 'https://registry.npmjs.org/three', 'npm'],
-  ['cdn.jsdelivr.net', 'https://cdn.jsdelivr.net/npm/three@0.170.0/package.json', 'three.js, GSAP y Leaflet por CDN (las páginas lo cargan de aquí)'],
+  ['cdn.jsdelivr.net', 'https://cdn.jsdelivr.net/npm/three@0.170.0/package.json', 'three.js (la v1 de la 3 y la 5, y las propuestas 1, 3 y 5 con doble clic) y Leaflet (propuesta 4) por CDN'],
   ['images.unsplash.com', 'https://images.unsplash.com/photo-1543489822-c49534f3271f?w=16', 'fotos de ejemplo de las propuestas'],
   ['api.fontshare.com', 'https://api.fontshare.com/v2/css?f[]=pally@400', 'tipografía de la propuesta 5'],
   ['tile.openstreetmap.org', 'https://tile.openstreetmap.org/0/0/0.png', 'mapa de la propuesta 4'],

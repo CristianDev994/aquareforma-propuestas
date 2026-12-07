@@ -33,6 +33,7 @@ final de la etapa 4 van juntos en `qa/revision-final.sh`, con las versiones de l
     todo, pásale otra carpeta: `B=/tmp/aqf-bloc/p03/otra tools/verificacion/p3/qa/rapido.sh`.
   - Los de Playwright (`pw/`) y `visual/multi3.mjs` abren su propio Chrome: envuélvelos en el cerrojo
     (abreviatura `L`, abajo). `visual/run.sh` ya lo hace.
+  - Receta común del cerrojo de Chrome para cualquier Playwright o Chrome suelto: `flock -w 3600 /tmp/aqf-chrome.lock timeout 900 node …` (`docs/relevo-3d.md` §5). Las esperas y topes de este LEEME son los que usó el agente de esta propuesta y valen para sus lotes.
 - **`qa-shot.mjs`:** cada carga tiene un tope de 240 s (`--timeout=`). `?calidad=alta` fuerza el nivel 3; sin
   él, SwiftShader se queda en el nivel 1 («WebGL por software»). Con `--no-scroll` la captura buena es
   `<ancho>-eval.jpg`, y lo que devuelve la evaluación sale en la línea `eval result` y en `report.json` →

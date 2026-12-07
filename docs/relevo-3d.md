@@ -17,6 +17,12 @@ diario de una propuesta (`docs/analisis-3d/progreso-0N.md`), manda el diario.
    git status && git log --oneline -6                     # limpio; arriba, los commits del relevo
    ```
 
+   Tras tu primer guardado, comprueba que llegó a GitHub:
+   `git fetch -q origin mejora-3d && [ "$(git rev-parse HEAD)" = "$(git rev-parse origin/mejora-3d)" ] && echo empujado`.
+   Si el push se rechaza por permisos (`guardar.sh` sale con 8 y enseña un 403), no fuerces ni cambies de
+   rama: avisa al usuario. La rama `ccr-…` que crea el entorno de cada sesión no tiene trabajo: ignórala (la
+   de la sesión anterior, `ccr-6e77c651-w0iq6y`, es igual que `main` y ya no está en GitHub).
+
 2. **Servidores.** El 8000 sirve el repositorio y el 8001 la v1, para comparar.
 
    ```bash
@@ -25,24 +31,35 @@ diario de una propuesta (`docs/analisis-3d/progreso-0N.md`), manda el diario.
    git -C /home/user/aquareforma-propuestas worktree prune
    [ -d /tmp/aqf-antes ] || git -C /home/user/aquareforma-propuestas worktree add --detach /tmp/aqf-antes v1-entregada
    (cd /tmp/aqf-antes && nohup python3 -m http.server 8001 --bind 127.0.0.1 >/dev/null 2>&1 &)
-   curl -s -o /dev/null -w "%{http_code}\n" http://127.0.0.1:8000/ http://127.0.0.1:8001/    # 200 y 200
+   for p in 8000 8001; do curl -s -o /dev/null -w "$p %{http_code}\n" http://127.0.0.1:$p/; done   # 8000 200 y 8001 200
+   readlink /proc/$(pgrep -f '[h]ttp.server 8001' | head -1)/cwd                                  # /tmp/aqf-antes
    ```
 
+   Si el 8001 ya estaba en marcha desde otra carpeta, el `nohup` de arriba falla sin avisar (puerto ocupado) y
+   el `curl` da 200 igualmente: si `readlink` no da `/tmp/aqf-antes`, páralo con `pkill -f '[h]ttp.server 8001'`
+   y repite la línea del `nohup`. Los corchetes evitan que `pkill` y `pgrep` se cojan a sí mismos.
+
 3. **Firma de los commits.** [`tools/nube/guardar.sh`](../tools/nube/guardar.sh) añade a cada commit las
-   líneas de su variable `FIRMA` (línea 11), que hoy son las de la sesión anterior, con su enlace. Cámbialas
-   por las líneas de atribución de commit que indique el entorno de tu sesión y sube el cambio en tu primer
-   guardado (con `tools/nube/guardar.sh` entre las rutas). No copies esas líneas a ningún otro archivo.
+   líneas de atribución que lee de `/tmp/aqf-firma.txt`, fuera del repositorio. Escribe en ese archivo las
+   líneas de atribución de commit que indique el entorno de tu sesión; no se sube y hay que repetirlo en cada
+   contenedor nuevo. Sin él, `guardar.sh` no guarda y sale con 7. No edites `guardar.sh` ni copies esas líneas
+   a ningún archivo del repositorio.
 4. **Red.** El gancho de inicio lanza `node tools/nube-comprobar.mjs`. Si algo sale BLOQUEADO, pide al usuario
    la red **Full** ([CLAUDE.md](../CLAUDE.md), «Si trabajas en la nube»): la v1 de la 3 y la 5 carga three de
    jsDelivr y las fotos de ejemplo vienen de Unsplash.
 5. **Lee**, por este orden: este documento, [CLAUDE.md](../CLAUDE.md), [docs/traspaso-3d.md](traspaso-3d.md)
    §1-§9 y el anexo de lo que vayas a hacer (§7). Antes de tocar una propuesta, su diario entero.
 6. **Despertador.** El usuario pidió: «Cada vez que estemos a punto de quedarnos sin uso para y luego cuando
-   volvamos a tenerlo levántate para continuar el trabajo». La tarea programada de la sesión anterior (cada
-   3 horas) se desactiva con este relevo, y una de otra sesión no despierta a la tuya: crea la tuya. Por
-   ejemplo, cada 3 horas, con el texto «Sigue el relevo de la mejora 3D: lee docs/relevo-3d.md, mira git log y
-   la lista del §1 de docs/relevo/estado-entrega.md y continúa donde lo dejaste; si no queda nada, no hagas
-   nada». Bórrala al terminar.
+   volvamos a tenerlo levántate para continuar el trabajo». La sesión anterior desactivó su tarea programada
+   («Retomar mejora 3D si se corta por uso») al cerrar el relevo, el 7 de diciembre a las 21:43 UTC. Antes de
+   crear la tuya, comprueba con `list_triggers` que no queda ninguna activa sobre la mejora 3D que despierte a
+   otra sesión; si la hay, bórrala con `delete_trigger` o, si no puedes, avisa al usuario antes de seguir. Una
+   tarea de otra sesión no despierta a la tuya: créala con `create_trigger`, sin indicar otra sesión de destino
+   ni pedir una sesión nueva en cada disparo (así despierta a la tuya), con `cron_expression` `"0 */3 * * *"`
+   (el servidor lo ancla al minuto de creación) y el texto «Sigue el relevo de la mejora 3D: lee
+   docs/relevo-3d.md, mira git log y la lista del §1 de docs/relevo/estado-entrega.md y continúa donde lo
+   dejaste; si no queda nada, no hagas nada». Comprueba con `list_triggers` que está `enabled`. Si tu sesión no
+   tiene esas herramientas, díselo al usuario. Al entregar, bórrala con `delete_trigger`.
 
 ## 2. El encargo
 
@@ -75,12 +92,14 @@ romper»), §7 «Cómo trabajar» y §8. Las reglas generales, en [CLAUDE.md](..
     `fract(p*vec2(…)); p += dot(p, p+…)`: el núcleo trae `lowbias32`.
   - Recursos gráficos: solo CC0 de Poly Haven y ambientCG, con su ficha en `assets/3d/recursos.json` y
     `assets/3d/CREDITOS.md` (se añaden con `tools/recursos3d.py --anadir`, ver [tools/README.md](../tools/README.md)).
-  - Librerías servidas desde `vendor/`: three.js 0.187.0 (MIT), postprocessing 6.39.6 (Zlib) y N8AO 2.1.1 (CC0).
+  - Librerías servidas desde `vendor/`: three.js 0.187.0 (MIT), postprocessing 6.39.6 (Zlib) y N8AO 2.1.1 (CC0 1.0
+    según `vendor/n8ao/LICENSE`; npm la declara ISC; las dos admitidas).
 - **Privacidad** (el repositorio es público): ningún correo ni dato personal en archivos, commits, PR o
   peticiones externas (las propuestas muestran un correo de contacto: no lo copies a documentos); ningún nombre
   ni versión de modelo de IA en archivos, código, documentos o cuerpo del PR, salvo las líneas de atribución que
-  `guardar.sh` añade a los commits y el pie que indique el entorno para el PR; nada de `_brief/`. Antes de
-  cada guardado, la comprobación del paso 8 de [estado-entrega.md](relevo/estado-entrega.md).
+  `guardar.sh` añade a los commits (las lee de `/tmp/aqf-firma.txt`, fuera del repositorio) y el pie que indique
+  el entorno para el PR; nada de `_brief/`. Antes de cada guardado, la comprobación del paso 8 de
+  [estado-entrega.md](relevo/estado-entrega.md).
 - **Contenido y honestidad.** Solo datos de [docs/contexto.md](contexto.md); precios, textos legales y contacto
   intactos. Las fotos son de ejemplo y el 3D es ilustrativo, rotulado «Recreación 3D ilustrativa» en la 5
   (`05-tu-primer-chapuzon/index.html:180` y `:223`) y «Maqueta ilustrativa» en la 3
@@ -124,8 +143,9 @@ romper»), §7 «Cómo trabajar» y §8. Las reglas generales, en [CLAUDE.md](..
   con interiores y agua trazada; olivar, cipreses, lavanda y buganvilla procedurales; sol en time-lapse;
   9 fichas con cámara propia; respaldo pintado por el motor. Su revisión de cierre: consola limpia en 60
   cargas, contratos, y simulador y Gantt idénticos a la v1. Peso: unos 4,6 MB en escritorio y 2,6 MB en móvil.
-- Ronda 1: **las dos revisiones se cortaron** sin hallazgos escritos. El anexo añade cuatro observaciones sin
-  confirmar (tramo de obra más largo sin documentar, iPhone, contexto WebGL, agua que no responde al toque).
+- Ronda 1: **las dos revisiones se cortaron** sin hallazgos escritos. El anexo añade cuatro observaciones del
+  relevo (tramo de obra más largo sin documentar, iPhone, contexto WebGL, agua que no responde al toque); la
+  del contexto WebGL ya se ha probado y sale bien.
 
 **Propuesta 5 · Tu primer chapuzón** ([estado-p5.md](relevo/estado-p5.md) · [diario](analisis-3d/progreso-05.md))
 
@@ -145,7 +165,8 @@ romper»), §7 «Cómo trabajar» y §8. Las reglas generales, en [CLAUDE.md](..
   correcciones.
 - La entrega entera: capturas del índice (`assets/capturas/01-…`, `03-…` y `05-…` son las de la v1), textos de
   `index.html`, `assets/compartir.jpg`, filas del `README.md`, `assets/3d/CREDITOS-CODIGO.md` (no existe), peso
-  de todas las páginas (solo está medida la 1), composiciones de antes y después (`docs/capturas-mejora-3d/`
+  v1 → ahora de todas las páginas con `tools/relevo/peso.cjs` (solo está medida la 1; las cifras de la 3 y la 5
+  de arriba son de sus diarios, con su método), composiciones de antes y después (`docs/capturas-mejora-3d/`
   no existe), diario general de las etapas 2-4 y el PR. Lista comprobada con git en el §1 de
   [estado-entrega.md](relevo/estado-entrega.md).
 - Nada medido con GPU real, en un móvil ni en Safari o iPhone: en la nube no hay GPU.
@@ -160,12 +181,24 @@ después una corrección. Con `tools/relevo/mejora-propuesta.js` o a mano (§5).
 1. **El núcleo común, primero y una sola vez** (afecta a las tres; que lo toque solo un agente):
    - **iPhone en el nivel 1.** `detectarCalidad()` baja un nivel a los móviles con `hardwareConcurrency` ≤ 4 y
      WebKit da 4 (`assets/3d/nucleo3d.js:95-100`). Prueba: el caso `iphone` de
-     `tools/verificacion/p1/pw/extra.mjs` (con 4 núcleos y agente de iOS tiene que dar el nivel 2).
-   - **Contexto WebGL perdido y restaurado.** El PMREM del cielo no se rehace (`nucleo3d.js:338`). En la 1 la
-     portada queda casi negra (`01-bajo-el-agua/js/agua3d/motor.js:747-760`); en la 5 nada atiende el evento
-     (`05-tu-primer-chapuzon/js/escena/cielo.js:101-135`); la 3 rehace el suyo
-     (`03-del-plano-a-tu-casa/js/maqueta.js:1727-1741`) sin haberlo probado. Prueba: el caso `contexto` del
-     mismo script, cambiando la URL para la 3 y la 5.
+     `tools/verificacion/p1/pw/extra.mjs` (con 4 núcleos y agente de iOS tiene que dar el nivel 2). Solo lee el
+     núcleo, así que con `BASE=<URL de la página>` vale para las tres; hoy da el nivel 1 en la 1 y en la 5.
+   - **Contexto WebGL perdido y restaurado.** El PMREM del cielo no se rehace (`nucleo3d.js:338`). Probado en
+     este relevo con `tools/verificacion/nucleo/contexto.mjs` (SwiftShader, 1440, `?calidad=alta`; el caso
+     `contexto` de `extra.mjs` solo vale para la 1):
+     - **la 1** vuelve a pintar, pero la parte de arriba de la portada queda casi negra (luma −20,8 %;
+       `01-bajo-el-agua/js/agua3d/motor.js:747-760`);
+     - **la 5**, en tiempo real, pierde el reflejo del cielo en el mar y el pretil del fondo sale negro
+       (−12,7 %); con el reloj fijo (`?t=5`) no vuelve a pintar en 60 s. Nada atiende el evento
+       (`05-tu-primer-chapuzon/js/escena/cielo.js:101-135`);
+     - **la 3** sale igual que antes: rehace su PMREM (`03-del-plano-a-tu-casa/js/maqueta.js:1727-1741`),
+       aunque deja unos 40 avisos `INVALID_OPERATION` en la consola (la 1 deja 4).
+
+     Después del arreglo, repite la prueba en las tres (comandos y lectura del resultado en
+     `tools/verificacion/nucleo/LEEME.md`).
+   - **Pruebas del núcleo:** el banco de pruebas y 10 pruebas en Node (curvas, `MuelleCritico`, `Linea`,
+     `Reloj`, `Gobernador`, `glsl()`, `param()`) están en `tools/verificacion/nucleo/`. Pásalas antes y después
+     de tocar `nucleo3d.js`.
 
    Hazlo tú antes de lanzar las revisiones y apúntalo en los tres diarios y en los tres `estado-pN.md`: los
    agentes de los flujos los leen antes de empezar, y si dos flujos a la vez tocaran el núcleo (sus reglas se
@@ -183,6 +216,10 @@ después una corrección. Con `tools/relevo/mejora-propuesta.js` o a mano (§5).
      `tools/verificacion/p5/pw/contratos.mjs`), confirma y arregla C1 (pinos de icosaedro,
      `js/escena/paisaje.js:88-96`) y C2 (franja de sierra con corte vertical, `paisaje.js:133-155`), luego
      C3-C5 y el tope de radiancia (`js/escena/render.js:48`). Valora bajar el peso del móvil con la obra.
+
+   Al acabar cada flujo, pon tú al día §4-§5 de su `estado-pN.md` con el resultado (commits, qué se corrigió,
+   qué se descartó y por qué, qué queda) y guárdalo con `tools/nube/guardar.sh "…" docs/relevo/estado-pN.md`:
+   para los agentes de los flujos, `docs/relevo/` es de solo lectura.
 
 **Terminado cuando**, para cada propuesta:
 
@@ -212,11 +249,16 @@ Sigue los pasos 1-11 de [estado-entrega.md](relevo/estado-entrega.md) (o lanza `
    recetas de la v1 marcadas «antes: sí» ya se probaron y se miraron.
 5. **QA final y privacidad** (pasos 7 y 8) y **diario general** de las etapas 2-4, la revisión y la entrega en
    [traspaso-3d.md](traspaso-3d.md) §10 (paso 9).
-6. **PR** (paso 10), con `gh api` porque en la nube `gh pr` no funciona:
+6. **PR** (paso 10), con `gh api` porque en la nube `gh pr` no funciona, una sola vez y después de comprobar que
+   no hay ya uno abierto desde `mejora-3d`:
 
    ```bash
    gh api repos/CristianDev994/aquareforma-propuestas/pulls -f title='…' -f head=mejora-3d -f base=main -F body=@cuerpo.md
    ```
+
+   Si la llamada se rechaza (403 o 404 del proxy o de permisos), no insistas: deja título y cuerpo en
+   `/tmp/aqf-bloc/entrega/` y créalo desde la tarjeta de cambios de la sesión, o pide al usuario que lo cree con
+   ese cuerpo. Hasta hoy solo se ha probado la lectura (`GET …/pulls`), nunca la creación.
 
    El cuerpo lleva, en español claro: qué cambia; capturas de antes y después (URL raw fijadas al SHA); peso
    añadido por propuesta; fps (en la nube no hay GPU: dilo y da lo medible, como llamadas de dibujo,
@@ -234,8 +276,9 @@ anterior y sus imágenes dan 200, `main` sigue igual y el usuario tiene el enlac
 ### c) Opcional: peticiones de herramientas
 
 - `@media print` en `assets/propuesta-nav.js` (el selector sale en todas las hojas al imprimir).
-- `tools/linkcheck.mjs`: saltar `preconnect` y `dns-prefetch` y las bases de CDN acabadas en `/`; añadir la de
-  jsDelivr a «Falsos positivos conocidos» de `tools/README.md`.
+- `tools/linkcheck.mjs`: saltar `preconnect` y `dns-prefetch` y las bases de CDN acabadas en `/`, y salir con 1
+  si hay rotos (hoy sale con 0). Los 5 falsos positivos ya están en «Falsos positivos conocidos» de
+  `tools/README.md`.
 - `tools/qa-shot.mjs --teclas=Tab,Enter,Escape` con teclas de verdad (CDP).
 - `tools/nube/captura.sh`: avisar, y esperar más, si no consigue el cerrojo.
 - Pasar `01-bajo-el-agua/herramientas/respaldos.js` y `.py` a `tools/`.
@@ -257,8 +300,11 @@ anterior y sus imágenes dan 200, `main` sigue igual y el usuario tiene el enlac
   en el §7 de su anexo; la v1 no tiene parámetros y se lleva a cada momento con `tools/relevo/clic-v1.js`.
 - **Cerrojos:** `/tmp/aqf-chrome.lock`, un Chrome cada vez. `captura.sh` espera 420 s y, si no consigue
   turno, sale sin captura y sin avisar: comprueba siempre que exista el `report.json` y la imagen nueva. Para
-  Playwright u otro Chrome: `flock -w 3600 /tmp/aqf-chrome.lock timeout 900 node …`. `/tmp/aqf-git.lock` es
-  de `guardar.sh`.
+  Playwright u otro Chrome, esta es la receta de referencia: `flock -w 3600 /tmp/aqf-chrome.lock timeout 900
+  node …` (`timeout 1800` para tandas largas, como `peso.cjs` con seis páginas; los lotes de más de una hora,
+  como `tools/verificacion/p1/pw/lote2.sh`, ya toman el cerrojo en cada paso). Los LEEME de
+  `tools/verificacion/` traen las esperas que usó cada agente (de 420 a 3600 s): si dudas, usa esta.
+  `/tmp/aqf-git.lock` es de `guardar.sh`.
 - **Guardar:** `tools/nube/guardar.sh "Mensaje en español" <rutas>` hace commit solo de esas rutas, empuja la
   rama actual con reintentos y se niega en `main`. Antes, `node --check` de lo que hayas tocado y el
   `git grep` de hashes prohibidos (paso 1.2 de `estado-entrega.md`). Nunca `git add -A`, `git stash` ni
@@ -269,8 +315,9 @@ anterior y sus imágenes dan 200, `main` sigue igual y el usuario tiene el enlac
   las salidas, nunca dentro del repositorio.
 - **Límite de uso:** ventana de 5 horas. Tres flujos a la vez la agotaron en unas 3 horas, y el trabajo se
   cortó dos veces (hacia las 07:51 y las 17:45 UTC). Lanza como mucho dos flujos, guarda por subtarea y,
-  antes del corte, para en un punto seguro y apunta dónde estás (en `estado-entrega.md` o en el PR).
-- **GitHub:** `gh pr` y GraphQL no pasan el proxy; `gh api` (REST) sí.
+  antes del corte, para en un punto seguro y apunta dónde te has quedado en el §1 de
+  `docs/relevo/estado-entrega.md` (o en el PR, si ya existe).
+- **GitHub:** `gh pr` y GraphQL no pasan el proxy; `gh api` (REST) sí. El PR se crea con `gh api` (§4 b, punto 6).
 
 **Orquestación** (detalle en [tools/relevo/LEEME.md](../tools/relevo/LEEME.md)):
 
@@ -307,7 +354,16 @@ anterior y sus imágenes dan 200, `main` sigue igual y el usuario tiene el enlac
 - **Maqueta de la 3:** un `resize` no pide fotograma (usa `aqf:stage`); `AQF.maqueta3d`, igual que `AQF_P5` en
   la 5, solo existe con `?debug`. Un PMREM hecho a mano con `DataTexture` necesita `flipY: true`.
 - **Partículas de la 1:** sin `DoubleSide` no salen (el fallo que arregló `6241520`).
-- **`linkcheck`** marca 3 falsos positivos: los `preconnect` de Google Fonts y la base de jsDelivr.
+- **`linkcheck`** sale con 0 aunque haya rotos: lee las líneas `BROKEN`. Sobre todas las páginas marca 5 falsos
+  positivos conocidos: los `preconnect` a `fonts.googleapis.com` y `fonts.gstatic.com`, la base
+  `cdn.jsdelivr.net/npm/` de `assets/3d/importmap.js`, el `url(#n)` del CSS de la propuesta 2 y el prefijo
+  `images.unsplash.com/photo-` que compone la propuesta 4. Con una sola propuesta salen menos.
+- **Recursos ya mirados y descartados** (no volver a añadirlos con `recursos3d.py --anadir`): `cement_bag` y
+  `compost_bag_02` (marca), `garden_sprinkler_01` (posible logotipo), `lifebuoy` (texto), `Bricks088` (parece
+  una celosía; se usa `Bricks092`), y `wooden_bucket_01`, `mid_century_lounge_chair` y `trowel_01` (no encajan).
+  Detalle en [`docs/relevo/resultados/resultados-base.json`](relevo/resultados/resultados-base.json).
+- **GSAP en el traspaso:** `docs/traspaso-3d.md` §5 y §6 aún lo recomiendan, pero se descartó por licencia
+  (§2): usa las curvas, `Linea` y el reloj del núcleo.
 - **La v1 de la 3 y la 5** carga three de jsDelivr: sin red completa su 3D no sale y esa captura no vale.
 - **Datos de contacto en las salidas** de `tools/verificacion/p3/eval/sim.js` y `eval/pequenos.js`: no los
   copies a documentos ni al PR.
@@ -320,12 +376,13 @@ anterior y sus imágenes dan 200, `main` sigue igual y el usuario tiene el enlac
 |---|---|
 | `docs/relevo-3d.md` | Este documento: el punto de entrada |
 | [docs/relevo/estado-p1.md](relevo/estado-p1.md) | P1: hecho, verificado, los 13 hallazgos de la técnica 1, la visual sin confirmar, pendiente, recetas de captura, coste y peso, trampas |
-| [docs/relevo/estado-p3.md](relevo/estado-p3.md) | P3: lo mismo, con las observaciones sin confirmar del relevo |
+| [docs/relevo/estado-p3.md](relevo/estado-p3.md) | P3: lo mismo, con las observaciones del relevo (la del contexto WebGL, ya probada) |
 | [docs/relevo/estado-p5.md](relevo/estado-p5.md) | P5: lo mismo, con lo que midió la ronda 1 y las lecturas C1-C5 |
 | [docs/relevo/estado-entrega.md](relevo/estado-entrega.md) | La entrega: lista comprobada con git y pasos 1-11 con comandos, recetas de antes y después y peticiones abiertas de los diarios |
-| [docs/relevo/resultados/](relevo/resultados/LEEME.md) | Informes finales de cada etapa de los agentes y la revisión técnica 1 de la P1, en JSON |
+| [docs/relevo/resultados/](relevo/resultados/LEEME.md) | Informes finales de los agentes en JSON: la base (núcleo y recursos), cada etapa de 1, 3 y 5 y la revisión técnica 1 de la P1 |
 | [tools/relevo/](../tools/relevo/LEEME.md) | Guiones de orquestación (`mejora-propuesta.js`, `entrega.js`, `ensayo.mjs`), `peso.cjs`, `componer.py`, `clic-v1.js` y `revision-tecnica-p1-ronda1.json` |
 | [tools/verificacion/p1/](../tools/verificacion/p1/LEEME.md), [p3/](../tools/verificacion/p3/LEEME.md), [p5/](../tools/verificacion/p5/LEEME.md) | Scripts de verificación de cada propuesta, con su `LEEME.md`; `comprobar.sh` revisa la sintaxis sin Chrome |
+| [tools/verificacion/nucleo/](../tools/verificacion/nucleo/LEEME.md) | El núcleo común: banco de pruebas en el navegador, 10 pruebas en Node (`unidad.mjs`), traza del gobernador y prueba de pérdida y restauración del contexto WebGL para la 1, la 3 y la 5 (`contexto.mjs`) |
 | [docs/analisis-3d/](analisis-3d/progreso-01.md) | Diarios `progreso-01.md`, `progreso-03.md` y `progreso-05.md` (la memoria completa de cada propuesta) y los análisis de la v1 (`01-…`, `03-…` y `05-….md`) |
 | [docs/traspaso-3d.md](traspaso-3d.md) | El encargo, «terminado», el plan por propuesta, el entorno y el diario general (§10) |
 | [tools/README.md](../tools/README.md) y `tools/nube/` | `qa-shot.mjs`, `linkcheck.mjs`, `recursos3d.py`, `vendor.mjs`; `guardar.sh`, `captura.sh`, `esperar-3d.js` e `ir.js` |

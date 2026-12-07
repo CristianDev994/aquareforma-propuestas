@@ -2,7 +2,7 @@
 
 Sin dependencias de npm (Node 22 o superior). Funcionan en Windows, macOS y Linux, también en una sesión en la nube.
 
-Para la mejora 3D hay además guiones de orquestación de la revisión y la entrega en `tools/relevo/` y scripts de verificación de las propuestas 1, 3 y 5 en `tools/verificacion/p1|p3|p5/` (algunos usan Playwright). Cada una de esas carpetas tiene su `LEEME.md`; el punto de entrada es `docs/relevo-3d.md`.
+Para la mejora 3D hay además guiones de orquestación de la revisión y la entrega en `tools/relevo/`, scripts de verificación de las propuestas 1, 3 y 5 en `tools/verificacion/p1|p3|p5/` (algunos usan Playwright) y el banco y las pruebas del núcleo común en `tools/verificacion/nucleo/`. Cada una de esas carpetas tiene su `LEEME.md`; el punto de entrada es `docs/relevo-3d.md`.
 
 ## Servir las páginas
 
@@ -54,7 +54,7 @@ Comprueba el estado HTTP de todo lo que enlazan las páginas (HTML, `srcset`, CS
 node tools/linkcheck.mjs https://cristiandev994.github.io/aquareforma-propuestas/ "" 01-bajo-el-agua/ 02-antes-y-despues/ 03-del-plano-a-tu-casa/ 04-costa-del-sol/ 05-tu-primer-chapuzon/
 ```
 
-Falsos positivos conocidos: los `preconnect` a fonts.googleapis.com y fonts.gstatic.com, un `url(#n)` dentro de un SVG en el CSS de la propuesta 2 y el prefijo `images.unsplash.com/photo-` que la propuesta 4 compone en JS.
+Sale con 0 aunque haya rotos: lee las líneas `BROKEN`. Falsos positivos conocidos (los 5 de una pasada con todas las páginas): los `preconnect` a fonts.googleapis.com y fonts.gstatic.com, la base `cdn.jsdelivr.net/npm/` de `assets/3d/importmap.js`, un `url(#n)` dentro de un SVG en el CSS de la propuesta 2 (sale como `02-antes-y-despues/css/%23n`) y el prefijo `images.unsplash.com/photo-` que la propuesta 4 compone en JS.
 
 ## `nube-comprobar.mjs`
 
@@ -70,7 +70,7 @@ npm install three@0.187.0 postprocessing@6.39.6 n8ao@2.1.1 esbuild@0.25.10
 cd - && node tools/vendor.mjs /tmp/vendor-npm/node_modules [objects/Otro.js ...]
 ```
 
-Si cambias versiones, cámbialas también en `assets/3d/importmap.js`. Licencias: three (MIT), postprocessing (Zlib), n8ao (ISC/CC0): todas permiten uso comercial.
+Si cambias versiones, cámbialas también en `assets/3d/importmap.js`. Licencias: three (MIT), postprocessing (Zlib) y N8AO 2.1.1 (CC0 1.0 según `vendor/n8ao/LICENSE`; npm la declara ISC; las dos admitidas): todas permiten uso comercial.
 
 ## `recursos3d.py`: HDRI, texturas, atlas y modelos CC0
 
@@ -108,7 +108,7 @@ Qué sale (rutas dentro de `assets/3d/`):
 
 ## `nube/`: ayudas para trabajar con varios agentes a la vez (sesión en la nube)
 
-- `tools/nube/guardar.sh "mensaje" ruta…` — commit solo de esas rutas y push de la rama actual, con un cerrojo para que dos agentes no choquen. Se niega a trabajar en `main`.
+- `tools/nube/guardar.sh "mensaje" ruta…` — commit solo de esas rutas y push de la rama actual, con un cerrojo para que dos agentes no choquen. Se niega a trabajar en `main`. Firma cada commit con las líneas de atribución de la sesión, que lee de `/tmp/aqf-firma.txt` (fuera del repositorio; escríbelo al empezar). Sale con 7 si falta ese archivo y con 8 si el commit se hizo pero no se pudo empujar.
 - `tools/nube/captura.sh <url> <salida> [opciones]` — `qa-shot.mjs` por turnos (un Chrome cada vez) y arranca el servidor del puerto 8000 si no está.
 - `tools/nube/esperar-3d.js` — para `--eval-file`: espera a que la escena 3D avise de que está lista (`senalarListo` del núcleo), a las fuentes y a que acaben las transiciones CSS; la captura sale en `<ancho>-eval.jpg`.
 - `tools/nube/ir.js` — igual, pero antes baja a una sección: añade `?ir=1200`, `?ir=piscinas` o `?ir=piscinas:-150` a la URL y usa `--wait=3000` o más. Espera dos fotogramas nuevos del 3D (o seis cuadros del navegador) antes de capturar.

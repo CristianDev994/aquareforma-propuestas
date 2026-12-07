@@ -156,8 +156,9 @@ llegaron a hacer.
   - `pw/comun.js`, `pw/red.js` y `pw/contratos.js`, que están copiados en `tools/verificacion/p3/pw/`.
 
 **Revisión visual:** no midió ni escribió nada. Su lote esperó el cerrojo de Chrome y sacó 0 capturas. Solo
-miró capturas que ya existían: la v1, la primera toma de la página a 1440 y 390, el respaldo y las hojas de
-contactos de la etapa 4.
+miró capturas: de la v1 (dos tomas a 1440 y tres `mapa-p3-*` de `docs/analisis-3d/capturas/`), la primera
+toma de la página a 1440 y 390, el respaldo, y dos hojas de contactos que montó ella misma (la página y la v1
+a 1440). Abrió además, por error, una captura de la P5.
 
 **Observaciones de este relevo.** No las ha confirmado ningún revisor; la gravedad es una estimación.
 
@@ -165,7 +166,7 @@ contactos de la etapa 4.
 |---|---|---|---|---|
 | 1 | Media | **Tramo de obra más largo sin documentar.** `.step--obra` pasa a `280svh` en escritorio (en la v1 no tenía altura propia) y de `190svh` a `320svh` en móvil. La página animada crece 1620 px a 1440 y 1098 a 390. Es a propósito: lo dicen los comentarios del CSS y de `tramos()`, para que las 12 fases tengan su plano. Pero el diario no lo recoge y choca con «alturas .step--obra 190svh / .step--fin 150svh» de «Lo que no se puede romper» del análisis (línea 144) | `css/styles.css:319-320` y `:1031-1032`; `js/main.js:341-364` (`tramos()`); llegó en `53efb80` | Medido (alturas). Falta decidir si es aceptable: el usuario o una revisión, viendo si el scroll de la obra se hace largo |
 | 2 | Media (del núcleo) | **iPhone en el nivel 1.** `detectarCalidad()` baja un nivel a los móviles con `hardwareConcurrency` ≤ 4, y WebKit da 4: en la P3 un iPhone vería el nivel 1 (sin posproceso, HDR 512) en vez del 2. Es el hallazgo 1 de la P1 | `assets/3d/nucleo3d.js:95` y `:100`; la P3 lo llama en `js/maqueta.js:83` | Sin comprobar en la P3 ni en un iPhone. El arreglo va en el núcleo y afecta a las tres |
-| 3 | Leve (del núcleo) | **Contexto WebGL restaurado.** En la P1 se pierde el reflejo del cielo por la caché del PMREM del núcleo (`nucleo3d.js:338`, hallazgo 2 de la P1). La P3 no usa ese PMREM (`entorno: false`) y al restaurar rehace el suyo desde la copia en CPU | `js/maqueta.js:1727-1741` | Sin probar con una pérdida real |
+| 3 | Leve (del núcleo) | **Contexto WebGL restaurado.** En la P1 se pierde el reflejo del cielo por la caché del PMREM del núcleo (`nucleo3d.js:338`, hallazgo 2 de la P1). La P3 no usa ese PMREM (`entorno: false`) y al restaurar rehace el suyo desde la copia en CPU | `js/maqueta.js:1727-1741` | **Probado en este relevo y bien** (SwiftShader, 1440, `?calidad=alta&t=8&modo=terminado`, `tools/verificacion/nucleo/contexto.mjs`): mientras falta el contexto se ve el respaldo; al restaurar vuelve a pintar (512 llamadas en 11,5-12,2 s) y la captura sale igual que antes (luma 143,5 → 143,5), sin errores en la consola. Sí deja unos 40 avisos «WebGL: INVALID_OPERATION: delete: object does not belong to this context» (al liberar objetos del contexto perdido): no cambian la imagen, pero llenan la consola. Leve; se puede mirar junto con el arreglo del núcleo |
 | 4 | Leve | **El agua no responde al toque.** §4 del traspaso pide «oleaje fino que responde a la interacción». En la P3 el puntero solo gira la cámara y la lámina son nueve ondas deterministas. El plan de la P3 (§6) no lo pide | `js/maqueta.js:1699-1714`; `js/maqueta-agua.js:29` | A decidir |
 | 5 | Leve (herramientas) | Los 3 falsos positivos de `linkcheck`; `captura.sh` sale sin avisar a los 420 s; `qa-shot` no manda teclas de verdad | `tools/linkcheck.mjs`, `tools/nube/captura.sh:7`, `tools/qa-shot.mjs` | Abiertos (§6) |
 
@@ -226,9 +227,11 @@ las observaciones del §4. Las rutas cortas (`capturas/`, `qa/`, `eval/`, `visua
    - **Dónde:** el bucle bajo demanda de `js/maqueta.js` (`pedir()` y `cuadro()`, líneas 1642-1680; `moviendo`
      y `animado` se calculan en 1503-1507) y el posproceso del núcleo.
    - **Cómo:** con GPU, comparando capturas en reposo, con y sin.
-7. **Contexto perdido y restaurado** (§4, observación 3).
-   - **Cómo:** adaptar a la P3 el caso `contexto` de `tools/verificacion/p1/pw/extra.mjs`, que pierde y
-     restaura el contexto con `WEBGL_lose_context`, y comparar las capturas de antes y después.
+7. **Contexto perdido y restaurado** (§4, observación 3): **hecho en este relevo, sale bien.** Solo hay que
+   repetirlo si se toca `js/maqueta.js:1727-1741` o el núcleo:
+   `flock -w 3600 /tmp/aqf-chrome.lock timeout 900 node tools/verificacion/nucleo/contexto.mjs "http://127.0.0.1:8000/03-del-plano-a-tu-casa/?calidad=alta&t=8&modo=terminado&limpio" "#maqueta" > p3.json`
+   (`cambioLuma` 0, `restaurar.dibujos` > 0, `errores` vacío; ver `tools/verificacion/nucleo/LEEME.md`). Queda
+   un detalle leve: los ~40 avisos `INVALID_OPERATION` de `avisos` (observación 3).
 8. **Agua que responda al toque** (§4, observación 4). Primero, decidir si se quiere. Si sí: un impulso en el
    punto de la lámina que toca el puntero, sin quitarle el giro a la cámara.
 
@@ -259,7 +262,7 @@ tiene la receta de la P3.
 ## 6. Peticiones al coordinador que siguen abiertas
 
 - **Capturas del índice de la P3 con la etapa 4.** Se pidieron con `?limpio`, la casa terminada y una de
-  obra, p. ej. `etapa=0.45` con los palés. Están en el paso 5 de `estado-entrega.md`.
+  obra, p. ej. `etapa=0.45` con los palés. Están en el paso 3 de `estado-entrega.md`.
 - **`qa-shot.mjs` con teclas de verdad.** Algo como `--teclas=Tab,Tab,Enter,Escape` con
   `Input.dispatchKeyEvent`, para probar Escape en el `<dialog>` y ver el anillo de `:focus-visible`.
 - **`tools/nube/captura.sh`.** Con `flock -w 420` sale sin decir nada si no consigue el cerrojo: debería dar

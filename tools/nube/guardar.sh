@@ -2,13 +2,19 @@
 # guardar.sh — commit y push seguros cuando varios agentes trabajan a la vez en la misma copia.
 # Uso (desde cualquier carpeta):  tools/nube/guardar.sh "Mensaje en español" ruta1 [ruta2 ...]
 # Solo confirma las rutas indicadas (commit con pathspec), con un cerrojo para no chocar con
-# otro agente, y empuja la rama actual con reintentos. Añade la firma de la sesión al mensaje.
+# otro agente, y empuja la rama actual con reintentos. Añade al mensaje la firma de la sesión, que se
+# lee de un archivo FUERA del repositorio (no se sube): las líneas de atribución de commit que indique
+# el entorno de tu sesión, en /tmp/aqf-firma.txt (u otro archivo con AQF_FIRMA=…). Hay que escribirlo
+# en cada contenedor nuevo (docs/relevo-3d.md §1). Salidas: 0 guardado y empujado (o nada que guardar);
+# 7 falta la firma; 8 commit hecho pero sin empujar; 2-6 y 75, otros errores (mensaje en stderr).
 set -u
 RAIZ="$(cd "$(dirname "$0")/../.." && pwd)"
 cd "$RAIZ" || exit 1
 [ $# -ge 2 ] || { echo "Uso: $0 \"mensaje\" ruta [ruta...]" >&2; exit 2; }
 MSG="$1"; shift
-FIRMA=$'\n\nCo-Authored-By: Claude Opus 5.5 <noreply@anthropic.com>\nClaude-Session: https://claude.ai/code/session_016T4tevcZWz2PFmUn825mwX'
+F="${AQF_FIRMA:-/tmp/aqf-firma.txt}"
+[ -s "$F" ] || { echo "Falta $F con las líneas de atribución de commit de tu sesión (no se sube; ver docs/relevo-3d.md §1)" >&2; exit 7; }
+FIRMA=$'\n\n'"$(cat "$F")"
 RAMA="$(git branch --show-current)"
 [ "$RAMA" = "main" ] && { echo "Rama main: no se guarda aquí" >&2; exit 3; }
 (
@@ -24,5 +30,7 @@ RAMA="$(git branch --show-current)"
     fi
     sleep $((i * 4))
   done
-  cat /tmp/guardar-push.err >&2; echo "Commit hecho pero sin empujar (red); se empujará en el siguiente guardado" >&2; exit 0
+  cat /tmp/guardar-push.err >&2
+  echo "Commit hecho pero sin empujar. Si el error es 403 o de permisos, para y avisa al usuario; si es de red, se empujará en el siguiente guardado" >&2
+  exit 8
 ) 9>/tmp/aqf-git.lock

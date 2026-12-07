@@ -38,7 +38,7 @@ En local puede existir `_brief/` (ignorada por git) con los briefs internos comp
 - **Fase de propuestas:** no quites el `noindex` ni la línea de `propuesta-nav.js`. Con `?limpio` en la URL se oculta el selector para hacer capturas.
 - **Calidad:** sin errores de consola ni peticiones fallidas; QA a 1440 y 390 px y con `--reduced-motion` antes de dar algo por terminado. Mira las capturas tú mismo: los números no ven si algo es feo.
 - **Publicar:** GitHub Pages sirve `main` y Diego puede estar mirándola. Trabaja en una rama y abre un PR; no fusiones ni empujes a `main` sin el visto bueno del usuario. Mensajes de commit en español.
-- **Autonomía:** el usuario quiere que trabajes solo, sin preguntar entre pasos. Vigila el uso del plan: si está a punto de agotarse, para en un punto seguro, deja escrito en el PR o en `docs/traspaso-3d.md` dónde te has quedado y sigue tras el reinicio.
+- **Autonomía:** el usuario quiere que trabajes solo, sin preguntar entre pasos. Vigila el uso del plan: si está a punto de agotarse, para en un punto seguro, deja escrito en el §1 de `docs/relevo/estado-entrega.md` (o en el PR, si ya existe) dónde te has quedado y sigue tras el reinicio.
 
 ## Ver y probar
 
@@ -47,11 +47,11 @@ python3 -m http.server 8000      # en la raíz del repositorio → http://localh
 node tools/qa-shot.mjs http://localhost:8000/05-tu-primer-chapuzon/ /tmp/qa/p5 --widths=1440,390 --shots=8 --wait=6000
 ```
 
-Secuencias de fotogramas, fps, GPU real y demás opciones en `tools/README.md`.
+Secuencias de fotogramas, fps, GPU real y demás opciones en `tools/README.md`. En la nube, con otros agentes trabajando, usa `tools/nube/captura.sh` (los mismos argumentos, con cerrojo) en lugar de llamar a `qa-shot.mjs` directamente.
 
 ## Si trabajas en la nube (Claude Code on the web)
 
 - Al empezar, el hook `SessionStart` ejecuta `tools/nube-comprobar.mjs` y te dice si la red deja llegar a jsDelivr, Unsplash, Poly Haven, etc. Si algo sale BLOQUEADO, pide al usuario que ponga el acceso a red del entorno en **Full** (claude.ai/code → entorno → engranaje). Mientras tanto, npm sí funciona.
 - No hay GPU: WebGL va por software (unos 2 fps en la propuesta 5, frente a unos 75 fps con la GPU del PC del usuario). Juzga el aspecto con capturas y secuencias de fotogramas, no con fps; la fluidez real la comprueba el usuario en su PC o en el móvil, o una sesión local con `--gpu`.
-- `gh pr …` no funciona allí (el proxy bloquea GraphQL); `gh api repos/…` sí. El PR se crea desde la tarjeta de cambios de la sesión.
+- `gh pr …` no funciona allí (el proxy bloquea GraphQL); `gh api repos/…` (REST) sí. El PR se crea con `gh api repos/CristianDev994/aquareforma-propuestas/pulls -f title='…' -f head=mejora-3d -f base=main -F body=@cuerpo.md` (paso 10 de `docs/relevo/estado-entrega.md`), una sola vez y después de comprobar que no hay ya uno abierto desde `mejora-3d`; solo si esa llamada se rechaza, desde la tarjeta de cambios de la sesión.
 - Chrome ya viene instalado (`CHROME_PATH`). ffmpeg y Blender no: `sudo apt-get install -y ffmpeg blender` (o sin `sudo` si eres root) si los necesitas.
