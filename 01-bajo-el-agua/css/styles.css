@@ -276,6 +276,10 @@ main:focus { outline: none; }
 .orilla__menisco { fill: none; stroke: rgba(5, 48, 74, .22); stroke-width: 1; }
 /* Con el agua 3D, la línea del DOM es el canto de la coronación: el menisco y sus brillos los pinta el 3D, más abajo */
 .agua-3d .orilla__brillo { display: none; }
+/* Con el agua 3D, lo que flota deja su sombra de verdad en el fondo (más abajo, por el sol): la del CSS queda
+   en un contacto suave */
+.agua-3d .agua-sec .foto { box-shadow: 0 14px 26px -20px rgba(2, 20, 34, .6); }
+.agua-3d .corchera-env { filter: drop-shadow(0 6px 4px rgba(1, 16, 28, .35)); }
 
 /* ---------- Inicio ---------- */
 .hero {

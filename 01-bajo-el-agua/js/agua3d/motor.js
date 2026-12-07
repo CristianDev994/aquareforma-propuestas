@@ -697,7 +697,7 @@ export async function crearMotor({ Agua, cal, avisarListo, quedarseEnNivel1, not
 
   /* ----- Métodos que sustituyen a los del nivel 1 en el mismo window.Agua ----- */
   const previos = {};
-  ['frame', 'gota', 'ondaEn', 'logo', 'mundo', 'redimensionar', 'reiniciarMedida', 'captura'].forEach((k) => { previos[k] = Agua[k]; });
+  ['frame', 'gota', 'ondaEn', 'logo', 'sombras', 'mundo', 'redimensionar', 'reiniciarMedida', 'captura'].forEach((k) => { previos[k] = Agua[k]; });
   const metodos = {
     frame,
     /** Una gota en (x, y) de la ventana. t0 (s, reloj de Agua.ahora): cuándo cayó (para gotas del pasado). */
@@ -743,6 +743,18 @@ export async function crearMotor({ Agua, cal, avisarListo, quedarseEnNivel1, not
       return total;
     },
     logo(cx, cyPagina, alto, opacidad) { logoDom = [cx, cyPagina, alto, opacidad]; },
+    /** Lo que flota (main.js, en cada fotograma): [[cx, cy, semiancho, semialto, radio, opacidad, tipo], …] en
+        px de la ventana (el plano de la página). Tipo 0: tapa el sol (sombra en el fondo); 1: corchera (a
+        puntos); 2: solo oscurece un poco el agua detrás (máscara de legibilidad del texto). */
+    sombras(lista) {
+      const a = u.uSombras.value, b = u.uSombrasF.value, n = Math.min(16, (lista || []).length);
+      for (let i = 0; i < n; i++) {
+        const r = lista[i], j = i * 4;
+        a[j] = r[0]; a[j + 1] = r[1]; a[j + 2] = r[2]; a[j + 3] = r[3];
+        b[j] = r[4]; b[j + 1] = r[5]; b[j + 2] = r[6]; b[j + 3] = 0;
+      }
+      u.uNumSombras.value = n;
+    },
     mundo: ponerMundo,
     redimensionar() { tamSucio = true; return true; },
     reiniciarMedida() { ultimoMs = 0; syC = null; gob.ignorar(); },
@@ -785,7 +797,7 @@ export async function crearMotor({ Agua, cal, avisarListo, quedarseEnNivel1, not
         info: () => ({ fotogramas, scroll: ultimoScroll, S, H, vasos: mundo.tramos.slice(), modo: fisico ? 'fisico' : 'analitico',
           dpr: cal.dpr, escala: rtEscena ? +(u.uRes.value.x / bufW).toFixed(3) : 1, smaa: conSmaa, dispersion: conDisp,
           logo: campo ? 'svg' : 'a mano', sim: sim ? sim.info() : null, causticas: caus ? caus.info() : null,
-          uLogo: u.uLogo.value.toArray().map((v) => +v.toFixed(1)) }),
+          uLogo: u.uLogo.value.toArray().map((v) => +v.toFixed(1)), sombras: u.uNumSombras.value }),
         simEstadistica: () => (sim && depurar ? sim.estadistica() : null)
       };
       gob.ignorar();

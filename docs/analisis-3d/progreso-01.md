@@ -39,9 +39,20 @@ Memoria entre etapas de la mejora 3D (rama `mejora-3d`). Lo escriben y lo leen l
      de luz; las teselas del logo aparecen cuando las pasa, cada una con su retraso y un destello; en el
      impacto, un anillo de espuma que se abre y se deshace en 0,7 s. `?intro=s` congela la entrada en ese
      instante (CSS incluido) y el agua. Titular legible a 1,1-1,2 s (1440, 390 y nivel 1).
-  3. *Sombras* de lo que flota (`Agua.sombras(rects)`) dentro de la malla de cáusticas (la luz no entra
-     bajo una tarjeta; los uniformes ya están: `uSombras`, `uSombrasF`, `uNumSombras`) y máscara de
-     legibilidad detrás del texto.
+  3. *Sombras: hecho.* `Agua.sombras(lista)` (motor 3D; el nivel 1 no la tiene y main.js lo comprueba)
+     recibe en cada fotograma hasta 16 rectángulos redondeados en px de la ventana, `[cx, cy, semiancho,
+     semialto, radio, opacidad, tipo]`: tipo 0 tapa el sol (fotos 0,85, `.plan` y `.plazos` 0,62, paneles
+     claros 0,9, bloque del H1 0,32), tipo 1 es la corchera (sombra a puntos de 14 px que con la penumbra
+     se vuelve una banda) y tipo 2 solo oscurece el agua detrás de un texto (máscara de legibilidad: H1
+     0,22, entradilla 0,2, cabeceras de sección 0,2; borde suave de 24 a 64 px). Las tarjetas están en el
+     plano de la página, 15 cm por encima del agua: la luz que cruzó ese plano por su rectángulo no entra
+     (en la malla de cáusticas y en la vista, con la penumbra del disco del sol según la profundidad), así
+     que la sombra cae donde cae de verdad: ~0,44 m más allá en el fondo de un vaso de 1,5 m con el sol a
+     70°, que en pantalla son ~80 px por debajo de la tarjeta y algo más pequeña (está más lejos). Al
+     estar a 1,5 m, el agua que hay encima la aclara: oscurece un 20 % el fondo. main.js mide los elementos
+     al medir (los `sticky`, en cada fotograma) y manda los que están cerca de la ventana. Con el 3D
+     (`.agua-3d` en `<html>`), las sombras CSS de las fotos y de la corchera se suavizan (la de verdad ya
+     está en el fondo) y el brillo CSS de las orillas se quita (lo pinta el 3D).
   4. *Rayos* (6-16 muestras de la textura de cáusticas con el ruido azul) y *partículas* (motas, burbujas
      de los toques, salpicaduras del chapoteo).
 

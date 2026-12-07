@@ -111,6 +111,7 @@ float luzTrasFlotantes(vec2 x) {
   for (int i = 0; i < 16; i++) {
     if (i >= uNumSombras) break;
     vec4 r = uSombras[i], f = uSombrasF[i];
+    if (f.z > 1.5) continue;           // tipo 2: solo la máscara de legibilidad (en la vista)
     vec2 q = abs(x - r.xy) - r.zw + f.x;
     float sd = length(max(q, 0.0)) + min(max(q.x, q.y), 0.0) - f.x;
     float tapa = 1.0 - smoothstep(-1.5, 1.5, sd);
@@ -233,6 +234,9 @@ uniform float uOjosZ[4];     // altura del ojo sobre la página por vaso (px; el
 uniform vec2  uSolHz;        // desplazamiento hacia el sol por px de altura, sobre el agua
 uniform vec4  uEspuma;       // espuma junto a las paredes: cantidad (0..1), deriva (px/s), -, -
 uniform vec4  uIntroAnillo;  // la gota de la entrada: centro (px de la ventana, en el agua), radio del anillo de espuma, opacidad
+uniform vec4  uSombras[16];  // lo que flota y los textos (main.js): centro, semiancho, semialto (px de la ventana)
+uniform vec4  uSombrasF[16]; // radio de las esquinas, opacidad, tipo (0 lleno, 1 corchera, 2 máscara de legibilidad), -
+uniform int   uNumSombras;
 uniform float uTesela;       // px
 uniform float uJunta;        // px
 uniform float uS;            // px por metro
@@ -303,6 +307,27 @@ vec2 gotas(vec2 p, out vec3 hg) {
 
 // Cenefa de la línea de agua: 8 filas oscuras desde la coronación (6 por encima del agua y 2 por debajo, si
 // uBorde es de 15 cm) y una fila clara al final. dc: px por debajo de la coronación. 0 nada, 1 oscura, 2 clara
+// Lo que flota (tipo 0 y 1 de main.js) tapa el sol: la luz que cruzó el plano de la página por xc no
+// llega. Como en la malla de cáusticas, pero con la penumbra del disco del sol según la profundidad (pen)
+float luzFlotantes(vec2 xc, float pen) {
+  float l = 1.0;
+  for (int i = 0; i < 16; i++) {
+    if (i >= uNumSombras) break;
+    vec4 r = uSombras[i], f = uSombrasF[i];
+    if (f.z > 1.5) continue;
+    vec2 q = abs(xc - r.xy) - r.zw + f.x;
+    float sd = length(max(q, 0.0)) + min(max(q.x, q.y), 0.0) - f.x;
+    float tapa = 1.0 - smoothstep(-pen, pen, sd);
+    if (f.z > 0.5) {   // corchera: flotadores de 14 px; con mucha penumbra, una banda gris
+      float c = mod(xc.x - r.x + r.z, 14.0) - 7.0;
+      float puntos = 1.0 - smoothstep(5.6 - 0.8 - pen, 5.6 + 0.8 + pen, length(vec2(c, xc.y - r.y)));
+      tapa = mix(puntos, 0.6 * (1.0 - smoothstep(5.6 - pen, 5.6 + pen, abs(xc.y - r.y))), smoothstep(2.0, 7.0, pen));
+    }
+    l *= 1.0 - f.y * tapa;
+  }
+  return l;
+}
+
 float cenefaFila(float dc) {
   float fin = uBorde + 0.075 * uS;
   return dc < fin - uTesela ? 1.0 : dc < fin ? 2.0 : 0.0;
@@ -575,13 +600,15 @@ void main() {
   vec2 xc0 = x0 + uSolHz * uBorde;                    // y por dónde cruzó el plano de la coronación
   float yT0 = lineaPared(xc0.x, tr.x, pa.x), yB0 = lineaPared(xc0.x, tr.y, pa.y);
   float sombraP = smoothstep(yT0 - pen, yT0 + pen, xc0.y) * (1.0 - smoothstep(yB0 - pen, yB0 + pen, xc0.y));
+  float flot = uNumSombras > 0 && sombraP > 0.0 ? luzFlotantes(xc0, pen) : 1.0;   // lo que flota
+  sombraP *= flot;
 #ifdef CAUS_RT
   vec3 caus = mix(vec3(sombraP), causticaRT(x0, d, sombraP), uContraste);
   float alSol = smoothstep(0.0, 0.08, dot(nGeo, Ls));
 #else
   float sombra;
   vec3 caus = mix(vec3(1.0), causticaSol(P.xy, d, tr, sombra), uContraste);
-  float alSol = smoothstep(0.0, 0.08, dot(nGeo, Ls)) * sombra;
+  float alSol = smoothstep(0.0, 0.08, dot(nGeo, Ls)) * sombra * flot;
 #endif
   // En la entrada, el sol sale tras el frente (con las cáusticas de la malla, la luz ya viene recortada)
   float luzSol = uLuz;
@@ -686,6 +713,18 @@ void main() {
   cMen = mix(vec3(dot(cMen, vec3(0.3, 0.5, 0.2))), cMen, 0.5) * 0.6 + 0.1 * luzSup;
   col *= 1.0 - 0.22 * menO;
   col = mix(col, cMen, men * 0.6);
+
+  // Máscara de legibilidad: detrás de los textos (tipo 2 de main.js), el agua se oscurece algo, sin bordes
+  float legible = 0.0;
+  for (int i = 0; i < 16; i++) {
+    if (i >= uNumSombras) break;
+    vec4 r = uSombras[i], f = uSombrasF[i];
+    if (f.z < 1.5) continue;
+    vec2 qm = abs(pv - r.xy) - r.zw;
+    float sd = length(max(qm, 0.0)) + min(max(qm.x, qm.y), 0.0);
+    legible = max(legible, f.y * (1.0 - smoothstep(-24.0, 64.0, sd)));
+  }
+  col *= 1.0 - legible;
 
   col *= uExpo;
   vec2 vq = (pv / res - 0.5) * vec2(0.85, 1.15);

@@ -260,6 +260,46 @@
       );
     }
     ponerLogo(sy);
+    medirFlotantes(sy);
+  }
+
+  /* ---------- Lo que flota en el agua: su sombra en el fondo y, detrás del texto, algo más de oscuro ----------
+     Solo con el motor 3D (Agua.sombras): la luz que cruza la página donde hay una foto, un panel, la
+     corchera o el titular no llega al fondo; y detrás de los textos el agua se oscurece un poco (máscara de
+     legibilidad). [selector, opacidad, tipo: 0 lleno, 1 corchera (flotadores de 14 px), 2 solo máscara] */
+  const FLOTANTES = [
+    ['.agua-sec .foto', 0.85, 0], ['.plan', 0.62, 0], ['.plazos', 0.62, 0], ['.agua-sec .corchera', 0.8, 1],
+    ['.agua-sec .panel-claro', 0.9, 0], ['.hero__titulo', 0.32, 0],
+    ['.hero__titulo', 0.22, 2], ['.hero__entradilla', 0.2, 2], ['.agua-sec .cabeza-sec', 0.2, 2]
+  ];
+  let flotantes = [];
+  function medirFlotantes(sy) {
+    flotantes = [];
+    if (!Agua.sombras) return;
+    FLOTANTES.forEach(([sel, opacidad, tipo]) => $$(sel).forEach((el) => {
+      const r = el.getBoundingClientRect();
+      if (!r.width || !r.height) return;
+      const cs = getComputedStyle(el);
+      flotantes.push({ el, opacidad, tipo, fijo: cs.position === 'sticky' || cs.position === 'fixed',
+        x: r.left + r.width / 2, y: r.top + sy + r.height / 2, w: r.width / 2, h: r.height / 2,
+        radio: tipo === 1 ? 0 : Math.min(parseFloat(cs.borderTopLeftRadius) || 0, r.width / 2, r.height / 2) });
+    }));
+  }
+  // Las de cerca de la ventana, en px de la ventana (las sombras caen unos 300 px más abajo: se miran
+  // también las de un poco más arriba). Como mucho 16.
+  function sombrasVisibles(sy) {
+    const lista = [];
+    for (const f of flotantes) {
+      let x = f.x, y = f.y - sy, w = f.w, h = f.h;
+      if (f.fijo) {
+        const r = f.el.getBoundingClientRect();
+        x = r.left + r.width / 2; y = r.top + r.height / 2; w = r.width / 2; h = r.height / 2;
+      }
+      if (y + h < -520 || y - h > M.vh + 60) continue;
+      lista.push([x, y, w, h, f.radio, f.opacidad, f.tipo]);
+      if (lista.length >= 16) break;
+    }
+    return lista;
   }
 
   function ponerLogo(sy) {
@@ -446,6 +486,7 @@
 
     if (Agua.ok) {
       if (reducido.matches) ponerLogo(sy);
+      if (Agua.sombras) Agua.sombras(sombrasVisibles(sy));
       Agua.frame({
         t,
         scrollY: sy,
