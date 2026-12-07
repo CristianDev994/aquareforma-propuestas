@@ -251,6 +251,14 @@
       const r = titulo.getBoundingClientRect();
       M.titulo = { cx: r.left + r.width / 2, cy: r.top + sy + r.height / 2, alto: r.height };
     }
+    // El mundo de la piscina para el motor 3D (agua3d.js): tramos con su profundidad y líneas de agua,
+    // en px de página. El nivel 1 (agua.js) no lo usa.
+    if (Agua.mundo) {
+      Agua.mundo(
+        secciones.map((s) => ({ id: s.id, top: s.top, bottom: s.bottom, prof: s.prof, seco: s.seco })),
+        { orillas: orillas.map((o) => ({ y: o.top + o.base, arriba: o.arriba, semilla: o.semilla })), pie: M.pieTop, profMax: PROF_MAX }
+      );
+    }
     ponerLogo(sy);
   }
 
@@ -324,6 +332,10 @@
      ========================================================================= */
   const T_FIJO = 7.3;            // instante elegido para el fotograma fijo (movimiento reducido)
   const PASO = 12;               // px entre puntos de la línea de agua
+  // Capturas deterministas: ?t=7.3 congela el tiempo del agua y de las orillas (?congelar, en T_FIJO)
+  const busqueda = new URLSearchParams(location.search);
+  const tUrl = parseFloat(busqueda.get('t'));
+  const T_CONGELADO = Number.isFinite(tUrl) ? tUrl : (busqueda.has('congelar') ? T_FIJO : null);
   let rafId = 0;
   let medidaPendiente = true;
   let aguaVisible = true;
@@ -331,9 +343,10 @@
   let ultimoSy = scrollActual();
   let ultimoMs = 0;
   let impactoMs = 0;
-  let intro = reducido.matches ? 'hecho' : 'espera';   // espera → luz → hecho
+  let intro = reducido.matches || T_CONGELADO !== null ? 'hecho' : 'espera';   // espera → luz → hecho
 
-  const ahora = () => (Agua.ok && Agua.ahora ? Agua.ahora() : (performance.now() / 1000) % 3600);
+  const ahora = () => (T_CONGELADO !== null ? T_CONGELADO
+    : Agua.ok && Agua.ahora ? Agua.ahora() : (performance.now() / 1000) % 3600);
 
   // Misma ola que el shader de agua.js (no cambiar una sin la otra)
   function ola(x, t, ol, s) {
@@ -454,6 +467,8 @@
   }
   function pedirCuadro() { if (!rafId) rafId = requestAnimationFrame(cuadro); }
   function programarMedida() { medidaPendiente = true; pedirCuadro(); }
+  // El motor 3D (agua3d.js) pide una medida nueva cuando toma el relevo (mundo, logo y tamaño)
+  Agua.pedirMedida = programarMedida;
 
   window.addEventListener('scroll', () => { enMarcha(); pedirCuadro(); }, { passive: true });
   window.addEventListener('resize', programarMedida);

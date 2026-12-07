@@ -1,8 +1,15 @@
 /* =============================================================================
    agua.js — El fondo de la piscina en WebGL (elemento firma de la propuesta 1).
+   NIVEL 1 del agua: WebGL1 sin librerías, instantáneo y sin red (móviles flojos, file://,
+   WebGL por software y fotograma fijo). En los equipos que pueden, js/agua3d.js carga
+   después el motor three.js y sustituye los métodos de este mismo window.Agua.
    Gresite, juntas, cáusticas de luz, ondas al tocar y brillo en la línea de agua.
    Todo procedural: no descarga texturas. Script clásico (funciona en file://).
    Lo controla main.js a través de window.Agua.
+   Código propio. El azar es el hash entero «lowbias32» de Chris Wellons (dominio público,
+   https://github.com/skeeto/hash-prospector), calculado en JS y leído de una textura (WebGL1 no
+   tiene enteros). Las cáusticas salen de la óptica: el inverso del jacobiano de la refracción
+   de la luz por las ondas de la superficie (sin código de terceros).
    ============================================================================= */
 (function () {
   'use strict';
@@ -15,7 +22,8 @@
 
   var raiz = document.documentElement;
   var qs = new URLSearchParams(location.search);
-  var calidadFija = qs.get('calidad'); // ?calidad=alta (capturas) o ?calidad=baja
+  // ?calidad=alta (capturas) o ?calidad=baja. Con ?nivel o ?t (capturas deterministas) tampoco se adapta.
+  var calidadFija = qs.get('calidad') || (qs.has('nivel') || qs.has('t') ? 'fija' : null);
   var esMovil = matchMedia('(max-width: 767px)').matches || matchMedia('(pointer: coarse)').matches;
 
   var gl = null;
@@ -49,29 +57,32 @@ uniform vec4  uGotas[16];    // x, y (coordenadas de superficie), t0, fuerza
 uniform vec4  uLogo;         // cx, cy (coordenadas del fondo), alto, opacidad
 uniform vec4  uOrillas[4];   // y en pantalla, lado (+1 agua debajo / -1 agua encima), oleaje, semilla
 uniform float uNumOrillas;
+uniform sampler2D uAzar;     // 256 × 256 × 4 bytes de azar (lowbias32, ver arriba)
+uniform vec2  uRuido;        // desplazamiento del tramado en la tabla de azar (cambia en cada fotograma)
+uniform vec4  uOndas[10];    // ondas finas que enfocan la luz: kx, ky (rad/px), amplitud (px), fase (con t y scroll)
+uniform float uFoco;         // distancia efectiva de enfoque D' = D (1 - 1/n), en px
 
 #define TAU 6.28318530718
 
-float hash(vec2 p) {
-  p = fract(p * vec2(234.34, 435.345));
-  p += dot(p, p + 34.23);
-  return fract(p.x * p.y);
-}
+// Azar por celda: 4 valores independientes en [0, 1)
+vec4 azar4(vec2 celda) { return texture2D(uAzar, (mod(celda, 256.0) + 0.5) * (1.0 / 256.0)); }
 
-// Red de cáusticas (iteración clásica de "tileable water caustic").
-float caustica(vec2 uv, float t) {
-  vec2 p = mod(uv * TAU, TAU) - 250.0;
-  vec2 i = p;
-  float c = 1.0;
-  float inten = 0.005;
-  for (int n = 0; n < 5; n++) {
-    float tt = t * (1.0 - (3.5 / float(n + 1)));
-    i = p + vec2(cos(tt - i.x) + sin(tt + i.y), sin(tt - i.y) + cos(tt + i.x));
-    c += 1.0 / length(vec2(p.x / (sin(i.x + tt) / inten), p.y / (cos(i.y + tt) / inten)));
+// Ondas finas de la superficie (suma de senos con fases de la CPU): gradiente y hessiana analíticos
+vec2 gradFinas(vec2 p) {
+  vec2 g = vec2(0.0);
+  for (int i = 0; i < 10; i++) {
+    vec4 o = uOndas[i];
+    g += o.z * cos(dot(o.xy, p) + o.w) * o.xy;
   }
-  c /= 5.0;
-  c = 1.17 - pow(c, 1.4);
-  return pow(abs(c), 8.0);
+  return g;
+}
+vec3 hessFinas(vec2 p) {     // (xx, xy, yy)
+  vec3 h = vec3(0.0);
+  for (int i = 0; i < 10; i++) {
+    vec4 o = uOndas[i];
+    h -= o.z * sin(dot(o.xy, p) + o.w) * vec3(o.x * o.x, o.x * o.y, o.y * o.y);
+  }
+  return h;
 }
 
 // Misma ola que dibuja main.js en las orillas (SVG).
@@ -82,9 +93,10 @@ float ola(float x, float t, float oleaje, float s) {
 }
 
 // Pendiente de la superficie: olas suaves + ondas de los toques.
-vec2 gradSuperficie(vec2 p, float t, out float cresta) {
+// gg y hg: pendiente y hessiana (xx, xy, yy) solo de las ondas de los toques (para las cáusticas).
+vec2 gradSuperficie(vec2 p, float t, out float cresta, out vec2 gg, out vec3 hg) {
   vec2 g = vec2(0.0);
-  cresta = 0.0;
+  cresta = 0.0; gg = vec2(0.0); hg = vec3(0.0);
   vec2 d1 = vec2(0.9435, 0.3313);
   vec2 d2 = vec2(-0.4104, 0.9119);
   vec2 d3 = vec2(0.6644, -0.7474);
@@ -99,16 +111,22 @@ vec2 gradSuperficie(vec2 p, float t, out float cresta) {
     if (edad < 0.0 || edad > 6.0) continue;
     vec2 v = p - d.xy;
     float r = length(v) + 0.001;
+    vec2 u = v / r;
     float frente = r - edad * 190.0;
     float s = 13.0 + edad * 22.0;
-    float env = exp(-frente * frente / (2.0 * s * s));
+    float is2 = 1.0 / (s * s);
+    float env = exp(-frente * frente * 0.5 * is2);
     float k = 0.0982;
     float amp = d.w * 11.0 * exp(-edad * 1.15) / (1.0 + r * 0.006);
-    float dh = amp * env * (k * cos(k * frente) - frente / (s * s) * sin(k * frente));
-    g += dh * v / r;
-    cresta += amp * env * max(0.0, sin(k * frente)) * 0.045;   // la cresta concentra la luz
+    float sn = sin(k * frente), cs = cos(k * frente);
+    float dh = amp * env * (k * cs - frente * is2 * sn);                                   // dh/dr
+    float d2h = amp * env * ((frente * frente * is2 * is2 - is2 - k * k) * sn - 2.0 * frente * k * is2 * cs);   // d²h/dr²
+    gg += dh * u;
+    // Hessiana de un campo radial: h'' u uᵀ + (h'/r)(I − u uᵀ) (el radio con tope evita el centro)
+    hg += d2h * vec3(u.x * u.x, u.x * u.y, u.y * u.y) + (dh / max(r, 8.0)) * vec3(1.0 - u.x * u.x, -u.x * u.y, 1.0 - u.y * u.y);
+    cresta += amp * env * max(0.0, sn) * 0.045;   // la cresta concentra la luz
   }
-  return g;
+  return g + gg;
 }
 
 // ----- Mosaico del logo en el fondo (gota + casa + olas), por teselas -----
@@ -148,16 +166,19 @@ void main() {
   // Superficie → refracción del fondo
   vec2 ps = pv + vec2(0.0, uScrollSup);
   float cresta;
-  vec2 g = gradSuperficie(ps, t, cresta);
-  vec2 pf = pv + vec2(0.0, uScrollFondo) + g * (30.0 + 26.0 * prof);
+  vec2 gGotas; vec3 hGotas;
+  vec2 g = gradSuperficie(ps, t, cresta, gGotas, hGotas);
+  vec2 desvio = g * (30.0 + 26.0 * prof);
+  vec2 pf = pv + vec2(0.0, uScrollFondo) + desvio;
 
   // ----- Gresite -----
   float T = uTesela;
   vec2 tp = pf / T;
   vec2 celda = floor(tp);
   vec2 f = fract(tp);
-  float h1 = hash(celda);
-  float h2 = hash(celda + 19.7);
+  vec4 az = azar4(celda);
+  float h1 = az.r;
+  float h2 = az.g;
   vec3 cA = vec3(0.075, 0.505, 0.690);
   vec3 cB = vec3(0.120, 0.610, 0.770);
   vec3 cC = vec3(0.045, 0.385, 0.580);
@@ -205,18 +226,22 @@ void main() {
   float pend = smoothstep(-0.2, 1.15, pv.y / res.y);
 
   float tc = t * 0.38;
-  vec2 uv1 = pf / 440.0;
-  vec3 ca;
-  if (uCalidad > 0.5) {
-    float o = 0.0045;
-    ca = vec3(caustica(uv1 + vec2(o, o * 0.5), tc), caustica(uv1, tc), caustica(uv1 - vec2(o, o * 0.5), tc));
-  } else {
-    ca = vec3(caustica(uv1, tc));
-  }
-  vec2 uv2 = mat2(0.8, -0.6, 0.6, 0.8) * pf / 320.0 + vec2(0.31, 0.17);
-  float c2 = caustica(uv2, tc * 0.83 + 5.0);
-  vec3 caus = ca * 0.78 + c2 * 0.42;
-  caus = min(caus * caus * 1.3 + caus * 0.32, vec3(2.0));   // realza los filamentos de luz
+
+  // Cáusticas: el sol que atraviesa la superficie se enfoca en el fondo. A cada punto del fondo le llega
+  // la luz que entró por x = p + D'·∇h (una iteración de punto fijo de esa proyección) y su intensidad
+  // es el inverso del jacobiano de la proyección, 1/|det(I − D'·H)|, con H la hessiana de la superficie.
+  // Las ondas de los toques entran con un factor pequeño: así dejan anillos de luz al pasar.
+  vec2 pl = pv + desvio;                               // fondo en coordenadas locales (las fases ya llevan el scroll)
+  vec2 xs = pl + uFoco * (gradFinas(pl) + 0.12 * gGotas);
+  vec3 H = hessFinas(xs) + 0.12 * hGotas;
+  vec3 Dc = uFoco * (uCalidad > 0.5 ? vec3(0.955, 1.0, 1.045) : vec3(1.0));   // dispersión: el rojo enfoca menos
+  vec3 det = (1.0 - Dc * H.x) * (1.0 - Dc * H.z) - Dc * Dc * H.y * H.y;
+  float suave = 0.07 + 0.11 * prof;                    // más hondo, cáusticas más difusas
+  vec3 nitida = inversesqrt(det * det + suave * suave); // celdas ≈ 0,5; filamentos, hasta 1/suave
+  vec3 halo = inversesqrt(det * det + 0.49);            // el mismo enfoque, difuminado (tamaño del sol)
+  vec3 m = mix(nitida, halo, 0.6);
+  vec3 caus = 0.16 * m * m;
+  caus = 2.0 * caus / (2.0 + caus);                     // los filamentos saturan suave
 
   col *= vec3(0.56, 0.86, 0.95);                       // el agua tiñe el fondo
   float ganancia = 0.85 * pow(1.0 - prof, 1.3) * (1.0 - 0.3 * pend);   // más hondo, menos luz
@@ -255,7 +280,7 @@ void main() {
 
   vec2 vq = (pv / res - 0.5) * vec2(0.85, 1.15);
   col *= 1.0 - 0.62 * dot(vq, vq);
-  col += (hash(gl_FragCoord.xy + fract(t * 7.0)) - 0.5) / 255.0;
+  col += (texture2D(uAzar, (gl_FragCoord.xy + uRuido) * (1.0 / 256.0)).b - 0.5) / 255.0;   // tramado
   gl_FragColor = vec4(clamp(col, 0.0, 1.0), 1.0);
 }`;
 
@@ -271,7 +296,38 @@ void main() {
     return s;
   }
 
-  var prog, u = {}, buffer;
+  // ---------- Azar propio ----------
+  // Hash entero «lowbias32» de Chris Wellons (hash-prospector, dominio público). Llena una tabla de
+  // 256 × 256 × 4 bytes que el shader lee por celda (WebGL1 no tiene operaciones con enteros).
+  function lowbias32(x) {
+    x ^= x >>> 16; x = Math.imul(x, 0x7feb352d);
+    x ^= x >>> 15; x = Math.imul(x, 0x846ca68b);
+    x ^= x >>> 16;
+    return x >>> 0;
+  }
+  var azar01 = function (i) { return lowbias32(i) / 4294967296; };
+  var tablaAzar = new Uint8Array(256 * 256 * 4);
+  for (var ia = 0; ia < tablaAzar.length; ia++) tablaAzar[ia] = lowbias32(ia + 0x9e3779b9) >>> 24;
+
+  // ---------- Ondas finas (las que enfocan la luz en el fondo) ----------
+  // Longitudes de onda de 60 a 270 px (de 7 a 32 cm con la tesela de 2,5 cm ≈ 21 px), direcciones
+  // repartidas con el ángulo áureo, amplitud ∝ λ^1,6 y la velocidad de las ondas de gravedad, frenada.
+  var N_ONDAS = 10, PX_M = 1120, FOCO = 187.5;
+  var espectro = [];
+  for (var io = 0; io < N_ONDAS; io++) {
+    var lam = Math.exp(Math.log(60) + Math.log(270 / 60) * ((io * 7) % N_ONDAS) / (N_ONDAS - 1));
+    var ang = io * 2.39996 + (azar01(io * 3 + 11) - 0.5) * 0.6;
+    var kk = 2 * Math.PI / lam;
+    espectro.push({
+      kx: kk * Math.cos(ang), ky: kk * Math.sin(ang),
+      a: 1.008 * Math.pow(lam / 126, 1.6),
+      w: 0.2 * Math.sqrt(9.81 * kk * PX_M),
+      f: azar01(io * 3 + 12) * 2 * Math.PI
+    });
+  }
+  var ondas = new Float32Array(N_ONDAS * 4);
+
+  var prog, u = {}, buffer, texAzar;
   function preparar() {
     prog = gl.createProgram();
     gl.attachShader(prog, compilar(gl.VERTEX_SHADER, VERT));
@@ -286,9 +342,19 @@ void main() {
     gl.enableVertexAttribArray(0);
     gl.vertexAttribPointer(0, 2, gl.FLOAT, false, 0, 0);
     ['uRes', 'uPx', 'uTiempo', 'uScrollSup', 'uScrollFondo', 'uProf', 'uLuz', 'uTesela', 'uCalidad',
-      'uGotas', 'uLogo', 'uOrillas', 'uNumOrillas'].forEach(function (n) {
+      'uGotas', 'uLogo', 'uOrillas', 'uNumOrillas', 'uAzar', 'uRuido', 'uOndas', 'uFoco'].forEach(function (n) {
       u[n] = gl.getUniformLocation(prog, n);
     });
+    texAzar = gl.createTexture();
+    gl.activeTexture(gl.TEXTURE0);
+    gl.bindTexture(gl.TEXTURE_2D, texAzar);
+    gl.pixelStorei(gl.UNPACK_ALIGNMENT, 1);
+    gl.texImage2D(gl.TEXTURE_2D, 0, gl.RGBA, 256, 256, 0, gl.RGBA, gl.UNSIGNED_BYTE, tablaAzar);
+    gl.texParameteri(gl.TEXTURE_2D, gl.TEXTURE_MIN_FILTER, gl.NEAREST);
+    gl.texParameteri(gl.TEXTURE_2D, gl.TEXTURE_MAG_FILTER, gl.NEAREST);
+    gl.texParameteri(gl.TEXTURE_2D, gl.TEXTURE_WRAP_S, gl.REPEAT);
+    gl.texParameteri(gl.TEXTURE_2D, gl.TEXTURE_WRAP_T, gl.REPEAT);
+    gl.uniform1i(u.uAzar, 0);
   }
 
   try { preparar(); } catch (err) {
@@ -316,7 +382,10 @@ void main() {
   var ultimoT = 0;
   var envoltura = precision === 'highp' ? 3600 : 300;
 
-  function ahora() { return (performance.now() / 1000) % envoltura; }
+  // ?t=7.3 congela el tiempo (capturas deterministas; main.js hace lo mismo con las orillas)
+  var tUrl = parseFloat(qs.get('t'));
+  var tCongelado = isFinite(tUrl) ? tUrl : (qs.has('congelar') ? 7.3 : null);
+  function ahora() { return tCongelado !== null ? tCongelado : (performance.now() / 1000) % envoltura; }
   Agua.ahora = ahora;
 
   function redimensionar(forzar) {
@@ -337,14 +406,15 @@ void main() {
   }
   Agua.redimensionar = function () { return redimensionar(false); };
 
-  /** Gota en coordenadas de la ventana (px CSS). fuerza ~0.1 (rozar) … 1.5 (impacto). */
-  Agua.gota = function (x, y, fuerza) {
+  /** Gota en coordenadas de la ventana (px CSS). fuerza ~0.1 (rozar) … 1.5 (impacto).
+      t0 (opcional, para capturas con el tiempo congelado): instante del impacto. */
+  Agua.gota = function (x, y, fuerza, t0) {
     fuerza = fuerza || 0.6;
     var ranura;
     if (fuerza >= 0.6) { ranura = SUAVES + fuerteSig; fuerteSig = (fuerteSig + 1) % (MAX_GOTAS - SUAVES); }
     else { ranura = gotaSig; gotaSig = (gotaSig + 1) % SUAVES; }
     var i = ranura * 4;
-    gotas[i] = x; gotas[i + 1] = y + ultimoScroll; gotas[i + 2] = ahora(); gotas[i + 3] = fuerza;
+    gotas[i] = x; gotas[i + 1] = y + ultimoScroll; gotas[i + 2] = t0 != null ? t0 : ahora(); gotas[i + 3] = fuerza;
     gotasSucias = true;
   };
 
@@ -379,15 +449,28 @@ void main() {
   if ('ResizeObserver' in window) new ResizeObserver(marcarTamano).observe(lienzo);
   window.addEventListener('resize', marcarTamano);
 
+  var cuentaFotogramas = 0;
   Agua.frame = function (e) {
     if (!Agua.ok) return;
     if (tamanoSucio) { tamanoSucio = false; redimensionar(false); }
     var t = e.t != null ? e.t : ahora();
     ultimoScroll = e.scrollY || 0;
+    var sf = e.scrollFondo != null ? e.scrollFondo : ultimoScroll * PARALAJE;
+    var prof = e.prof || 0;
     gl.uniform1f(u.uTiempo, t);
     gl.uniform1f(u.uScrollSup, ultimoScroll);
-    gl.uniform1f(u.uScrollFondo, e.scrollFondo != null ? e.scrollFondo : ultimoScroll * PARALAJE);
-    gl.uniform1f(u.uProf, e.prof || 0);
+    gl.uniform1f(u.uScrollFondo, sf);
+    gl.uniform1f(u.uProf, prof);
+    // Fases de las ondas finas en la CPU (doble precisión): el shader solo ve coordenadas pequeñas
+    for (var io = 0; io < N_ONDAS; io++) {
+      var o = espectro[io], j = io * 4;
+      ondas[j] = o.kx; ondas[j + 1] = o.ky; ondas[j + 2] = o.a;
+      ondas[j + 3] = (o.f - o.w * t + o.ky * sf) % (2 * Math.PI);
+    }
+    gl.uniform4fv(u.uOndas, ondas);
+    gl.uniform1f(u.uFoco, FOCO * (1 + 0.25 * prof));
+    cuentaFotogramas++;
+    gl.uniform2f(u.uRuido, (cuentaFotogramas * 97) % 256, (cuentaFotogramas * 61) % 256);
     gl.uniform1f(u.uLuz, e.luz == null ? 1 : e.luz);
     if (gotasSucias) { gl.uniform4fv(u.uGotas, gotas); gotasSucias = false; }
     var n = Math.min(4, (e.orillas || []).length);
@@ -441,8 +524,25 @@ void main() {
     return lienzo.toDataURL(tipo || 'image/jpeg', calidad || 0.86);
   };
 
+  /** El mundo de la piscina (tramos y profundidades): solo lo usa el motor 3D (agua3d.js). */
+  Agua.mundo = function () {};
+
+  /* Lo que el motor 3D necesita para tomar el relevo sin saltos: las gotas vivas, el logo y el contexto
+     (para liberarlo cuando termine el fundido). */
+  Agua._nivel1 = {
+    lienzo: lienzo, gl: gl,
+    estado: function () { return { gotas: gotas, gotaSig: gotaSig, fuerteSig: fuerteSig, logo: logo.slice() }; },
+    soltar: function () {       // libera el contexto WebGL1 (el 3D ya ha tomado el relevo)
+      relevado = true;
+      var ext = gl.getExtension('WEBGL_lose_context');
+      if (ext) ext.loseContext();
+    }
+  };
+  var relevado = false;
+
   lienzo.addEventListener('webglcontextlost', function (ev) {
     ev.preventDefault();
+    if (relevado) return;       // pérdida provocada al dar el relevo al 3D: no es un fallo
     Agua.ok = false;
     raiz.classList.add('sin-webgl');
   });
