@@ -18,6 +18,7 @@ async function check(u, method = 'HEAD') {
       if (method === 'HEAD' && (r.status === 405 || r.status === 403 || r.status === 400)) {
         r = await fetch(u, { method: 'GET', redirect: 'follow', headers: { 'user-agent': 'Mozilla/5.0 linkcheck' } });
       }
+      try { await r.arrayBuffer(); } catch {}   // leer el cuerpo: si no, undici (Node 22) se cae con el HTTP/1.0 de python3 -m http.server
       return r.status;
     } catch (e) { return 'ERR ' + (e.cause?.code || e.message); }
   })();

@@ -1,0 +1,117 @@
+{
+ "nota": "Revisión técnica de la ronda 1 de la propuesta 1, hecha en la sesión anterior (7 de diciembre de 2026) sobre el commit 68d63e8; el código de 01-bajo-el-agua/ y del núcleo no ha cambiado después y no hubo corrección. Las rutas /tmp/aqf-bloc/… eran capturas y scripts de aquella sesión: ya no existen. Uso: args.previas.tecnica de tools/relevo/mejora-propuesta.js (ver tools/relevo/LEEME.md).",
+ "veredicto": "Técnicamente P1 está sana: se mantienen los contratos (mismo window.Agua, un solo bucle, nivel 1 intacto y sin código no comercial, relevo que libera el contexto viejo, NO_AGUA, profundímetro, file://, sin WebGL y sin WebGL2). No hay errores de consola ni peticiones fallidas a 1440 y 390 px, ni con movimiento reducido, nivel 0 o file://; textos, enlaces y orden de tabulación son los de v1, el LCP no empeora (1124 ms frente a 1136 ms a 390 px con red y CPU lentas), las pausas funcionan y el peso añadido (unos 0,8 MB en móvil y 1,8 MB en escritorio) queda muy por debajo del presupuesto. Ningún fallo es grave, pero el 3D se rompe fuera del caso ideal: todos los iPhone se quedan en el nivel 1, al restaurar el contexto WebGL el agua vuelve sin el reflejo del cielo, un fotograma que llega tarde al scroll deja texto blanco sobre la coronación clara (1,27:1) y el logo del nivel 1 sigue escrito a mano aunque la documentación diga lo contrario; los fps, los tirones al compilar los sombreadores y el Gobernador en uso real no se pueden juzgar con SwiftShader y hay que comprobarlos en un PC y un móvil reales (iPhone incluido) con ?debug.",
+ "hallazgos": [
+  {
+   "gravedad": "media",
+   "area": "Niveles de calidad (iPhone y Safari)",
+   "descripcion": "Ningún iPhone ve el 3D nuevo. detectarCalidad() baja un nivel a cualquier móvil con navigator.hardwareConcurrency ≤ 4, y WebKit (el motor de todos los navegadores de iOS) devuelve 4 en cualquier equipo con menos de 8 núcleos. Los iPhone tienen 6, así que bajan del nivel 2 al 1 (el agua de v1, agua.js) y encima descargan three y el núcleo sin usarlos. Esto contradice lo que el diario da por hecho para el iPhone (modo físico con DPR 1,5). Como el núcleo es común, también afecta a P3 y P5, y a los iPad de 6 núcleos.",
+   "evidencia": "assets/3d/nucleo3d.js:95 (móvil = puntero grueso y lado corto de pantalla < 900) y :100 (`nucleos <= (movil ? 4 : 2)` → nivel--). WebKit, NavigatorBase::hardwareConcurrency: `numberOfProcessorCores() < 8 ? 4 : 8`. Simulación de iPhone (UA de iOS 18.5, 390×844, DPR 3, renderer «Apple GPU», deviceMemory sin definir), resultado en /tmp/aqf-bloc/p01/revision/extra/iphone.json: con 4 núcleos → {nivel:1, motivo:'calidad 1 (móvil o tableta, equipo justo (4 núcleos, ? GB))'} y peticiones a nucleo3d.js, three.module.min.js, three.core.min.js y HDRLoader.js; con 6 u 8 núcleos → nivel 2, modo físico, dpr 1,5. docs/analisis-3d/progreso-01.md:497-500 espera modo físico en el iPhone.",
+   "propuesta": "No usar hardwareConcurrency en WebKit/iOS, porque allí siempre vale 4 u 8; o bajar de nivel solo con menos de 4 núcleos o con deviceMemory bajo. El recorte fino ya lo hace el Gobernador, que baja hasta el nivel 1. Después, comprobarlo en un iPhone real con ?debug."
+  },
+  {
+   "gravedad": "media",
+   "area": "Pérdida y restauración del contexto WebGL",
+   "descripcion": "Cuando el contexto WebGL se pierde y vuelve (cambiar de app en el móvil, reinicio de la GPU), el 3D se pinta otra vez pero sin el reflejo del cielo. El entorno PMREM del HDRI vive en un render target que se pierde con el contexto y nadie lo rehace: la caché de cargarCielo guarda b.rt, y el manejador de webglcontextrestored solo marca el tamaño y la simulación. La mitad de arriba de la portada queda casi negra, con vetas de colores, hasta recargar la página. Al restaurar salen además dos avisos en la consola: «WebGL: INVALID_OPERATION: delete: object does not belong to this context». Mientras el contexto está perdido, el respaldo (imagen fija) funciona bien.",
+   "evidencia": "Prueba en /tmp/aqf-bloc/p01/revision/pw/extra.mjs, caso contexto: loseContext y restoreContext sobre #agua-lienzo-3d a 1440. Luma media RGB antes [44.5, 122.9, 162.9], después [32.7, 87.9, 105.7] (entre un 27 % y un 35 % menos); clase html y Agua.ok vuelven bien. Capturas antes / perdido / después en /tmp/aqf-bloc/p01/revision/extra/contexto-comparativa.jpg. Código: assets/3d/nucleo3d.js:338 (`if (entorno && !b.rt)`: el PMREM se genera una sola vez); 01-bajo-el-agua/js/agua3d/motor.js:753-760 (restored: Agua.ok, tamSucio y simW=0, sin tocar cielo ni u.envMap); motor.js:198-203 (u.envMap = cielo.entorno).",
+   "propuesta": "Al restaurar, rehacer el PMREM: invalidar b.rt en la caché del núcleo para ese renderer y volver a asignar u.envMap. Más sencillo: tratar la restauración como un fallo y devolver el agua al nivel 1, que ya rehace su programa al restaurar. Revisar lo mismo en P3 y P5, que también usan cargarCielo."
+  },
+  {
+   "gravedad": "media",
+   "area": "Legibilidad con scroll rápido (desfase entre DOM y WebGL)",
+   "descripcion": "Fuera de las piscinas el 3D pinta la coronación clara (0,74, 0,86, 0,88) porque la tapa el DOM. Pero el lienzo es fixed y se repinta desde el hilo principal, así que siempre va al menos un fotograma por detrás del scroll, y en móvil el Gobernador acepta fotogramas de hasta unos 40 ms. Cualquier fotograma que llegue tarde deja una franja clara bajo el texto blanco del principio de cada sección de agua. A 390 px, con 120 px de retraso (un fotograma a 30 fps con un scroll de 3600 px/s), el título «Piscinas: las construimos…» queda a 1,27:1. Con el mismo retraso, el nivel 1 enseña agua y da 6,3:1. En escritorio el margen superior es mayor y 100 px de retraso no llegan al texto, pero la franja clara se ve igual. Es el riesgo «desfase DOM/WebGL con scroll rápido en móvil» que señala el traspaso.",
+   "evidencia": "01-bajo-el-agua/js/agua3d/glsl.js:832 (`col = mix(vec3(0.74, 0.86, 0.88), col, dentro); // la coronación (la tapa el DOM)`); css/styles.css:110-111 (.agua es position: fixed). Simulación con el lienzo congelado (/tmp/aqf-bloc/p01/revision/pw/congelar.mjs: Agua.frame deja de pintar, scroll de +120 px y captura). Fondo junto al título: nivel 3 con retraso L = 0,777 → 1,27:1; nivel 3 al día 14,6:1; nivel 1 con el mismo retraso 6,31:1 (p90 4,32:1). Capturas en /tmp/aqf-bloc/p01/revision/congelar/comparativa-390.jpg (al día / 120 px tarde / al día / nivel 1 tarde) y en /tmp/aqf-bloc/p01/revision/congelar/n3-1440-B-100px-tarde.jpg. Con SwiftShader el retraso es mucho mayor: en /tmp/aqf-bloc/p01/revision/qa-alta/1440-02-vs-nivel1.jpg toda la pantalla queda clara bajo «Con playa o solárium» (1,27:1), frente a 8–9:1 en el nivel 1.",
+   "propuesta": "Fuera de los vasos, pintar agua honda y oscura (como el nivel 1, que pinta agua en toda la pantalla) en lugar de la coronación clara. El DOM la tapa igual, y así un fotograma tardío ya no rompe el contraste."
+  },
+  {
+   "gravedad": "media",
+   "area": "Logo provisional y fácil de cambiar",
+   "descripcion": "La documentación nueva dice que para cambiar el logo basta con cambiar el SVG de la cabecera, pero el nivel 1 sigue dibujando el logo provisional (gota, casa y olas) escrito a mano en GLSL. El nivel 1 es lo que se ve en todos los iPhone (primer hallazgo), en file://, con WebGL por software, en equipos justos y en el último escalón del Gobernador. Cuando llegue el logo real, en todos esos casos seguiría saliendo el viejo. El código viene de v1, pero el traspaso exige un «logo PROVISIONAL y fácil de cambiar» y la documentación ahora lo da por resuelto.",
+   "evidencia": "01-bajo-el-agua/js/agua.js:136-210 (enGota :142, trazosCasa :148, olaLogo :159; igual que en v1). Dicen lo contrario: 01-bajo-el-agua/js/agua3d/logo.js:4-5, agua3d/motor.js:194 y docs/analisis-3d/progreso-01.md:246-247. Requisito: docs/traspaso-3d.md, P1, «Lo que no se puede romper».",
+   "propuesta": "Hacer que el nivel 1 lea el mismo SVG: rasterizarlo en un canvas 2D con Image o Path2D y subirlo como textura de máscara. Como mínimo, corregir la documentación: «cambiar el SVG y además agua.js:136-210»."
+  },
+  {
+   "gravedad": "leve",
+   "area": "Contraste AA sobre el 3D",
+   "descripcion": "Con el 3D al día, todo el texto sobre el agua cumple con la luminancia mediana del fondo: 333 bloques medidos a 390 y 1440 px, el peor a 5,15:1. Pero 6 bloques bajan de 4,5:1 si se mide contra el 10 % más claro del fondo, sin contar el halo de la letra. A 390 son los extras y el mantenimiento de Piscinas (3,83–4,49:1); a 1440, «Toca el agua» (4,24:1) y «Renovación de gresite…» (4,39:1). Son cáusticas claras en zonas donde la máscara de legibilidad no oscurece: .piscinas__extras tiene opacidad 0 y .mantenimiento no está en la lista.",
+   "evidencia": "Método en /tmp/aqf-bloc/p01/revision/pw/contraste.mjs: texto transparente, captura y luminancia WCAG bajo cada línea. /tmp/aqf-bloc/p01/revision/contraste/n3-390.json: 161 bloques, ninguno falla en la mediana y 4 fallan en el p90 («Escalera de obra» 4,49; «Bomba de calor» 4,05; «Renovación de gresite y revestimiento» 3,87; «Si nos pides presupuesto…» 3,83). /tmp/aqf-bloc/p01/revision/contraste/n3-1440.json: 172 bloques, 2 fallan en el p90. Lista de la máscara: 01-bajo-el-agua/js/main.js:270-278 (`['.agua-sec .piscinas__extras', 0, 2]`).",
+   "propuesta": "Dar a .piscinas__extras una máscara de 0,12–0,2, añadir .mantenimiento (precios y regalo) y .hero__pista a FLOTANTES, y volver a medir con el halo quitado."
+  },
+  {
+   "gravedad": "leve",
+   "area": "Carga del 3D en equipos que se quedan en el nivel 1",
+   "descripcion": "La comprobación previa de agua3d.js busca «swiftshader», «llvmpipe», etc. en gl.RENDERER, que en Chrome y Safari siempre devuelve «WebKit WebGL», así que nunca detecta el WebGL por software. Además, detectarCalidad() está en nucleo3d.js, que importa three. Resultado: los equipos que acaban en el nivel 1 (WebGL por software, equipos justos y, hoy, todos los iPhone) descargan y compilan unos 800 KB de JS (unos 212 KB con gzip) para nada.",
+   "evidencia": "01-bajo-el-agua/js/agua3d.js:63-71 y :96-98 (import('aqf3d') antes de detectarCalidad). /tmp/aqf-bloc/p01/revision/extra/renderer.json: RENDERER «WebKit WebGL», UNMASKED «ANGLE (… SwiftShader …)». /tmp/aqf-bloc/p01/revision/peso/lento-a-390-1.json: termina en el nivel 1 («WebGL por software») después de descargar three.module.min.js (367,8 KB), three.core.min.js (386,9 KB), nucleo3d.js (44,1 KB) y HDRLoader.js (3,5 KB).",
+   "propuesta": "Leer UNMASKED_RENDERER_WEBGL (extensión WEBGL_debug_renderer_info) en precomprobar() y sacar detectarCalidad() a un módulo que no importe three, o repetir en agua3d.js las comprobaciones baratas (núcleos, memoria, móvil). Así se decide el nivel antes de importar."
+  },
+  {
+   "gravedad": "leve",
+   "area": "Peso del HDRI",
+   "descripcion": "En escritorio se descarga el HDRI de 1k (1,4 MB; unos 0,93 MB si el servidor lo comprime) solo para el reflejo del cielo, que el PMREM emborrona de todas formas. El traspaso de P1 pedía 300 KB como máximo (UltraHDR o RGBE). Aun así, el total queda muy por debajo del presupuesto: unos 1,8 MB de 3D en escritorio y 0,8 MB en móvil, frente a 8–10 MB y 3 MB.",
+   "evidencia": "01-bajo-el-agua/js/agua3d/motor.js:193 (resolucion: cal.movil ? '512' : '1k'). assets/3d/hdri/kloofendal_48d_partly_cloudy_puresky_1k.hdr ocupa 1.435.119 bytes y la versión _512.hdr, 380.181. docs/traspaso-3d.md, P1, «Recursos»: «1k → UltraHDR o RGBE de ≤300 KB». Resto del 3D con gzip: three 193 KB, postprocessing 113 KB, núcleo y agua3d unos 75 KB.",
+   "propuesta": "Usar también en escritorio el HDRI de 512, o convertirlo a UltraHDR (JPG con mapa de ganancia), y comprobar a ojo que el reflejo no cambia."
+  },
+  {
+   "gravedad": "leve",
+   "area": "Gobernador: vuelta al nivel 1",
+   "descripcion": "Forzando el último escalón del Gobernador (?calidad=alta&recortes=10), el nivel 1 no recuperó su contexto antes del tope de 3 s y el agua se quedó en el 3D «con lo mínimo», sin errores. Puede deberse a la carga de la máquina con SwiftShader, pero el caso real que llega a ese escalón es justo una GPU saturada, así que no está demostrado que la vuelta funcione cuando más falta hace. Con 9 escalones, el 3D recortado se ve bien.",
+   "evidencia": "Prueba en /tmp/aqf-bloc/p01/revision/pw/bajada.mjs, resultado en /tmp/aqf-bloc/p01/revision/extra/bajada10.json: listo {nivel: 3, bajada: 'sin contexto'}, #agua-lienzo con display none y #agua-lienzo-3d con display block, sin excepciones ni errores. El tope está en 01-bajo-el-agua/js/agua3d/motor.js:776-781. Capturas: /tmp/aqf-bloc/p01/revision/extra/bajada-10.jpg y /tmp/aqf-bloc/p01/revision/extra/bajada-9.jpg.",
+   "propuesta": "No cortar a los 3 s: dejar el 3D al mínimo y pasar al nivel 1 cuando llegue webglcontextrestored (o reintentar), anotándolo en ?debug. Probarlo en un móvil real."
+  },
+  {
+   "gravedad": "leve",
+   "area": "Consumo en pantallas de 90/120 Hz",
+   "descripcion": "Mientras hay scroll o interacción, main.js pinta en cada requestAnimationFrame. En los Android de 90/120 Hz, el 3D (simulación, cáusticas, rayos y posproceso) se dibuja a 90–120 fps, el doble de trabajo de GPU que a 60, y el Gobernador no lo frena porque esos fotogramas caben en su presupuesto. Solo hay tope (30 fps) en reposo. Además, el renderer pide powerPreference 'high-performance', que en portátiles con dos GPU enciende la dedicada; el análisis proponía 'default' para el nivel 2.",
+   "evidencia": "01-bajo-el-agua/js/main.js:531-538 (sin tope fuera de reposo; el tope de 30 fps de :535 solo vale en reposo). agua3d/motor.js:430 (presupuesto de 1000/30 ms en móvil y 1000/60 ms en escritorio). motor.js:184 (powerPreference 'high-performance'). docs/analisis-3d/01-bajo-el-agua.md:196 y :342. Riesgo «calor y batería» del traspaso.",
+   "propuesta": "Limitar a 60 fps cuando el intervalo medio entre requestAnimationFrame baje de 12 ms (con el mismo mecanismo que el reposo) y usar 'default' en el nivel 2."
+  },
+  {
+   "gravedad": "leve",
+   "area": "Impresión (problema previo, igual en v1)",
+   "descripcion": "El agua no se imprime, que es lo correcto. Pero el titular y los datos de la portada siguen en blanco en @media print: la regla de impresión pone en negro .agua-sec .titulo, h3 y p, pero no .hero__titulo ni .hero__datos. En Chrome, con «Gráficos de fondo» desactivado (la opción por defecto), no tendrían nada detrás y se imprimirían en blanco sobre blanco. Con los fondos activados es al revés: la promesa y la entradilla salen en negro sobre el degradado oscuro. No lo ha traído el 3D.",
+   "evidencia": "/tmp/aqf-bloc/p01/revision/extra/print.json (media print): .agua con display none en el nivel 1 y en el 3, pero el h1 con color rgb(255, 255, 255). Reglas: 01-bajo-el-agua/css/styles.css:1194-1196; las mismas reglas de color en v1 (copia en /tmp/aqf-bloc/p01/revision/v1/css/styles.css:1141-1143). PDF con fondos: /tmp/aqf-bloc/p01/revision/extra/print-pag-01.jpg.",
+   "propuesta": "En @media print, añadir .hero__titulo y .hero__datos a la regla de color negro y quitar los fondos ::before de .hero__contenido y .hero__datos."
+  },
+  {
+   "gravedad": "leve",
+   "area": "QA: comprobador de enlaces",
+   "descripcion": "tools/linkcheck.mjs se cae con Node 22 contra python3 -m http.server (undici: assert(!this.paused)) porque no lee el cuerpo de las respuestas. Con ese arreglo, P1 sale limpia salvo tres falsos positivos: las raíces de fonts.googleapis.com y fonts.gstatic.com (son preconnect) y la nueva https://cdn.jsdelivr.net/npm/, que el comprobador lee de importmap.js. Tal como está, el requisito «linkcheck limpio» no se puede cumplir.",
+   "evidencia": "/tmp/aqf-bloc/p01/revision/linkcheck-oficial.txt (AssertionError … Parser.finish … Node.js v22.23.5). /tmp/aqf-bloc/p01/revision/linkcheck-arreglado.txt (14 enlaces internos bien; «BROKEN EXT 400 https://cdn.jsdelivr.net/npm/ from /assets/3d/importmap.js»). Arreglo probado: `try { await r.arrayBuffer(); } catch {}` después de cada fetch.",
+   "propuesta": "En linkcheck.mjs, leer o cancelar el cuerpo de cada respuesta y saltar las URL base de CDN y las de preconnect."
+  },
+  {
+   "gravedad": "leve",
+   "area": "Licencias y créditos",
+   "descripcion": "Las licencias están bien: el nivel 1 ya no lleva la cáustica con licencia CC BY-NC-SA, three es MIT, postprocessing es Zlib, el HDRI es CC0, y las técnicas de Evan Wallace y de CAS están citadas y reescritas sin copiar identificadores. Pero assets/3d/CREDITOS.md dice que todo lo de esa carpeta es CC0 descargado con recursos3d.py y no menciona ruido-azul-64.png, que es propio (se genera con tools/ruido_azul.py).",
+   "evidencia": "assets/3d/CREDITOS.md:3-6 (no hay entrada para ruido-azul-64.png). tools/ruido_azul.py:1-20 (void-and-cluster programado aquí, «misma licencia que el repositorio»). grep de 43758, fract(sin, shadertoy, by-nc, oldArea e IOR_WATER en 01-bajo-el-agua/js: sin resultados. vendor/three/LICENSE, vendor/postprocessing/LICENSE.md y vendor/n8ao/LICENSE presentes.",
+   "propuesta": "Añadir una línea en CREDITOS.md: ruido azul generado con tools/ruido_azul.py (propio)."
+  },
+  {
+   "gravedad": "leve",
+   "area": "Mantenimiento: la función ola()",
+   "descripcion": "La ola de las orillas está en cuatro copias idénticas: el GLSL del nivel 1, el GLSL del 3D, main.js y particulas.js. El comentario de main.js solo nombra agua.js, así que quien cambie una copia puede dejar el 3D desalineado del SVG de las orillas.",
+   "evidencia": "01-bajo-el-agua/js/agua.js:91-96, agua3d/glsl.js:60-62, main.js:412-417 (comentario «Misma ola que el shader de agua.js»), agua3d/particulas.js:37-40. Los coeficientes son iguales en las cuatro.",
+   "propuesta": "Poner en los cuatro comentarios la lista completa de copias, o generar el GLSL a partir de unas constantes comunes."
+  }
+ ],
+ "capturas": [
+  "/tmp/aqf-bloc/p01/revision/congelar/comparativa-390.jpg",
+  "/tmp/aqf-bloc/p01/revision/congelar/n3-1440-B-100px-tarde.jpg",
+  "/tmp/aqf-bloc/p01/revision/qa-alta/1440-02-vs-nivel1.jpg",
+  "/tmp/aqf-bloc/p01/revision/extra/contexto-comparativa.jpg",
+  "/tmp/aqf-bloc/p01/revision/contraste/n3-390/sin-texto-09195.png",
+  "/tmp/aqf-bloc/p01/revision/contraste/n3-1440/sin-texto-00000.png",
+  "/tmp/aqf-bloc/p01/revision/qa-alta/1440-eval.jpg",
+  "/tmp/aqf-bloc/p01/revision/qa-alta/390-eval.jpg",
+  "/tmp/aqf-bloc/p01/revision/qa-rm/1440-eval.jpg",
+  "/tmp/aqf-bloc/p01/revision/qa-rm/390-eval.jpg",
+  "/tmp/aqf-bloc/p01/revision/qa-n0/390-eval.jpg",
+  "/tmp/aqf-bloc/p01/revision/extra/sinwebgl-1440.jpg",
+  "/tmp/aqf-bloc/p01/revision/extra/sinwebgl2-390.jpg",
+  "/tmp/aqf-bloc/p01/revision/qa-file/1440-eval.jpg",
+  "/tmp/aqf-bloc/p01/revision/extra/bajada-9.jpg",
+  "/tmp/aqf-bloc/p01/revision/extra/bajada-10.jpg",
+  "/tmp/aqf-bloc/p01/revision/extra/print-pag-01.jpg",
+  "/tmp/aqf-bloc/p01/revision/cmp-profundimetro.png"
+ ]
+}
