@@ -422,17 +422,10 @@
           : mix(vec3(185.0, 226.0, 236.0), vec3(124.0, 196.0, 223.0), clamp((e - 20.0) / 25.0, 0.0, 1.0));
         return eotf(c / 255.0);
       }
-      // Cielo a +3,5° en el acimut de «d» (la fila que lee leerHorizonte para la niebla)
-      vec3 cieloHz(vec3 d) {
-        vec3 hz = normalize(vec3(d.x, 0.061, d.z));
-        return uHayCielo > 0.5 ? texture2D(uCielo, uvCielo(hz, uGiro)).rgb * uIntens : cieloProc(hz);
-      }
-      // Calima: el horizonte del verano malagueño se aclara hacia un blanco cálido (misma fórmula en calimaDe())
-      vec3 calima(vec3 h) {
-        float Y = dot(h, vec3(0.2126, 0.7152, 0.0722));
-        return mix(h, vec3(1.0, 0.94, 0.82) * min(0.85, Y * 2.6), 0.75);
-      }`;
-    const uCielo = { uCielo: { value: null }, uHayCielo: { value: 0 }, uGiro: { value: 0 }, uIntens: { value: 1 } };
+`;
+    // uCalima: color (lineal, ya «revelado») de la calima del horizonte; lo pone colorNiebla() con el mismo
+    // valor al que llega la niebla de la tierra lejana, así que cielo, lomas y tierra se juntan sin costura
+    const uCielo = { uCielo: { value: null }, uHayCielo: { value: 0 }, uGiro: { value: 0 }, uIntens: { value: 1 }, uCalima: { value: new THREE.Vector3(0.75, 0.75, 0.72) } };
     const fondoMat = new THREE.ShaderMaterial({
       name: 'fondoP3', depthTest: false, depthWrite: false, toneMapped: false, fog: false,
       uniforms: Object.assign({ uSky: { value: 0 }, uTam: { value: new THREE.Vector2(1, 1) }, uDpr: { value: 1 }, uRejilla: { value: 1 } }, uCielo),
@@ -442,7 +435,7 @@
           vDir = (vec4(p.xyz / p.w, 0.0) * viewMatrix).xyz;   // vista → mundo
           gl_Position = vec4(position.xy, 1.0, 1.0);
         }`,
-      fragmentShader: `uniform sampler2D uCielo; uniform float uHayCielo, uGiro, uIntens, uSky, uDpr, uRejilla; uniform vec2 uTam;
+      fragmentShader: `uniform sampler2D uCielo; uniform float uHayCielo, uGiro, uIntens, uSky, uDpr, uRejilla; uniform vec2 uTam; uniform vec3 uCalima;
         varying vec3 vDir;
         ${GLSL_CIELO}
         // Fracción del píxel [x, x + px) (en px CSS) que cubren las rayas de 1 px CSS cada «paso» px
@@ -470,7 +463,7 @@
           // Banda de calima sobre el horizonte; por debajo, la calima entera (el color de la niebla del terreno)
           vec3 d = normalize(vDir), dc = normalize(vec3(d.x, max(d.y, 0.061), d.z));
           vec3 cielo = uHayCielo > 0.5 ? texture2D(uCielo, uvCielo(dc, uGiro)).rgb * uIntens : cieloProc(dc);
-          cielo = mix(cielo, calima(cieloHz(d)), exp(-max(d.y - 0.061, 0.0) * 9.0));
+          cielo = mix(cielo, uCalima, exp(-max(d.y - 0.061, 0.0) * 9.0));
           gl_FragColor = vec4(mix(plano, cielo, uSky), 1.0);
           #include <colorspace_fragment>
         }`
@@ -538,11 +531,11 @@
         name: 'lomasP3', depthTest: false, depthWrite: false, toneMapped: false, fog: false, side: THREE.DoubleSide,
         uniforms: Object.assign({ uTinte: { value: C('#8a989e') } }, uCielo),
         vertexShader: 'varying vec3 vP; void main() { vP = (modelMatrix * vec4(position, 1.0)).xyz; gl_Position = projectionMatrix * viewMatrix * vec4(vP, 1.0); }',
-        fragmentShader: `uniform sampler2D uCielo; uniform float uHayCielo, uGiro, uIntens; uniform vec3 uTinte; varying vec3 vP;
-          ${GLSL_CIELO}
+        fragmentShader: `uniform vec3 uTinte, uCalima; varying vec3 vP;
           void main() {
-            vec3 h = calima(cieloHz(normalize(vP - cameraPosition)));
-            gl_FragColor = vec4(mix(h, uTinte, 0.3 * smoothstep(-20.0, 45.0, vP.y)), 1.0);
+            // Lomas veladas: la calima abajo y un poco del tinte (escalado con la luz de la hora) en las crestas
+            vec3 t = uTinte * dot(uCalima, vec3(0.2126, 0.7152, 0.0722)) / 0.55;
+            gl_FragColor = vec4(mix(uCalima, t, 0.3 * smoothstep(-20.0, 45.0, vP.y)), 1.0);
             #include <colorspace_fragment>
           }`
       }));
@@ -805,7 +798,7 @@
     }
     const lin = (c) => (c <= 0.04045 ? c / 12.92 : Math.pow((c + 0.055) / 1.055, 2.4));
     const PLANO_LIN = [10, 61, 92].map((x) => lin(x / 255));
-    let horizonte = null;   // 256 colores (lineales) del horizonte del JPG, a +2..+5° (cieloHz() del shader: +3,5°)
+    let horizonte = null;   // 256 colores (lineales) del horizonte del JPG, a +2..+5°
     function leerHorizonte(img) {
       try {
         const cv = document.createElement('canvas'); cv.width = 256; cv.height = 128;
@@ -821,7 +814,7 @@
       } catch (e) { horizonte = null; }
     }
     const HOR_PROC = [233, 243, 241].map((x) => lin(x / 255));   // cieloProc() a +3,5°
-    // La misma calima que calima() en GLSL_CIELO: la tierra lejana acaba exactamente en el color del horizonte
+    // Calima: el horizonte del verano malagueño, aclarado hacia un blanco cálido
     function calimaDe(h) {
       const Y = 0.2126 * h[0] + 0.7152 * h[1] + 0.0722 * h[2], k = Math.min(0.85, Y * 2.6);
       return [1, 0.94, 0.82].map((w, i) => lerp(h[i], w * k, 0.75));
@@ -842,6 +835,7 @@
         for (let k = -8; k <= 8; k++) { const p = horizonte[((Math.round(u * 256) + k) % 256 + 256) % 256]; for (let i = 0; i < 3; i++) h[i] += p[i] * uCielo.uIntens.value / 17; }
       }
       const cal = calimaDe(h);
+      uCielo.uCalima.value.set(cal[0], cal[1], cal[2]);
       const L = desrevelar(PLANO_LIN.map((p, i) => lerp(p, cal[i], sky)));
       scene.fog.color.setRGB(L[0], L[1], L[2], THREE.LinearSRGBColorSpace);
     }
