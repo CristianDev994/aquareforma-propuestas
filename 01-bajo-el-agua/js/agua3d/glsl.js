@@ -50,6 +50,21 @@ vec2 gradSim(vec2 p) {
 }
 #endif`;
 
+/* Las paredes de los vasos van pegadas a la línea ondulada del DOM (el borde de la coronación, que dibuja
+   main.js con la misma ola()); la de la cabecera y la del pie son rectas (semilla < 0). Lo comparten la
+   vista y la malla de cáusticas. */
+export const GLSL_PAREDES = `
+uniform float uT;            // s
+uniform float uOleaje;       // amplitud de la 3.ª onda de ola() (la de main.js)
+uniform vec4  uParedes[4];   // por vaso: semilla de ola() de la pared de arriba y de la de abajo (< 0: recta), nivel del agua junto a cada una (px)
+// Misma ola que dibuja main.js en las orillas (SVG): no cambiar una sin la otra
+float ola(float x, float t, float oleaje, float s) {
+  return 5.0 * sin(x * 0.016535 + t * 1.1 + s) + 2.6 * sin(x * 0.041888 - t * 1.7 + s * 2.0) + oleaje * sin(x * 0.008976 + t * 2.2 + s * 3.0);
+}
+float lineaPared(float x, float y0, float semilla) {
+  return semilla < 0.0 ? y0 : y0 + ola(x, uT, uOleaje, semilla);
+}`;
+
 /* ─────────── Cáusticas: malla de la superficie proyectada (técnica de Evan Wallace) ───────────
    Cada vértice es un punto x de la superficie. Su normal (oleaje + simulación) refracta el sol; el
    rayo baja hasta el fondo en pendiente o una de las dos paredes de su vaso (P), y P se lleva al
@@ -65,18 +80,45 @@ uniform vec4 uTramos[4];     // vasos: y de la pared de arriba y de abajo, profu
 uniform int uNumTramos;
 uniform vec3 uSolDir;        // hacia el sol
 uniform vec2 uSolDesv;       // desplazamiento de la luz media por px de profundidad
+uniform vec2 uSolHz;         // desplazamiento hacia el sol por px de altura (sobre el agua)
+uniform float uBorde;        // px: el agua, por debajo de la coronación
 uniform float uIor;          // índice de refracción de este canal
+uniform vec4 uSombras[16];   // lo que flota (px de la ventana): centro, semiancho, semialto
+uniform vec4 uSombrasF[16];  // radio de las esquinas, opacidad, tipo (0 lleno, 1 corchera), -
+uniform int uNumSombras;
 varying vec2 vViejo;
 varying float vLuz;
+// Lo que flota tapa el sol: la luz que entra por x no llega al fondo (0 = sombra entera)
+float luzTrasFlotantes(vec2 x) {
+  float l = 1.0;
+  for (int i = 0; i < 16; i++) {
+    if (i >= uNumSombras) break;
+    vec4 r = uSombras[i], f = uSombrasF[i];
+    vec2 q = abs(x - r.xy) - r.zw + f.x;
+    float sd = length(max(q, 0.0)) + min(max(q.x, q.y), 0.0) - f.x;
+    float tapa = 1.0 - smoothstep(-1.5, 1.5, sd);
+    if (f.z > 0.5) {   // corchera: flotadores de 14 px en fila (sombra a puntos)
+      float c = mod(x.x - r.x + r.z, 14.0) - 7.0;
+      tapa *= 1.0 - smoothstep(4.8, 6.4, length(vec2(c, x.y - r.y)));
+    }
+    l *= 1.0 - f.y * tapa;
+  }
+  return l;
+}
 void main() {
   vec2 x = uDomC.xy + position.xy * uDomC.zw;
-  vec4 tr = vec4(0.0);
+  vec4 tr = vec4(0.0), pa = vec4(-1.0, -1.0, 0.0, 0.0);
   float agua = 0.0;
   for (int i = 0; i < 4; i++) {
     if (i >= uNumTramos) break;
-    vec4 q = uTramos[i];
-    if (x.y >= q.x && x.y < q.y) { tr = q; agua = 1.0; }
+    vec4 q = uTramos[i], w4 = uParedes[i];
+    if (x.y >= lineaPared(x.x, q.x, w4.x) && x.y < lineaPared(x.x, q.y, w4.y)) { tr = q; pa = w4; agua = 1.0; }
   }
+  // La coronación y lo que flota están en el plano de la página, uBorde por encima del agua: la luz que
+  // entra por x lo cruzó en xc. Si allí hay coronación (fuera del vaso) o una tarjeta, no entra.
+  vec2 xc = x + uSolHz * uBorde;
+  float luz = agua * step(lineaPared(xc.x, tr.x, pa.x), xc.y) * step(xc.y, lineaPared(xc.x, tr.y, pa.y));
+  if (luz > 0.5 && uNumSombras > 0) luz *= luzTrasFlotantes(xc);
   vec2 ref = x;
   if (agua > 0.5) {
     vec2 g = gradOlas(x) + gradFinas(x);
@@ -89,13 +131,13 @@ void main() {
     float a0 = tr.z - pend * tr.x;
     float tS = (a0 + pend * x.y) / max(-(L.z + pend * L.y), 1e-4);
     float tP = 1e9;
-    if (L.y < -1e-6) tP = (tr.x - x.y) / L.y;
-    else if (L.y > 1e-6) tP = (tr.y - x.y) / L.y;
+    if (L.y < -1e-6) tP = (lineaPared(x.x, tr.x, pa.x) - x.y) / L.y;
+    else if (L.y > 1e-6) tP = (lineaPared(x.x, tr.y, pa.y) - x.y) / L.y;
     vec3 P = vec3(x, 0.0) + max(min(tS, tP), 0.0) * L;
     ref = P.xy + P.z * uSolDesv;      // P.z = −d
   }
   vViejo = x;
-  vLuz = agua;
+  vLuz = luz;
   gl_Position = vec4((ref - uDomC.xy) / uDomC.zw * 2.0 - 1.0, 0.0, 1.0);
 }`;
 
@@ -168,10 +210,13 @@ uniform float uLuz;          // 0..1: el sol que se enciende en la entrada
 uniform vec4  uLogo;         // logo en el fondo: centro (px de página), alto, opacidad
 uniform vec4  uOrillas[4];   // línea de agua del DOM: y en la ventana, lado, oleaje, semilla
 uniform int   uNumOrillas;
+uniform float uBorde;        // px: el agua, por debajo del plano de la página (la coronación, el DOM)
+uniform float uOjosZ[4];     // altura del ojo sobre la página por vaso (px; el «dolly» al entrar en un vaso más hondo)
+uniform vec2  uSolHz;        // desplazamiento hacia el sol por px de altura, sobre el agua
+uniform vec4  uEspuma;       // espuma junto a las paredes: cantidad (0..1), deriva (px/s), -, -
 uniform float uTesela;       // px
 uniform float uJunta;        // px
 uniform float uS;            // px por metro
-uniform float uT;            // s
 uniform float uExpo;
 uniform vec2  uGiro;         // giro del cielo (cos, sin)
 uniform float uVistaFinas;   // peso de las ondas finas en la refracción de la vista
@@ -237,9 +282,11 @@ vec2 gotas(vec2 p, out vec3 hg) {
   return g;
 }
 
-// Misma ola que dibuja main.js en las orillas (SVG): no cambiar una sin la otra
-float ola(float x, float t, float oleaje, float s) {
-  return 5.0 * sin(x * 0.016535 + t * 1.1 + s) + 2.6 * sin(x * 0.041888 - t * 1.7 + s * 2.0) + oleaje * sin(x * 0.008976 + t * 2.2 + s * 3.0);
+// Cenefa de la línea de agua: 8 filas oscuras desde la coronación (6 por encima del agua y 2 por debajo, si
+// uBorde es de 15 cm) y una fila clara al final. dc: px por debajo de la coronación. 0 nada, 1 oscura, 2 clara
+float cenefaFila(float dc) {
+  float fin = uBorde + 0.075 * uS;
+  return dc < fin - uTesela ? 1.0 : dc < fin ? 2.0 : 0.0;
 }
 
 #ifdef CAUS_RT
@@ -262,7 +309,8 @@ vec3 causticaSol(vec2 p, float d, vec4 tr, out float sombra) {
   vec2 g0 = gradFinas(x0) + uGotaAmp.z * gotas(x0, hD);
   vec2 x1 = x0 - A * g0;
   float pen = 3.0 + 0.014 * d;
-  sombra = smoothstep(tr.x - pen, tr.x + pen, x1.y) * (1.0 - smoothstep(tr.y - pen, tr.y + pen, x1.y));
+  float yc = x1.y + uSolHz.y * uBorde;   // la luz cruzó el plano de la coronación aquí
+  sombra = smoothstep(tr.x - pen, tr.x + pen, yc) * (1.0 - smoothstep(tr.y - pen, tr.y + pen, yc));
   vec3 h = hessFinas(x1) + uGotaAmp.z * hD;
   mat2 AH = A * mat2(h.x, h.y, h.y, h.z);
   vec3 kc = vec3(1.0) + uDispersion * vec3(-0.045, 0.0, 0.045);
@@ -347,7 +395,9 @@ Gres gresite(vec2 q, vec2 fw, float pared, float cenefa) {
   vec3 alb = mix(vec3(0.010, 0.205, 0.420), vec3(0.016, 0.300, 0.540), a1 * a1);
   alb = mix(alb, vec3(0.005, 0.120, 0.300), step(0.84, a2) * 0.85);
   alb = mix(alb, vec3(0.110, 0.560, 0.700), step(0.972, a1) * 0.75);
-  alb = mix(alb, vec3(0.006, 0.060, 0.160) * (0.8 + 0.4 * a1), cenefa);   // franja de la línea de agua
+  // Cenefa de la línea de agua: teselas oscuras y, al final, una fila clara (cenefa 1 y 2)
+  alb = mix(alb, vec3(0.006, 0.060, 0.160) * (0.8 + 0.4 * a1), step(0.5, cenefa) * step(cenefa, 1.5));
+  alb = mix(alb, vec3(0.085, 0.470, 0.620) * (0.9 + 0.2 * a1), step(1.5, cenefa));
 
 #ifdef LOGO_SDF
   // Logo: cada pieza del mosaico (cortada por el contorno) con su esmalte; la variación, por pieza
@@ -389,6 +439,22 @@ Gres gresite(vec2 q, vec2 fw, float pared, float cenefa) {
   return r;
 }
 
+// ----- Espuma junto a una pared (en la superficie). Solo con el agua movida (oleaje del scroll, chapoteo):
+// manchas irregulares (fbm) pegadas a la pared que se deshacen al alejarse de ella y derivan despacio; dentro,
+// burbujas (ruido celular: las películas entre ellas, claras; el centro, más transparente).
+// dist: px de agua desde la pared; cantidad: 0 (calma: nada) a 1. Devuelve la opacidad (0..1).
+float espuma(vec2 p, float dist, float cantidad) {
+  if (cantidad < 0.04 || dist > 70.0) return 0.0;
+  float deriva = uT * uEspuma.y;
+  float f = fbm(vec3((p.x + deriva) / 16.0, p.y / 11.0, uT * 0.35), 3) * 0.5 + 0.5;
+  float umbral = mix(0.8, 0.44, cantidad) + 0.35 * max(dist, 0.0) / mix(18.0, 70.0, cantidad);
+  float cubre = smoothstep(umbral, umbral + 0.07, f);
+  if (cubre <= 0.0) return 0.0;
+  vec3 c1 = celular(vec2(p.x + deriva, p.y) / 2.4);
+  float burbujas = mix(0.45, 1.0, 1.0 - smoothstep(0.03, 0.2, c1.y - c1.x));
+  return cubre * burbujas * smoothstep(0.04, 0.3, cantidad);
+}
+
 void main() {
   vec2 res = uRes / uPx;
   vec2 pv = vec2(gl_FragCoord.x, uRes.y - gl_FragCoord.y) / uPx;   // px CSS de la ventana, origen arriba a la izquierda
@@ -397,59 +463,90 @@ void main() {
   return;
 #endif
 
-  // 1. Vaso bajo este píxel (fuera de los vasos: la albardilla mojada, que tapa el DOM)
+  // 1. Vaso bajo este píxel: entre las dos líneas del DOM en esta x (fuera, lo tapa la coronación)
   vec4 tr = vec4(pv.y - 2000.0, pv.y + 2000.0, 1000.0, 1000.0);
-  float ojoY = uOjo.y, dentro = 0.0;
+  vec4 pa = vec4(-1.0, -1.0, 0.0, 0.0);
+  float ojoY = uOjo.y, ojoZ = uOjo.z, dentro = 0.0;
   for (int i = 0; i < 4; i++) {
     if (i >= uNumTramos) break;
-    vec4 q = uTramos[i];
-    if (pv.y >= q.x && pv.y < q.y) { tr = q; ojoY = uOjosY[i]; dentro = 1.0; }
+    vec4 q = uTramos[i], w4 = uParedes[i];
+    if (pv.y >= lineaPared(pv.x, q.x, w4.x) && pv.y < lineaPared(pv.x, q.y, w4.y)) { tr = q; pa = w4; ojoY = uOjosY[i]; ojoZ = uOjosZ[i]; dentro = 1.0; }
+  }
+  // La página (y la coronación, el DOM) está en z = uBorde; el agua, en z = 0; el ojo, ojoZ sobre la página
+  vec2 E = vec2(uOjo.x, ojoY);
+  float Hef = ojoZ, Hw = Hef + uBorde;
+  vec2 pw = E + (pv - E) * (Hw / Hef);           // donde el rayo de este píxel llega al agua
+
+  // 2. Pared seca: entre la coronación y el agua, el rayo puede chocar antes con la pared que tiene
+  // enfrente (la de abajo si el ojo está más arriba; la de arriba si está más abajo)
+  float seco = 0.0, ladoS = 1.0, wlPant = -1e5;
+  vec3 PS = vec3(pv, uBorde);                   // punto de la pared seca (x, y, altura sobre el agua)
+  if (dentro > 0.5) {
+    float dy = pv.y - E.y;
+    ladoS = dy >= 0.0 ? 1.0 : -1.0;
+    float yP0 = ladoS > 0.0 ? tr.y : tr.x, sem = ladoS > 0.0 ? pa.y : pa.x, nivel = ladoS > 0.0 ? pa.w : pa.z;
+    float ady = max(abs(dy), 0.5) * ladoS;
+    float yP = lineaPared(pv.x, yP0, sem);
+    float s = max((yP - pv.y) / ady, 0.0);
+    yP = lineaPared(pv.x + s * (pv.x - E.x), yP0, sem);          // la pared, en la x donde choca
+    s = max((yP - pv.y) / ady, 0.0);
+    float z = uBorde - s * Hef;                                    // altura del choque sobre el agua
+    float yWL = E.y + (yP - E.y) * Hef / (Hw - nivel);             // la línea de agua de esa pared, en la ventana
+    wlPant = (pv.y - yWL) * ladoS;                                 // > 0: en la franja seca
+    if (z > nivel) { seco = 1.0; PS = vec3(pv.x + s * (pv.x - E.x), yP, z); }
   }
 
-  // 2. Superficie: oleaje y ondas finas (atenuadas en la vista: con todas, el fondo se desordena más
-  // de lo que se ve en una piscina tranquila) y la simulación (o las gotas analíticas)
-  vec2 g = gradOlas(pv) + uVistaFinas * gradFinas(pv);
+  // 3. Superficie en pw: oleaje y ondas finas (atenuadas en la vista: con todas, el fondo se desordena
+  // más de lo que se ve en una piscina tranquila) y la simulación (o las gotas analíticas)
+  vec2 g = gradOlas(pw) + uVistaFinas * gradFinas(pw);
 #ifdef SIM
-  g += uSimPeso * gradSim(pv);
+  g += uSimPeso * gradSim(pw);
 #else
   vec3 hD;
-  g += gotas(pv, hD);
+  g += gotas(pw, hD);
 #endif
   vec3 N = normalize(vec3(-g, 1.0));
-  vec3 W = vec3(pv, 0.0);
-  vec3 v = normalize(W - vec3(uOjo.x, ojoY, uOjo.z));
+  vec3 W = vec3(pw, 0.0);
+  vec3 v = normalize(vec3(pw - E, -Hw));
   float F = fresnelSchlick(max(-dot(v, N), 1e-3), 0.02);
   vec3 R = reflect(v, N);
   R = normalize(vec3(R.xy, max(R.z, 0.03)));
   vec3 T = refract(v, N, 1.0 / N_AGUA);
 
-  // 3. Trazado: fondo inclinado del vaso, D(y) = a0 + pend·y, y las paredes de arriba y de abajo
+  // 4. Trazado bajo el agua: fondo inclinado del vaso, D(y) = a0 + pend·y, y las paredes, pegadas a las
+  // líneas del DOM
+  float yTw = lineaPared(pw.x, tr.x, pa.x), yBw = lineaPared(pw.x, tr.y, pa.y);
   float pend = (tr.w - tr.z) / max(tr.y - tr.x, 1.0);
   float a0 = tr.z - pend * tr.x;
   float tS = (a0 + pend * W.y) / max(-(T.z + pend * T.y), 1e-4);
   float tP = 1e9, lado = 0.0;
-  if (T.y < -1e-6) { tP = (tr.x - W.y) / T.y; lado = -1.0; }
-  else if (T.y > 1e-6) { tP = (tr.y - W.y) / T.y; lado = 1.0; }
+  if (T.y < -1e-6) { tP = (yTw - W.y) / T.y; lado = -1.0; }
+  else if (T.y > 1e-6) { tP = (yBw - W.y) / T.y; lado = 1.0; }
   float pared = step(tP, tS);
-  float tH = min(tS, tP);
+  float tH = max(min(tS, tP), 0.0);
   vec3 P = W + tH * T;
   float d = max(-P.z, 0.0);
   float dFondo = a0 + pend * P.y;                    // profundidad del fondo bajo P
 
-  // 4. Gresite (coordenadas en teselas: el fondo en px de página; las paredes, a lo largo y hacia abajo)
-  vec2 q = mix(vec2(P.x, P.y + uScroll), vec2(P.x, d), pared) / uTesela;
-  vec2 fw = fwidth(q);
-  float cenefa = pared * (1.0 - step(6.0, q.y));      // 6 filas (15 cm) oscuras bajo la albardilla
-  Gres gr = gresite(q, fw, pared, cenefa);
+  // 5. Gresite: el fondo en px de página; las paredes, a lo largo y hacia abajo desde la coronación. La
+  // pared seca usa la misma rejilla y no pasa por el agua: el quiebro de la refracción sale solo
+  float dc = d + uBorde;
+  vec2 q = mix(vec2(P.x, P.y + uScroll), vec2(P.x, dc), pared) / uTesela;
+  vec2 qq = mix(q, vec2(PS.x, uBorde - PS.z) / uTesela, seco);
+  vec2 fw = fwidth(qq);
+  float cen = seco > 0.5 ? cenefaFila(uBorde - PS.z) : pared * cenefaFila(dc);
+  Gres gr = gresite(qq, fw, max(pared, seco), cen);
 
-  // 5. Luz en P: sol (con cáusticas y la sombra de los bordes) y cielo
+  // 6. Luz en P: sol (con cáusticas y la sombra de los bordes) y cielo
   vec3 nGeo = pared > 0.5 ? vec3(0.0, -lado, 0.0) : normalize(vec3(0.0, pend, 1.0));
   vec3 tY = pared > 0.5 ? vec3(0.0, 0.0, -1.0) : vec3(0.0, 1.0, 0.0);
   vec3 n = normalize(nGeo + gr.incl.x * vec3(1.0, 0.0, 0.0) + gr.incl.y * tY);
   vec3 Ls = -uSolAgua;
   vec2 x0 = P.xy - d * uSolDesv;                      // por dónde entra la luz que llega a P (agua quieta)
   float pen = 3.0 + 0.014 * d;
-  float sombraP = smoothstep(tr.x - pen, tr.x + pen, x0.y) * (1.0 - smoothstep(tr.y - pen, tr.y + pen, x0.y));
+  vec2 xc0 = x0 + uSolHz * uBorde;                    // y por dónde cruzó el plano de la coronación
+  float yT0 = lineaPared(xc0.x, tr.x, pa.x), yB0 = lineaPared(xc0.x, tr.y, pa.y);
+  float sombraP = smoothstep(yT0 - pen, yT0 + pen, xc0.y) * (1.0 - smoothstep(yB0 - pen, yB0 + pen, xc0.y));
 #ifdef CAUS_RT
   vec3 caus = mix(vec3(sombraP), causticaRT(x0, d, sombraP), uContraste);
   float alSol = smoothstep(0.0, 0.08, dot(nGeo, Ls));
@@ -471,14 +568,14 @@ void main() {
   vec3 colJ = vec3(0.40, 0.52, 0.57) / PI * (Esol * max(dot(nGeo, Ls), 0.0) * 0.8 + Ecielo) * 0.62;
   vec3 colP = mix(colT, colJ, gr.junta);
 
-  // 6. Camino de vuelta por el agua: absorción por canal y luz dispersada
+  // 7. Camino de vuelta por el agua: absorción por canal y luz dispersada
   vec3 tv = exp(-uAbs * tH);
   vec3 bajo = colP * tv + uHondo * mix(0.32, 1.0, uLuz) * (1.0 - tv);
 
-  // 7. Superficie: reflejo del cielo (Fresnel) y destellos del sol. Las ondas capilares (de 1-2 cm) no
+  // 8. Superficie: reflejo del cielo (Fresnel) y destellos del sol. Las ondas capilares (de 1-2 cm) no
   // se resuelven: cada celda de 5 px de agua es una faceta con su inclinación, que gira con el tiempo
   // (centelleo); el destello es un punto redondo (gaussiana de 0,8 px) en un sitio al azar de la celda.
-  vec2 qf = vec2(pv.x, pv.y + uScroll) * 0.2;
+  vec2 qf = vec2(pw.x, pw.y + uScroll) * 0.2;
   vec2 cf = floor(qf);
   uint hf = aqfHash(uvec2(ivec2(cf) + ivec2(40000)));
   vec2 pf = (fract(qf) - 0.35 - 0.3 * vec2(aqfU01(aqfHash(hf ^ 0x2c1b3c6du)), aqfU01(aqfHash(hf ^ 0x297a2d39u)))) * 5.0;
@@ -488,26 +585,64 @@ void main() {
   float punto = exp(-0.5 * dot(pf, pf) / s2) * (0.64 / s2);
   float giro = 6.2831853 * (aqfU01(hf) + uT * (0.4 + 0.5 * aqfU01(aqfHash(hf))));
   vec3 Nf = normalize(N + vec3(0.05 * vec2(cos(giro), sin(giro)) * aqfU01(aqfHash(hf ^ 0x68e31da4u)), 0.0));
-  vec3 brillo = punto > 0.01 ? min(especularGGX(Nf, -v, uSolDir, 0.035, vec3(0.02)) * uSolRad, vec3(7.0)) * 3.0 * punto : vec3(0.0);
+  // El sol no llega al agua que queda a la sombra de la coronación
+  vec2 xcS = pw + uSolHz * uBorde;
+  float solSup = smoothstep(-1.0, 1.0, xcS.y - lineaPared(xcS.x, tr.x, pa.x)) * smoothstep(-1.0, 1.0, lineaPared(xcS.x, tr.y, pa.y) - xcS.y);
+  vec3 brillo = punto > 0.01 ? min(especularGGX(Nf, -v, uSolDir, 0.035, vec3(0.02)) * uSolRad, vec3(7.0)) * 3.0 * punto * solSup : vec3(0.0);
   vec3 col = mix(bajo, cielo(R, 0.05), F) + brillo * uLuz;
 
-  // 8. Línea de agua del DOM: brillo del menisco bajo la superficie
-  for (int i = 0; i < 4; i++) {
-    if (i >= uNumOrillas) break;
-    vec4 o = uOrillas[i];
-    float dy = (pv.y - o.x - ola(pv.x, uT, o.z, o.w)) * o.y;
-    if (dy > -3.0) {
-      float dd = max(dy, 0.0);
-      float rizo = 0.55 + 0.45 * sin(pv.x * 0.043 + uT * 2.1 + o.w) * sin(pv.x * 0.011 - uT * 1.3);
-      col += vec3(0.30, 0.62, 0.70) * exp(-dd / 24.0) * rizo * 0.45 * uLuz;
-      col *= 1.0 - 0.3 * exp(-dd / 3.0);
-    }
+  // 9. Espuma junto a las paredes, en la superficie (con el oleaje y el chapoteo)
+  vec3 luzSup = (uSolRad * uSolDir.z * solSup * uLuz + PI * cielo(vec3(0.0, 0.0, 1.0), 1.0) * mix(0.32, 1.0, uLuz)) / PI;
+  if (dentro > 0.5 && seco < 0.5 && uEspuma.x > 0.03) {
+    float dmin = min(pw.y - yTw - max(pa.z, 0.0) * 0.4, yBw - pw.y - max(pa.w, 0.0) * 0.4);
+    float m = espuma(vec2(pw.x, pw.y + uScroll), dmin, uEspuma.x);
+    col = mix(col, vec3(0.80, 0.90, 0.93) * luzSup, m * 0.85);
   }
+
+  // 10. La pared seca (sobre el agua): vidriado al sol o a la sombra, que de canto refleja el agua
+  if (seco > 0.5) {
+    vec3 nS = vec3(0.0, -ladoS, 0.0);
+    vec3 nT = normalize(nS + gr.incl.x * vec3(1.0, 0.0, 0.0) + gr.incl.y * vec3(0.0, 0.0, -1.0));
+    vec3 vS = normalize(PS - vec3(E, Hw));
+    float nivel = ladoS > 0.0 ? pa.w : pa.z;
+    float mojada = 1.0 - smoothstep(0.0, 0.018 * uS, PS.z - nivel);          // 1,8 cm mojados sobre el agua
+    vec3 alb = gr.alb * mix(1.0, 0.62, mojada);
+    float alSolS = smoothstep(0.0, 0.05, dot(nS, uSolDir)) * uLuz;            // la pared de arriba, a la sombra
+    vec3 EcS = PI * cielo(vec3(0.0, 0.0, 1.0), 1.0) * 0.5 * mix(0.32, 1.0, uLuz);
+    // Bajo el canto de la coronación, una sombra fina (oclusión de 6 mm)
+    float aoS = 1.0 - 0.55 * exp(-max(uBorde - PS.z, 0.0) / (0.006 * uS));
+    vec3 Er = vec3(0.0);
+#ifdef CAUS_RT
+    // El sol que refleja el agua sube a la pared iluminada en redes que bailan (las ondas la enfocan): llega
+    // del punto del agua que queda hacia el sol, Q = PS + z·uSolHz. Fresnel de 2 % (aquí, x5: que se vea)
+    vec2 Q = PS.xy + PS.z * uSolHz;
+    vec3 rc = causticaRT(Q, 0.25 * uS, 1.0);
+    Er = uSolRad * uLuz * 0.1 * rc * max(-ladoS * uSolDir.y, 0.0) * smoothstep(0.0, 0.03 * uS, PS.z - nivel + 0.01 * uS);
+#endif
+    vec3 cS = alb / PI * ((uSolRad * max(dot(nT, uSolDir), 0.0) * alSolS + EcS) * aoS + Er)
+            + especularGGX(nT, -vS, uSolDir, mix(gr.rug, 0.05, mojada), vec3(0.04)) * uSolRad * alSolS;
+    vec3 cJ = vec3(0.52, 0.60, 0.63) / PI * ((uSolRad * max(dot(nS, uSolDir), 0.0) * alSolS * 0.8 + EcS) * aoS + Er) * 0.7;
+    cS = mix(cS, cJ, gr.junta * (1.0 - 0.5 * mojada));
+    // De canto, el vidriado es un espejo: refleja el agua de delante (oscura) y algo de cielo
+    float Fs = fresnelSchlick(abs(dot(vS, nT)), 0.04) * mix(0.75, 0.95, mojada);
+    vec3 agua = vec3(0.010, 0.075, 0.125) * mix(0.45, 1.0, uLuz) + 0.04 * cielo(vec3(0.0, -ladoS, 0.3), 0.3);
+    col = mix(cS, agua, Fs);
+  }
+
+  // 11. Menisco: donde el agua toca la pared sube y se curva; refleja el cielo en una línea fina (de un px
+  // del dispositivo) y, justo delante, la curva desvía la vista hacia la pared (algo más oscuro)
+  float wpx = wlPant * uPx;
+  float men = exp(-(wpx + 0.35) * (wpx + 0.35) / 0.55) * dentro;
+  float menO = exp(-(wpx + 2.2) * (wpx + 2.2) / 2.0) * dentro * (1.0 - seco);
+  vec3 cMen = cielo(vec3(0.0, 0.0, 1.0), 0.3);
+  cMen = mix(vec3(dot(cMen, vec3(0.3, 0.5, 0.2))), cMen, 0.5) * 0.6 + 0.1 * luzSup;
+  col *= 1.0 - 0.22 * menO;
+  col = mix(col, cMen, men * 0.6);
 
   col *= uExpo;
   vec2 vq = (pv / res - 0.5) * vec2(0.85, 1.15);
   col *= 1.0 - 0.26 * dot(vq, vq);
-  col = mix(vec3(0.74, 0.86, 0.88), col, dentro);   // albardilla mojada (la tapa el DOM)
+  col = mix(vec3(0.74, 0.86, 0.88), col, dentro);   // la coronación (la tapa el DOM)
   // Grano fino (de película): ruido blanco por píxel y fotograma, multiplicativo y muy suave
   float gn = aqfU01(aqfHash(uvec3(uvec2(gl_FragCoord.xy), uint(uGrano.y))));
   col *= 1.0 + uGrano.x * (gn - 0.5);

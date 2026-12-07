@@ -20,14 +20,16 @@ import {
   LinearMipmapLinearFilter, Mesh, OneFactor, AddEquation, OrthographicCamera, RGBAFormat, Scene,
   ShaderMaterial, Vector4, WebGLRenderTarget, Color
 } from 'three';
-import { GLSL_ONDAS, GLSL_SIM, VERT_CAUSTICA, FRAG_CAUSTICA } from './glsl.js';
+import { GLSL_ONDAS, GLSL_SIM, GLSL_PAREDES, VERT_CAUSTICA, FRAG_CAUSTICA } from './glsl.js';
 
 const IOR = 1.333;
 const DISP = 0.006;   // ±: el doble de la dispersión real del agua entre el rojo y el azul, para que se vea
 
 /** opciones: { texels (1024² o 512²), vertices (de la malla), aspecto (ancho / alto típico del dominio),
     dispersion, sim (bool), uniformes: objeto con los uniformes compartidos con la vista
-    (uOlas, uOndas, uTramos, uNumTramos, uSolDir, uSolDesv, uSimTex, uSimDom, uSimPeso) } */
+    (uOlas, uOndas, uTramos, uNumTramos, uSolDir, uSolDesv, uSimTex, uSimDom, uSimPeso; las paredes
+    onduladas: uT, uOleaje, uParedes; la coronación y lo que flota: uSolHz, uBorde, uSombras, uSombrasF,
+    uNumSombras) } */
 export function crearCausticas(renderer, { texels, vertices, aspecto = 1, dispersion = false, sim = false, uniformes }) {
   let rtW = Math.max(64, Math.round(Math.sqrt(texels * aspecto) / 16) * 16);
   let rtH = Math.max(64, Math.round(texels / rtW / 16) * 16);
@@ -63,7 +65,7 @@ export function crearCausticas(renderer, { texels, vertices, aspecto = 1, disper
     const m = new ShaderMaterial({
       name: 'causticaAQF', defines,
       uniforms: Object.assign({}, uniformes, propios, { uIor: { value: ior }, uCanal: { value: new Vector4(...canal) } }),
-      vertexShader: GLSL_ONDAS + GLSL_SIM + VERT_CAUSTICA, fragmentShader: FRAG_CAUSTICA,
+      vertexShader: GLSL_ONDAS + GLSL_SIM + GLSL_PAREDES + VERT_CAUSTICA, fragmentShader: FRAG_CAUSTICA,
       depthTest: false, depthWrite: false, side: DoubleSide, toneMapped: false,
       blending: CustomBlending, blendEquation: AddEquation, blendSrc: OneFactor, blendDst: OneFactor,
       blendEquationAlpha: AddEquation, blendSrcAlpha: OneFactor, blendDstAlpha: OneFactor
@@ -86,18 +88,19 @@ export function crearCausticas(renderer, { texels, vertices, aspecto = 1, disper
 
   /** Dominio que cubre lo que se ve del fondo de los vasos visibles. vasos: [{ yT, yB, dMax }] (px de
       la ventana y profundidad máxima visible en px); tv: tangente del rayo de vista refractado más
-      abierto; desv: [dx, dy] de la luz media por px de profundidad. Devuelve [x0, y0, ancho, alto]. */
-  function ajustar(vasos, { cssW, cssH, sy, tv, desv }) {
+      abierto; desv: [dx, dy] de la luz media por px de profundidad; abre: cuánto más se abre lo que se ve
+      del agua por estar por debajo de la página (uBorde / Hef). Devuelve [x0, y0, ancho, alto]. */
+  function ajustar(vasos, { cssW, cssH, sy, tv, desv, abre = 0 }) {
     if (!vasos.length) return null;
     let x0 = Infinity, y0 = Infinity, x1 = -Infinity, y1 = -Infinity;
     for (const v of vasos) {
       // Lo que se ve del fondo: la parte visible del vaso abierta por la refracción de la vista (tv) y
       // llevada al plano de referencia (ref = P − d·desv, d de 0 a D), sin salirse del vaso
-      const D = v.dMax, m = 18 + 0.03 * D;
+      const D = v.dMax, m = 18 + 0.03 * D, ax = abre * cssW / 2, ay = abre * cssH / 2;
       const lx = -D * desv[0], ly = -D * desv[1];
-      x0 = Math.min(x0, -D * tv + Math.min(0, lx) - m);
-      x1 = Math.max(x1, cssW + D * tv + Math.max(0, lx) + m);
-      const a = Math.max(Math.max(v.yT, 0) - D * tv, v.yT), b = Math.min(Math.min(v.yB, cssH) + D * tv, v.yB);
+      x0 = Math.min(x0, -D * tv + Math.min(0, lx) - m - ax);
+      x1 = Math.max(x1, cssW + D * tv + Math.max(0, lx) + m + ax);
+      const a = Math.max(Math.max(v.yT, 0) - D * tv - ay, v.yT - 12), b = Math.min(Math.min(v.yB, cssH) + D * tv + ay, v.yB + 12);
       y0 = Math.min(y0, a + Math.min(0, ly) - m);
       y1 = Math.max(y1, b + Math.max(0, ly) + m);
     }

@@ -32,7 +32,7 @@ import {
   RGBAFormat, Scene, ShaderMaterial, Vector2, Vector3, Vector4, WebGLRenderer, WebGLRenderTarget
 } from 'three';
 import * as N from 'aqf3d';
-import { VERT_TRI, GLSL_ONDAS, GLSL_SIM, FRAG_PISCINA, FRAG_NITIDEZ } from './glsl.js';
+import { VERT_TRI, GLSL_ONDAS, GLSL_SIM, GLSL_PAREDES, FRAG_PISCINA, FRAG_NITIDEZ } from './glsl.js';
 import { crearSimulacion } from './sim.js';
 import { crearCausticas } from './causticas.js';
 import { crearCampoLogo } from './logo.js';
@@ -64,6 +64,15 @@ const SIM_VISTA = num('simvista', 1);   // peso de la simulación en la refracci
 // Borrosidad de las cáusticas en el fondo: el disco del sol (0,53°, 0,4° dentro del agua) da 0,007 px por
 // px de profundidad; con algo de turbidez, 0,009. Más un halo ancho (la luz dispersada hacia delante).
 const CAUS_BASE = 1.0, CAUS_HONDO = num('caushondo', 0.009), CAUS_HALO = num('caushalo', 0.3);
+// Orillas: el agua queda 15 cm por debajo de la coronación (el plano de la página, el DOM): entre las dos
+// asoma la pared seca con la cenefa, el menisco y el quiebro de la refracción. ?borde=0 la quita.
+const BORDE_M = Math.max(0, Math.min(0.3, num('borde', 0.15)));
+// «Se hace más hondo»: al entrar un vaso por abajo, su ojo está más alto (la perspectiva se aplana) y baja
+// hasta el de serie cuando su pared de arriba llega a la parte alta de la ventana (ligado al scroll)
+const DOLLY = Math.max(0, num('dolly', 0.6));
+// Chapoteo contra las paredes (un tirón del scroll): el nivel sube en una y baja en la otra, y oscila
+const CHAP_A = 0.035, CHAP_T = 1.0, CHAP_TAU = 1.1;   // m por unidad de fuerza, periodo y caída (s)
+const suave = (x) => { const k = Math.max(0, Math.min(1, x)); return k * k * (3 - 2 * k); };
 
 /* ───────────── Azar propio (lowbias32 de Chris Wellons, dominio público) ───────────── */
 function lowbias32(x) {
@@ -134,7 +143,10 @@ export async function crearMotor({ Agua, cal, avisarListo, quedarseEnNivel1, not
     uSimTex: { value: null }, uSimDom: { value: V4() }, uSimPeso: { value: SIM_VISTA },
     uCausTex: { value: null }, uCausDom: { value: V4() }, uCausLod: { value: V4() },
     uLogoSdf: { value: null }, uLogoCaja: { value: V4() }, uLogoVB: { value: V4() },
-    uLogoArriba: { value: V4() }, uLogoAbajo: { value: V4() }, uLogoCapa: { value: [V4(), V4(), V4()] }, uLogoCapas: { value: 0 }
+    uLogoArriba: { value: V4() }, uLogoAbajo: { value: V4() }, uLogoCapa: { value: [V4(), V4(), V4()] }, uLogoCapas: { value: 0 },
+    uBorde: { value: 0 }, uParedes: { value: new Float32Array(16) }, uOleaje: { value: 0 }, uSolHz: { value: V2() },
+    uEspuma: { value: V4() }, uOjosZ: { value: new Float32Array(4) },
+    uSombras: { value: new Float32Array(64) }, uSombrasF: { value: new Float32Array(64) }, uNumSombras: { value: 0 }
   };
   const un = { uEntrada: { value: null }, uTamEntrada: { value: V2(1, 1) }, uTamSalida: { value: V2(1, 1) }, uNitidez: { value: 0.65 } };
   const conSmaa = !cal.movil && cal.nivel >= 3;
@@ -175,7 +187,7 @@ export async function crearMotor({ Agua, cal, avisarListo, quedarseEnNivel1, not
 
     material = new ShaderMaterial({
       name: 'piscinaAQF', defines, uniforms: u, vertexShader: VERT_TRI,
-      fragmentShader: N.glsl('hash', 'fresnel', 'ggx') + '\n' + GLSL_ONDAS + GLSL_SIM + FRAG_PISCINA,
+      fragmentShader: N.glsl('hash', 'fresnel', 'ggx', 'celular', 'fbm') + '\n' + GLSL_ONDAS + GLSL_SIM + GLSL_PAREDES + FRAG_PISCINA,
       depthTest: false, depthWrite: false, toneMapped: false
     });
     matNitidez = new ShaderMaterial({ name: 'nitidezAQF', uniforms: un, vertexShader: VERT_TRI, fragmentShader: FRAG_NITIDEZ,
@@ -201,7 +213,9 @@ export async function crearMotor({ Agua, cal, avisarListo, quedarseEnNivel1, not
         aspecto: (W0 + 0.5 * S0) / (H0 + 0.75 * S0),
         dispersion: conDisp, sim: true,
         uniformes: { uOlas: u.uOlas, uOndas: u.uOndas, uTramos: u.uTramos, uNumTramos: u.uNumTramos, uSolDir: u.uSolDir,
-          uSolDesv: u.uSolDesv, uSimTex: u.uSimTex, uSimDom: u.uSimDom, uSimPeso: u.uSimPeso }
+          uSolDesv: u.uSolDesv, uSimTex: u.uSimTex, uSimDom: u.uSimDom, uSimPeso: u.uSimPeso,
+          uT: u.uT, uOleaje: u.uOleaje, uParedes: u.uParedes, uSolHz: u.uSolHz, uBorde: u.uBorde,
+          uSombras: u.uSombras, uSombrasF: u.uSombrasF, uNumSombras: u.uNumSombras }
       });
       u.uCausTex.value = caus.textura;
     }
@@ -224,6 +238,7 @@ export async function crearMotor({ Agua, cal, avisarListo, quedarseEnNivel1, not
     const st = ce / N_AGUA, ct = Math.sqrt(1 - st * st), ci = se;
     u.uSolAgua.value.set(-hx * st, -hy * st, -ct);
     u.uSolDesv.value.set(-hx * st / ct, -hy * st / ct);
+    u.uSolHz.value.set(hx * ce / se, hy * ce / se);   // la luz que llega a x cruzó h px más arriba en x + h·uSolHz
     // Enfoque por px de profundidad (cáusticas analíticas): en el plano de incidencia y en el perpendicular
     const aPar = (1 - ci / (N_AGUA * ct)) / (ct * ct), aPerp = (ct - ci / N_AGUA) / ct;
     u.uSolA.value.set(aPerp + (aPar - aPerp) * hx * hx, (aPar - aPerp) * hx * hy, (aPar - aPerp) * hx * hy, aPerp + (aPar - aPerp) * hy * hy);
@@ -275,6 +290,7 @@ export async function crearMotor({ Agua, cal, avisarListo, quedarseEnNivel1, not
     H = 2.2 * S;                                        // el ojo, a 2,2 m del agua
     ponerEscala();
     u.uS.value = S;
+    u.uBorde.value = BORDE_M * S;
     u.uTesela.value = TESELA_M * S;
     u.uJunta.value = Math.max(1.1, JUNTA_M * S);
     u.uAbs.value.set(ABSORCION[0] / S, ABSORCION[1] / S, ABSORCION[2] / S);
@@ -327,13 +343,16 @@ export async function crearMotor({ Agua, cal, avisarListo, quedarseEnNivel1, not
     mundo.secciones = (secciones || []).slice();
     mundo.profMax = extra.profMax || 1;
     const cab = document.getElementById('cabecera');
-    let yT = (cab ? cab.offsetHeight : 64) - 6;   // la albardilla de la cabecera: la pared de la portada
+    // Las paredes van pegadas a la línea ondulada de cada orilla (el borde de la coronación, con su semilla
+    // de ola()); la de la cabecera (la albardilla de la portada) y la del pie son rectas
+    let yT = (cab ? cab.offsetHeight : 64) - 6, semT = -1;
     const tramos = [];
     (extra.orillas || []).slice().sort((a, b) => a.y - b.y).forEach((o) => {
-      if (o.arriba) { if (yT !== null && o.y > yT) tramos.push({ yT, yB: o.y + 9 }); yT = null; }
-      else yT = o.y - 9;   // la pared, bajo el borde ondulado del DOM (±8 px)
+      const sem = Number.isFinite(o.semilla) ? o.semilla : -1;
+      if (o.arriba) { if (yT !== null && o.y > yT) tramos.push({ yT, yB: o.y, semT, semB: sem }); yT = null; }
+      else { yT = o.y; semT = sem; }
     });
-    if (yT !== null && isFinite(extra.pie)) tramos.push({ yT, yB: extra.pie });
+    if (yT !== null && isFinite(extra.pie)) tramos.push({ yT, yB: extra.pie, semT, semB: -1 });
     tramos.forEach((t) => { t.mT = metros(t.yT); t.mB = metros(t.yB); });
     mundo.tramos = tramos;
     if (sim) sim.vasos(tramos.map((t) => ({ yT: t.yT, yB: t.yB })));
@@ -382,6 +401,23 @@ export async function crearMotor({ Agua, cal, avisarListo, quedarseEnNivel1, not
   // La página es el vaso: si el scroll acelera, el agua se queda atrás y se amontona contra una pared
   // (y baja en la otra). Un impulso en línea a lo largo de cada pared, con la aceleración.
   let velS = 0, velChap = 0, msChap = 0, syC = null, msC = 0;
+  const tirones = [];   // { t0, f }: para el nivel del agua junto a las paredes (CPU, determinista)
+  function tiron(t0, f) { tirones.push({ t0, f }); if (tirones.length > 8) tirones.shift(); }
+  /** Cuánto sube el agua junto a la pared de abajo de cada vaso (px; en la de arriba, lo contrario) y la
+      espuma que deja el golpe (0..1, se deshace antes que la oscilación) */
+  const chap = { nivel: 0, espuma: 0 };
+  function nivelChapoteo(tc) {
+    let a = 0, b = 0;
+    for (const c of tirones) {
+      const dt = tc - c.t0;
+      if (dt < 0 || dt > 6 * CHAP_TAU) continue;
+      a += c.f * Math.exp(-dt / CHAP_TAU) * Math.sin(2 * Math.PI * dt / CHAP_T);
+      b += Math.abs(c.f) * Math.min(1, dt / 0.12) * Math.exp(-dt / 0.9);
+    }
+    chap.nivel = Math.max(-1.5, Math.min(1.5, a)) * CHAP_A * S;
+    chap.espuma = Math.min(1, b);
+    return chap;
+  }
   function chapotear(sy, ms, tc) {
     if (syC === null || !msC || ms - msC > 250) { syC = sy; msC = ms; velS = 0; velChap = 0; return; }
     const dt = Math.max(0.004, (ms - msC) / 1000);
@@ -392,6 +428,7 @@ export async function crearMotor({ Agua, cal, avisarListo, quedarseEnNivel1, not
     if (Math.abs(dv) < 500 || ms - msChap < 150) return;
     const f = Math.max(-1, Math.min(1, dv / 3000));
     velChap = velS; msChap = ms;
+    tiron(tc, f);
     for (const tr of mundo.tramos) {
       if (tr.yB > sy - 80 && tr.yB < sy + cssH + 300) sim.impulso({ tipo: 'linea', x0: -80, y0: tr.yB - 12, x1: cssW + 80, y1: tr.yB - 12, fuerza: f, t0: tc });
       if (tr.yT > sy - 300 && tr.yT < sy + cssH + 80) sim.impulso({ tipo: 'linea', x0: -80, y0: tr.yT + 12, x1: cssW + 80, y1: tr.yT + 12, fuerza: -f, t0: tc });
@@ -403,7 +440,15 @@ export async function crearMotor({ Agua, cal, avisarListo, quedarseEnNivel1, not
   let tAnterior = null, tDesfase = 0, tcUltimo = null;   // Agua.ahora() da la vuelta cada hora: las ondas no deben saltar
   const frameViejo = Agua.frame;
   const TAU = 2 * Math.PI;
-  const vasosC = [];
+  const vasosC = [], ojos = [];
+  // El agua está uBorde por debajo de la página: lo que se toca en (x, y) de la ventana es el agua que se ve
+  // por ese píxel, E + (p − E)·(Hef + uBorde)/Hef, con el ojo E del vaso que hay debajo
+  const ojoAgua = { x: 0, y: 0, k: 1 };
+  function alAgua(x, y) {
+    let ey = ojoAgua.y, kk = ojoAgua.k;
+    for (const o of ojos) if (y >= o.yT && y < o.yB) { ey = o.ey; kk = (o.hz + u.uBorde.value) / o.hz; }
+    return [ojoAgua.x + (x - ojoAgua.x) * kk, ey + (y - ey) * kk];
+  }
   function frame(e) {
     if (!vivo) return;
     if (tamSucio) redimensionar(); else if (escalaSucia) ponerEscala();
@@ -439,6 +484,7 @@ export async function crearMotor({ Agua, cal, avisarListo, quedarseEnNivel1, not
         }
         // ?chapoteo=edad[,fuerza]: el scroll dio un tirón hace «edad» s
         for (const [edad, f = 0.6] of chapoteoUrl) {
+          tiron(tc - edad, f);
           for (const tr of mundo.tramos) {
             if (tr.yB > sy && tr.yB < sy + cssH + 300) sim.impulso({ tipo: 'linea', x0: -80, y0: tr.yB - 12, x1: cssW + 80, y1: tr.yB - 12, fuerza: f, t0: tc - edad });
             if (tr.yT > sy - 300 && tr.yT < sy + cssH) sim.impulso({ tipo: 'linea', x0: -80, y0: tr.yT + 12, x1: cssW + 80, y1: tr.yT + 12, fuerza: -f, t0: tc - edad });
@@ -474,20 +520,32 @@ export async function crearMotor({ Agua, cal, avisarListo, quedarseEnNivel1, not
     // Ojo y vasos visibles (y lo que necesitan las cáusticas: cuánto se abre la vista dentro del agua)
     const luz = e.luz == null ? 1 : e.luz;
     const Hef = H * (1 + 1.2 * (1 - luz) * (1 - luz)) * (sinParalaje ? 1.5 : 1);   // en la entrada, la piscina «se ahonda»
+    const borde = u.uBorde.value;
     u.uOjo.value.set(cssW / 2, cssH / 2, Hef);
-    const ut = u.uTramos.value, uo = u.uOjosY.value;
+    const ut = u.uTramos.value, uo = u.uOjosY.value, uz = u.uOjosZ.value, upa = u.uParedes.value;
+    // Nivel del agua junto a las paredes (chapoteo) y espuma: con el oleaje de main.js y el chapoteo
+    const { nivel, espuma } = nivelChapoteo(tc);
+    const oleajeDom = e.orillas && e.orillas.length ? e.orillas[0][2] : 0;
+    u.uOleaje.value = oleajeDom;
+    u.uEspuma.value.set(Math.max(0, Math.min(1, 0.06 * oleajeDom + 0.9 * espuma)), 9, 0, 0);
     let k = 0, tv = 0;
     vasosC.length = 0;
+    ojos.length = 0;
     for (let i = 0; i < mundo.tramos.length && k < 4; i++) {
       const tr = mundo.tramos[i];
-      if (tr.yB < sy - 50 || tr.yT > sy + cssH + 50) continue;
+      if (tr.yB < sy - 60 || tr.yT > sy + cssH + 60) continue;
       ut[k * 4] = tr.yT - sy; ut[k * 4 + 1] = tr.yB - sy; ut[k * 4 + 2] = tr.mT * S; ut[k * 4 + 3] = tr.mB * S;
+      upa[k * 4] = tr.semT; upa[k * 4 + 1] = tr.semB; upa[k * 4 + 2] = -nivel; upa[k * 4 + 3] = nivel;
       const ey = sinParalaje ? (tr.yT + tr.yB) / 2 - sy : cssH / 2;
       uo[k] = ey;
+      // «Se hace más hondo»: el vaso que entra por abajo empieza con el ojo más alto
+      const hz = Hef * (1 + (sinParalaje ? 0 : DOLLY * suave((tr.yT - sy - 0.15 * cssH) / (0.8 * cssH))));
+      uz[k] = hz;
+      ojos.push({ yT: tr.yT - sy, yB: tr.yB - sy, ey, hz });
       if (caus) {
         const a = Math.max(tr.yT - sy, 0), b = Math.min(tr.yB - sy, cssH);
         const r = Math.hypot(cssW / 2, Math.max(Math.abs(ey - a), Math.abs(ey - b)));
-        const sr = Math.min(0.99, r / Math.hypot(r, Hef) / N_AGUA);
+        const sr = Math.min(0.99, r / Math.hypot(r, hz) / N_AGUA);
         tv = Math.max(tv, sr / Math.sqrt(1 - sr * sr));
         // Profundidad máxima de lo que se ve del vaso (el fondo baja en línea recta de mT a mB), con margen
         const prof = (y) => (tr.mT + (tr.mB - tr.mT) * Math.max(0, Math.min(1, (y - tr.yT) / Math.max(1, tr.yB - tr.yT)))) * S;
@@ -496,12 +554,13 @@ export async function crearMotor({ Agua, cal, avisarListo, quedarseEnNivel1, not
       k++;
     }
     u.uNumTramos.value = k;
+    ojoAgua.x = cssW / 2; ojoAgua.y = cssH / 2; ojoAgua.k = (Hef + borde) / Hef;
     // Logo en el fondo de la portada: con el scroll arriba del todo se ve en su hueco del DOM (subido d0,
     // igual que en el nivel 1, si el hueco está por debajo de la mitad de la ventana: en el móvil);
     // con movimiento reducido no hay paralaje y se ve en el hueco con cualquier scroll
     if (logoDom[2] > 0 && logoDom[3] > 0 && mundo.tramos.length) {
       const lx = logoDom[0], ly = logoDom[1];
-      const dl = metros(ly) * S / N_AGUA, fz = (Hef + dl) / Hef;
+      const dl = metros(ly) * S / N_AGUA, fz = (Hef + borde + dl) / Hef;
       const t0 = mundo.tramos[0];
       const oy = sinParalaje ? (t0.yT + t0.yB) / 2 : cssH / 2;
       const d0 = sinParalaje ? 0 : 0.2 * Math.max(0, ly - cssH / 2);
@@ -527,7 +586,7 @@ export async function crearMotor({ Agua, cal, avisarListo, quedarseEnNivel1, not
       u.uSimDom.value.set(d[0], d[1], 1 / d[2], 1 / d[3]);
     }
     if (caus && vasosC.length) {
-      const dom = caus.ajustar(vasosC, { cssW, cssH, sy, tv, desv: [u.uSolDesv.value.x, u.uSolDesv.value.y] });
+      const dom = caus.ajustar(vasosC, { cssW, cssH, sy, tv, desv: [u.uSolDesv.value.x, u.uSolDesv.value.y], abre: borde / Hef });
       if (dom) {
         caus.render();
         u.uCausDom.value.set(dom[0], dom[1], 1 / dom[2], 1 / dom[3]);
@@ -574,6 +633,7 @@ export async function crearMotor({ Agua, cal, avisarListo, quedarseEnNivel1, not
   function falloEnMarcha(motivo) {
     // Un sombreador no compiló: se devuelve todo al nivel 1, que sigue intacto
     vivo = false;
+    raiz.classList.remove('agua-3d');
     Object.keys(previos).forEach((k) => { Agua[k] = previos[k]; });
     delete Agua.estela;
     limpiar();
@@ -628,6 +688,7 @@ export async function crearMotor({ Agua, cal, avisarListo, quedarseEnNivel1, not
     /** Una gota en (x, y) de la ventana. t0 (s, reloj de Agua.ahora): cuándo cayó (para gotas del pasado). */
     gota(x, y, fuerza, t0) {
       fuerza = fuerza || 0.6;
+      [x, y] = alAgua(x, y);
       const tg = t0 != null ? t0 : Agua.ahora();
       let ranura;
       if (fuerza >= 0.6) { ranura = SUAVES + fuerteSig; fuerteSig = (fuerteSig + 1) % (MAX_GOTAS - SUAVES); }
@@ -643,6 +704,7 @@ export async function crearMotor({ Agua, cal, avisarListo, quedarseEnNivel1, not
     /** Estela continua del puntero (x, y de la ventana; ms: marca de tiempo del evento). Sin x: se acaba. */
     estela(x, y, ms) {
       if (x == null || !sim) { puntero.activo = false; return; }
+      [x, y] = alAgua(x, y);
       const yp = y + ultimoScroll;
       ms = ms || performance.now();
       if (!puntero.activo || ms - puntero.ms > 250) {
@@ -653,6 +715,7 @@ export async function crearMotor({ Agua, cal, avisarListo, quedarseEnNivel1, not
     },
     ondaEn(x, y) {   // el mismo modelo que el nivel 1 (para la refracción del titular)
       const t = Agua.ahora();
+      [x, y] = alAgua(x, y);
       let total = 0;
       for (let k = 0; k < MAX_GOTAS; k++) {
         const j = k * 4;
@@ -699,6 +762,7 @@ export async function crearMotor({ Agua, cal, avisarListo, quedarseEnNivel1, not
         if (tMin < Infinity) sim.rebobinar(tMin);
       }
       Object.keys(metodos).forEach((k) => { Agua[k] = metodos[k]; });
+      raiz.classList.add('agua-3d');
       Agua._nivel3 = {
         nivel: cal.nivel, modo: fisico ? 'fisico' : 'analitico',
         info: () => ({ fotogramas, scroll: ultimoScroll, S, H, vasos: mundo.tramos.slice(), modo: fisico ? 'fisico' : 'analitico',

@@ -15,10 +15,30 @@ Memoria entre etapas de la mejora 3D (rama `mejora-3d`). Lo escriben y lo leen l
   un campo de distancias generado desde el SVG de la cabecera, con teselas finas y cortadas en el contorno;
   el posproceso suma bloom, SMAA (escritorio) y grano, y la escala dinámica pasa por un pase de nitidez
   propio. Sin esas texturas: **modo analítico** (lo de la etapa 1, con el logo nuevo).
-- **Siguiente paso (etapa 3):** las orillas (pared en perspectiva bajo cada línea con quiebro de refracción,
-  menisco con `ola()` y espuma con el `oleaje`), la intro con anillo de cáustica real (ya basta con un
-  impulso de la simulación), rayos de luz que lean la textura de cáusticas, partículas (burbujas, motas) y
-  sombras de lo que flota (`Agua.sombras`). Ver «Pendiente».
+- **Etapa 3 de 4 (intro, orillas, rayos, partículas, sombras): en curso.** Plan (por orden de prioridad, un
+  commit por subtarea):
+  1. *Orillas: hecho.* El agua está 15 cm (`?borde=`) por debajo del plano de la página, que es el de la
+     coronación (el DOM). Las paredes van pegadas a la línea ondulada de cada orilla (misma `ola()`, con su
+     semilla; las de la cabecera y el pie, rectas): entre la coronación y el agua asoma la pared seca en
+     perspectiva (0 px en el centro de la ventana, ~25 px en los bordes) con la cenefa oscura, el canto en
+     sombra, la franja mojada y, en la pared al sol, el reflejo de las cáusticas; el menisco es una línea de
+     un px del dispositivo; debajo sigue la pared por el agua (el quiebro de la refracción sale solo, la
+     rejilla es continua). La coronación hace sombra en el agua y en el fondo (ondulada). El chapoteo sube
+     el agua en una pared y la baja en la otra (oscilador en la CPU, determinista) y deja espuma pegada a
+     la pared (fbm + celular) que se deshace en ~1 s; con el scroll muy rápido, también. Dolly «se hace más
+     hondo»: el vaso que entra por abajo empieza con el ojo un 60 % más alto (`?dolly=`) y baja al de serie
+     cuando su pared de arriba llega al 15 % de la ventana (ligado al scroll; sin él con movimiento
+     reducido). El toque y la estela caen en el agua que se ve bajo el dedo (no en la de la página).
+     Pendiente de esta parte: las salpicaduras (van con las partículas, subtarea 4).
+  2. *Intro (siguiente):* main.js lleva el reloj de la intro (impacto de la gota; `?intro=s` la congela,
+     CSS incluido) y pasa `e.intro = {t, x, y}`; el motor pinta el frente rápido (ola larga analítica que
+     enfoca la luz), el logo que aparece tras él, la corona de gotas, el anillo de espuma y las burbujas; el
+     nivel 1 hace la luz y el logo con el mismo frente.
+  3. *Sombras* de lo que flota (`Agua.sombras(rects)`) dentro de la malla de cáusticas (la luz no entra
+     bajo una tarjeta; los uniformes ya están: `uSombras`, `uSombrasF`, `uNumSombras`) y máscara de
+     legibilidad detrás del texto.
+  4. *Rayos* (6-16 muestras de la textura de cáusticas con el ruido azul) y *partículas* (motas, burbujas
+     de los toques, salpicaduras del chapoteo).
 
 ## Hecho por etapa
 

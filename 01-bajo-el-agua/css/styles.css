@@ -274,6 +274,8 @@ main:focus { outline: none; }
   stroke-dasharray: 2 44 9 96 1 128 5 70 2 160; opacity: .9;
 }
 .orilla__menisco { fill: none; stroke: rgba(5, 48, 74, .22); stroke-width: 1; }
+/* Con el agua 3D, la línea del DOM es el canto de la coronación: el menisco y sus brillos los pinta el 3D, más abajo */
+.agua-3d .orilla__brillo { display: none; }
 
 /* ---------- Inicio ---------- */
 .hero {
