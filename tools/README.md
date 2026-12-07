@@ -78,3 +78,8 @@ python3 tools/recursos3d.py
 ```
 
 `assets/3d/hdri/soles.json` tiene la dirección y el color del sol de cada HDRI (convenio de three.js), para alinear la luz direccional y las sombras con el cielo.
+
+## `nube/`: ayudas para trabajar con varios agentes a la vez (sesión en la nube)
+
+- `tools/nube/guardar.sh "mensaje" ruta…` — commit solo de esas rutas y push de la rama actual, con un cerrojo para que dos agentes no choquen. Se niega a trabajar en `main`.
+- `tools/nube/captura.sh <url> <salida> [opciones]` — `qa-shot.mjs` por turnos (un Chrome cada vez) y arranca el servidor del puerto 8000 si no está.
