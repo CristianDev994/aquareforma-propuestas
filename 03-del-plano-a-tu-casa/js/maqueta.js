@@ -530,14 +530,22 @@
     const uTerr = { uRev: { value: -10 }, uRimA: { value: 0 }, uRim: { value: C('#1eb8c9').multiplyScalar(1.3 / exposicion) } };
     const matTerreno = new THREE.MeshStandardMaterial({ color: '#ffffff', roughness: 0.97, metalness: 0 });
     matTerreno.onBeforeCompile = (sh) => {
-      Object.assign(sh.uniforms, uTerr);
+      Object.assign(sh.uniforms, uTerr, { uTTie: M.texturas.tierra.col });
       sh.vertexShader = 'varying vec3 vAqfP;\n' + sh.vertexShader.replace('#include <project_vertex>',
         '#include <project_vertex>\n  vAqfP = (modelMatrix * vec4(transformed, 1.0)).xyz;');
-      sh.fragmentShader = 'varying vec3 vAqfP;\nuniform float uRev, uRimA;\nuniform vec3 uRim;\n' + GLSL_TERRENO + '\n' + sh.fragmentShader
+      sh.fragmentShader = 'varying vec3 vAqfP;\nuniform float uRev, uRimA;\nuniform vec3 uRim;\nuniform sampler2D uTTie;\n' + GLSL_TERRENO + '\n' + sh.fragmentShader
         // (las derivadas, antes del discard)
         .replace('#include <clipping_planes_fragment>', '#include <clipping_planes_fragment>\n  float aqfD = sdCaja(vAqfP.xz, vec2(13.0, 9.0));\n'
           + '  vec2 aqfFw = vec2(max(fwidth(vAqfP.x), fwidth(vAqfP.z)), fwidth(aqfD));\n  if (aqfD > uRev) discard;')
-        .replace('#include <map_fragment>', '#include <map_fragment>\n  diffuseColor.rgb *= albedoTerreno(vAqfP.xz, aqfD, aqfFw.x);')
+        // Cerca de la parcela, el grano de la tierra seca de verdad (textura CC0 «tierra», la misma del jardín en
+        // obra: solo su luminancia y a medias, en dos escalas giradas para que no se vea la repetición)
+        .replace('#include <map_fragment>', `#include <map_fragment>
+  diffuseColor.rgb *= albedoTerreno(vAqfP.xz, aqfD, aqfFw.x);
+  float aqfT1 = dot(texture(uTTie, vAqfP.xz / 2.3).rgb, vec3(0.2126, 0.7152, 0.0722));
+  float aqfT2 = dot(texture(uTTie, mat2(0.6, 0.8, -0.8, 0.6) * vAqfP.xz / 3.7 + 0.31).rgb, vec3(0.2126, 0.7152, 0.0722));
+  float aqfDet = mix(aqfT1, aqfT2, smoothstep(-0.3, 0.3, fbm(vAqfP.xz * 0.13 + 2.0, 2))) / 0.127;
+  float aqfCerca = (1.0 - smoothstep(3.0, 26.0, aqfD)) * (1.0 - smoothstep(0.03, 0.09, aqfFw.x));
+  diffuseColor.rgb *= mix(1.0, clamp(1.0 + 0.5 * (aqfDet - 1.0), 0.6, 1.45), aqfCerca);`)
         .replace('#include <emissivemap_fragment>', '#include <emissivemap_fragment>\n  totalEmissiveRadiance += uRim * uRimA * (1.0 - smoothstep(0.0, aqfFw.y * 1.6 + 0.02, uRev - aqfD));');
     };
     const tShape = new THREE.Shape();
@@ -830,8 +838,8 @@
     const HOR_PROC = [233, 243, 241].map((x) => lin(x / 255));   // cieloProc() a +3,5°
     // Calima: el horizonte del verano malagueño, aclarado hacia un blanco cálido
     function calimaDe(h) {
-      const Y = 0.2126 * h[0] + 0.7152 * h[1] + 0.0722 * h[2], k = Math.min(0.85, Y * 2.6);
-      return [1, 0.94, 0.82].map((w, i) => lerp(h[i], w * k, 0.75));
+      const Y = 0.2126 * h[0] + 0.7152 * h[1] + 0.0722 * h[2], k = Math.min(0.88, Y * 2.8);
+      return [1, 0.955, 0.88].map((w, i) => lerp(h[i], w * k, 0.75));
     }
     let nieblaClave = '';
     function colorNiebla(sky) {
@@ -1238,7 +1246,7 @@
        posproceso y se compilan todos los programas (también lo que aparece más tarde: agua, árboles,
        terreno, vidrio) para su destino real, en paralelo si hay KHR_parallel_shader_compile: así no se
        compila nada dos veces ni hay tirones al bajar. Mientras, se ve el fondo CSS, idéntico al plano. */
-    const pCielo = N.cargarCielo(renderer, hora.id, { resolucion: nivel >= 3 ? '1k' : '512', fondo: nivel >= 3 && !movil ? '4k' : '2k' });
+    const pCielo = N.cargarCielo(renderer, hora.id, { resolucion: nivel >= 3 ? '1k' : '512', fondo: nivel >= 3 && !movil ? '4k' : '2k', entorno: false });
     pCielo.catch(() => {});
     resize();
     reloj.tick(performance.now());

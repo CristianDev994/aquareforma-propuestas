@@ -171,7 +171,8 @@ export function crearAgua({ pisc, coronacionY, vuelo = 0, gresite, U }) {
    hay casa (alfa 0) el agua sigue reflejando el cielo del entorno. Solo se rehace si la cámara o la obra
    cambian; las olas solo deforman la lectura. */
 export function crearReflejo({ escala = 0.5 } = {}) {
-  const r = new Reflector(new THREE.PlaneGeometry(1, 1), { textureWidth: 2, textureHeight: 2, clipBias: 0.002, multisample: 4 });
+  // Sin MSAA: las olas deforman el reflejo y esconden los dientes; con MSAA ×4 y DPR 2 el búfer pasaba de 60 MB
+  const r = new Reflector(new THREE.PlaneGeometry(1, 1), { textureWidth: 2, textureHeight: 2, clipBias: 0.002, multisample: 0 });
   r.rotation.x = -Math.PI / 2;
   const sesgo = new THREE.Matrix4().set(0.5, 0, 0, 0.5, 0, 0.5, 0, 0.5, 0, 0, 0.5, 0.5, 0, 0, 0, 1);
   let ancho = 2, alto = 2;

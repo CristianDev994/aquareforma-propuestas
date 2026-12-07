@@ -153,7 +153,7 @@ export function crearMateriales(datos) {
   };
   const T = {
     revoco: ranuras(215), travertino: ranuras(220), gresite: ranuras(180), madera: ranuras(120),
-    cesped: ranuras(110), tierra: ranuras(120)
+    cesped: ranuras(110), tierra: ranuras(100)   // 100: la luminancia media de la textura de tierra (0,127 lineal)
   };
   const std = (o) => new THREE.MeshStandardMaterial(Object.assign({ roughness: 0.9, metalness: 0, clippingPlanes: [clip], clipShadows: true }, o));
   const phy = (o) => new THREE.MeshPhysicalMaterial(Object.assign({ roughness: 0.9, metalness: 0, clippingPlanes: [clip], clipShadows: true }, o));
