@@ -26,8 +26,9 @@ import * as THREE from 'three';
 import { C, GLSL_COMUN, GLSL_GRESITE, GLSL_PERFIL } from './base.js';
 
 /* Absorción (1/m) en el camino de la luz y en el de la vista (más fuerte: incluye lo que el agua esparce
-   fuera del rayo). Rojo mucho más que azul: de ahí el turquesa; con estos números, los de la v1. */
-const ABS_LUZ = 'vec3(0.42, 0.1, 0.075)', ABS_VISTA = 'vec3(0.6, 0.16, 0.115)';
+   fuera del rayo). Rojo mucho más que azul: de ahí el turquesa. Del orden del agua limpia (rojo ≈ 0,3-0,4,
+   verde ≈ 0,06, azul ≈ 0,02 1/m) con algo más de verde y azul por el cloro y lo que flota. */
+const ABS_LUZ = 'vec3(0.36, 0.075, 0.05)', ABS_VISTA = 'vec3(0.46, 0.11, 0.075)';
 
 export function crearMatAgua(S, uV) {
   const { U } = S;
@@ -246,7 +247,7 @@ export function crearMatAgua(S, uV) {
         vec3 medio = 0.5 * (q + vPos), ledM = vec3(0.0);
         for (int i = 0; i < 4; i++) { vec3 L = uLeds[i] - medio; ledM += uLedCol / (1.0 + dot(L, L) * 1.6); }
         vec3 Ls = uFondo * Ebaja * INV_PI * 0.7 + uFondo * ledM * uLed * 0.12 + uLedCol * uLed * 0.02;
-        vec3 Lrefr = (Lq * Tv + Ls * (1.0 - Tv)) * 0.78;   // al salir al aire la radiancia baja (ley n²) y algo se refleja
+        vec3 Lrefr = (Lq * Tv + Ls * (1.0 - Tv)) * 0.84;   // al salir al aire la radiancia baja (ley n²) y algo se refleja
 
         vec3 col = refl * F + Lrefr * (1.0 - F) + esp;
 

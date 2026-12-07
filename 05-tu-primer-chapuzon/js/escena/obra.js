@@ -14,9 +14,18 @@ export function crearObra(S) {
   var cordeles = []; for (var ic = 0; ic < 4; ic++) { var co = new THREE.Mesh(new THREE.BoxGeometry(1, 0.014, 0.014), mat.cordel); scene.add(co); cordeles.push(co); }
   var monton = new THREE.Mesh(abollar(new THREE.SphereGeometry(1, 20, 12, 0, Math.PI * 2, 0, Math.PI / 2), 0.18, 77), mat.tierra);
   monton.castShadow = true; monton.receiveShadow = true; scene.add(monton);
-  var ferralla = new THREE.LineSegments(new THREE.BufferGeometry(), mat.ferralla);
-  ferralla.frustumCulled = false; scene.add(ferralla);
-  var nFerralla = 0;
+  // ferralla: barras instanciadas (caja unitaria estirada en cada tramo); se rehace si cambia el vaso
+  var barra = new THREE.BoxGeometry(1, 1, 1), ferralla = null, capFerralla = 0, nFerralla = 0, claveFerralla = '';
+  function mallaFerralla(n) {
+    if (ferralla && n <= capFerralla) return;
+    if (ferralla) { scene.remove(ferralla); ferralla.dispose(); }
+    capFerralla = Math.ceil(n * 1.3 / 256) * 256;
+    ferralla = new THREE.InstancedMesh(barra, mat.ferralla, capFerralla);
+    ferralla.castShadow = true; ferralla.receiveShadow = true;
+    ferralla.customDepthMaterial = mat.ferrallaSombra;
+    ferralla.frustumCulled = false; ferralla.visible = false; ferralla.count = 0;
+    scene.add(ferralla);
+  }
 
   /* ------------------------------------------------- disposición (layout) */
   S.geoSucia = true;
@@ -101,12 +110,15 @@ export function crearObra(S) {
     monton.position.set(x1 + 2.6, -0.02, Math.min(z1, Z_BORDE - 0.6) - 0.9);
 
     // ferralla
-    var fe = f(2), tapa = suave(0.15, 0.95, f(3));
-    ferralla.visible = fase >= 2 && tapa < 0.98;
-    if (ferralla.visible) {
-      if (S.geoSucia || !nFerralla) construirFerralla(L, W, D, playa, cz);
-      ferralla.geometry.setDrawRange(0, Math.floor(nFerralla * suave(0, 0.85, fe) / 2) * 2);
-      ferralla.material.opacity = 1;
+    // (se coloca barra a barra en la fase 2 y la gunita la va tapando en la 3: ver bajoGunita en materiales.js)
+    var fe = f(2), verFerralla = fase >= 2 && matVaso.uniforms.uHorm.value < 0.999;
+    if (verFerralla) {
+      var claveF = [L, W, D, playa, cz].map(function (v) { return v.toFixed(3); }).join();
+      if (claveF !== claveFerralla) { claveFerralla = claveF; construirFerralla(L, W, D, playa, cz); }
+    }
+    if (ferralla) {
+      ferralla.visible = verFerralla;
+      ferralla.count = verFerralla ? Math.floor(nFerralla * suave(0, 0.85, fe)) : 0;
     }
 
     // agua
@@ -277,11 +289,31 @@ export function crearObra(S) {
       for (z = z0 + 0.1; z < -z0; z += sep) pts.push(xw, dd, z + cz, xw, -0.05, z + cz);
       for (y = -0.15; y > dd; y -= sep) pts.push(xw, y, z0 + cz, xw, y, -z0 + cz);
     });
-    ferralla.geometry.dispose();
-    var g = new THREE.BufferGeometry();
-    g.setAttribute('position', new THREE.Float32BufferAttribute(pts, 3));
-    ferralla.geometry = g;
-    nFerralla = pts.length / 3;
+    // tramos seguidos en la misma dirección, una sola barra; cada barra, una caja de 16 mm de canto
+    // (un redondo del 12 algo engordado para que no desaparezca a la distancia de la obra)
+    var GR = 0.016, barras = [], k, dx, dy, dz, l, u;
+    for (k = 0; k < pts.length; k += 6) {
+      dx = pts[k + 3] - pts[k]; dy = pts[k + 4] - pts[k + 1]; dz = pts[k + 5] - pts[k + 2];
+      l = Math.hypot(dx, dy, dz); if (l < 1e-4) continue;
+      u = barras[barras.length - 1];
+      if (u && Math.abs(u[3] - pts[k]) + Math.abs(u[4] - pts[k + 1]) + Math.abs(u[5] - pts[k + 2]) < 1e-5) {
+        var ux = u[3] - u[0], uy = u[4] - u[1], uz = u[5] - u[2], ul = Math.hypot(ux, uy, uz);
+        if ((ux * dx + uy * dy + uz * dz) / (ul * l) > 0.99995) { u[3] = pts[k + 3]; u[4] = pts[k + 4]; u[5] = pts[k + 5]; continue; }
+      }
+      barras.push(pts.slice(k, k + 6));
+    }
+    mallaFerralla(barras.length);
+    var m4 = new THREE.Matrix4(), pm = new THREE.Vector3(), dir = new THREE.Vector3(), qb = new THREE.Quaternion(), sb = new THREE.Vector3(), ejeX = new THREE.Vector3(1, 0, 0);
+    barras.forEach(function (b, i) {
+      dir.set(b[3] - b[0], b[4] - b[1], b[5] - b[2]);
+      var lb = dir.length(); dir.divideScalar(lb);
+      qb.setFromUnitVectors(ejeX, dir);
+      pm.set((b[0] + b[3]) / 2, (b[1] + b[4]) / 2, (b[2] + b[5]) / 2);
+      sb.set(lb + GR, GR, GR);
+      ferralla.setMatrixAt(i, m4.compose(pm, qb, sb));
+    });
+    ferralla.instanceMatrix.needsUpdate = true;
+    nFerralla = barras.length;
   }
   Object.assign(S, { ptsEncuadre, ptsVaso });
 }

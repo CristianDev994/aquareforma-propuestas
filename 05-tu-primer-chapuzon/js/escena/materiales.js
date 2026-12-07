@@ -125,7 +125,7 @@ export function crearMateriales(S) {
     gris: std({ color: '#D8DDDF', roughness: 0.7 }),
     oscuro: std({ color: '#2F3B40', roughness: 0.6 }),
     acero: std({ color: '#C9D1D4', roughness: 0.3, metalness: 0.7 }),
-    ferralla: new THREE.LineBasicMaterial({ color: C('#8A5536') }),
+    ferralla: std({ color: '#8A5536', roughness: 0.9, metalness: 0.15 }),
     estaca: std({ color: '#B58A5A', roughness: 0.9 }),
     cordel: std({ color: '#FFC83D', roughness: 0.6, emissive: C('#FFC83D'), emissiveIntensity: 0.25 }),
     pintura: std({ color: '#FFFFFF', roughness: 0.8, emissive: C('#FFFFFF'), emissiveIntensity: 0.15 }),
@@ -136,7 +136,7 @@ export function crearMateriales(S) {
     monte: std({ color: '#7F9A93', roughness: 1, flatShading: true }),
     aguaCanal: std({ color: '#5CCAD6', roughness: 0.1 }),
     vertices: std({ vertexColors: true, roughness: 0.6, side: THREE.DoubleSide }),
-    piedraCamino: std({ color: '#E6E0D3', roughness: 0.95 }),
+    piedraCamino: std({ color: '#DCD4C3', roughness: 0.95 }),
     lavandaHoja: std({ color: '#7E9572', roughness: 1 }),
     lavandaFlor: std({ color: '#FFFFFF', roughness: 0.9 })
   };
@@ -154,6 +154,55 @@ export function crearMateriales(S) {
   mat.revoco.customProgramCacheKey = function () { return 'aqf-revoco'; };
   variarSuelo(mat.cesped, true, 1);
   variarSuelo(mat.ladera, false, 0.05);
+  /* Pasos de piedra encajados en el césped: sombra de contacto (oclusión) alrededor de cada piedra.
+     jardin.js pone su sitio: centro, giro y radios de la elipse que pisa cada una. */
+  const N_PASOS = 13;
+  const uPasos = S.uPasos = {
+    uPasosA: { value: Array.from({ length: N_PASOS }, () => new THREE.Vector4(0, -999, 1, 0)) },
+    uPasosB: { value: Array.from({ length: N_PASOS }, () => new THREE.Vector2(0.3, 0.3)) }
+  };
+  (function () {
+    const previo = mat.cesped.onBeforeCompile, clavePrevia = mat.cesped.customProgramCacheKey;
+    mat.cesped.onBeforeCompile = function (sh, r) {
+      previo.call(this, sh, r);
+      Object.assign(sh.uniforms, uPasos);
+      sh.fragmentShader = sh.fragmentShader
+        .replace('#include <common>', '#include <common>\nuniform vec4 uPasosA[' + N_PASOS + ']; uniform vec2 uPasosB[' + N_PASOS + '];')
+        .replace('#include <map_fragment>', ['#include <map_fragment>',
+          '{ float aoP = 1.0;',
+          '  for (int i = 0; i < ' + N_PASOS + '; i++) {',
+          '    vec4 a = uPasosA[i]; vec2 d = vMundoS.xz - a.xy;',
+          '    if (dot(d, d) > 0.64) continue;',
+          '    vec2 l = vec2(dot(d, vec2(a.z, -a.w)), dot(d, vec2(a.w, a.z))) / uPasosB[i];',
+          '    float dm = (length(l) - 1.0) * min(uPasosB[i].x, uPasosB[i].y);',
+          '    aoP *= mix(0.7, 1.0, smoothstep(-0.01, 0.08, dm));',
+          '  }',
+          '  diffuseColor.rgb *= aoP; }'].join('\n'));
+    };
+    mat.cesped.customProgramCacheKey = function () { return clavePrevia.call(this) + '|pasos'; };
+  })();
+  /* Ferralla: barras de acero corrugado con óxido (textura CC0 por pbr.js) que desaparecen bajo la gunita
+     a medida que se proyecta: la misma frontera (uHorm, uSpan y el mismo ruido) con la que el vaso pinta
+     el hormigón. También en su sombra (customDepthMaterial). */
+  function bajoGunita(material) {
+    material.onBeforeCompile = function (sh) {
+      sh.uniforms.uHorm = uV.uHorm; sh.uniforms.uSpan = uV.uSpan;
+      sh.vertexShader = sh.vertexShader
+        .replace('#include <common>', '#include <common>\nvarying vec3 vPosF;')
+        .replace('#include <begin_vertex>', ['#include <begin_vertex>', '{ vec4 wF = vec4(transformed, 1.0);',
+          '#ifdef USE_INSTANCING', '  wF = instanceMatrix * wF;', '#endif', '  vPosF = (modelMatrix * wF).xyz; }'].join('\n'));
+      sh.fragmentShader = sh.fragmentShader
+        .replace('#include <common>', '#include <common>\nvarying vec3 vPosF; uniform float uHorm; uniform vec2 uSpan;\n' + GLSL_COMUN)
+        .replace('#include <clipping_planes_fragment>', ['#include <clipping_planes_fragment>',
+          '{ float nzF = ruido(vPosF.xz * 2.6 + vPosF.y * 3.0);',
+          '  float sxF = (vPosF.x - uSpan.x) / max(uSpan.y - uSpan.x, 0.01) + (nzF - 0.5) * 0.14;',
+          '  if (sxF < uHorm * 1.2 - 0.1) discard; }'].join('\n'));
+    };
+  }
+  bajoGunita(mat.ferralla);
+  mat.ferrallaSombra = new THREE.MeshDepthMaterial();
+  bajoGunita(mat.ferrallaSombra);
+  mat.ferrallaSombra.customProgramCacheKey = function () { return 'aqf-ferralla-sombra'; };
 
   /* PBR con texturas CC0 (pbr.js). Hasta que llegan, el color plano de siempre; con texturas, el lienzo
      de losas y tarima sobra (solo queda como respaldo con file://). */
@@ -165,10 +214,19 @@ export function crearMateriales(S) {
     revocoSombra: inyectarPlanar(mat.revocoSombra, { clave: 'revocoSombra', tam: 2.2, contraste: 0.6, rug: [0.86, 1.0], normal: 0.7 }),
     madera: inyectarPlanar(mat.madera, { clave: 'madera', tam: 1.5, rug: [0.55, 0.9], normal: 1.0 }),
     tierra: inyectarPlanar(mat.tierra, { clave: 'tierra', tam: 1.3, rug: [0.85, 1.0], normal: 1.2 }),
-    lona: inyectarPlanar(mat.vertices, { clave: 'lona', tam: 0.4, rug: [0.72, 0.95], normal: 0.8 })
+    lona: inyectarPlanar(mat.vertices, { clave: 'lona', tam: 0.4, rug: [0.72, 0.95], normal: 0.8 }),
+    ferralla: inyectarPlanar(mat.ferralla, { clave: 'ferralla', tam: 0.5, contraste: 0.9, rug: [0.55, 1.0], normal: 0.6 }),
+    // césped: la textura CC0 pone la brizna de cerca; el tono a gran escala y las franjas de corte siguen
+    // siendo las de variarSuelo (rompen la repetición de lejos)
+    cesped: inyectarPlanar(mat.cesped, { clave: 'cesped', tam: 1.4, contraste: 1.15, rug: [0.9, 1.0], normal: 1.0 }),
+    piedra: inyectarPlanar(mat.piedraCamino, { clave: 'piedra', tam: 0.9, contraste: 1.3, rug: [0.55, 0.95], normal: 1.2, porPieza: 1 })
   };
   S.conTexturas = !!window.AQF3D_RECURSOS;
-  if (S.conTexturas) { mat.coronacion.map = null; mat.suelo.map = null; mat.madera.map = null; mat.tierra.map = null; }
+  if (S.conTexturas) {
+    mat.coronacion.map = null; mat.suelo.map = null; mat.madera.map = null; mat.tierra.map = null;
+    // el lienzo del césped oscurecía su color (media ≈ 0,6 en lineal): sin él, el mismo verde de antes
+    mat.cesped.map = null; mat.cesped.color.set('#7E9C57');
+  }
   /* Coronación y pavimento según el acabado elegido: piedra (travertino y caliza) o madera (tarima) */
   let juegoCoronacion = null;
   S.texturasCoronacion = function (madera) {
@@ -195,6 +253,8 @@ export function crearMateriales(S) {
       pbr.cargar('revoco-blanco', '512').then((m) => { pbr.asignar(pbrU.revoco, m); pbr.asignar(pbrU.revocoSombra, m); }),
       pbr.cargar('lona-tecnica', '512').then((m) => pbr.asignar(pbrU.lona, m)),
       pbr.cargar('madera-tecnica', '512').then((m) => pbr.asignar(pbrU.madera, m)),
+      pbr.cargar('cesped', '512').then((m) => pbr.asignar(pbrU.cesped, m)),
+      pbr.cargar('travertino', '512').then((m) => pbr.asignar(pbrU.piedra, m)),
       S.texturasCoronacion(S.coronacionMadera)
     ]);
   };
@@ -202,8 +262,10 @@ export function crearMateriales(S) {
   let promesaObra = null;
   S.cargarObra = function () {
     if (!S.conTexturas) return Promise.resolve();
-    return (promesaObra ||= Promise.all([pbr.cargar('hormigon-proyectado', '512'), pbr.cargar('tierra-talud', '512'), pbr.cargar('tierra', '512')])
-      .then(([h, t, ti]) => {
+    return (promesaObra ||= Promise.all([pbr.cargar('hormigon-proyectado', '512'), pbr.cargar('tierra-talud', '512'), pbr.cargar('tierra', '512'),
+      pbr.cargar('acero-oxidado', '512')])
+      .then(([h, t, ti, ac]) => {
+        pbr.asignar(pbrU.ferralla, ac);
         if (h && t) {
           uV.uHormCol.value = h.map || RELLENO.col; uV.uHormNor.value = h.normalMap || RELLENO.nor; uV.uHormMedia.value = h.media;
           uV.uTierraCol.value = t.map || RELLENO.col; uV.uTierraNor.value = t.normalMap || RELLENO.nor; uV.uTierraMedia.value = t.media;
@@ -265,7 +327,7 @@ export function crearMateriales(S) {
     uTA: { value: C('#24B3C2') }, uTB: { value: C('#43C7D3') }, uTC: { value: C('#158DA0') }, uJunta: { value: C('#D0EBEE') }, uFondo: { value: C('#077A8E') },
     uHorm: { value: 1 }, uImp: { value: 1 }, uGres: { value: 1 }, uSpan: { value: new THREE.Vector2(-4, 4) },
     uLeds: { value: [new THREE.Vector3(), new THREE.Vector3(), new THREE.Vector3(), new THREE.Vector3()] },
-    uTierra: { value: C('#8E6C4B') }, uHormigon: { value: C('#A9AAA5') }, uLamina: { value: C('#8FA9B6') },
+    uTierra: { value: C('#8E6C4B') }, uHormigon: { value: C('#94958F') }, uLamina: { value: C('#8FA9B6') },
     uGresCol: { value: RELLENO.col }, uGresNor: { value: RELLENO.nor }, uGresArm: { value: RELLENO.arm }, uGresUsa: { value: 0 }, uGresMedia: { value: 0.4 },
     uHormCol: { value: RELLENO.col }, uHormNor: { value: RELLENO.nor }, uTierraCol: { value: RELLENO.col }, uTierraNor: { value: RELLENO.nor },
     uObraUsa: { value: 0 }, uHormMedia: { value: 0.5 }, uTierraMedia: { value: 0.5 }
@@ -274,7 +336,7 @@ export function crearMateriales(S) {
   matVaso.uniforms = uV;          // obra.js mueve estos uniformes como antes
   matVaso.userData.u = uV;
   matVaso.onBeforeCompile = function (sh) {
-    Object.assign(sh.uniforms, uV, { uTime: U.uTime });
+    Object.assign(sh.uniforms, uV, { uTime: U.uTime, uSol: U.uSol, uSolCol: U.uSolCol });
     sh.vertexShader = sh.vertexShader
       .replace('#include <common>', '#include <common>\nuniform float uExc;\nvarying vec3 vPosV; varying vec3 vNorV;')
       .replace('#include <begin_vertex>', '#include <begin_vertex>\ntransformed.y = min(transformed.y * uExc, -0.004 * uExc);')
@@ -283,7 +345,7 @@ export function crearMateriales(S) {
       .replace('#include <common>', [
         '#include <common>',
         'uniform float uTime, uAgua, uNivel, uHorm, uImp, uGres, uObraUsa, uHormMedia, uTierraMedia;',
-        'uniform vec3 uTierra, uHormigon, uLamina;',
+        'uniform vec3 uTierra, uHormigon, uLamina, uSol, uSolCol;',
         'uniform vec2 uSpan;',
         'uniform sampler2D uHormCol, uHormNor, uTierraCol, uTierraNor;',
         'varying vec3 vPosV; varying vec3 vNorV;',
@@ -333,10 +395,19 @@ export function crearMateriales(S) {
         '  reflectedLight.indirectSpecular *= computeSpecularOcclusion( dotNVV, ambientOcclusion, material.roughness );',
         '  #endif',
         '}',
+        // vaso en obra: dentro del hoyo la luz indirecta no es la del cielo azul sino la que devuelven la
+        // tierra y el hormigón (más neutra), más el rebote del fondo soleado en las paredes (sin GI real)
+        'if (uGres < 0.999) {',
+        '  float hueco = smoothstep(0.05, 0.9, -vPosV.y) * (1.0 - zG), pared = 1.0 - abs(nV.y);',
+        '  vec3 ind = reflectedLight.indirectDiffuse;',
+        '  ind = mix(ind, vec3(dot(ind, vec3(0.2126, 0.7152, 0.0722))) * vec3(1.06, 1.0, 0.9), hueco * (0.35 + 0.4 * pared));',
+        '  ind += uSolCol * max(uSol.y, 0.0) * 0.1 * pared * hueco * BRDF_Lambert(diffuseColor.rgb) * vec3(1.0, 0.93, 0.85);',
+        '  reflectedLight.indirectDiffuse = ind;',
+        '}',
         '#include <aomap_fragment>'
       ].join('\n'));
   };
-  matVaso.customProgramCacheKey = function () { return 'aqf-vaso-3'; };
+  matVaso.customProgramCacheKey = function () { return 'aqf-vaso-4'; };
 
   /* Lámina de agua: optica.js (comparte con el vaso los colores del gresite, sus texturas y los focos) */
   var matAgua = crearMatAgua(S, uV);

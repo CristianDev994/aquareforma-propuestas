@@ -159,7 +159,7 @@ export function crearJardin(S) {
   var tmpM = new THREE.Matrix4(), tmpQ = new THREE.Quaternion(), tmpS = new THREE.Vector3(), tmpP = new THREE.Vector3(), EJE_Y = new THREE.Vector3(0, 1, 0);
   var N_PASOS = 13;
   var pasos = new THREE.InstancedMesh(abollar(new THREE.CylinderGeometry(0.3, 0.31, 0.06, 11, 1), 0.22, 41), mat.piedraCamino, N_PASOS);
-  pasos.receiveShadow = true; pasos.frustumCulled = false; scene.add(pasos);
+  pasos.castShadow = true; pasos.receiveShadow = true; pasos.frustumCulled = false; scene.add(pasos);
   var rPasos = aleatorio(57), formaPasos = [];
   for (var ip = 0; ip < N_PASOS; ip++) formaPasos.push({ rot: rPasos() * 3, sx: 0.92 + rPasos() * 0.3, sz: 0.74 + rPasos() * 0.24, dx: (rPasos() - 0.5) * 0.2 });
   // lavanda: mata gris verdosa y un abanico de espigas moradas
@@ -189,10 +189,13 @@ export function crearJardin(S) {
       var t = i / (N_PASOS - 1), u = 1 - t, f = formaPasos[i];
       var px = u * u * ax + 2 * u * t * bx + t * t * cx + f.dx, pz = u * u * az + 2 * u * t * bz + t * t * cz;
       if (obras && dentro(px, pz)) continue;
-      tmpQ.setFromAxisAngle(EJE_Y, f.rot); tmpS.set(f.sx, 1, f.sz); tmpP.set(px, -0.006, pz);
+      // encajada en el césped (asoma 2-3 cm) y con su sombra de contacto en el césped (materiales.js)
+      tmpQ.setFromAxisAngle(EJE_Y, f.rot); tmpS.set(f.sx, 1, f.sz); tmpP.set(px, -0.02, pz);
+      if (S.uPasos) { S.uPasos.uPasosA.value[n].set(px, pz, Math.cos(f.rot), Math.sin(f.rot)); S.uPasos.uPasosB.value[n].set(0.31 * f.sx, 0.31 * f.sz); }
       pasos.setMatrixAt(n++, tmpM.compose(tmpP, tmpQ, tmpS));
     }
     pasos.count = n; pasos.instanceMatrix.needsUpdate = true;
+    if (S.uPasos) for (var iq = n; iq < N_PASOS; iq++) S.uPasos.uPasosA.value[iq].set(0, -999, 1, 0);
     // lavanda: dos filas al tresbolillo junto al pretil, pasado el pavimento
     n = 0;
     var nf = 0;

@@ -5,7 +5,8 @@ Memoria entre etapas (4 etapas: 1 base, cielo, IBL y posproceso · 2 materiales 
 ## Estado y siguiente paso
 
 - **Etapa 1 terminada** (base, cielo con horas, IBL y posproceso). Módulos ES con three 0.187 por el mapa común, arranque diferido, niveles 0-3 con gobernador, cielo HDR por horas con mezclador de entorno, sol medido con sombras, materiales del vaso, agua y mar con la luz nueva, posproceso del núcleo, parámetros deterministas y rótulo «Recreación 3D ilustrativa». QA a 1440 y 390, con movimiento reducido y con `file://`: consola limpia.
-- **Siguiente paso: etapa 2 (materiales y agua).** Empezar por lo anotado en «Pendiente»: lámina de agua con refracción y profundidad (hoy es una película de color sobre el fondo), relieve del encalado y del pavimento con texturas CC0 del registro, césped y agua que cae.
+- **Etapa 2 terminada** (agua física, ondas, cáusticas y materiales PBR). Lámina con óptica trazada (refracción contra el vaso real, Fresnel, reflejo plano, sombras, Beer-Lambert, espuma), ondas en la GPU con impulsos, cáusticas por malla en suelo y paredes, gresite PBR con junta hundida y esmalte, y texturas CC0 en coronación, pavimento, tarima, encalado, lona, césped, piedras del camino, tierra, gunita y ferralla. QA a 1440 y 390, con movimiento reducido y con `file://`: consola limpia.
+- **Siguiente paso: etapa 3 (coreografía).** Ver «Pendiente»: qué hora y qué vista acompañan a cada momento, y lo que el coordinador marcó como «juego de bajo coste» y aún queda (lavanda de esferas, tumbonas de cajas, brizna de cerca).
 
 ## Hecho por etapa
 
@@ -28,6 +29,17 @@ Memoria entre etapas (4 etapas: 1 base, cielo, IBL y posproceso · 2 materiales 
 - Rótulo «Recreación 3D ilustrativa» (aria-hidden, blanco sobre abismo al 80 %, AA): abajo a la derecha del escenario en portada y obra (en móvil, encima de la barra de contacto) y abajo a la derecha del hueco del configurador; solo con 3D.
 - Peso: en móvil y en el nivel 1 el HDR de 512 (solo ilumina; el cielo que se ve es el JPG) y se precargan solo las horas a las que llega la página (hoy mediodía; la noche es procedural).
 
+### Etapa 2 · Agua física, ondas, cáusticas y materiales PBR
+
+- **Lámina de agua** (`optica.js`, nuevo): `ShaderMaterial` opaco que lo calcula todo por píxel y se pinta antes que el resto de opacos (el vaso de debajo ni se sombrea). Normal = brisa analítica + simulación de ondas (o los anillos de la v1 sin ella). Reflejo: el plano de `reflejo.js` sobre el cubo HDR del entorno, con Fresnel de Schlick (F0 = 0,02, IOR 1,333) y el destello GGX del sol con su sombra (mapa de sombras de la luz en ese punto de la lámina; la del flotador, analítica porque se mueve). Refracción: el rayo refractado se traza contra el vaso de verdad (paredes, perfil del suelo con la rampa de la playa por tramos y bisección, peldaños de la escalera y rebosadero del desbordante) y en el punto que toca se sombrea el gresite con la luz del sol refractada (con su sombra en el punto de entrada y su absorción), las cáusticas, la luz del cielo que entra por la ventana de Snell, oclusión de esquinas y los focos LED. Camino por el agua con Beer-Lambert (luz y vista) y la luz que el agua esparce; espuma en la cascada, la orilla de la playa, el labio del desbordante y donde la simulación agita el agua.
+- **Ondas en la GPU** (`olas.js`, nuevo): ecuación de onda (Euler semiimplícito, paredes que reflejan) en un ping-pong de 64 × 32 / 128 × 64 / 256 × 128 por nivel, estirado sobre la lámina. Impulsos: el chapuzón del flotador al caer (y su corona de gotas), su vaivén, el chorro de la cascada, el rizo del borde del desbordante y un vaivén de punta a punta al cambiar el vaso (medidas o tipo; uno por cambio, no uno por fotograma). Sin texturas flotantes en las que pintar, `null` y el agua usa los anillos analíticos. Con el reloj congelado o movimiento reducido no avanza sola: se calcula una vez, determinista, el estado de los últimos 2,4 s (`?chapuzon=s` añade el chapuzón de hace s segundos).
+- **Cáusticas por malla** (`causticas.js`, nuevo; niveles 2 y 3): rejilla sobre la lámina que se deforma refractando el sol con la normal del agua (brisa + simulación) hasta el suelo del vaso (con la rampa); el fragmento escribe la razón de áreas con mezcla aditiva en un mapa HalfFloat. Las paredes leen el mismo mapa llevando su punto por el rayo de sol hasta el «suelo virtual» de detrás: la sombra de la pared del lado del sol sale sola. Nivel 1: las cáusticas analíticas de la etapa 1.
+- **Reflejo plano** (`reflejo.js`, nuevo; niveles 2 y 3, media resolución): cámara espejo con plano de recorte oblicuo, solo la capa 0 (la lámina, el cielo, el mar, la ladera, los pinos, el halo, las gotas y el agua que cae van a la capa 1: el cielo sale del cubo HDR con su Fresnel, no del JPG del fondo). El gobernador lo apaga en su escalón «reflejos» y las cáusticas en el de «ondas».
+- **Gresite PBR** (`base.js`, `GLSL_GRESITE`): teselas de 10 cm proyectadas en el mundo (sin UV), color por celda de la paleta del configurador (GRESITES sin tocar), matiz y normal de la textura CC0, junta hundida (de su ARM) con su sombra y rugosidad, y esmalte como capa de barniz (clearcoat) solo en las teselas. El vaso pasa a `MeshPhysicalMaterial` con todo eso inyectado (hereda sombras, IBL y niebla), la obra por fases y una franja mojada sobre la lámina que sube y baja con el oleaje.
+- **Texturas CC0** (`pbr.js`, nuevo): proyección planar en el mundo (sirve para piezas instanciadas, suelos con hueco que cambian con el configurador y cajas escaladas), con «tinte» (la paleta de la propuesta manda y la textura pone la variación) y variación por pieza en lo instanciado. Coronación con canto romo (perfil propio en `vaso.js`: bullnose de 2,5 cm hacia el agua, trasera redondeada) en travertino o tarima; pavimento de caliza; encalado; lona de las tumbonas; tarima; césped (la brizna de cerca; el tono a gran escala y las franjas siguen siendo de `variarSuelo`); piedras del camino (travertino, encajadas 2-3 cm y con sombra de contacto en el césped); tierra, talud, gunita y ferralla en la obra. Flotador con barniz (clearcoat). Sin recursos (`file://`) o si falla la carga, el color plano de siempre: texturas de relleno de 1 × 1, sin errores ni recompilar.
+- **Obra**: la ferralla deja de ser líneas de 1 px sin luz: barras instanciadas de acero oxidado (16 mm) que dan sombra y se colocan barra a barra; la gunita las tapa a medida que avanza (misma frontera que pinta el vaso, también en su sombra). Dentro del hoyo la luz indirecta es la que devuelven la tierra y el hormigón, más el rebote del fondo soleado en las paredes (sin esto la gunita en sombra salía azul marino).
+- **Fallo encontrado y arreglado**: sin posproceso (nivel 1: el que toca por defecto con WebGL por software y en equipos justos) la simulación de ondas dejaba su textura como destino de pintado y la escena entera se pintaba ahí: se veía solo el fondo. Ahora `olas.js` deja el destino como estaba.
+
 ## Decisiones
 
 - Azimut del sol (grados de `atan2(z, x)`; +z es el mar y la cámara de portada mira hacia 61°): mediodía **150°** (sol de tarde por la derecha y algo sobre el mar, el del suroeste en la Costa del Sol), dorada 80° y azul 75° (delante, sobre el mar), luna 51° y 8,6° de altura (su camino en el mar se ve desde el configurador). Probados con `?azimut=` en portada, jardín y «Desde el mar»: con el sol detrás de la cámara (lo que había, 241°) las sombras se esconden detrás de los objetos; a 115° (contraluz) el fondo del vaso queda en sombra y el agua se ve oscura y el muro encalado de «Desde el mar» satura; a 200° vuelve a no haber sombras. A 150° el agua se ve turquesa con cáusticas, la sombra de la palmera, las tumbonas y la sombrilla se leen y el muro no quema.
@@ -38,6 +50,13 @@ Memoria entre etapas (4 etapas: 1 base, cielo, IBL y posproceso · 2 materiales 
 - Tono: **neutro**. Comparado con AgX en la vista cenital (`?vista=arriba&tono=agx`): AgX apaga el turquesa del gresite y el amarillo de la sombrilla y el flotador (paleta de la marca); el neutro los respeta y comprime igual las luces altas.
 - Hora dorada: el HDR (kloppenheim_06) es un atardecer nublado con el sol velado; se mantiene su cielo y su color de sol medido (naranja), pero el sol se refuerza (`solMin` 16) y el IBL baja al 72 %: licencia artística para que se lea «hora dorada» (sombras largas, mar dorado).
 - El HDR de 512 en móvil da la misma exposición que el de 1k (0,618 frente a 0,617): el sol medido se conserva.
+
+- **Agua por sombreado analítico, no por `transmission`** (lo que el encargo permite como «sombreado analítico equivalente si da mejor resultado o coste»): la transmisión de three refracta lo que hay en pantalla detrás de la lámina, así que no ve lo que la refracción trae de fuera del encuadre, y la profundidad que atraviesa es la de un `thickness` fijo. Trazando contra la geometría real del vaso, la refracción y el camino por el agua (Beer-Lambert) son exactos en cualquier vista, el fondo de 1,1 a 2,2 m y la rampa de la playa se ven con su profundidad, y cuesta una sola pasada (la transmisión pinta la escena otra vez en un RT).
+- Absorción (1/m): luz (0,36; 0,075; 0,05) y vista (0,46; 0,11; 0,075), del orden del agua limpia con algo más de verde y azul. Con los de la v1 el agua salía demasiado oscura con las cáusticas por malla (que, a diferencia de las analíticas, conservan la energía: media 1).
+- Reflejo del cielo desde el cubo HDR (lineal, con su Fresnel) y no desde el JPG del fondo (ya con tono): el RT del reflejo se limpia con alfa 0 y se compone sobre el entorno.
+- Ondas: C = 0,62 m/s (ondas de gravedad de 20-40 cm), amortiguación 0,42/s; paso fijo con margen CFL (máximo 4 por fotograma). FloatType con `EXT_color_buffer_float` + `OES_texture_float_linear`; si no, HalfFloat.
+- Peso: gresite a 1k en escritorio (es lo que se mira de cerca) y todo lo demás a 512 (con la cámara a 8-15 m la densidad sobra); la obra (tierra, talud, gunita, ferralla) se carga al acercarse a su sección.
+- Tope de radiancia de `opaque_fragment` (64): se deja aunque el núcleo ya sanea el bloom; tras la exposición los destellos ya salen blancos y así el bloom no recibe picos de 65504.
 
 ## Cómo capturar cada estado
 
@@ -51,6 +70,8 @@ Siempre con `?calidad=alta` y el reloj fijo (`?t=5`), y `--eval-file=tools/nube/
 - Nivel: `&calidad=baja|media|alta` o `&nivel=1|2|3` (sin el parámetro, el que detecta el núcleo: con SwiftShader, 1)
 - Otros: `&tono=agx` (comparación; se descartó), `&debug` (deja el contexto en `window.AQF_P5`), `&seccion=disena|obra`, `&sin3d` (respaldo)
 - Con `?hora=` no se precarga ninguna otra hora. Estados de referencia de esta etapa: portada; `&vista=jardin` con cada `&hora=`; `&vista=jardin&noche`; `&vista=arriba`; `&vista=mar`; `&fase=1`, `&fase=1.3`, `&fase=4.5` y `&fase=7`.
+- Agua: `&chapuzon=s` (con el reloj fijo: las ondas del chapuzón del flotador de hace s segundos; sin él, solo brisa, vaivén y cascada de los últimos 2,4 s).
+- Estados de referencia de la etapa 2 (en `?calidad=alta&t=5&limpio`): `&vista=jardin`; `&vista=jardin&noche&extras=led`; `&vista=agua` (refracción, reflejo plano y cáusticas de cerca); `&vista=arriba`; `&vista=mar&tipo=desbordante`; `&vista=jardin&tipo=cascada&chapuzon=1.2`; `&vista=jardin&tipo=playa`; `&vista=agua&coronacion=madera&gresite=blanco`; `&vista=arriba&gresite=grafito&tipo=playa`; obra `&fase=1.8` (excavación), `&fase=2.7` (ferralla), `&fase=3.5` (gunita tapando la ferralla) y `&fase=6.5` (llenado); nivel 1: `&calidad=baja&vista=jardin` y `&vista=agua`.
 
 ## Coste y peso por nivel
 
@@ -69,11 +90,26 @@ Pasadas por fotograma (además del pintado de la escena, unas 150 mallas, y la l
 - Tiempos medidos con SwiftShader (sin GPU, 4 CPU): nivel 3 forzado a 1440, primer fotograma 2,0-2,1 s (`aqf:3d-listo`) y listo para captura 5,4-5,6 s con el HDR; nivel 1 sin forzar a 390, primer fotograma 1,5 s y listo 4,2 s; noche (procedural) 1,8 s. La fluidez real hay que mirarla en el PC del usuario (`--gpu`) y en un móvil.
 - Antes: three r170 por CDN (~170 KB gzip) y un solo script; sin HDR ni posproceso.
 
+Agua (etapa 2), además de lo anterior:
+
+| Nivel | Ondas (ping-pong) | Cáusticas | Reflejo plano | Lámina (trazado por píxel de agua) |
+|---|---|---|---|---|
+| 1 | 64 × 32 (si hay RT flotante) | analíticas en la lámina (sin pasada) | no (solo el cubo HDR) | 6 tramos + 6 bisecciones |
+| 2 | 128 × 64 | rejilla 128 × 64 → mapa 512 × 256 HalfFloat | ½ resolución, capa 0 | 10 tramos + 6 bisecciones |
+| 3 | 256 × 128 | rejilla 192 × 96 → 1024 × 512 (móvil: como el 2) | ½ resolución, capa 0 | 10 tramos + 6 bisecciones |
+
+- Estimación en GPU de escritorio media (sin medir: aquí no hay GPU): ondas < 0,05 ms (un paso de 32 768 píxeles por fotograma a 60 fps); cáusticas 0,2-0,4 ms (37 000 triángulos aditivos); reflejo 1-2 ms (la escena de la capa 0, ~60 llamadas, a ½); lámina 0,5-1 ms a 1440 (solo los píxeles de agua). En total, unos 2-4 ms en el nivel 3; el gobernador quita primero el reflejo y luego cáusticas y ondas.
+- Memoria de GPU: RT de ondas 2 × 0,5 MB (256 × 128 × 16 B), cáusticas 4 MB, reflejo ~2,6 MB a 1440; texturas ~16 MB el gresite 1k (con mipmaps) y ~1,3 MB cada mapa de 512.
+- Texturas CC0 descargadas: al entrar, escritorio ~1,26 MB (gresite 1k + encalado, lona, tarima, travertino, caliza y césped a 512) y móvil o nivel 1 ~0,98 MB (gresite a 512); al llegar a la obra, +1,04 MB (gunita, talud, tierra, acero). Total 3D al entrar: escritorio ~3,4 MB (JS ~490 KB + HDR 1k + fondo 4k + texturas) y ~4,4 MB con la obra; móvil ~1,9 MB y ~2,9 MB con la obra.
+- Con SwiftShader (sin GPU, 4 CPU): nivel 3 forzado a 1440, primer fotograma 2,6-2,7 s y listo para captura 7-8 s (las texturas, el HDR y la preparación determinista de las ondas); nivel 1 sin forzar, listo 6-7,5 s.
+
 ## Pendiente
 
-- Etapa 2 (materiales y agua): la lámina es una película de color (alfa 0,34-0,93) sobre el fondo: refracción, profundidad según el ángulo de vista y espuma; encalado plano (el muro de la terraza ocupa mucho cuadro en «Desde el mar») y pavimento: texturas CC0 del registro (relieve de la caliza y el travertino); césped sin brizna; agua que cae y desbordante.
-- Etapa 3 (coreografía): qué hora acompaña a cada momento (portada, configurador, fases de obra) y precargar solo esas; encuadre de «Desde el mar» (el muro ocupa un cuarto del cuadro).
-- Medir en GPU real (PC del usuario y móvil): fps por nivel y si el gobernador baja escalones sin motivo.
+- Etapa 3 (coreografía): qué hora acompaña a cada momento (portada, configurador, fases de obra) y precargar solo esas; encuadre de «Desde el mar» (el muro ocupa un cuarto del cuadro); el chapuzón del flotador como momento (hoy cae al entrar, a los 0,9 s).
+- De la nota del coordinador, aún sin hacer: lavanda de esferas (atlas de follaje del registro), tumbonas de cajas, brizna de cerca en el césped (atlas `briznas-cesped`) y transición del césped a la tierra.
+- Agua del canal del desbordante: un `MeshStandardMaterial` turquesa plano; mejor con la óptica de la lámina (es pequeño en cuadro).
+- Las cáusticas de la rampa de la playa (20-40 cm de agua) casi no se enfocan con la brisa de 0,2-0,6 m: es lo físico, pero un rizo más corto daría más vida a la zona poco honda.
+- Medir en GPU real (PC del usuario y móvil): fps por nivel, coste del reflejo y de las cáusticas y si el gobernador baja escalones sin motivo.
 
 ## Créditos de código
 
@@ -82,6 +118,10 @@ Pasadas por fotograma (además del pintado de la escena, unas 150 mallas, y la l
 - Cáusticas por razón de áreas (intensidad = 1/|det J| del mapa de refracción), el principio de «WebGL Water» de Evan Wallace (MIT); aquí analíticas con el hessiano del oleaje (`base.js`, implementación propia).
 - GGX / Trowbridge-Reitz para el destello del sol en la lámina (fórmula pública). Tono neutro de Khronos (el de three, MIT) y su inversa numérica propia.
 - Convenio equirectangular, giro del fondo y PMREM: los de three.js (MIT) y del núcleo; el mezclador imita los niveles de `PMREMGenerator` (r187).
+- «WebGL Water» de Evan Wallace (2011, MIT, https://github.com/evanw/webgl-water): cáusticas por malla proyectada con razón de áreas por derivadas de pantalla (`causticas.js`) y trazado del rayo refractado contra la caja de la piscina (`optica.js`). Implementación propia: perfil variable del vaso con la rampa, peldaños, rebosadero, paredes con el «suelo virtual», mezcla con la brisa analítica.
+- Plano de recorte oblicuo de Eric Lengyel («Oblique View Frustum Depth Projection and Clipping», 2005) como en `Reflector.js` de three.js (MIT): `reflejo.js`, código propio.
+- Fresnel de Schlick (1994), Beer-Lambert y ecuación de onda con Euler semiimplícito: fórmulas públicas, código propio (`optica.js`, `olas.js`).
+- Texturas CC0 (fichas y autores en `assets/3d/CREDITOS.md`): ambientCG Tiles132A (gresite), Travertine009 (coronación y piedras del camino), Tiles143 (pavimento), Plaster001 (encalado), Fabric062 (lona), Grass005 (césped), de Lennart Demes; Poly Haven wood_planks (tarima) y excavated_soil_wall (talud) de Amal Kumar, rough_concrete (gunita) de Dimitrios Savva, brown_mud_dry (tierra) de Rob Tuytel y rust_coarse_01 (ferralla) de Dimitrios Savva y Rico Cilliers.
 
 ## Peticiones al coordinador
 

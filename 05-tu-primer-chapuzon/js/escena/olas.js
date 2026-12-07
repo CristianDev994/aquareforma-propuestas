@@ -113,18 +113,36 @@ export function crearOlas(S) {
       // la lámina de la cascada cae a unos 0,6 m de la pared del fondo y mide 1,2 m de ancho
       for (let k = 0; k < 2; k++) impulso(m.x1 - 0.59 + (R() - 0.5) * 0.12, m.cz + (R() - 0.5) * 1.15, 0.05 + R() * 0.04, -0.0035 * vc * (0.5 + R()));
     }
+    // desbordante: el agua se acelera hacia el borde que rebosa y lo riza un poco
+    const inf = S.actual ? S.actual.inf : 0;
+    if (inf > 0.5) impulso(m.x0 + 0.1 + R() * (m.x1 - m.x0 - 0.2), m.z1 - 0.05, 0.06, -0.0009 * inf);
+  }
+  /* Al cambiar el vaso (medidas o tipo) el agua se balancea de punta a punta: un vaivén por cambio, no
+     uno por fotograma mientras el configurador anima las medidas */
+  let dimsPrevias = '', ultimoCambio = -1e9;
+  function vaiven(t) {
+    const m = marco(), a = S.actual || {};
+    const clave = [m.L, m.W, m.D, a.playa, a.inf, a.casc].map((v) => (+v || 0).toFixed(2)).join();
+    if (clave === dimsPrevias) return;
+    if (dimsPrevias && t - ultimoCambio > 0.5) {
+      impulso(m.x0 + 0.5, m.cz, 0.8, 0.012); impulso(m.x1 - 0.5, m.cz, 0.8, -0.012);
+    }
+    dimsPrevias = clave; ultimoCambio = t;
   }
   /* Avance en tiempo real (pasos fijos; como mucho 4 por fotograma) */
   function actualizar(dt, t) {
     const h = dtFijo();
     acumulado = Math.min(acumulado + dt, h * 4);
     let n = 0;
+    const previo = renderer.getRenderTarget();
+    vaiven(t);
     while (acumulado >= h) { fuentes(t, h, rnd); paso(h, false); acumulado -= h; n++; }
+    renderer.setRenderTarget(previo);   // sin posproceso (nivel 1) el pintado principal va al lienzo
     return n > 0;
   }
   /* Estado determinista de los últimos segundos (reloj congelado, movimiento reducido) */
   function preparar(t, chapuzonHace) {
-    const h = dtFijo(), R = aleatorio(53), n = Math.round(2.4 / h);
+    const h = dtFijo(), R = aleatorio(53), n = Math.round(2.4 / h), previo = renderer.getRenderTarget();
     pendientes = [];
     let primero = true;
     for (let i = 0; i < n; i++) {
@@ -135,6 +153,7 @@ export function crearOlas(S) {
       fuentes(ti, h, R);
       paso(h, primero); primero = false;
     }
+    renderer.setRenderTarget(previo);
     acumulado = 0;
   }
   function textura() { return rtA.texture; }
