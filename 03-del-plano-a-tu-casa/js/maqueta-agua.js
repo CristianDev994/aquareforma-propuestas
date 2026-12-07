@@ -42,7 +42,7 @@ function ondas() {
 
 /** datos: { pisc: { PX0, PX1, PZ0, PZ1, D0, D1 }, coronacionY, gresite (uniforme de textura), U (uniformes
     compartidos de maqueta-materiales: uSolDir, uSolCol, uIrrCielo) } */
-export function crearAgua({ pisc, coronacionY, gresite, U }) {
+export function crearAgua({ pisc, coronacionY, vuelo = 0, gresite, U }) {
   const { PX0, PX1, PZ0, PZ1, D0, D1 } = pisc;
   const PEND = (D1 - D0) / (PX1 - PX0);
   const O = ondas();
@@ -109,7 +109,7 @@ export function crearAgua({ pisc, coronacionY, gresite, U }) {
     float ds = (uNivel - H.y) / max(-Ts.y, 0.05);
     vec3 S0 = H - Ts * ds;
     vec3 S1 = S0 + uSolDir * ((${f3(coronacionY)} - uNivel) / max(uSolDir.y, 0.05));
-    float sol = smoothstep(-0.012, 0.012, min(dentroVaso(S0.xz), dentroVaso(S1.xz)));
+    float sol = smoothstep(-0.012, 0.012, min(dentroVaso(S0.xz), dentroVaso(S1.xz) - ${f3(vuelo)}));
     // Cáusticas: 1/|det(I − k·H)| en S0 (razón de áreas de los rayos refractados)
     vec2 g; vec3 hs; olas(S0.xz, uTiempo, g, hs);
     float kf = ds * (1.0 - 1.0 / 1.333);
@@ -157,7 +157,7 @@ export function crearAgua({ pisc, coronacionY, gresite, U }) {
   if (uReflejoA > 0.0) {   // reflejo plano de la casa (escritorio, nivel alto), deformado por las olas
     vec4 aqfQ = uReflejoMat * vec4(vAqfP.x + aqfNW.x * 3.0, uNivel, vAqfP.z + aqfNW.z * 3.0, 1.0);
     vec4 aqfR = texture(uReflejo, clamp(aqfQ.xy / aqfQ.w, vec2(0.002), vec2(0.998)));
-    radiance = mix(radiance, aqfR.rgb, aqfR.a * uReflejoA);
+    radiance = mix(radiance, radiance * (1.0 - aqfR.a) + aqfR.rgb, uReflejoA);   // alfa premultiplicado
   }`);
   };
   const mesh = new THREE.Mesh(new THREE.PlaneGeometry(PX1 - PX0, PZ1 - PZ0).rotateX(-Math.PI / 2), mat);
@@ -175,6 +175,7 @@ export function crearReflejo({ escala = 0.5 } = {}) {
   r.rotation.x = -Math.PI / 2;
   const sesgo = new THREE.Matrix4().set(0.5, 0, 0, 0.5, 0, 0.5, 0, 0.5, 0, 0, 0.5, 0.5, 0, 0, 0, 1);
   let ancho = 2, alto = 2;
+  const colorFondo = new THREE.Color();
   return {
     textura: r.getRenderTarget().texture,
     setSize(w, h) { ancho = Math.max(2, Math.round(w * escala)); alto = Math.max(2, Math.round(h * escala)); r.getRenderTarget().setSize(ancho, alto); },
@@ -185,9 +186,10 @@ export function crearReflejo({ escala = 0.5 } = {}) {
       const antes = ocultar.map((o) => o.visible);
       ocultar.forEach((o) => { o.visible = false; });
       const alfa = renderer.getClearAlpha();
-      renderer.setClearAlpha(0);
+      renderer.getClearColor(colorFondo);
+      renderer.setClearColor(0x000000, 0);   // lo que no es casa queda a (0, 0, 0, 0): alfa premultiplicado
       r.onBeforeRender(renderer, escena, camara);
-      renderer.setClearAlpha(alfa);
+      renderer.setClearColor(colorFondo, alfa);
       ocultar.forEach((o, i) => { o.visible = antes[i]; });
       const rc = r.getReflectionCamera(camara);
       matriz.copy(sesgo).multiply(rc.projectionMatrix).multiply(rc.matrixWorldInverse);

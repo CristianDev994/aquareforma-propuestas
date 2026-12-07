@@ -195,7 +195,7 @@ export function crearMateriales(datos) {
   vec2 aqfUvT = (aqfF * 0.6 + aqfAz * 4.0) / 1.2;
   vec3 aqfPie = texture(uTCol, aqfUvT).rgb;
   float aqfL = lumi(aqfPie);
-  vec3 aqfTono = mix(vec3(aqfL), aqfPie, 0.35) / 0.62;                    // poco color: porcelánico claro
+  vec3 aqfTono = mix(vec3(0.62), mix(vec3(aqfL), aqfPie, 0.18), 0.45) / 0.62;   // porcelánico: veta y color suaves
   aqfTono *= 0.97 + 0.06 * aqfAz.x;                                      // cada pieza, su tono
   vec2 aqfDJ = min(aqfF, 1.0 - aqfF) * 0.6;                              // distancia a la junta (m)
   vec2 aqfW = fwidth(aqfQ) * 0.6;
@@ -223,7 +223,7 @@ export function crearMateriales(datos) {
   float aqfPieza = floor((aqfS - ${(PX0 - 0.35).toFixed(3)}) / 0.5);
   vec2 aqfUvT = vec2(aqfS + azar(aqfPieza + (aqfLargo ? 3.0 : 9.0)) * 5.0, aqfT2 + vAqfP.y * 0.7) / 1.2;
   vec3 aqfPie = texture(uTCol, aqfUvT).rgb;
-  vec3 aqfTono = mix(vec3(lumi(aqfPie)), aqfPie, 0.7) / 0.62 * (0.96 + 0.06 * azar(aqfPieza + 1.7));
+  vec3 aqfTono = mix(vec3(lumi(aqfPie)), aqfPie, 0.45) / 0.62 * (0.96 + 0.06 * azar(aqfPieza + 1.7));
   float aqfDJ = abs(fract((aqfS - ${(PX0 - 0.35).toFixed(3)}) / 0.5 + 0.5) - 0.5) * 0.5;
   float aqfJ = 1.0 - smoothstep(0.0015 - fwidth(aqfS) * 0.5, 0.0015 + fwidth(aqfS) * 0.5, aqfDJ);
   diffuseColor.rgb *= mix(aqfTono, vec3(0.5), aqfJ);`);
@@ -279,7 +279,8 @@ export function crearMateriales(datos) {
   float aqfM = smoothstep(-0.35, 0.35, fbm(vAqfP.xz * 0.22, 2));
   vec3 aqfG = mix(texture(uTCol, aqfUv / 1.1).rgb, texture(uTCol, mat2(0.8, 0.6, -0.6, 0.8) * aqfUv / 2.7 + 0.37).rgb, aqfM);
   aqfG = mix(vec3(lumi(aqfG)), aqfG, 0.75) * vec3(0.95, 1.08, 1.25) * (0.93 + 0.12 * fbm(vAqfP.xz * 0.07 + 5.0, 2));
-  vec3 aqfTi = texture(uTTie, aqfUv / 1.3).rgb * 1.9;
+  vec3 aqfTi = texture(uTTie, aqfUv / 1.3).rgb;
+  aqfTi = mix(vec3(lumi(aqfTi)), aqfTi, 0.55) * 1.45;           // tierra de obra, menos rojiza que la del recurso
   diffuseColor.rgb = mix(aqfTi, aqfG * 1.12, uCesped);`);
     DESPUES(sh, '#include <normal_fragment_maps>', '  normal = normalize((viewMatrix * vec4(conRelieve(texture(uTNor, aqfUv / 1.1).xyz, aqfT, aqfB, aqfN, 0.6), 0.0)).xyz);');
   };
@@ -316,7 +317,7 @@ export function crearMateriales(datos) {
 function crearVentana(datos, U, clip) {
   const v3 = (a) => `vec3(${a.map((x) => x.toFixed(3)).join(', ')})`;
   const lin = (hex) => { const c = new THREE.Color(hex); return [c.r, c.g, c.b]; };   // Color ya en lineal
-  const S = datos.salas, M = datos.muebles, V = datos.vanos;
+  const S = datos.salas, M = datos.muebles, V = datos.vanos, SO = datos.sombras || [];
   const glslMuebles = M.length ? `
   const int NMU = ${M.length};
   const vec3 MU0[NMU] = vec3[NMU](${M.map((m) => v3(m.min)).join(', ')});
@@ -327,8 +328,13 @@ function crearVentana(datos, U, clip) {
   const int NVA = ${V.length};
   const vec4 VA[NVA] = vec4[NVA](${V.map((v) => `vec4(${v.eje === 'x' ? 0 : 1}.0, ${v.c.toFixed(3)}, ${v.a0.toFixed(3)}, ${v.a1.toFixed(3)})`).join(', ')});
   const vec2 VY[NVA] = vec2[NVA](${V.map((v) => `vec2(${v.y0.toFixed(3)}, ${v.y1.toFixed(3)})`).join(', ')});`;
+  const glslSombras = SO.length ? `
+  const int NSO = ${SO.length};
+  const vec3 SO0[NSO] = vec3[NSO](${SO.map((m) => v3(m.min)).join(', ')});
+  const vec3 SO1[NSO] = vec3[NSO](${SO.map((m) => v3(m.max)).join(', ')});` : '';
   const GLSL = `
   uniform vec3 uSolDir, uSolCol, uIrrCielo, uExterior;
+  ${glslSombras}
   const vec3 SA0 = ${v3(S[0].min)}, SA1 = ${v3(S[0].max)}, SB0 = ${v3(S[1].min)}, SB1 = ${v3(S[1].max)};
   const vec3 ALB_SUELO = ${v3(lin('#b9ad9c'))}, ALB_PARED = ${v3(lin('#e4e0d8'))}, ALB_TECHO = ${v3(lin('#eeeeec'))};
   ${glslMuebles}
@@ -365,17 +371,20 @@ function crearVentana(datos, U, clip) {
     vec3 b0 = alta ? SB0 : SA0, b1 = alta ? SB1 : SA1, n;
     float t = salidaCaja(o, inv, b0, b1, n);
     vec3 h = o + d * t;
-    if (enVano(h, n)) return uExterior;                        // se ve el exterior por otra ventana
+    // Por otra ventana se ve el exterior: suelo y jardín hacia abajo, cielo hacia arriba
+    if (enVano(h, n)) return mix(uExterior, uIrrCielo * 0.42, smoothstep(-0.05, 0.35, d.y));
     vec3 alb = n.y > 0.5 ? ALB_SUELO : n.y < -0.5 ? ALB_TECHO : ALB_PARED;
     ${M.length ? `for (int i = 0; i < NMU; i++) {
       vec3 nm; float tm = entradaCaja(o, inv, MU0[i], MU1[i], nm);
       if (tm > 0.0 && tm < t && (MU0[i].y > ${S[1].min[1].toFixed(3)} - 0.1) == alta) { t = tm; n = nm; alb = MUC[i]; }
     }
     h = o + d * t;` : ''}
-    // Luz del cielo que entra: cae hacia el fondo; el techo y las caras que miran a la ventana, menos
+    // Luz del cielo que entra (cae hacia el fondo; el techo y las caras que miran a la ventana, menos) y el
+    // rebote del sol que entra por los vanos en suelo y paredes claras (≈ 4 % de su irradiancia)
     float prof = abs(dot(h - o, nVid));
-    float cara = n.y > 0.5 ? 1.0 : n.y < -0.5 ? 0.5 : 0.75 + 0.25 * max(dot(n, nVid), 0.0);
-    vec3 E = uIrrCielo * 0.22 * (0.25 + 0.75 * exp(-prof / 2.4)) * cara;
+    float cara = n.y > 0.5 ? 1.0 : n.y < -0.5 ? 0.6 : 0.75 + 0.25 * max(dot(n, nVid), 0.0);
+    vec3 cieloDentro = mix(vec3(lumi(uIrrCielo)), uIrrCielo, 0.45) * vec3(1.05, 1.0, 0.93);   // rebota en suelo y paredes cálidos
+    vec3 E = (cieloDentro * 0.35 * (0.35 + 0.65 * exp(-prof / 3.0)) + uSolCol * max(uSolDir.y, 0.0) * 0.05) * cara;
     // Rincones: más oscuros junto a las aristas de la sala
     vec3 dd = min(h - b0, b1 - h) + abs(n) * 9.0;
     float r1 = min(min(dd.x, dd.y), dd.z);
@@ -385,7 +394,12 @@ function crearVentana(datos, U, clip) {
     if (NoL > 0.0) {
       vec3 ns; vec3 invS = 1.0 / (sign(uSolDir) * max(abs(uSolDir), vec3(1e-5)));
       float ts = salidaCaja(h + n * 0.01, invS, b0, b1, ns);
-      if (enVano(h + n * 0.01 + uSolDir * ts, ns)) E += uSolCol * NoL * 0.8;
+      vec3 hs = h + n * 0.01 + uSolDir * ts;
+      if (enVano(hs, ns)) {
+        float luz = 0.8;   // transmisión del vidrio; fuera, lo que tape el sol (porche)
+        ${SO.length ? 'for (int i = 0; i < NSO; i++) { vec3 nn; if (entradaCaja(hs, invS, SO0[i], SO1[i], nn) > 0.0) luz = 0.0; }' : ''}
+        E += uSolCol * NoL * luz;
+      }
     }
     return alb / 3.14159265 * E;
   }`;
@@ -394,7 +408,7 @@ function crearVentana(datos, U, clip) {
   m.onBeforeCompile = (sh) => {
     Object.assign(sh.uniforms, { uSolDir: U.uSolDir, uSolCol: U.uSolCol, uIrrCielo: U.uIrrCielo, uExterior: U.uExterior });
     conMundo(sh);
-    sh.fragmentShader = 'varying vec3 vAqfP;\nvarying vec3 vAqfN;\n' + GLSL + sh.fragmentShader;
+    sh.fragmentShader = 'varying vec3 vAqfP;\nvarying vec3 vAqfN;\n' + GLSL + '\n' + sh.fragmentShader;
     // El interior entra por el vidrio (transmisión ≈ 0,88 con un tinte verdoso muy leve) y lo que se
     // refleja (Fresnel, f0 = 0,04) lo pone la luz de three con el reflejo del cielo y el brillo del sol
     DESPUES(sh, '#include <emissivemap_fragment>', `
@@ -423,10 +437,10 @@ function crearCorte(clip) {
     vertexShader: `
       #include <common>
       #include <clipping_planes_pars_vertex>
-      attribute vec4 aCaja; attribute vec2 aAltura;
-      varying vec4 vCaja; varying vec2 vAltura; varying vec3 vP;
+      attribute vec4 aCaja, aLadoA, aLadoB; attribute vec2 aAltura;
+      varying vec4 vCaja, vLadoA, vLadoB; varying vec2 vAltura; varying vec3 vP;
       void main() {
-        vCaja = aCaja; vAltura = aAltura;
+        vCaja = aCaja; vAltura = aAltura; vLadoA = aLadoA; vLadoB = aLadoB;
         vec4 w = modelMatrix * vec4(position, 1.0); vP = w.xyz;
         vec4 mvPosition = viewMatrix * w;
         gl_Position = projectionMatrix * mvPosition;
@@ -435,25 +449,38 @@ function crearCorte(clip) {
     fragmentShader: `
       #include <common>
       #include <clipping_planes_pars_fragment>
+      uniform mat4 projectionMatrix;
       uniform float uCorte; uniform vec3 uRelleno, uTrama, uBorde;
-      varying vec4 vCaja; varying vec2 vAltura; varying vec3 vP;
+      varying vec4 vCaja, vLadoA, vLadoB; varying vec2 vAltura; varying vec3 vP;
       void main() {
         #include <clipping_planes_fragment>
         if (uCorte <= vAltura.x + 0.002 || uCorte >= vAltura.y - 0.002) discard;   // caja sin cortar
+        if (cameraPosition.y <= uCorte) discard;                                     // desde abajo no se ve
         vec3 d = vP - cameraPosition;
         if (abs(d.y) < 1e-5) discard;
         vec3 c = cameraPosition + d * ((uCorte - cameraPosition.y) / d.y);
+        // Metros por píxel de c.x y c.z en pantalla (el plano se ve en escorzo: cada eje, el suyo)
+        float mx = length(vec2(dFdx(c.x), dFdy(c.x))), mz = length(vec2(dFdx(c.z), dFdy(c.z)));
         vec2 e = vCaja.zw - abs(c.xz - vCaja.xy);                 // distancia a los lados de la planta
-        float aa = length(fwidth(c.xz));
-        if (min(e.x, e.y) < -aa * 0.5) discard;                    // la visual no corta esta caja en el plano
+        if (min(e.x / mx, e.y / mz) < -0.5) discard;               // la visual no corta esta caja en el plano
         vec4 q = projectionMatrix * viewMatrix * vec4(c, 1.0);
         gl_FragDepth = clamp(q.z / q.w * 0.5 + 0.5, 0.0, 1.0);
-        // Trama a 45° cada 12 cm (1,2 px de trazo) y contorno de la pieza (1,5 px)
-        float s = (c.x + c.z) / 0.12, ws = max(fwidth(s), 1e-4);
-        float dl = 0.5 - abs(fract(s) - 0.5);                      // distancia a la raya más cercana (en s)
-        float trama = 1.0 - smoothstep(0.6 * ws - 0.5 * ws, 0.6 * ws + 0.5 * ws, dl);
-        float borde = 1.0 - smoothstep(aa * 1.0, aa * 2.0, min(e.x, e.y));
-        vec3 col = mix(uRelleno, uTrama, trama * 0.85);
+        // Trama a 45° de 1 px, cada 12 cm de cerca; de lejos se queda una raya de cada dos (fundido entre
+        // niveles, como un mipmap) para que entre rayas haya siempre al menos 7 px
+        float s0 = (c.x + c.z) / 0.12, g0 = max(length(vec2(dFdx(s0), dFdy(s0))), 1e-5);   // rayas por píxel
+        float niv = max(0.0, log2(g0 * 7.0)), n0 = floor(niv);
+        float s1 = s0 * exp2(-n0), w1 = g0 * exp2(-n0);
+        float t1 = clamp(1.0 - (0.5 - abs(fract(s1) - 0.5)) / w1, 0.0, 1.0);
+        float t2 = clamp(1.0 - (0.5 - abs(fract(s1 * 0.5) - 0.5)) / (w1 * 0.5), 0.0, 1.0);
+        float trama = mix(t1, t2, niv - n0);
+        // Contorno de 1 px solo en los lados que dan al aire: donde sigue otra pieza cortada a esta altura
+        // (vLadoA < corte < vLadoB), no hay contorno y el muro hecho de varias piezas sale de una pieza
+        vec4 dL = vec4(c.x - (vCaja.x - vCaja.z), (vCaja.x + vCaja.z) - c.x, c.z - (vCaja.y - vCaja.w), (vCaja.y + vCaja.w) - c.z);
+        dL /= vec4(mx, mx, mz, mz);                                // en píxeles
+        vec4 sigue = step(vLadoA, vec4(uCorte)) * step(vec4(uCorte), vLadoB);
+        dL += sigue * 1e4;
+        float borde = clamp(1.5 - min(min(dL.x, dL.y), min(dL.z, dL.w)), 0.0, 1.0);
+        vec3 col = mix(uRelleno, uTrama, trama * 0.75);
         col = mix(col, uBorde, borde);
         gl_FragColor = vec4(col, 1.0);
         #include <tonemapping_fragment>

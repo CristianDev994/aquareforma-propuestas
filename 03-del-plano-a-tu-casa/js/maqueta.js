@@ -17,17 +17,22 @@
    ?etapa=0..1 o ?modo=plano|terminado y ?ficha=<id> (los atiende main.js) · ?t=<s> congela el tiempo
    (con ?t=8 la intro ya ha terminado y el agua queda quieta) · ?calidad=baja|media|alta|ultra o
    ?nivel=0..3 · ?hora=dia|tarde|anochecer · ?tono=neutral|agx · ?exposicion=<n> · ?sol=<factor> ·
-   ?ibl=<factor> · ?debug (expone AQF.maqueta3d).
+   ?ibl=<factor> · ?vista=x,y,z,ox,oy,oz (cámara fija) · ?debug (expone AQF.maqueta3d).
+
+   Materiales PBR con biseles, vidrio con interiores trazados y tapas de sección: js/maqueta-materiales.js.
+   Agua de la piscina (trazado analítico del vaso, cáusticas, reflejo plano): js/maqueta-agua.js.
 
    Todo el código es propio. Técnicas publicadas que se reimplementan (con su cita junto al código):
-   distancia con signo a un rectángulo, cáusticas por bordes de celdas de Worley, emulación de
-   interpolación sin perspectiva y aproximaciones de tono de three.js (MIT) portadas a JavaScript. */
+   distancia con signo a un rectángulo, emulación de interpolación sin perspectiva y aproximaciones de
+   tono de three.js (MIT) portadas a JavaScript. */
 (function () {
   'use strict';
 
   const stage = document.querySelector('.stage');
   const canvas = document.getElementById('maqueta');
   const BUSCA = new URLSearchParams(location.search);
+  // Los módulos de materiales y agua van junto a este script (document.currentScript solo vale ahora)
+  const BASE = (document.currentScript && document.currentScript.src) || new URL('js/maqueta.js', location.href).href;
   const avisar = (estado) => { const A = window.AQF3D; if (A && A.senalarListo) A.senalarListo('p3', estado); };
 
   function hayWebGL2() {
@@ -68,8 +73,9 @@
   if ('requestIdleCallback' in window) requestIdleCallback(arrancar, { timeout: 900 }); else setTimeout(arrancar, 120);
 
   async function iniciar() {
-    const [THREE, N, BGU] = await Promise.all([
-      import('three'), import('aqf3d'), import('three/addons/utils/BufferGeometryUtils.js')
+    const [THREE, N, BGU, MAT, AGUA] = await Promise.all([
+      import('three'), import('aqf3d'), import('three/addons/utils/BufferGeometryUtils.js'),
+      import(new URL('maqueta-materiales.js', BASE).href), import(new URL('maqueta-agua.js', BASE).href)
     ]);
     const cal = N.detectarCalidad();
     if (cal.nivel === 0) { respaldo('nivel 0'); return; }
@@ -89,20 +95,23 @@
     // Cielos CC0 de assets/3d/hdri (Poly Haven). azimut: hacia dónde se gira el sol (grados, convenio
     // atan2(z, x) de three): 137° lo deja delante a la izquierda, como en la maqueta original.
     const HORAS = {
-      dia: { id: 'kloofendal_48d_partly_cloudy_puresky', azimut: 137 },
-      tarde: { id: 'kloppenheim_06_puresky', azimut: 140, solVelado: 7 },
-      anochecer: { id: 'qwantani_dusk_2_puresky', azimut: 140, solVelado: 3.5 }
+      dia: { id: 'kloofendal_48d_partly_cloudy_puresky', azimut: 137, exposicion: 0.46 },
+      tarde: { id: 'kloppenheim_06_puresky', azimut: 140, solVelado: 7, exposicion: 0.54 },
+      anochecer: { id: 'qwantani_dusk_2_puresky', azimut: 140, solVelado: 3.5, exposicion: 0.62 }
     };
     const horaId = HORAS[N.param('hora', 'dia')] ? N.param('hora', 'dia') : 'dia';
     const hora = HORAS[horaId];
     const TONOS_OK = ['neutral', 'agx'];
     const tono = TONOS_OK.includes(N.param('tono', '')) ? N.param('tono', '') : 'neutral';
-    const exposicion = N.param('exposicion', tono === 'agx' ? 0.62 : 0.46);
+    // Exposición por hora (con menos sol se abre más, como haría un fotógrafo); AgX pide algo más
+    const exposicion = N.param('exposicion', hora.exposicion * (tono === 'agx' ? 1.35 : 1));
     // Sol y cielo: el HDR es un día limpio (sombra ≈ 1/5 de la luz); con calima el cielo rellena más
     // (≈ 1/3), que es como se ven las fachadas blancas de la costa en verano
     const factorSol = N.param('sol', 1.9);
     const factorIbl = N.param('ibl', 1.5);
     const conPost = nivel >= 2;
+    // ?vista=x,y,z,ox,oy,oz: cámara fija en (x, y, z) mirando a (ox, oy, oz), para revisar detalles en capturas
+    const VISTA = (() => { const v = (BUSCA.get('vista') || '').split(',').map(Number); return v.length === 6 && v.every(Number.isFinite) ? v : null; })();
 
     /* ───────── Renderer, escena, cámara ───────── */
     const renderer = new THREE.WebGLRenderer({ canvas, antialias: !conPost, alpha: false, stencil: false, powerPreference: 'high-performance' });
@@ -121,38 +130,15 @@
     const capa = new THREE.Scene();      // capa del plano (se dibuja encima, ver cabecera)
     const camera = new THREE.PerspectiveCamera(28, 1, 0.5, 4000);
 
-    /* ───────── Texturas procedurales (canvas, generador de Lehmer propio) ───────── */
-    const maxAniso = Math.min(8, renderer.capabilities.getMaxAnisotropy());
-    function canvasTex(size, draw) {
-      const c = document.createElement('canvas'); c.width = c.height = size;
-      draw(c.getContext('2d'), size);
-      const t = new THREE.CanvasTexture(c);
-      t.wrapS = t.wrapT = THREE.RepeatWrapping; t.colorSpace = THREE.SRGBColorSpace; t.anisotropy = maxAniso;
-      return t;
-    }
-    let seed = 7; const rnd = () => ((seed = (seed * 16807) % 2147483647) / 2147483647);
-    const texSolado = canvasTex(512, (g, s) => { // 4 × 4 baldosas de 60 cm
-      g.fillStyle = '#cfcac0'; g.fillRect(0, 0, s, s);
-      const n = 4, w = s / n;
-      for (let i = 0; i < n; i++) for (let j = 0; j < n; j++) { const v = 230 + rnd() * 9; g.fillStyle = `rgb(${v},${v - 3},${v - 8})`; g.fillRect(i * w + 2, j * w + 2, w - 4, w - 4); }
-    });
-    const texGresite = canvasTex(256, (g, s) => { // teselas de 2,5 cm
-      g.fillStyle = '#d6eef2'; g.fillRect(0, 0, s, s);
-      const n = 16, w = s / n;
-      for (let i = 0; i < n; i++) for (let j = 0; j < n; j++) { const k = rnd(); g.fillStyle = k < 0.33 ? '#3aa9c6' : k < 0.66 ? '#4cb8d1' : '#2f97b8'; g.fillRect(i * w + 1, j * w + 1, w - 2, w - 2); }
-    });
-    const texCesped = canvasTex(256, (g, s) => { // en gris: el color lo pone el material (tierra → césped)
-      g.fillStyle = '#e6e6e6'; g.fillRect(0, 0, s, s);
-      for (let i = 0; i < 2600; i++) { const k = rnd(); g.fillStyle = k < 0.5 ? 'rgba(150,150,150,.5)' : 'rgba(255,255,255,.6)'; g.fillRect(rnd() * s, rnd() * s, 1.5, 3); }
-    });
-
     /* ───────── Construcción procedural de la casa (la misma de la versión entregada) ───────── */
-    const GEO = {}; const EDGES = []; const PROXY = [];
+    // Cada caja se apunta (material y extremos) y su versión recta da las aristas del plano y el proxy de
+    // profundidad; la geometría que se ve se hace después, con biseles en las aristas exteriores.
+    const GEO = {}; const EDGES = []; const PROXY = []; const CAJAS = []; const VANOS = [];
     const add = (k, g) => (GEO[k] ||= []).push(g);
     function box(k, sx, sy, sz, x, y, z, o = {}) {
       const g = new THREE.BoxGeometry(sx, sy, sz);
       g.translate(x, y + sy / 2, z);
-      add(k, g);
+      CAJAS.push({ k, min: [x - sx / 2, y, z - sz / 2], max: [x + sx / 2, y + sy, z + sz / 2] });
       if (o.edges !== false) EDGES.push(new THREE.EdgesGeometry(g, 25));
       if (o.proxy !== false) PROXY.push(g);
       return g;
@@ -169,10 +155,11 @@
         pieza(cur, b0, base, base + h);
         pieza(b0, b1, base, base + h0);
         pieza(b0, b1, base + h1, base + h);
-        // vidrio + montante
+        // vidrio (con el interior trazado detrás) + montante
         const w = b1 - b0, hy = h1 - h0, mid = (b0 + b1) / 2;
-        if (eje === 'x') box('vidrio', w, hy, 0.04, mid, base + h0, c, { edges: false });
-        else box('vidrio', 0.04, hy, w, c, base + h0, mid, { edges: false });
+        VANOS.push({ eje, c, a0: b0, a1: b1, y0: base + h0, y1: base + h1 });
+        if (eje === 'x') box('ventana', w, hy, 0.04, mid, base + h0, c, { edges: false });
+        else box('ventana', 0.04, hy, w, c, base + h0, mid, { edges: false });
         const parts = w > 2.4 ? 3 : w > 1.4 ? 2 : 1;
         for (let i = 1; i < parts; i++) {
           const p = b0 + (w * i) / parts;
@@ -186,8 +173,8 @@
     }
     function barandilla(x0, z0, x1, z1, y) { // vidrio sin perfiles
       const len = Math.hypot(x1 - x0, z1 - z0);
-      if (Math.abs(z1 - z0) < 0.01) box('vidrio', len, 1.0, 0.03, (x0 + x1) / 2, y, z0, { proxy: false });
-      else box('vidrio', 0.03, 1.0, len, x0, y, (z0 + z1) / 2, { proxy: false });
+      if (Math.abs(z1 - z0) < 0.01) box('cristal', len, 1.0, 0.03, (x0 + x1) / 2, y, z0, { proxy: false });
+      else box('cristal', 0.03, 1.0, len, x0, y, (z0 + z1) / 2, { proxy: false });
     }
 
     const T = 0.25, H1 = 3.2, S = 0.3, L1 = H1 + S, H2 = 3.0, L2 = L1 + H2;
@@ -202,11 +189,17 @@
     box('blanco', 6.5, S, 2.5, -5.75, H1, 1.75);             // porche / balcón
     box('blanco', 0.22, H1, 0.22, -8.8, 0, 2.85);
     box('blanco', 0.22, H1, 0.22, -2.7, 0, 2.85);
-    // Interior visible a través del vidrio
-    box('interior', 2.6, 0.9, 0.9, -0.3, 0.12, -2.3, { edges: false, proxy: false });
-    box('perfil', 2.7, 0.05, 1.0, -0.3, 1.02, -2.3, { edges: false, proxy: false });
-    box('interior', 2.6, 0.42, 0.9, -6.8, 0.12, -2.7, { edges: false, proxy: false });
-    box('interior', 2.6, 0.45, 0.2, -6.8, 0.54, -3.05, { edges: false, proxy: false });
+    // Muebles de bulto: se ven por los huecos mientras no hay vidrio; después los traza el propio vidrio
+    // (MUEBLES, con su color) junto con las estancias
+    const MUEBLES = [];
+    const mueble = (k, color, sx, sy, sz, x, y, z) => {
+      box(k, sx, sy, sz, x, y, z, { edges: false, proxy: false });
+      MUEBLES.push({ min: CAJAS[CAJAS.length - 1].min, max: CAJAS[CAJAS.length - 1].max, color });
+    };
+    mueble('interior', '#cbc4b8', 2.6, 0.9, 0.9, -0.3, 0.12, -2.3);      // isla de cocina
+    mueble('encimera', '#2b3034', 2.7, 0.05, 1.0, -0.3, 1.02, -2.3);
+    mueble('interior', '#a89e90', 2.6, 0.42, 0.9, -6.8, 0.12, -2.7);     // sofá
+    mueble('interior', '#a89e90', 2.6, 0.45, 0.2, -6.8, 0.54, -3.05);
     // Planta primera
     muro('x', -1.2 - T / 2, -9, -2, L1, H2, T, [[-8.3, -6.1, 0, 2.5], [-5.3, -2.8, 0.9, 2.4]]);
     muro('x', -7 + T / 2, -9, -2, L1, H2, T, [[-6, -4, 1.1, 2.3]]);
@@ -217,6 +210,9 @@
     box('blanco', 7.2, 0.3, 0.15, -5.5, PT, -1.175); box('blanco', 7.2, 0.3, 0.15, -5.5, PT, -7.025);
     box('blanco', 0.15, 0.3, 5.7, -9.025, PT, -4.1); box('blanco', 0.15, 0.3, 5.7, -1.975, PT, -4.1);
     box('blanco', 0.9, 0.62, 0.38, -4.2, PT, -5.6); box('blanco', 0.9, 0.62, 0.38, -5.4, PT, -5.6); // máquinas de clima
+    // Dormitorio de la planta primera (cama y cabecero)
+    mueble('interior', '#dcd6cc', 1.6, 0.45, 2.0, -7.0, L1, -5.75);
+    mueble('interior', '#8a735c', 1.8, 1.1, 0.08, -7.0, L1, -6.71);
     // Barandillas de vidrio
     barandilla(-2, 0.5, 3, 0.5, L1); barandilla(3, -5.5, 3, 0.5, L1);
     barandilla(-9, 3.0, -2.5, 3.0, L1); barandilla(-9, 0.5, -9, 3.0, L1); barandilla(-2.5, 0.5, -2.5, 3.0, L1);
@@ -234,10 +230,12 @@
     {
       const fl = new THREE.BoxGeometry(Math.hypot(8, D1 - D0), 0.2, 4.0);
       fl.rotateZ(-Math.atan2(D1 - D0, 8)); fl.translate(PCX, -(D0 + D1) / 2 - 0.1, PCZ);
-      add('gresite', fl); EDGES.push(new THREE.EdgesGeometry(fl, 25));
+      EDGES.push(new THREE.EdgesGeometry(fl, 25));
+      const flN = fl.toNonIndexed(); flN.deleteAttribute('uv'); add('gresite', flN);
     }
-    box('coronacion', 8.7, 0.06, 0.35, PCX, 0, PZ0 - 0.175); box('coronacion', 8.7, 0.06, 0.35, PCX, 0, PZ1 + 0.175);
-    box('coronacion', 0.35, 0.06, 4.0, PX0 - 0.175, 0, PCZ); box('coronacion', 0.35, 0.06, 4.0, PX1 + 0.175, 0, PCZ);
+    const VU = 0.03;   // vuelo de la coronación sobre el vaso
+    box('coronacion', 8.7, 0.06, 0.35 + VU, PCX, 0, PZ0 - 0.175 + VU / 2); box('coronacion', 8.7, 0.06, 0.35 + VU, PCX, 0, PZ1 + 0.175 - VU / 2);
+    box('coronacion', 0.35 + VU, 0.06, 4.0 - 2 * VU, PX0 - 0.175 + VU / 2, 0, PCZ); box('coronacion', 0.35 + VU, 0.06, 4.0 - 2 * VU, PX1 + 0.175 - VU / 2, 0, PCZ);
     // Solado exterior alrededor de la piscina (y bajo el porche)
     const DX0 = -9, DX1 = 5.5, DZ0 = 0.5, DZ1 = 9.0, CX0 = PX0 - 0.35, CX1 = PX1 + 0.35, CZ0 = PZ0 - 0.35, CZ1 = PZ1 + 0.35;
     box('solado', DX1 - DX0, 0.17, CZ0 - DZ0, (DX0 + DX1) / 2, -0.15, (DZ0 + CZ0) / 2);
@@ -253,50 +251,88 @@
     box('cesped', 8.4, 0.04, 5.4, 8.8, 0, -4.7, { proxy: false });
     box('blanco', 26.4, 1.4, 0.2, 0, 0, -9.1); box('blanco', 0.2, 1.4, 18, -13.1, 0, 0); box('blanco', 0.2, 1.4, 18, 13.1, 0, 0);
 
-    /* ───────── Materiales (albedos realistas para luz física: el blanco de revoco, ≈ 0,8) ───────── */
+    /* ───────── Materiales PBR (js/maqueta-materiales.js) ───────── */
     const clip = new THREE.Plane(new V3(0, -1, 0), -10);   // nivel de obra: lo de encima no se dibuja
-    const std = (o) => new THREE.MeshStandardMaterial(Object.assign({ roughness: 0.9, metalness: 0, clippingPlanes: [clip], clipShadows: true }, o));
-    const COL = { gris: C('#9aa1a3'), blanco: C('#e6e6e2'), grisSol: C('#9ea4a5'), solado: C('#ebe6dd'),
-      coronacion: C('#ece8df'), gresite: C('#ffffff'), tierra: C('#a8946f'), cesped: C('#86a866') };
-    const M = {
-      blanco: std({ color: COL.gris.clone(), side: THREE.DoubleSide, roughness: 0.92 }),
-      vidrio: std({ color: '#a9cfd8', roughness: 0.05, transparent: true, opacity: 0, depthWrite: false, envMapIntensity: 1.2 }),
-      perfil: std({ color: '#2c3439', roughness: 0.42, metalness: 0.45 }),
-      solado: std({ color: COL.grisSol.clone(), map: texSolado, roughness: 0.78 }),
-      coronacion: std({ color: COL.grisSol.clone(), roughness: 0.62 }),
-      gresite: std({ color: COL.gris.clone(), map: texGresite, roughness: 0.3, side: THREE.DoubleSide }),
-      madera: std({ color: '#9c7650', roughness: 0.7 }),
-      interior: std({ color: '#cbc4b8' }),
-      suelo: std({ color: '#b89a76', roughness: 0.6 }),
-      cesped: std({ color: COL.tierra.clone(), map: texCesped, roughness: 1 })
-    };
+    // Colores de cada fase; el de acabado multiplica a la textura (obra gris → revoco blanco, etc.)
+    const COL = { gris: C('#9aa1a3'), blanco: C('#e6e6e2'), grisSol: C('#9ea4a5'), solado: C('#d4d0c8'), coronacion: C('#e2dccf') };
+    const M = MAT.crearMateriales({
+      clip, pisc: { PX0, PX1, PZ0, PZ1, D0, D1 }, muebles: MUEBLES, vanos: VANOS,
+      salas: [{ min: [-9 + T, 0.12, -7 + T], max: [3 - T, H1, 0.5 - T] }, { min: [-9 + T, L1, -7 + T], max: [-2 - T, L2, -1.2 - T] }],
+      sombras: [{ min: [-9, H1, 0.5], max: [-2.5, L1, 3.0] }],   // el porche: tapa el sol a las ventanas de abajo
+      solado: { x0: CX0, z0: CZ0 }
+    });
+    M.encimera = M.perfil;
+    M.gresite.color.copy(COL.gris);
 
-    function worldUV(g, s) {
-      const p = g.attributes.position, n = g.attributes.normal, uv = g.attributes.uv;
-      for (let i = 0; i < p.count; i++) {
-        const nx = Math.abs(n.getX(i)), ny = Math.abs(n.getY(i));
-        let u, v;
-        if (ny > 0.5) { u = p.getX(i); v = p.getZ(i); } else if (nx > 0.5) { u = p.getZ(i); v = p.getY(i); } else { u = p.getX(i); v = p.getY(i); }
-        uv.setXY(i, u / s, v / s);
-      }
-      uv.needsUpdate = true;
+    // Biseles de 1-1,5 cm solo en las aristas exteriores (ver maqueta-materiales.js)
+    const RADIO = { blanco: 0.015, coronacion: 0.012, solado: 0.008, madera: 0.012, interior: 0.01 };
+    const bloqueadores = CAJAS.filter((c) => !['ventana', 'cristal', 'perfil', 'encimera'].includes(c.k));
+    const enTerreno = (p) => p[1] < 0 && !(p[0] > PX0 && p[0] < PX1 && p[2] > PZ0 && p[2] < PZ1);
+    for (const c of CAJAS) {
+      const r = RADIO[c.k] || 0;
+      add(c.k, MAT.cajaBiselada(c, r, r ? MAT.aristasExteriores(c, bloqueadores, { r, suelo: enTerreno }) : null));
     }
 
-    // Capas: 0 escena · 1 proxy entero (sin recortar) · 2 lo que tapa líneas, recortado como la obra
+    // Capas: 0 escena · 1 proxy entero (sin recortar) · 2 lo que tapa líneas, recortado como la obra ·
+    // 3 tapas de sección (también tapan líneas)
     const casa = new THREE.Group(); scene.add(casa);
-    const solids = [];
+    const solids = [], mallas = {};
     for (const k in GEO) {
-      const g = BGU.mergeGeometries(GEO[k], false);
-      if (k === 'solado') worldUV(g, 2.4); else if (k === 'gresite') worldUV(g, 0.4); else if (k === 'cesped') worldUV(g, 1.6);
-      const m = new THREE.Mesh(g, M[k]);
-      m.castShadow = !['vidrio', 'solado', 'cesped', 'suelo'].includes(k);
-      m.receiveShadow = k !== 'vidrio';
-      if (k !== 'vidrio') m.layers.enable(2);
-      casa.add(m);
+      const m = new THREE.Mesh(BGU.mergeGeometries(GEO[k], false), M[k]);
+      m.castShadow = !['ventana', 'cristal', 'solado', 'cesped', 'suelo'].includes(k);
+      m.receiveShadow = k !== 'cristal';
+      if (k !== 'cristal' && k !== 'ventana') m.layers.enable(2);
+      casa.add(m); mallas[k] = m;
       if (k === 'blanco') solids.push(m);
     }
     const proxy = new THREE.Mesh(BGU.mergeGeometries(PROXY, false), new THREE.MeshBasicMaterial());
     proxy.layers.set(1); casa.add(proxy);
+
+    /* Tapas de sección: las cajas rectas de muros, forjados y vaso con su planta (aCaja: centro y semilados
+       en x, z), sus alturas (aAltura) y, por cada lado de la planta (−x, +x, −z, +z), entre qué alturas
+       sigue otra pieza al otro lado (aLadoA, aLadoB): ahí el contorno no se dibuja y la sección de un muro
+       hecho de varias piezas sale de una pieza. */
+    const corte = (() => {
+      const cortables = CAJAS.filter((c) => c.k === 'blanco' || c.k === 'gresite');
+      const cubre = (p, yo0, yo1, propia) => {   // [y0, y1] de la pieza que hay en p (en planta) con más solape
+        let mejor = null, sol = 0;
+        for (const o of cortables) {
+          if (o === propia || p[0] <= o.min[0] || p[0] >= o.max[0] || p[2] <= o.min[2] || p[2] >= o.max[2]) continue;
+          const a = Math.max(yo0, o.min[1]), b = Math.min(yo1, o.max[1]);
+          if (b - a > sol) { sol = b - a; mejor = [a, b]; }
+        }
+        return mejor;
+      };
+      const gs = cortables.map((c) => {
+        const s3 = [0, 1, 2].map((i) => c.max[i] - c.min[i]), m3 = [0, 1, 2].map((i) => (c.max[i] + c.min[i]) / 2);
+        const lado = [[0, -1], [0, 1], [2, -1], [2, 1]].map(([a, sg]) => {
+          const b = 2 - a; let lo = -1e3, hi = 1e3;
+          for (const f of [0.15, 0.5, 0.85]) {
+            const p = [0, 0, 0];
+            p[a] = sg > 0 ? c.max[a] + 0.01 : c.min[a] - 0.01; p[b] = c.min[b] + f * s3[b];
+            const r = cubre(p, c.min[1], c.max[1], c);
+            if (!r) { lo = 1e3; hi = -1e3; break; }
+            lo = Math.max(lo, r[0]); hi = Math.min(hi, r[1]);
+          }
+          return [lo, hi];
+        });
+        const g = new THREE.BoxGeometry(s3[0], s3[1], s3[2]).translate(m3[0], m3[1], m3[2]);
+        g.deleteAttribute('uv'); g.deleteAttribute('normal');
+        const n = g.attributes.position.count;
+        const at = { aCaja: [m3[0], m3[2], s3[0] / 2, s3[2] / 2], aAltura: [c.min[1], c.max[1]],
+          aLadoA: lado.map((l) => l[0]), aLadoB: lado.map((l) => l[1]) };
+        for (const k in at) {
+          const v = at[k], arr = new Float32Array(n * v.length);
+          for (let i = 0; i < n; i++) arr.set(v, i * v.length);
+          g.setAttribute(k, new THREE.BufferAttribute(arr, v.length));
+        }
+        return g;
+      });
+      const m = new THREE.Mesh(BGU.mergeGeometries(gs, false), M.corte);
+      m.layers.enable(3); m.visible = false;
+      return m;
+    })();
+    casa.add(corte);
 
     /* ───────── Profundidad del proxy (para saber qué líneas quedan ocultas) ───────── */
     const proxyRT = new THREE.WebGLRenderTarget(1, 1, {
@@ -548,47 +584,14 @@
     // ya «des-revelado» (inverso del tono), para que la tierra lejana llegue al color del cielo de fondo.
     scene.fog = new THREE.Fog(0xdde8ea, 60, 220);
 
-    /* ───────── Agua: superficie PBR (reflejo del entorno, sol, Fresnel con ior 1,333) ─────────
-       Color por profundidad (Beer-Lambert aproximado de la zona somera a la honda), olas propias y
-       cáusticas por bordes de celdas de Worley (F2 − F1) deformadas con ruido de gradiente: técnica
-       conocida («Worley caustics»), implementación propia con el ruido celular del núcleo. La etapa 2
-       sustituye esto por el trazado analítico del vaso. */
-    const uAgua = { uTiempo: { value: 0 }, uCaus: { value: 1 } };
-    const GLSL_AGUA = N.glsl('celular', 'ruidoGradiente') + `
-      vec2 ola(vec2 q, vec2 d, float k, float w, float a, float t) { return d * (a * k * cos(dot(q, d) * k - w * t)); }
-      vec3 normalAgua(vec2 q, float t) {
-        vec2 g = ola(q, vec2(0.96, 0.28), 2.6, 1.6, 0.010, t) + ola(q, vec2(-0.45, 0.89), 3.7, 1.9, 0.008, t)
-               + ola(q, vec2(0.62, -0.78), 5.3, 2.4, 0.005, t) + ola(q, vec2(-0.86, -0.51), 8.9, 3.1, 0.003, t);
-        vec3 r = vec3(q * 2.2, t * 0.35); const float e = 0.11;
-        float n0 = ruidoGradiente(r);
-        g += vec2(ruidoGradiente(r + vec3(e, 0.0, 0.0)) - n0, ruidoGradiente(r + vec3(0.0, e, 0.0)) - n0) * (2.2 / e) * 0.010;
-        return normalize(vec3(-g.x, 1.0, -g.y));
-      }
-      float causticas(vec2 p, float t) {
-        vec2 w = vec2(ruidoGradiente(vec3(p * 0.7, t * 0.22)), ruidoGradiente(vec3(p * 0.7 + 19.1, t * 0.22)));
-        vec3 a = celular(p * 1.9 + w * 0.55 + vec2(0.11, -0.07) * t);
-        vec3 b = celular(p * 2.7 - w * 0.45 + vec2(-0.08, 0.10) * t + 7.3);
-        float ea = 1.0 - smoothstep(0.0, 0.20, a.y - a.x), eb = 1.0 - smoothstep(0.0, 0.16, b.y - b.x);
-        return ea * ea * 0.7 + eb * eb * 0.5;
-      }
-      vec3 colorAgua(vec3 p) {
-        float k = clamp((p.x - (${PX0.toFixed(2)})) / ${(PX1 - PX0).toFixed(2)}, 0.0, 1.0);   // 0 somera → 1 honda
-        vec3 c = mix(vec3(0.045, 0.43, 0.56), vec3(0.012, 0.20, 0.36), k);
-        return c + vec3(0.10, 0.20, 0.20) * causticas(p.xz, uTiempo) * uCaus * mix(1.0, 0.6, k);
-      }`;
-    const matAgua = new THREE.MeshPhysicalMaterial({ color: '#ffffff', roughness: 0.045, metalness: 0, ior: 1.333, transparent: true, opacity: 0 });
-    matAgua.onBeforeCompile = (sh) => {
-      Object.assign(sh.uniforms, uAgua);
-      sh.vertexShader = 'varying vec3 vAqfP;\n' + sh.vertexShader.replace('#include <project_vertex>',
-        '#include <project_vertex>\n  vAqfP = (modelMatrix * vec4(transformed, 1.0)).xyz;');
-      sh.fragmentShader = 'varying vec3 vAqfP;\nuniform float uTiempo, uCaus;\n' + GLSL_AGUA + '\n' + sh.fragmentShader
-        .replace('#include <map_fragment>', '#include <map_fragment>\n  diffuseColor.rgb *= colorAgua(vAqfP);')
-        .replace('#include <normal_fragment_maps>', '#include <normal_fragment_maps>\n  normal = normalize((viewMatrix * vec4(normalAgua(vAqfP.xz, uTiempo), 0.0)).xyz);');
-    };
-    const water = new THREE.Mesh(new THREE.PlaneGeometry(8, 4).rotateX(-Math.PI / 2), matAgua);
-    water.position.set(PCX, -D1, PCZ); water.visible = false; water.renderOrder = 2; water.receiveShadow = true;
-    water.layers.enable(2);
+    /* ───────── Agua de la piscina (js/maqueta-agua.js): traza el vaso, el gresite y las cáusticas ───────── */
+    const lamina = AGUA.crearAgua({ pisc: { PX0, PX1, PZ0, PZ1, D0, D1 }, coronacionY: 0.06, vuelo: VU, gresite: M.texturas.gresite.col, U: M.U });
+    const water = lamina.mesh;
+    water.visible = false; water.layers.enable(2);
     casa.add(water);
+    // Reflejo plano de la casa en el agua: solo en escritorio de nivel alto (un render más, a media resolución)
+    const reflejo = nivel >= 3 && !movil ? AGUA.crearReflejo({ escala: 0.5 }) : null;
+    let reflejoOn = !!reflejo, claveReflejo = '';
 
     /* ───────── Retícula del plano (perspectiva), con huecos bajo la piscina ───────── */
     const gridMat = matCapa({
@@ -688,6 +691,8 @@
     // Sol en una dirección dada y cámara de sombras ajustada a la parcela vista desde el sol
     function orientarLuz(dir) {
       sun.position.copy(dir).normalize().multiplyScalar(70);
+      M.U.uSolDir.value.copy(dir).normalize();
+      M.U.uSolCol.value.set(sun.color.r, sun.color.g, sun.color.b).multiplyScalar(sun.intensity);
       sun.target.position.set(0, 0, 0);
       sun.updateMatrixWorld(); sun.target.updateMatrixWorld();
       sun.shadow.updateMatrices(sun);
@@ -740,6 +745,8 @@
       }
       const alb = [0.35, 0.3, 0.23], c = [colorSol.r, colorSol.g, colorSol.b];   // media de albedoTerreno()
       const Lg = alb.map((a, i) => (a * (E[i] + eSol * c[i])) / PI);
+      M.U.uIrrCielo.value.set(E[0], E[1], E[2]).multiplyScalar(factorIbl);
+      M.U.uExterior.value.set(Lg[0] + E[0] * 0.1, Lg[1] + E[1] * 0.1, Lg[2] + E[2] * 0.1).multiplyScalar(factorIbl);
       const nuevo = new Uint16Array(data);
       for (let y = Math.floor(h / 2); y < h; y++) {
         const el = (0.5 - (y + 0.5) / h) * 180;   // grados (negativos)
@@ -755,8 +762,10 @@
     }
     function pmremDe({ nuevo, w, h }) {
       const tex = new THREE.DataTexture(nuevo, w, h, THREE.RGBAFormat, THREE.HalfFloatType);
+      // flipY como el HDR original (HDRLoader): las filas van del cénit al nadir. Sin él, el entorno quedaba
+      // del revés (el suelo arriba y el cielo abajo) y la luz de relleno salía parda.
       Object.assign(tex, { mapping: THREE.EquirectangularReflectionMapping, colorSpace: THREE.LinearSRGBColorSpace,
-        minFilter: THREE.LinearFilter, magFilter: THREE.LinearFilter, generateMipmaps: false, needsUpdate: true });
+        minFilter: THREE.LinearFilter, magFilter: THREE.LinearFilter, generateMipmaps: false, flipY: true, needsUpdate: true });
       const pm = new THREE.PMREMGenerator(renderer);
       const rt = pm.fromEquirectangular(tex);
       pm.dispose(); tex.dispose();
@@ -798,6 +807,11 @@
     }
     const lin = (c) => (c <= 0.04045 ? c / 12.92 : Math.pow((c + 0.055) / 1.055, 2.4));
     const PLANO_LIN = [10, 61, 92].map((x) => lin(x / 255));
+    // Tapas de sección con los colores del plano (fondo azul, trama cian y contorno claro), exactos tras el tono
+    for (const [u, hex] of [['uRelleno', '#0c4466'], ['uTrama', '#3fc3d3'], ['uBorde', '#e9fbfc']]) {
+      const c = C(hex), L = desrevelar([c.r, c.g, c.b]);
+      M.corte.uniforms[u].value.setRGB(L[0], L[1], L[2], THREE.LinearSRGBColorSpace);
+    }
     let horizonte = null;   // 256 colores (lineales) del horizonte del JPG, a +2..+5°
     function leerHorizonte(img) {
       try {
@@ -857,6 +871,7 @@
     function tamBuffers() {
       const b = renderer.getDrawingBufferSize(new THREE.Vector2());
       proxyRT.setSize(b.x, b.y);
+      if (reflejo) { reflejo.setSize(b.x, b.y); claveReflejo = ''; }
       U.uRes.value.copy(b);
       fondoMat.uniforms.uTam.value.copy(b);
       fondoMat.uniforms.uDpr.value = b.x / W;
@@ -931,15 +946,23 @@
       M.blanco.color.lerpColors(COL.gris, COL.blanco, sm(0.45, 0.74, t));
       M.solado.color.lerpColors(COL.grisSol, COL.solado, sm(0.4, 0.68, t));
       M.coronacion.color.lerpColors(COL.grisSol, COL.coronacion, sm(0.4, 0.68, t));
-      M.gresite.color.lerpColors(COL.gris, COL.gresite, sm(0.42, 0.62, t));
-      M.vidrio.opacity = 0.42 * sm(0.55, 0.78, t);
-      M.vidrio.visible = M.vidrio.opacity > 0.002;
-      M.cesped.color.lerpColors(COL.tierra, COL.cesped, sm(0.76, 0.94, t));
-      const fill = sm(0.6, 0.84, t);
+      M.U.uObra.value = sm(0.42, 0.62, t);
+      const kVidrio = sm(0.55, 0.78, t);
+      M.ventana.opacity = M.cristal.opacity = kVidrio;
+      M.ventana.visible = M.cristal.visible = kVidrio > 0.002;
+      mallas.interior.visible = mallas.encimera.visible = t > 0.4;
+      M.U.uCesped.value = sm(0.76, 0.94, t);
+      // Tapas de sección mientras el nivel de obra corta algo (en coordenadas de la casa, que se estira en la intro)
+      corte.visible = buildH > -1.85 && buildH < L2 + S + 0.62 && casa.scale.y > 0.999;
+      M.corte.uniforms.uCorte.value = buildH;
+      // Agua: sube de 5 cm sobre lo más hondo a 12 cm bajo la coronación; mientras se llena, revuelta y con espuma
+      const fill = sm(0.6, 0.84, t), bulle = Math.sin(Math.PI * fill);
       water.visible = t > 0.6;
-      water.position.y = lerp(-D1 + 0.05, -0.12, fill);
-      matAgua.opacity = sm(0.6, 0.63, t) * 0.9;
-      uAgua.uTiempo.value = rm ? 7.3 : reloj.t;
+      water.position.y = lamina.u.uNivel.value = lerp(-D1 + 0.05, -0.12, fill);
+      lamina.u.uTurb.value = 0.9 * bulle;
+      lamina.u.uEspuma.value = 0.55 * bulle;
+      lamina.u.uChorro.value.w = 1.4 * bulle;
+      lamina.u.uTiempo.value = rm ? 7.3 : reloj.t;
       treeGroups.forEach((g) => {
         const k = easeOut(sm(0.78 + g.userData.i * 0.018, 0.92 + g.userData.i * 0.01, t));
         g.visible = k > 0.002; g.scale.setScalar(Math.max(0.002, k));
@@ -991,6 +1014,7 @@
       camera.position.set(Math.sin(thR) * Math.cos(phR), Math.sin(phR), Math.cos(thR) * Math.cos(phR)).multiplyScalar(dist).add(tgt);
       camera.lookAt(tgt);
       camera.setViewOffset(W, H, -(vx - 0.5) * W, -(vy - 0.5) * H, W, H);
+      if (VISTA) { camera.position.set(VISTA[0], VISTA[1], VISTA[2]); camera.lookAt(VISTA[3], VISTA[4], VISTA[5]); camera.setViewOffset(W, H, 0, 0, W, H); }
       camera.updateMatrixWorld();
       scene.fog.near = dist + 5; scene.fog.far = dist + 100;   // la parcela queda limpia; lo lejano, en calima
       colorNiebla(sky);
@@ -1077,11 +1101,29 @@
       renderer.autoClear = false;
       scene.overrideMaterial = matProxyEntero; camera.layers.set(1); renderer.render(scene, camera);
       scene.overrideMaterial = matProxyObra; camera.layers.set(2); renderer.render(scene, camera);
-      scene.overrideMaterial = null; camera.layers.set(0);
+      scene.overrideMaterial = null;
+      if (corte.visible) { camera.layers.set(3); renderer.render(scene, camera); }
+      camera.layers.set(0);
       renderer.setRenderTarget(null);
+    }
+    // Reflejo plano: solo se rehace si cambian la cámara, la obra o el tamaño (las olas solo deforman la lectura)
+    function pasoReflejo() {
+      if (!reflejo) return;
+      const on = reflejoOn && water.visible;
+      lamina.u.uReflejoA.value = on ? 1 : 0;
+      if (!on) return;
+      const e = camera.matrixWorld.elements, p = camera.projectionMatrix.elements;
+      const clave = e.map((x) => x.toFixed(4)).join() + p[8].toFixed(4) + p[9].toFixed(4) + tCur.toFixed(4) + sun.intensity;
+      if (clave === claveReflejo) return;
+      claveReflejo = clave;
+      const ok = reflejo.actualizar(renderer, scene, camera, lamina.u.uNivel.value, [water, fondo, lomas, corte], lamina.u.uReflejoMat.value);
+      lamina.u.uReflejo.value = reflejo.textura;
+      lamina.u.uReflejoA.value = ok ? 1 : 0;
     }
     function dibujar() {
       if (sombrasSucias) { renderer.shadowMap.needsUpdate = true; sombrasSucias = false; }
+      renderer.autoClear = true;
+      pasoReflejo();
       renderer.autoClear = true;
       if (post) post.render(reloj.dt); else renderer.render(scene, camera);
       pasoProxy();
@@ -1091,7 +1133,7 @@
 
     /* ───────── Bucle bajo demanda y gobernador ───────── */
     let raf = 0, visible = true, perdido = false, necesita = true, ultRender = 0, prevCompleto = false, parado = true;
-    let cieloListo = false, postListo = !conPost, avisadoListo = false, estables = 0;
+    let cieloListo = false, postListo = !conPost, texturasListas = false, avisadoListo = false, estables = 0;
     let nombreCielo = 'procedural';
     function pedir() {
       necesita = true;
@@ -1118,10 +1160,10 @@
         actualizarDom(est);
         ultRender = ahora;
         if (!avisadoListo) {
-          estables = !est.moviendo && cieloListo && postListo ? estables + 1 : 0;
+          estables = !est.moviendo && cieloListo && postListo && texturasListas ? estables + 1 : 0;
           if (estables >= 3) {
             avisadoListo = true;
-            avisar({ nivel, dpr: dprActual, tono, exposicion, cielo: nombreCielo, t: +tCur.toFixed(4), ficha: fichaId, post: !!post });
+            avisar({ nivel, dpr: dprActual, tono, exposicion, cielo: nombreCielo, t: +tCur.toFixed(4), ficha: fichaId, post: !!post, reflejo: !!reflejo });
           }
         }
       } else prevCompleto = false;
@@ -1141,7 +1183,7 @@
           sombrasSucias = true;
         },
         function bloom(r) { if (post) post.activar('bloom', !r); },
-        function agua(r) { uAgua.uCaus.value = r ? 0 : 1; }
+        function agua(r) { lamina.u.uCaus.value = r ? 0 : 1; reflejoOn = !!reflejo && !r; claveReflejo = ''; }
       ],
       alCambiar: (e) => { if (N.depurar) console.info('Maqueta 3D · gobernador', e); pedir(); }
     });
@@ -1217,13 +1259,13 @@
     postListo = true;
     {
       const paralelo = renderer.extensions.has('KHR_parallel_shader_compile');
-      const ocultos = [water, terreno, lomas, ...treeGroups].filter((o) => !o.visible);
+      const ocultos = [water, terreno, lomas, corte, mallas.interior, mallas.encimera, ...treeGroups].filter((o) => !o.visible);
       ocultos.forEach((o) => { o.visible = true; });
-      const vidrio = M.vidrio.visible; M.vidrio.visible = true;
+      const vidrio = M.ventana.visible; M.ventana.visible = M.cristal.visible = true;
       renderer.setRenderTarget(post ? post.composer.inputBuffer : null);   // la escena va al búfer lineal del composer
       const p1 = paralelo ? renderer.compileAsync(scene, camera) : (renderer.compile(scene, camera), null);
       renderer.setRenderTarget(null);
-      ocultos.forEach((o) => { o.visible = false; }); M.vidrio.visible = vidrio;
+      ocultos.forEach((o) => { o.visible = false; }); M.ventana.visible = M.cristal.visible = vidrio;
       const p2 = paralelo ? renderer.compileAsync(capa, camera) : (renderer.compile(capa, camera), null);
       await Promise.all([p1, p2].filter(Boolean).map((p) => p.catch(() => {})));
     }
@@ -1232,6 +1274,9 @@
     dibujar();
     stage.classList.add('is-3d');
     pedir();
+    // Texturas CC0 de los materiales (512 px, ≈ 1,1 MB), ya con el primer fotograma en pantalla
+    MAT.cargarTexturas(M, renderer).catch((e) => { if (N.depurar) console.info('Maqueta 3D: materiales sin texturas', e); })
+      .then(() => { texturasListas = true; claveReflejo = ''; pedir(); });
 
     // Cielo HDR (IBL, sol medido y fondo). Si falla, se quedan el entorno y el cielo de respaldo.
     pCielo.then((cielo) => {
@@ -1259,7 +1304,7 @@
 
     if (N.depurar) {
       AQF.maqueta3d = {
-        THREE, renderer, scene, capa, camera, cal, sun, gob, get post() { return post; },
+        THREE, renderer, scene, capa, camera, cal, sun, gob, M, lamina, corte, reflejo, get post() { return post; },
         info: () => ({ llamadas: renderer.info.render.calls, triangulos: renderer.info.render.triangles,
           programas: renderer.info.programs ? renderer.info.programs.length : 0, ...renderer.info.memory, dpr: dprActual, nivel })
       };
