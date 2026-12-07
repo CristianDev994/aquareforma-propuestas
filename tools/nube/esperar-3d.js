@@ -4,8 +4,9 @@
 // fuentes y a que acaben las transiciones y animaciones CSS finitas (tope de 4 s): con WebGL por
 // software los fotogramas son lentos y una transición de 0,3 s podía salir a medias en la captura.
 const limite = new Promise((r) => setTimeout(() => r('tiempo agotado (90 s)'), 90000));
-const listo = (window.AQF3D && window.AQF3D.listoPromesa)
-  || new Promise((r) => addEventListener('aqf3d:listo', (e) => r(e.detail), { once: true }));
+// Sin window.AQF3D (páginas sin assets/3d/importmap.js: la v1, las propuestas 2 y 4) no hay nada que esperar.
+const listo = !window.AQF3D ? Promise.resolve('sin 3D común') : (window.AQF3D.listoPromesa
+  || new Promise((r) => addEventListener('aqf3d:listo', (e) => r(e.detail), { once: true })));
 const resultado = await Promise.race([listo, limite]);
 await document.fonts.ready;
 const dosCuadros = () => new Promise((r) => requestAnimationFrame(() => requestAnimationFrame(r)));

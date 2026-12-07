@@ -7,8 +7,9 @@
 // window.AQF3D.fotogramas), espera a que avance 2; si no, 6 cuadros del navegador (tope de 60 s).
 // Usar --wait=3000 o más: con WebGL por software, cada fotograma tarda 1-2 s.
 const limite = new Promise((r) => setTimeout(() => r('tiempo agotado (90 s)'), 90000));
-const listo = (window.AQF3D && window.AQF3D.listoPromesa)
-  || new Promise((r) => addEventListener('aqf3d:listo', (e) => r(e.detail), { once: true }));
+// Sin window.AQF3D (páginas sin assets/3d/importmap.js: la v1, las propuestas 2 y 4) no hay nada que esperar.
+const listo = !window.AQF3D ? Promise.resolve('sin 3D común') : (window.AQF3D.listoPromesa
+  || new Promise((r) => addEventListener('aqf3d:listo', (e) => r(e.detail), { once: true })));
 const resultado = await Promise.race([listo, limite]);
 await document.fonts.ready;
 
