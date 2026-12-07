@@ -94,3 +94,9 @@ variación de tono, algo de rugosidad y transición a la tierra), las piedras de
 (piedra con textura, encajadas en el césped y con su sombra de contacto), el seto de lavanda hecho de esferas y
 las tumbonas de cajas. Hay recursos CC0 en el registro para casi todo (atlas de briznas y follaje, gazanias,
 macetas, mesa y sillas): úsalos en las etapas 2-4 antes de inventar geometría.
+
+**Respuesta del coordinador (petición del Inf en HalfFloat):** hecho en el núcleo. `crearPosproceso` sanea lo que entra
+al bloom (NaN → 0 y tope de 256 en las unidades de la escena; se cambia con `bloom: { tope }`) y el paso del tono
+convierte un píxel con Inf en blanco y uno con NaN en negro en vez de extenderlo. El tope de `opaque_fragment` de
+`render.js` ya no hace falta para evitar la pantalla negra; quitarlo o dejarlo es decisión de P5 (a 64 también
+recorta los destellos del sol en la imagen, no solo en el bloom).

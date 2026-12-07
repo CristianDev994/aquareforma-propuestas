@@ -427,6 +427,7 @@ export async function cargarRuidoAzul(renderer) {
 const FRAG_TONO = `#include <tonemapping_pars_fragment>
 void mainImage(const in vec4 inputColor, const in vec2 uv, const in float depth, out vec4 outputColor) {
   vec3 c = inputColor.rgb;
+  c = any(isnan(c)) ? vec3(0.0) : min(c, vec3(60000.0));   // un píxel con Inf o NaN no ensucia la imagen
 #ifdef FONDO_DIRECTO
   if (depth < 1.0) c = TONO(c);
 #else
@@ -437,11 +438,23 @@ void mainImage(const in vec4 inputColor, const in vec2 uv, const in float depth,
 #endif
   outputColor = vec4(c, inputColor.a);
 }`;
+/* El bloom lee la escena saneada (ver crearPosproceso): se toca el sombreador de luminancia de postprocessing
+   6.39 (LuminanceMaterial) justo después de leer el píxel; si una versión futura lo cambia, no se toca nada. */
+function sanearBloom(fx, tope) {
+  const m = fx.luminanceMaterial, leer = 'vec4 texel=texture2D(inputBuffer,vUv);';
+  if (!m || typeof m.fragmentShader !== 'string' || !m.fragmentShader.includes(leer)) return false;
+  m.defines.TOPE_BLOOM_AQF = Math.max(1, Number(tope) || 256).toFixed(1);
+  m.fragmentShader = m.fragmentShader.replace(leer, `${leer}texel.rgb=any(isnan(texel.rgb))?vec3(0.0):min(texel.rgb,vec3(TOPE_BLOOM_AQF));`);
+  m.needsUpdate = true;
+  return true;
+}
 const TONOS = { agx: 'AgXToneMapping(c)', neutral: 'NeutralToneMapping(c)', aces: 'ACESFilmicToneMapping(c)', lineal: 'clamp(c * toneMappingExposure, 0.0, 1.0)' };
 
 /** Devuelve { composer, n8ao, bloom, smaa, tono, render(dt), setSize(w, h), activar(nombre, si),
     modoTono(nombre), exposicion, liberar() }. ao: { radio, caida, intensidad, mitad, calidad };
-    bloom: { intensidad, umbral, radio }. */
+    bloom: { intensidad, umbral, radio, tope }. tope (256 por defecto, en las unidades de la escena): lo más
+    brillante que entra al bloom; además, NaN → 0. Un destello por encima del máximo de HalfFloat (65 504)
+    se guarda como Inf y el desenfoque del bloom lo convertía en NaN y lo extendía: pantalla negra. */
 export async function crearPosproceso(renderer, escena, camara, { nivel = 3, ao, bloom, smaa, tonemapping = 'agx', exposicion = 1,
   msaa, fondoDirecto = true } = {}) {
   const usar = (op, conNivel) => op === true || (op !== false && op !== null && conNivel);
@@ -473,6 +486,7 @@ export async function crearPosproceso(renderer, escena, camara, { nivel = 3, ao,
     fx = new PP.BloomEffect({ mipmapBlur: true, blendFunction: PP.BlendFunction.ADD, intensity: bloom.intensidad ?? 0.6,
       luminanceThreshold: bloom.umbral ?? 1.2, luminanceSmoothing: 0.2, radius: bloom.radio ?? 0.7 });
     fx.attributes |= PP.EffectAttribute.DEPTH;   // mismos atributos que el tono: el orden se respeta y el bloom va antes (en HDR)
+    sanearBloom(fx, bloom.tope ?? 256);
   }
   const pasoEfectos = new PP.EffectPass(camara, ...(fx ? [fx, tono] : [tono]));
   composer.addPass(pasoEfectos);
