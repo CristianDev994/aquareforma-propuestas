@@ -583,7 +583,8 @@ final: `<ancho>-00.jpg` sale donde dejó la página `--eval-file` (`tools/nube/i
 - Etapa 4: **`tools/linkcheck.mjs` se cae** con Node 22.23 contra `python3 -m http.server` (HTTP/1.0):
   `AssertionError assert(!this.paused)` dentro de undici, porque no se lee el cuerpo de las respuestas de
   la propia web. Arreglo de una línea en `check()`, justo antes de `return r.status;` (línea 21):
-  `try { await r.arrayBuffer(); } catch {}`. Con esa copia (en el scratchpad, sin tocar `tools/`): 14
+  `try { await r.arrayBuffer(); } catch {}`. Con esa copia (en la carpeta temporal, sin tocar `tools/`;
+  el arreglo entró en `0f3edcb`): 14
   referencias del propio sitio, todas bien; 84 externas, 79 de Unsplash bien; las 3 que marca como rotas son
   falsos positivos: los `preconnect` a `fonts.googleapis.com` y `fonts.gstatic.com` (la raíz da 404) y la
   base `https://cdn.jsdelivr.net/npm/` de `importmap.js` (rama sin vendor; esta propuesta no la usa:
