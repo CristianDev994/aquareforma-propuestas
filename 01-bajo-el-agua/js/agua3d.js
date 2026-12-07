@@ -98,10 +98,14 @@
   var TESELA_M = 0.025;             // gresite de 2,5 cm
   var JUNTA_M = 0.0022;             // junta de 2,2 mm
   var PROF_MIN = 1.0, PROF_MAX_M = 3.0;   // m: la portada y el contacto (data-prof 0 → 3)
-  var SOL_ELEV = 66, SOL_DIR = [0.45, 0.89];   // sol alto de mediodía, desde abajo a la derecha de la pantalla
-  var ABSORCION = [0.55, 0.20, 0.14];          // 1/m (agua de piscina con algo de turbidez)
+  // Sol alto de mediodía, desde arriba (norte) y algo a la derecha: la sombra de cada borde cae sobre el
+  // agua bajo los titulares (más contraste) y la pared iluminada es la de abajo de cada vaso. Su reflejo
+  // queda justo fuera del encuadre, arriba a la derecha (lejos del texto, alineado a la izquierda): solo
+  // asoma en destellos cuando las ondas se inclinan.
+  var SOL_ELEV = 70, SOL_DIR = [0.34, -0.94];
+  var ABSORCION = [0.42, 0.13, 0.115];          // 1/m (agua de piscina con algo de turbidez)
   var HONDO = [0.0028, 0.036, 0.074];          // radiancia del agua muy honda, ya expuesta (≈ Abismo #05304A)
-  var EXPO = parseFloat(qs.get('expo')) || 0.6;
+  var EXPO = parseFloat(qs.get('expo')) || 1.25;
   var TONO = /^(agx|neutral|aces)$/.test(qs.get('tono') || '') ? qs.get('tono') : 'neutral';
   var AMP_FINAS = 0.00055;          // m: amplitud de la onda fina de 11 cm (∝ λ^1,6)
   var VEL_FINAS = 0.25;             // fracción de la velocidad física (calma de piscina)
@@ -152,6 +156,8 @@ uniform float uT;            // s
 uniform float uExpo;
 uniform vec2  uGiro;         // giro del cielo (cos, sin)
 uniform float uVistaFinas;   // peso de las ondas finas en la refracción de la vista
+uniform float uGrado;        // luz que llega al fondo según el profundímetro (bajar = menos luz)
+uniform float uContraste;    // contraste de las cáusticas (más hondo, más suaves: el texto se lee mejor)
 #ifdef CON_CIELO
 uniform samplerCube envMap;  // PMREM del HDR (three 0.187: cubo con mipmaps, como roughnessToMip de three)
 #endif
@@ -225,21 +231,24 @@ float ola(float x, float t, float oleaje, float s) {
 // el tamaño del sol (más hondo, más difusa). Con dispersión, el rojo enfoca menos que el azul.
 vec3 causticaSol(vec2 p, float d, vec4 tr, out float sombra) {
   vec2 x0 = p - d * uSolDesv;
-  float pen = 3.0 + 0.014 * d;
-  sombra = smoothstep(tr.x - pen, tr.x + pen, x0.y) * (1.0 - smoothstep(tr.y - pen, tr.y + pen, x0.y));
   mat2 A = d * mat2(uSolA.xy, uSolA.zw);
   vec3 hD;
   vec2 g0 = gradFinas(x0) + uGotaAmp.z * gotas(x0, hD);
-  vec3 h = hessFinas(x0 - A * g0) + uGotaAmp.z * hD;
+  vec2 x1 = x0 - A * g0;                              // por donde entró de verdad (con las ondas)
+  // Sombra del borde: la luz tuvo que entrar por el agua de este vaso (el borde ondula con la superficie)
+  float pen = 3.0 + 0.014 * d;
+  sombra = smoothstep(tr.x - pen, tr.x + pen, x1.y) * (1.0 - smoothstep(tr.y - pen, tr.y + pen, x1.y));
+  vec3 h = hessFinas(x1) + uGotaAmp.z * hD;
   mat2 AH = A * mat2(h.x, h.y, h.y, h.z);
   vec3 kc = vec3(1.0) + uDispersion * vec3(-0.045, 0.0, 0.045);
   vec3 det;
   for (int c = 0; c < 3; c++) det[c] = determinant(mat2(1.0) + kc[c] * AH);
-  float eps = uCaus.x + uCaus.y * d;
+  float hondura = max(d - 0.9 * uS, 0.0) / uS;        // m por debajo de 0,9 m
+  float eps = uCaus.x + uCaus.y * hondura;
   vec3 nitida = inversesqrt(det * det + eps * eps);
   vec3 halo = inversesqrt(det * det + 0.49);
-  vec3 m = mix(nitida, halo, 0.55) * 1.12;
-  return 8.0 * m / (8.0 + m);
+  vec3 m = mix(nitida, halo, min(0.85, 0.5 + 0.2 * hondura)) * 1.12;
+  return 5.0 * m / (5.0 + m);
 }
 
 // ----- Logo provisional en teselas (gota + casa + olas), en el fondo de la portada -----
@@ -306,9 +315,9 @@ Gres gresite(vec2 q, vec2 fw, float pared, float cenefa) {
   vec2 jm = 1.0 - smoothstep(vec2(gw) - aa, vec2(gw) + aa, e);
   float lejos = smoothstep(0.10, 0.32, max(fw.x, fw.y));       // teselas de menos de ~4 px: su media
   r.junta = mix(max(jm.x, jm.y), min(1.0, 4.0 * gw), lejos);
-  vec2 bisel = (1.0 - smoothstep(vec2(gw), vec2(gw + 0.11), e)) * sign(f - 0.5);
-  r.incl = (bisel * 0.6 + (vec2(a3, a4) - 0.5) * 0.06) * (1.0 - lejos);
-  r.rug = 0.06 + 0.12 * a4;
+  vec2 bisel = (1.0 - smoothstep(vec2(gw), vec2(gw + 0.09), e)) * sign(f - 0.5);
+  r.incl = (bisel * 0.38 + (vec2(a3, a4) - 0.5) * 0.06) * (1.0 - lejos);
+  r.rug = 0.14 + 0.16 * a4;
   return r;
 }
 
@@ -363,10 +372,10 @@ void main() {
   vec3 n = normalize(nGeo + gr.incl.x * vec3(1.0, 0.0, 0.0) + gr.incl.y * tY);
   vec3 Ls = -uSolAgua;
   float sombra;
-  vec3 caus = causticaSol(P.xy, d, tr, sombra);
+  vec3 caus = mix(vec3(1.0), causticaSol(P.xy, d, tr, sombra), uContraste);
   float alSol = smoothstep(0.0, 0.08, dot(nGeo, Ls)) * sombra;
-  vec3 Esol = uSolRad * uSolT * exp(-uAbs * d / max(Ls.z, 0.2)) * caus * alSol * uLuz;
-  vec3 Ecielo = PI * cielo(vec3(0.0, 0.0, 1.0), 1.0) * 0.9 * exp(-uAbs * d * 1.15) * mix(0.32, 1.0, uLuz);
+  vec3 Esol = uSolRad * uSolT * exp(-uAbs * d / max(Ls.z, 0.2)) * caus * alSol * uLuz * uGrado;
+  vec3 Ecielo = PI * cielo(vec3(0.0, 0.0, 1.0), 1.0) * 0.9 * exp(-uAbs * d * 1.15) * mix(0.32, 1.0, uLuz) * uGrado;
   float r0 = 0.07 * uS;                               // oclusión en las esquinas (7 cm)
   float ao = pared > 0.5
     ? 1.0 - 0.55 * exp(-max(dFondo - d, 0.0) / r0)
@@ -374,16 +383,23 @@ void main() {
   Ecielo *= mix(1.0, 0.55, pared) * ao;
   Ecielo += pared * 0.10 * uSolRad * exp(-uAbs * dFondo * 1.1) * uLuz;   // rebote del fondo en las paredes
   vec3 V = -T;
-  vec3 colT = gr.alb / PI * (Esol * max(dot(n, Ls), 0.0) + Ecielo) + especularGGX(n, V, Ls, gr.rug, vec3(0.03)) * Esol;
-  vec3 colJ = vec3(0.50, 0.56, 0.58) / PI * (Esol * max(dot(nGeo, Ls), 0.0) * 0.8 + Ecielo) * 0.62;
+  vec3 colT = gr.alb / PI * (Esol * max(dot(n, Ls), 0.0) + Ecielo) + especularGGX(n, V, Ls, gr.rug, vec3(0.016)) * Esol;
+  vec3 colJ = vec3(0.40, 0.52, 0.57) / PI * (Esol * max(dot(nGeo, Ls), 0.0) * 0.8 + Ecielo) * 0.62;
   vec3 colP = mix(colT, colJ, gr.junta);
 
   // 6. Camino de vuelta por el agua: absorción por canal y luz dispersada
   vec3 tv = exp(-uAbs * tH);
   vec3 bajo = colP * tv + uHondo * mix(0.32, 1.0, uLuz) * (1.0 - tv);
 
-  // 7. Superficie: reflejo del cielo (Fresnel) y brillo del sol en las ondas
-  vec3 col = mix(bajo, cielo(R, 0.05), F) + especularGGX(N, -v, uSolDir, 0.06, vec3(0.02)) * uSolRad * uLuz;
+  // 7. Superficie: reflejo del cielo (Fresnel) y destellos del sol. Las ondas capilares (de 1-2 cm) no se
+  // resuelven: cada celda de 4 px de agua es una faceta con su inclinación, que gira con el tiempo
+  // (centelleo). Con la rugosidad baja, solo unas pocas facetas devuelven el sol: purpurina, no manchas.
+  vec2 cf = floor(vec2(pv.x, pv.y + uScroll) * 0.25);
+  uint hf = aqfHash(uvec2(ivec2(cf) + ivec2(40000)));
+  float giro = 6.2831853 * (aqfU01(hf) + uT * (0.4 + 0.5 * aqfU01(aqfHash(hf))));
+  vec3 Nf = normalize(N + vec3(0.05 * vec2(cos(giro), sin(giro)) * aqfU01(aqfHash(hf ^ 0x68e31da4u)), 0.0));
+  vec3 brillo = min(especularGGX(Nf, -v, uSolDir, 0.035, vec3(0.02)) * uSolRad, vec3(7.0));
+  vec3 col = mix(bajo, cielo(R, 0.05), F) + brillo * uLuz;
 
   // 8. Línea de agua del DOM: brillo del menisco bajo la superficie
   for (int i = 0; i < 4; i++) {
@@ -400,7 +416,7 @@ void main() {
 
   col *= uExpo;
   vec2 vq = (pv / res - 0.5) * vec2(0.85, 1.15);
-  col *= 1.0 - 0.38 * dot(vq, vq);
+  col *= 1.0 - 0.26 * dot(vq, vq);
   col = mix(vec3(0.74, 0.86, 0.88), col, dentro);   // albardilla mojada (la tapa el DOM)
   gl_FragColor = vec4(col, 1.0);
 }`;
@@ -478,7 +494,7 @@ void main() {
         uDispersion: { value: cal.nivel >= 3 ? 1 : 0 }, uLuz: { value: 1 },
         uLogo: { value: new THREE.Vector4() }, uOrillas: { value: new Float32Array(16) }, uNumOrillas: { value: 0 },
         uTesela: { value: 25 }, uJunta: { value: 2 }, uS: { value: 1000 }, uT: { value: 0 }, uExpo: { value: EXPO },
-        uGiro: { value: V2(1, 0) }, uVistaFinas: { value: VISTA_FINAS }, envMap: { value: cielo ? cielo.entorno : null }
+        uGiro: { value: V2(1, 0) }, uVistaFinas: { value: VISTA_FINAS }, uGrado: { value: 1 }, uContraste: { value: 1 }, envMap: { value: cielo ? cielo.entorno : null }
       };
       material = new THREE.ShaderMaterial({
         name: 'piscinaAQF', defines: defines, uniforms: u, vertexShader: VERT,
@@ -539,7 +555,7 @@ void main() {
       u.uJunta.value = Math.max(1.1, JUNTA_M * S);
       u.uAbs.value.set(ABSORCION[0] / S, ABSORCION[1] / S, ABSORCION[2] / S);
       u.uHondo.value.set(HONDO[0] / EXPO, HONDO[1] / EXPO, HONDO[2] / EXPO);
-      u.uCaus.value.set(0.06, 0.07 / S);
+      u.uCaus.value.set(0.075, 0.2);
       prepararOndas();
     }
 
@@ -680,6 +696,12 @@ void main() {
       for (i = 0; i < no; i++) { uor[i * 4] = lista[i][0]; uor[i * 4 + 1] = lista[i][1]; uor[i * 4 + 2] = lista[i][2]; uor[i * 4 + 3] = lista[i][3]; }
       u.uNumOrillas.value = no;
       u.uLuz.value = luz;
+      // Al bajar por la página llega menos luz al fondo (el agua honda la ponen la absorción y uHondo)
+      var pr = Math.max(0, Math.min(1, e.prof || 0));
+      var bajada = Math.min(1, pr / 0.45);
+      // Como en el nivel 1: la portada, clara; en cuanto se baja, el agua deja el texto en contraste AA
+      u.uGrado.value = 1 - 0.68 * bajada * bajada * (3 - 2 * bajada);
+      u.uContraste.value = 0.9 - 0.45 * Math.sqrt(pr);
 
       post.render(1 / 60);
       fotogramas++;
