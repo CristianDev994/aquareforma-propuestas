@@ -1,0 +1,36 @@
+# Estados de la revisión visual 1 de la propuesta 1 (nombre|url|opciones de qa-shot). Uso, desde la raíz del repo:
+# tools/verificacion/p1/visual/lote.sh tools/verificacion/p1/visual/estados.txt
+# Capturados (el lote siguió tras cortarse la revisión, pero nadie llegó a mirar zonas, orilla-750 ni nivel1-*): todos salvo
+# orilla-350, estela, intro390-1.2, orilla-350-t8 y media-portada. Las capturas viven en /tmp/aqf-bloc y se pierden al cerrar el contenedor.
+portada-alta|http://127.0.0.1:8000/01-bajo-el-agua/?calidad=alta&t=7.3&limpio|--widths=1440,390 --no-scroll --wait=1500 --eval-file=tools/nube/esperar-3d.js
+portada-defecto|http://127.0.0.1:8000/01-bajo-el-agua/?t=7.3&limpio|--widths=1440,390 --no-scroll --wait=1500 --eval-file=tools/nube/esperar-3d.js
+intro-0.95|http://127.0.0.1:8000/01-bajo-el-agua/?calidad=alta&intro=0.95&limpio|--widths=1440 --no-scroll --wait=1500 --eval-file=tools/nube/esperar-3d.js
+intro-1.05|http://127.0.0.1:8000/01-bajo-el-agua/?calidad=alta&intro=1.05&limpio|--widths=1440 --no-scroll --wait=1500 --eval-file=tools/nube/esperar-3d.js
+intro-1.2|http://127.0.0.1:8000/01-bajo-el-agua/?calidad=alta&intro=1.2&limpio|--widths=1440 --no-scroll --wait=1500 --eval-file=tools/nube/esperar-3d.js
+intro-1.5|http://127.0.0.1:8000/01-bajo-el-agua/?calidad=alta&intro=1.5&limpio|--widths=1440 --no-scroll --wait=1500 --eval-file=tools/nube/esperar-3d.js
+intro-2.0|http://127.0.0.1:8000/01-bajo-el-agua/?calidad=alta&intro=2.0&limpio|--widths=1440 --no-scroll --wait=1500 --eval-file=tools/nube/esperar-3d.js
+gota-corona|http://127.0.0.1:8000/01-bajo-el-agua/?calidad=alta&t=7.3&limpio&gota=0.16,0.75,0.42,1.1|--widths=1440,390 --no-scroll --wait=1500 --eval-file=tools/nube/esperar-3d.js
+orilla-550|http://127.0.0.1:8000/01-bajo-el-agua/?calidad=alta&t=7.3&limpio&ir=titulo-piscinas:-550|--widths=1440,390 --no-scroll --wait=3000 --eval-file=tools/nube/ir.js
+metodo|http://127.0.0.1:8000/01-bajo-el-agua/?calidad=alta&t=7.3&limpio&ir=metodo:-300|--widths=1440,390 --no-scroll --wait=3000 --eval-file=tools/nube/ir.js
+noche-1440|http://127.0.0.1:8000/01-bajo-el-agua/?calidad=alta&t=7.3&limpio&ir=17440|--widths=1440 --no-scroll --wait=3000 --eval-file=tools/nube/ir.js
+noche-390|http://127.0.0.1:8000/01-bajo-el-agua/?calidad=alta&t=7.3&limpio&ir=25417|--widths=390 --no-scroll --wait=3000 --eval-file=tools/nube/ir.js
+relevo|http://127.0.0.1:8000/01-bajo-el-agua/?calidad=alta&limpio|--widths=1440 --no-scroll --wait=300 --frames=20 --frame-interval=700
+orilla-950|http://127.0.0.1:8000/01-bajo-el-agua/?calidad=alta&t=7.3&limpio&ir=titulo-piscinas:-950|--widths=1440 --no-scroll --wait=3000 --eval-file=tools/nube/ir.js
+orilla-950-t8|http://127.0.0.1:8000/01-bajo-el-agua/?calidad=alta&t=8.3&limpio&ir=titulo-piscinas:-950|--widths=1440 --no-scroll --wait=3000 --eval-file=tools/nube/ir.js
+desfase-orilla|http://127.0.0.1:8000/01-bajo-el-agua/?calidad=alta&t=7.3&limpio&ir=titulo-piscinas:-550&salto=40|--widths=390,1440 --no-scroll --wait=3000 --eval-file=tools/verificacion/p1/visual/evals/desfase.js
+reducido|http://127.0.0.1:8000/01-bajo-el-agua/?calidad=alta&limpio|--widths=1440,390 --no-scroll --wait=1500 --reduced-motion --eval-file=tools/nube/esperar-3d.js
+piscinas|http://127.0.0.1:8000/01-bajo-el-agua/?calidad=alta&t=7.3&limpio&ir=piscinas:-150|--widths=1440,390 --no-scroll --wait=3000 --eval-file=tools/nube/ir.js
+propuesta-causticas|http://127.0.0.1:8000/01-bajo-el-agua/?calidad=alta&t=7.3&limpio&caushalo=0.1&caushondo=0.004&expo=1.55|--widths=1440 --no-scroll --wait=1500 --eval-file=tools/nube/esperar-3d.js
+propuesta-orilla|http://127.0.0.1:8000/01-bajo-el-agua/?calidad=alta&t=7.3&limpio&ir=titulo-piscinas:-550&caushalo=0.1&caushondo=0.004&expo=1.55|--widths=1440 --no-scroll --wait=3000 --eval-file=tools/nube/ir.js
+chapoteo|http://127.0.0.1:8000/01-bajo-el-agua/?calidad=alta&t=7.3&limpio&ir=titulo-plan:-120&chapoteo=0.3,0.9|--widths=1440 --no-scroll --wait=3000 --eval-file=tools/nube/ir.js
+intro-2.45|http://127.0.0.1:8000/01-bajo-el-agua/?calidad=alta&intro=2.45&limpio|--widths=1440 --no-scroll --wait=1500 --eval-file=tools/nube/esperar-3d.js
+nivel0|http://127.0.0.1:8000/01-bajo-el-agua/?nivel=0&limpio|--widths=1440,390 --no-scroll --wait=1500 --eval-file=tools/nube/esperar-3d.js
+zonas|http://127.0.0.1:8000/01-bajo-el-agua/?calidad=alta&t=7.3&limpio&ir=zonas:-150|--widths=1440,390 --no-scroll --wait=3000 --eval-file=tools/nube/ir.js
+orilla-350|http://127.0.0.1:8000/01-bajo-el-agua/?calidad=alta&t=7.3&limpio&ir=titulo-piscinas:-350|--widths=1440,390 --no-scroll --wait=3000 --eval-file=tools/nube/ir.js
+estela|http://127.0.0.1:8000/01-bajo-el-agua/?calidad=alta&t=7.3&limpio&estela=0.15,0.3,0.75,0.75,0.45,0.6|--widths=1440 --no-scroll --wait=1500 --eval-file=tools/nube/esperar-3d.js
+intro390-1.2|http://127.0.0.1:8000/01-bajo-el-agua/?calidad=alta&intro=1.2&limpio|--widths=390 --no-scroll --wait=1500 --eval-file=tools/nube/esperar-3d.js
+orilla-750|http://127.0.0.1:8000/01-bajo-el-agua/?calidad=alta&t=7.3&limpio&ir=titulo-piscinas:-750|--widths=1440 --no-scroll --wait=3000 --eval-file=tools/nube/ir.js
+nivel1-portada|http://127.0.0.1:8000/01-bajo-el-agua/?nivel=1&t=7.3&limpio|--widths=1440,390 --no-scroll --wait=1500 --eval-file=tools/nube/esperar-3d.js
+nivel1-intro-1.2|http://127.0.0.1:8000/01-bajo-el-agua/?nivel=1&intro=1.2&limpio|--widths=1440 --no-scroll --wait=1500 --eval-file=tools/nube/esperar-3d.js
+orilla-350-t8|http://127.0.0.1:8000/01-bajo-el-agua/?calidad=alta&t=8.3&limpio&ir=titulo-piscinas:-350|--widths=1440 --no-scroll --wait=3000 --eval-file=tools/nube/ir.js
+media-portada|http://127.0.0.1:8000/01-bajo-el-agua/?calidad=media&t=7.3&limpio|--widths=390,1440 --no-scroll --wait=1500 --eval-file=tools/nube/esperar-3d.js
