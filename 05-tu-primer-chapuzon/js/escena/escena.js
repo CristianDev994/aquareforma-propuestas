@@ -30,6 +30,9 @@ import { crearObra } from './obra.js';
 import { crearCamara } from './camara.js';
 import { crearBucle } from './bucle.js';
 
+/* Horas a las que la página llega sola (sin ?hora=): mediodía y, con el LED encendido, noche */
+const HORAS_EN_USO = ['mediodia', 'noche'];
+
 function leerParametros() {
   const q = new URLSearchParams(location.search);
   const num = (n) => { const v = parseFloat(q.get(n)); return Number.isFinite(v) ? v : null; };
@@ -108,8 +111,9 @@ export async function iniciar() {
       hora: S.cielo.hora, hdri: !!f.entorno, exposicion: +S.renderer.toneMappingExposure.toFixed(3), fase: S.faseObra,
       tiempos: S.marcas, medidas: S.cielo.medidas()
     });
-    // las demás horas se cargan después, sin prisa, para que el cambio sea inmediato
-    if (window.AQF3D_RECURSOS) S.cielo.precargar(Object.keys(HORAS).filter((h) => h !== S.cielo.hora && HORAS[h].hdri));
+    // después, sin prisa, solo las horas a las que se llega sin tocar la URL (hoy mediodía y noche, que es
+    // procedural); la coreografía de horas de la etapa 3 ampliará esta lista
+    if (window.AQF3D_RECURSOS && !S.fijo.hora) S.cielo.precargar(HORAS_EN_USO.filter((h) => h !== S.cielo.hora && HORAS[h].hdri));
   };
   // red de seguridad: aunque algo no llegue, la captura no se queda esperando
   setTimeout(() => { if (!S.marcas.listo) { S.listoFinal = () => true; S.despertar(); } }, 25000);

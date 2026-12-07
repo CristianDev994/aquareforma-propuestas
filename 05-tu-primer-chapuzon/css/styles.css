@@ -185,6 +185,20 @@ button { cursor: pointer; }
 .escenario-foto { display: none; position: absolute; inset: 0; width: 100%; height: 100%; object-fit: cover; }
 .sin-3d .escenario-foto { display: block; }
 .viaje > section { position: relative; z-index: 1; pointer-events: none; }
+/* Rótulo de honestidad: la escena es una recreación ilustrativa, nunca una obra real. Solo con 3D;
+   en el configurador va en su hueco (el del escenario quedaría bajo el panel). */
+.escenario-rotulo, .config-rotulo {
+  display: none; margin: 0; padding: 6px 11px; border-radius: var(--r-pastilla);
+  background: rgba(5, 48, 74, .8); color: #fff; font: 600 12.5px/1.2 var(--f-texto); letter-spacing: .01em; pointer-events: none;
+}
+.con-3d .escenario-rotulo { display: block; position: absolute; z-index: 1; right: 16px; bottom: 16px; opacity: 0; transition: opacity .4s ease; }
+.con-3d .escenario.listo .escenario-rotulo { opacity: 1; }
+.con-3d.cfg-activa .escenario-rotulo { opacity: 0; }
+.con-3d .config-rotulo { display: block; align-self: flex-end; margin-top: auto; }
+@media (max-width: 899px) {
+  .con-3d .escenario-rotulo { right: 12px; bottom: calc(76px + env(safe-area-inset-bottom)); }
+  .con-3d .config-rotulo { margin-right: 12px; }
+}
 
 /* Portada */
 .portada { min-height: 100vh; min-height: 100svh; display: flex; align-items: flex-start; }

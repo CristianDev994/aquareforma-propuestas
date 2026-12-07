@@ -54,16 +54,16 @@ export function crearObra(S) {
     var crece = suave(0.1, 0.8, f(5));
     var pavRect = [lerp(x0, pavFinal[0], crece), lerp(z0, pavFinal[1], crece), lerp(x1, pavFinal[2], crece), lerp(z1, pavFinal[3], crece)];
     var cierre = suave(0.55, 1, f(5));
-    var huecoCesped = fase >= 1 ? [lerp(obraRect[0], pavFinal[0], cierre), lerp(obraRect[1], pavFinal[1], cierre), lerp(obraRect[2], pavFinal[2], cierre), Z_BORDE] : pavFinal;
+    // la tierra de la obra se abre desde el vaso hasta la zona de obra y el hueco del césped la sigue
+    // (antes el hueco ya era toda la zona al empezar la excavación y se veía el vacío bajo el jardín)
+    var abre = suave(0, 0.6, f(1));
+    var tr = [lerp(x0, obraRect[0], abre), lerp(z0, obraRect[1], abre), lerp(x1, obraRect[2], abre), lerp(z1, obraRect[3], abre)];
+    var huecoCesped = fase >= 1 ? [lerp(tr[0], pavFinal[0], cierre), lerp(tr[1], pavFinal[1], cierre), lerp(tr[2], pavFinal[2], cierre), lerp(tr[3], pavFinal[3], cierre)] : pavFinal;
     actualizarMarco(cesped.geometry, [-150, -160, 150, Z_BORDE], fase >= 1 ? huecoCesped : obraRect, -0.015, 4);
     parcheCesped.visible = fase < 1;
     if (fase < 1) actualizarRect(parcheCesped.geometry, obraRect, -0.015, 4);
     tierraObra.visible = fase >= 1 && fase < 6;
-    if (tierraObra.visible) {
-      var abre = suave(0, 0.6, f(1));
-      var tr = [lerp(x0, obraRect[0], abre), lerp(z0, obraRect[1], abre), lerp(x1, obraRect[2], abre), lerp(z1, obraRect[3], abre)];
-      actualizarMarco(tierraObra.geometry, [lerp(tr[0], huecoCesped[0], cierre), lerp(tr[1], huecoCesped[1], cierre), lerp(tr[2], huecoCesped[2], cierre), tr[3]], piscinaRect, -0.008, 3);
-    }
+    if (tierraObra.visible) actualizarMarco(tierraObra.geometry, huecoCesped, piscinaRect, -0.008, 3);
     pavimento.visible = fase >= 5;
     if (pavimento.visible) actualizarMarco(pavimento.geometry, pavRect, piscinaRect, 0, S.escalaSuelo);
     colocarJardin(pavFinal, obraRect, x1, fase);

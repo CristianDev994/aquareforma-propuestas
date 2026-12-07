@@ -285,7 +285,7 @@ export function crearCielo(S) {
       dir, solCol: noche ? linealDe(H.luna.color) : linealDe(H.proc.brillo),
       solInt: noche ? H.luna.intensidad : nombre === 'mediodia' ? 3.2 : nombre === 'dorada' ? H.solMin : H.solMin,
       exposicion: exp, noche: H.noche, radio: H.radio, sierra: linealDe(H.sierra),
-      niebla: inversaTono(linealDe(H.niebla), exp),
+      niebla: inversaTono(linealDe(H.niebla), exp), nieblaDirecta: linealDe(H.niebla).convertLinearToSRGB(),
       proc: H.proc, procDir: dir.clone(), escEntorno: 1
     };
   }
@@ -294,7 +294,9 @@ export function crearCielo(S) {
     if (!H.hdri || !window.AQF3D_RECURSOS) return fuentes[nombre];
     if (cargas[nombre]) return cargas[nombre];
     cargas[nombre] = (async () => {
-      const opciones = { resolucion: nivel >= 2 ? '1k' : '512', fondo: nivel >= 3 && !S.calidad.movil ? '4k' : '2k' };
+      // el HDR solo ilumina (cubo de 256): en móvil y en el nivel 1 basta el de 512 (0,3 MB frente a 1,1-1,4 MB);
+      // lo que se ve del cielo es el fondo JPG
+      const opciones = { resolucion: nivel >= 2 && !S.calidad.movil ? '1k' : '512', fondo: nivel >= 3 && !S.calidad.movil ? '4k' : '2k' };
       // se carga sin girar: el giro (que deja el sol en su azimut) es solo un número para fondo y entorno
       const c0 = await N.cargarCielo(renderer, H.hdri, { ...opciones, rotacionY: 0 });
       const az0 = Math.atan2(c0.sol.direccion.z, c0.sol.direccion.x) / G;
@@ -309,7 +311,7 @@ export function crearCielo(S) {
       const f = {
         nombre, completa: true, entorno: c0.entorno, fondo: c0.fondo, giro: giroR, fondoInt: H.fondoInt,
         dir, solCol: c0.sol.color.clone(), solInt, exposicion: exp, noche: H.noche, radio: H.radio, sierra: linealDe(H.sierra),
-        niebla: inversaTono(hor, exp), proc: H.proc, procDir: dir.clone(), escEntorno: escE, medida: { eCielo, solInt, exp, giro: giroR / G }
+        niebla: inversaTono(hor, exp), nieblaDirecta: hor.clone().convertLinearToSRGB(), proc: H.proc, procDir: dir.clone(), escEntorno: escE, medida: { eCielo, solInt, exp, giro: giroR / G }
       };
       if (c0.fondo) Object.assign(c0.fondo, { generateMipmaps: false, minFilter: THREE.LinearFilter, magFilter: THREE.LinearFilter,
         wrapS: THREE.RepeatWrapping, needsUpdate: true });
@@ -367,7 +369,10 @@ export function crearCielo(S) {
     estado.exposicion = Math.exp(lerp(Math.log(A.exposicion), Math.log(B.exposicion), k));
     renderer.toneMappingExposure = estado.exposicion; U.uExposicion.value = estado.exposicion;
     estado.noche = lerp(A.noche, B.noche, k); U.uNight.value = estado.noche;
-    scene.fog.color.copy(A.niebla).lerp(tmpC2.copy(B.niebla), k);
+    // con posproceso la niebla se mezcla en luz de escena (antes del tono); en el pintado directo (nivel 1)
+    // three la mezcla después del tono y de pasar a sRGB, así que ahí va el color del horizonte tal cual
+    const clave = S.post ? 'niebla' : 'nieblaDirecta';
+    scene.fog.color.copy(A[clave]).lerp(tmpC2.copy(B[clave]), k);
     estado.sierra.copy(A.sierra).lerp(B.sierra, k);
     if (S.matSierra) S.matSierra.color.copy(estado.sierra);
     mezclador.componer(renderer);
@@ -390,8 +395,10 @@ export function crearCielo(S) {
     ponerFuentes(); sucio = true;
   }
   /* Llamar en cada fotograma. Devuelve true si ha cambiado algo (hay que volver a pintar). */
+  let postVisto = S.post;
   function actualizar(dt, instantaneo) {
     if (fuentes[objetivo] !== B) revisar(instantaneo);
+    if (S.post !== postVisto) { postVisto = S.post; sucio = true; }   // la niebla depende del camino de pintado
     if (t < 1) { t = instantaneo ? 1 : Math.min(1, t + dt / duracion); sucio = true; if (t >= 1) { A = B; ponerFuentes(); } }
     if (!sucio) return false;
     sucio = false;
