@@ -26,8 +26,8 @@ export function crearBucle(S) {
   function aplicarLucesNoche() {
     const n = U.uNight.value, led = actual.led * suave(0.3, 0.9, n);
     U.uLed.value = led;
-    luzPiscina.intensity = led * 14;
-    matHalo.uniforms.uFuerza.value = led * 0.42;
+    luzPiscina.intensity = led * 9;
+    matHalo.uniforms.uFuerza.value = led * (S.post ? 0.16 : 0.3);   // con posproceso, el bloom ya hace el halo
     halo.visible = led > 0.002 && S.faseObra >= 6;
     const farol = suave(0.25, 0.9, n);
     mat.cristal.emissiveIntensity = farol * 1.4;

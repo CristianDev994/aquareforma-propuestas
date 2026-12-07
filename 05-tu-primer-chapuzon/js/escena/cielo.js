@@ -24,7 +24,8 @@ const TAM = 256, MAX_LOD = Math.log2(TAM) - 3;   // como PMREMGenerator de three
    +z es el mar y, mirando al mar desde el jardín, −x queda a la derecha. clave: brillo (antes del tono)
    que tendría un suelo blanco horizontal; con ella se calcula la exposición a partir de la luz medida.
    solMin: intensidad mínima de la luz direccional cuando el sol del HDR está velado (no hay disco que
-   medir): la hora dorada necesita sus sombras largas. proc: cielo procedural (colores tal como se ven)
+   medir): la hora dorada necesita sus sombras largas. entorno: escala de la luz del cielo (IBL) frente al sol,
+   para que el sol bajo mande y las sombras se lean. proc: cielo procedural (colores tal como se ven)
    para el primer fotograma y para la noche. sierra: tinte de las siluetas lejanas. */
 export const HORAS = {
   mediodia: {
@@ -33,7 +34,7 @@ export const HORAS = {
     sierra: '#FFFFFF', niebla: '#DCE8EE', fondoInt: 1
   },
   dorada: {
-    hdri: 'kloppenheim_06_puresky', azimut: 80, clave: 0.7, solMin: 6, exposicion: 0.9, noche: 0, radio: 3,
+    hdri: 'kloppenheim_06_puresky', azimut: 80, clave: 0.64, solMin: 16, entorno: 0.72, exposicion: 0.9, noche: 0, radio: 3,
     proc: { cenit: '#5D7FB4', horizonte: '#EBC9A2', suelo: '#6F7C8C', brillo: '#FFC67A', dir: null, ancho: 10, fuerza: 1.2 },
     sierra: '#F2D2B5', niebla: '#D9C7B4', fondoInt: 1
   },
@@ -301,13 +302,14 @@ export function crearCielo(S) {
       const dir = c0.sol.direccion.clone().applyAxisAngle(new THREE.Vector3(0, 1, 0), giroR);
       const eCielo = irradianciaCielo(c0.equirect);
       const solInt = Math.max(c0.sol.intensidad, H.solMin);
-      const eTotal = eCielo + solInt * Math.max(dir.y, 0);
+      const escE = H.entorno ?? 1;
+      const eTotal = eCielo * escE + solInt * Math.max(dir.y, 0);
       const exp = H.clave / Math.max(eTotal / Math.PI, 1e-4);
       const hor = horizonteFondo(c0.fondo, giroR) || linealDe(H.niebla);
       const f = {
         nombre, completa: true, entorno: c0.entorno, fondo: c0.fondo, giro: giroR, fondoInt: H.fondoInt,
         dir, solCol: c0.sol.color.clone(), solInt, exposicion: exp, noche: H.noche, radio: H.radio, sierra: linealDe(H.sierra),
-        niebla: inversaTono(hor, exp), proc: H.proc, procDir: dir.clone(), escEntorno: 1, medida: { eCielo, solInt, exp, giro: giroR / G }
+        niebla: inversaTono(hor, exp), proc: H.proc, procDir: dir.clone(), escEntorno: escE, medida: { eCielo, solInt, exp, giro: giroR / G }
       };
       if (c0.fondo) Object.assign(c0.fondo, { generateMipmaps: false, minFilter: THREE.LinearFilter, magFilter: THREE.LinearFilter,
         wrapS: THREE.RepeatWrapping, needsUpdate: true });

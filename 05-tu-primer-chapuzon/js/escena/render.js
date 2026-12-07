@@ -39,6 +39,13 @@ export function crearRender(S) {
   S.dpr = calidad.dpr;
   renderer.setPixelRatio(S.dpr);
 
+  /* Tope de radiancia de los materiales de three: el destello del sol en el mar (rugosidad mínima de three,
+     sol bajo de la hora dorada) puede pasar de 65504, el máximo de los búferes HalfFloat del posproceso;
+     ese Inf se extiende con el bloom y deja la imagen en negro. 64 (antes de la exposición) sigue dando un
+     destello que satura y brilla. */
+  const chunk = THREE.ShaderChunk.opaque_fragment, sin = 'gl_FragColor = vec4( outgoingLight, diffuseColor.a );';
+  if (chunk.includes(sin)) THREE.ShaderChunk.opaque_fragment = chunk.replace(sin, 'gl_FragColor = vec4( min( outgoingLight, vec3( 64.0 ) ), diffuseColor.a );');
+
   const scene = new THREE.Scene();
   const camera = new THREE.PerspectiveCamera(36, 1, 0.1, 7000);
   Object.assign(S, { renderer, lienzo, scene, camera });

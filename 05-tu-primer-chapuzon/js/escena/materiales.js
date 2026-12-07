@@ -275,8 +275,9 @@ export function crearMateriales(S) {
         '  vec3 abV = exp(-prof * vec3(0.8, 0.24, 0.17));',
         '  outgoingLight = mix(fondoLuz, luzV, abV);',
         '  vec3 led = vec3(0.0);',
-        '  for (int i = 0; i < 4; i++) { vec3 L = uLeds[i] - vPosV; float d2 = dot(L, L); led += uLedCol * (0.35 + 0.65 * max(dot(nV, normalize(L)), 0.0)) / (1.0 + d2 * 1.3); }',
-        '  outgoingLight += baseV * led * uLed * 1.6 + baseV * uLedCol * (cau - 0.6) * 0.25 * uLed * uNight;',
+        // focos LED en las paredes: caen con la distancia (agua turbia) y un fondo difuso de luz esparcida
+        '  for (int i = 0; i < 4; i++) { vec3 L = uLeds[i] - vPosV; float d2 = dot(L, L); led += uLedCol * (0.25 + 0.75 * max(dot(nV, normalize(L)), 0.0)) / (1.0 + d2 * 2.2); }',
+        '  outgoingLight += baseV * (led * 0.85 + uLedCol * 0.06) * uLed + baseV * uLedCol * (cau - 0.6) * 0.12 * uLed * uNight;',
         '}',
         '#include <opaque_fragment>'
       ].join('\n'));
@@ -338,8 +339,8 @@ export function crearMateriales(S) {
       // de noche con LED: el agua deja ver el fondo iluminado y brilla con las cáusticas
       '  if (uLed * uNight > 0.001) {',
       '    float brillo = 0.7 + 0.3 * (uCausticas > 0.5 ? causticaPiscina(p + n.xz * 0.3, uTime, 1.2, 2.0) : 1.0);',
-      '    col += uLedCol * uLed * uNight * (0.14 + 0.2 * (1.0 - F)) * brillo;',
-      '    a = mix(a, 0.6, uLed * uNight * 0.55);',
+      '    col += uLedCol * uLed * uNight * (0.045 + 0.075 * (1.0 - F)) * brillo;',
+      '    a = mix(a, 0.5, uLed * uNight * 0.55);',
       '  }',
       '  gl_FragColor = vec4(col, a * uOpac);',
       '  #include <tonemapping_fragment>',
