@@ -20,6 +20,14 @@ Cinco propuestas de diseño web para Aquareforma, empresa de reformas de viviend
 
 Las páginas también se abren con doble clic en local, sin servidor.
 
+## Para seguir trabajando
+
+- `CLAUDE.md`: instrucciones para Claude (lo lee al empezar cualquier sesión, en local o en la nube).
+- `docs/traspaso-3d.md`: la tarea en curso, mejorar el 3D y las animaciones de las propuestas 1, 3 y 5.
+- `docs/contexto.md` y `docs/conceptos/`: datos reales, reglas y la idea de cada propuesta.
+- `tools/`: comprobaciones automáticas (capturas, errores, enlaces). Ver `tools/README.md`.
+- La etiqueta `v1-entregada` marca la versión enviada a Diego.
+
 ## Antes de publicar la web definitiva
 
 - Quitar de la propuesta elegida `<meta name="robots" content="noindex, nofollow">` y la línea de `propuesta-nav.js`.

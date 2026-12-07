@@ -1,0 +1,51 @@
+# Aquareforma · cinco propuestas de web
+
+Instrucciones para Claude. Léelas antes de tocar nada.
+
+## Qué es esto
+
+Cinco propuestas de web estáticas (HTML, CSS y JavaScript sin compilar) para Aquareforma, la empresa de reformas de viviendas y piscinas de Diego en la provincia de Málaga. Las prepara un diseñador web (el usuario de este repositorio) para que Diego elija una o una mezcla. Están publicadas con GitHub Pages desde la rama `main`: https://cristiandev994.github.io/aquareforma-propuestas/ (con `noindex`). La etiqueta `v1-entregada` marca la versión que se le envió a Diego.
+
+## Tarea actual
+
+**[docs/traspaso-3d.md](docs/traspaso-3d.md): llevar el 3D y las animaciones de las propuestas 1, 3 y 5 al máximo realismo posible.** Empieza por ahí: tiene el encargo del usuario con sus palabras, el estado del código, el plan por propuesta y cómo entregar.
+
+## Dónde está cada cosa
+
+| Ruta | Qué es |
+|---|---|
+| `index.html` | Índice para Diego: capturas, comparativa y lo que falta por decidir |
+| `01-bajo-el-agua/` … `05-tu-primer-chapuzon/` | Una propuesta por carpeta (`index.html`, `css/`, `js/`) |
+| `assets/` | Logo provisional, capturas del índice (`capturas/`), imagen para compartir (`compartir.jpg`), catálogo de fotos de ejemplo con créditos (`imagenes.json`) y `propuesta-nav.js` (selector entre propuestas) |
+| `docs/contexto.md` | Datos reales, tono, reglas de honestidad, precios y requisitos técnicos. **Única fuente de verdad del contenido** |
+| `docs/conceptos/` | La idea y el elemento firma de cada propuesta |
+| `tools/` | QA: capturas y errores (`qa-shot.mjs`), enlaces (`linkcheck.mjs`), comprobación de red en la nube. Ver `tools/README.md` |
+
+En local puede existir `_brief/` (ignorada por git) con los briefs internos completos: léelos si están, pero no los subas nunca (el repositorio es público).
+
+## Reglas
+
+- **Contenido:** solo los datos de `docs/contexto.md`. No inventes opiniones, cifras, premios, certificaciones ni clientes. Las fotos son de ejemplo y los renders 3D son ilustrativos: nunca se presentan como obras de Diego.
+- **Textos** en español de España, con el tono de Diego (cercano y técnico).
+- **Cada propuesta conserva su identidad** (tipografía, paleta, elemento firma). No las hagas parecidas entre sí.
+- **Accesibilidad y movimiento:** teclado, foco visible, contraste AA, `prefers-reduced-motion` (fotograma estático, sin movimiento automático) y alternativa digna sin WebGL.
+- **Fase de propuestas:** no quites el `noindex` ni la línea de `propuesta-nav.js`. Con `?limpio` en la URL se oculta el selector para hacer capturas.
+- **Calidad:** sin errores de consola ni peticiones fallidas; QA a 1440 y 390 px y con `--reduced-motion` antes de dar algo por terminado. Mira las capturas tú mismo: los números no ven si algo es feo.
+- **Publicar:** GitHub Pages sirve `main` y Diego puede estar mirándola. Trabaja en una rama y abre un PR; no fusiones ni empujes a `main` sin el visto bueno del usuario. Mensajes de commit en español.
+- **Autonomía:** el usuario quiere que trabajes solo, sin preguntar entre pasos. Vigila el uso del plan: si está a punto de agotarse, para en un punto seguro, deja escrito en el PR o en `docs/traspaso-3d.md` dónde te has quedado y sigue tras el reinicio.
+
+## Ver y probar
+
+```bash
+python3 -m http.server 8000      # en la raíz del repositorio → http://localhost:8000/
+node tools/qa-shot.mjs http://localhost:8000/05-tu-primer-chapuzon/ /tmp/qa/p5 --widths=1440,390 --shots=8 --wait=6000
+```
+
+Secuencias de fotogramas, fps, GPU real y demás opciones en `tools/README.md`.
+
+## Si trabajas en la nube (Claude Code on the web)
+
+- Al empezar, el hook `SessionStart` ejecuta `tools/nube-comprobar.mjs` y te dice si la red deja llegar a jsDelivr, Unsplash, Poly Haven, etc. Si algo sale BLOQUEADO, pide al usuario que ponga el acceso a red del entorno en **Full** (claude.ai/code → entorno → engranaje). Mientras tanto, npm sí funciona.
+- No hay GPU: WebGL va por software (unos 2 fps en la propuesta 5, frente a unos 75 fps con la GPU del PC del usuario). Juzga el aspecto con capturas y secuencias de fotogramas, no con fps; la fluidez real la comprueba el usuario en su PC o en el móvil, o una sesión local con `--gpu`.
+- `gh pr …` no funciona allí (el proxy bloquea GraphQL); `gh api repos/…` sí. El PR se crea desde la tarjeta de cambios de la sesión.
+- Chrome ya viene instalado (`CHROME_PATH`). ffmpeg y Blender no: `sudo apt-get install -y ffmpeg blender` (o sin `sudo` si eres root) si los necesitas.
