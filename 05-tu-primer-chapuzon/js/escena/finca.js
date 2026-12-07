@@ -74,8 +74,13 @@ export function crearFinca(S) {
     { x: -23, y: 0, z: -35, rot: 2.2, sx: 0.92, sy: 0.95 },
     { x: 11, y: 0, z: -41, rot: 4.1, sx: 1.05, sy: 1.08 }
   ];
-  instanciar(pino.tronco, A.matCorteza, pinos, true);
-  instanciar(pino.copa, matPino, pinos, true);
+  // uno por pino y no los tres en un InstancedMesh: con una esfera para los tres (40 m de lado a lado) no
+  // se descartaban nunca; así, desde la portada (quedan detrás de la cámara y fuera del mapa de sombras)
+  // no se pintan en ninguna pasada
+  pinos.forEach(function (p) {
+    instanciar(pino.tronco, A.matCorteza, [p], true);
+    instanciar(pino.copa, matPino, [p], true);
+  });
 
   /* 3. Dos olivos más por el césped (comparten la geometría del olivo del jardín) */
   [[-11, -25, 1.9, 0.95], [5.5, -24, 4.4, 1.05]].forEach(function (d) {
