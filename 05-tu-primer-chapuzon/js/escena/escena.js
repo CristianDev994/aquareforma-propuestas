@@ -157,6 +157,14 @@ export async function iniciar() {
   if (!obraLista) Promise.race([S.cargarObra(), esperar(9000)]).then(() => { obraLista = true; S.despertar(); });
   void promesaTexturas;
   S.listoFinal = () => cieloListo && S.texturasListas && obraLista && S.entrada >= 1 && S.cielo.transicion >= 1;
+  // Con el póster a la vista, el lienzo no se funde encima hasta tener el cielo HDR y las texturas: el primer
+  // fotograma (cielo provisional, colores planos) se vería distinto del póster. Tope de 8 s.
+  let tPrimero = 0;
+  S.revelar = () => {
+    if (!S.conPoster) return true;
+    tPrimero = tPrimero || performance.now();
+    return (cieloListo && S.texturasListas && S.cielo.transicion >= 1) || performance.now() - tPrimero > 8000;
+  };
   S.senalar = () => {
     S.marca('listo');
     const f = S.cielo.fuente;

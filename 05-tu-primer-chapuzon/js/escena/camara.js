@@ -13,7 +13,11 @@ export function crearCamara(S) {
   var vista = { az: 0, azp: 0, el: 0, dist: 1, ty: 0, tz: 0, agua: 0 }, vistaObj = { az: 0, azp: 0, el: 0, dist: 1, ty: 0, tz: 0, agua: 0 };
   var cam = { pos: new THREE.Vector3(-8, 4, -14), tgt: new THREE.Vector3(0, 0, 1), fov: 36, sx: 0, sy: 0 };
   var camObj = { pos: new THREE.Vector3(), tgt: new THREE.Vector3(), fov: 36, sx: 0, sy: 0 };
-  S.entrada = S.RM ? 1 : 0;
+  // Grúa de entrada solo si no se ve el póster (un fotograma de esta misma escena desde la cámara de portada):
+  // con él pintado, la escena entra en su sitio y el fundido lo «despierta» sin saltos de encuadre
+  var poster = escenario.querySelector('.escenario-foto');
+  S.conPoster = !!(poster && poster.complete && poster.naturalWidth > 0 && poster.getBoundingClientRect().height > 0);
+  S.entrada = S.RM || S.conPoster ? 1 : 0;
 
   function rig(o, az, el, dist, tx, ty, tz, fov, sx, sy) {
     o.az = az; o.el = el; o.dist = dist; o.tx = tx; o.ty = ty; o.tz = tz; o.fov = fov; o.sx = sx; o.sy = sy; return o;

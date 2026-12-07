@@ -170,10 +170,13 @@
   <div class="viaje" data-viaje>
     <div class="escenario" data-escenario>
       <div class="escenario-velo" data-velo aria-hidden="true"></div>
-      <!-- Alternativa sin WebGL: foto de ejemplo (se sustituirá por una piscina de Aquareforma) -->
-      <img class="escenario-foto" src="https://images.unsplash.com/photo-1543489822-c49534f3271f?w=1600&q=80&auto=format&fit=crop"
-        srcset="https://images.unsplash.com/photo-1543489822-c49534f3271f?w=800&q=80&auto=format&fit=crop 800w, https://images.unsplash.com/photo-1543489822-c49534f3271f?w=1600&q=80&auto=format&fit=crop 1600w, https://images.unsplash.com/photo-1543489822-c49534f3271f?w=2400&q=80&auto=format&fit=crop 2400w"
-        sizes="100vw" alt="" width="1600" height="900" loading="lazy" fetchpriority="high" decoding="async">
+      <!-- Póster: un fotograma de esta misma escena 3D (reloj fijo, calidad alta, a 2×) para el primer pintado y
+           para la versión sin WebGL; la escena lo releva con un fundido. Recreación ilustrativa, rotulada como el 3D -->
+      <picture>
+        <source media="(max-aspect-ratio: 1/1)" srcset="img/poster-movil.webp 390w, img/poster-movil@2x.webp 780w" sizes="100vw" width="390" height="844">
+        <img class="escenario-foto" src="img/poster-escritorio.webp" srcset="img/poster-escritorio.webp 1440w, img/poster-escritorio@2x.webp 2880w"
+          sizes="100vw" alt="" width="1440" height="900" fetchpriority="high" decoding="async">
+      </picture>
       <p class="escenario-rotulo" aria-hidden="true">Recreación 3D ilustrativa</p>
     </div>
 

@@ -276,7 +276,7 @@ export function crearBucle(S) {
     if (S.post) S.post.render(dt); else renderer.render(S.scene, camera);
     if (S.gobernador && !primerFrame) S.gobernador.registrar(reloj.dtMs, ahora);
 
-    if (primerFrame) {
+    if (primerFrame && S.revelar()) {
       primerFrame = false;
       escenario.classList.add('listo');
       html.classList.remove('sin-3d');

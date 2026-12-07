@@ -70,17 +70,29 @@ export function crearPaisaje(S) {
         '{ vec2 q = vMundoQ.xy;',
         '  float barranco = ruido(vec2(q.x / 38.0, q.y / 210.0)) * 0.55 + ruido(vec2(q.x / 15.0, q.y / 90.0)) * 0.45;',
         '  float monte = ruido(q / 60.0 + 3.7) * 0.6 + ruido(q / 22.0 + 1.1) * 0.4;',
-        '  diffuseColor.rgb *= (0.84 + 0.26 * barranco) * mix(1.0, 0.86, smoothstep(0.55, 0.8, monte)); }'].join('\n'));
+        // laderas al sol y en sombra: pendiente en x de un relieve de ruido (lomas de unos 120 m)
+        '  float hA = ruido(vec2((q.x + 8.0) / 120.0, q.y / 160.0)), hB = ruido(vec2((q.x - 8.0) / 120.0, q.y / 160.0));',
+        '  float luzL = clamp(0.5 + (hA - hB) * 6.0, 0.0, 1.0);',
+        '  diffuseColor.rgb *= (0.74 + 0.4 * barranco) * mix(0.8, 1.16, luzL) * mix(1.0, 0.84, smoothstep(0.55, 0.8, monte)); }'].join('\n'))
+      // calima por altura: la niebla común (lineal de 140 a 2600 m) dejaba los cabos de 2,5 km como una silueta
+      // plana; aquí pesa algo menos y es más espesa al pie, junto al mar, que en la cresta (se lee el relieve)
+      .replace('#include <fog_fragment>', ['#ifdef USE_FOG',
+        '  float fogFactor = smoothstep(fogNear, fogFar, vFogDepth);',
+        '  float hRel = clamp((vMundoQ.y + 42.0) / 380.0, 0.0, 1.0);',
+        '  fogFactor *= mix(0.95, 0.64, sqrt(hRel));',
+        '  gl_FragColor.rgb = mix(gl_FragColor.rgb, fogColor, fogFactor);',
+        '#endif'].join('\n'));
   };
-  matSierra.customProgramCacheKey = function () { return 'aqf-sierra'; };
+  matSierra.customProgramCacheKey = function () { return 'aqf-sierra-3'; };
   function crearSierra(x0, x1, z, base, alto, semilla, colCresta, colPie, perfil) {
     var r = aleatorio(semilla), N = 48, v = [], i;
     for (i = 0; i <= N + 1; i++) v.push(r());
     var n1 = function (t, f, o) { var x = (t * f + o) % N, j = Math.floor(x), k = x - j; k = k * k * (3 - 2 * k); return v[j] * (1 - k) + v[j + 1] * k; };
-    var seg = 180, pos = [], col = [], idx = [], cA = C(colCresta), cB = C(colPie);
+    var seg = 360, pos = [], col = [], idx = [], cA = C(colCresta), cB = C(colPie);
     for (var s = 0; s <= seg; s++) {
       var t = s / seg, x = lerp(x0, x1, t);
-      var h = alto * (0.52 * n1(t, 4, 0) + 0.3 * n1(t, 11, 7) + 0.18 * n1(t, 29, 19)) * (perfil ? perfil(t) : 1);
+      // tres octavas para la forma y dos finas para que la cresta no sea una curva lisa (roquedos, collados)
+      var h = alto * (0.5 * n1(t, 4, 0) + 0.28 * n1(t, 11, 7) + 0.16 * n1(t, 29, 19) + 0.04 * n1(t, 67, 31) + 0.02 * n1(t, 151, 5)) * (perfil ? perfil(t) : 1);
       pos.push(x, base + h, z, x, base - 80, z);
       col.push(cA.r, cA.g, cA.b, cB.r, cB.g, cB.b);
       if (s < seg) { var a = s * 2; idx.push(a, a + 1, a + 2, a + 2, a + 1, a + 3); }

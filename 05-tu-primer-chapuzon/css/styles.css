@@ -177,26 +177,29 @@ button { cursor: pointer; }
   pointer-events: none;
 }
 @supports (height: 100lvh) { .escenario { height: 100lvh; margin-bottom: -100lvh; } }
-.escenario-lienzo { position: absolute; inset: 0; width: 100% !important; height: 100% !important; opacity: 0; transition: opacity .9s ease; }
+.escenario-lienzo { position: absolute; z-index: 1; inset: 0; width: 100% !important; height: 100% !important; opacity: 0; transition: opacity .9s ease; }
 .escenario.listo .escenario-lienzo { opacity: 1; }
 .escenario.interactivo .escenario-lienzo { pointer-events: auto; cursor: grab; touch-action: pan-y; }
 .escenario.arrastrando .escenario-lienzo { cursor: grabbing; }
 .escenario-velo { position: absolute; inset: 0; z-index: 2; background: var(--gresite); opacity: 0; pointer-events: none; }
-.escenario-foto { display: none; position: absolute; inset: 0; width: 100%; height: 100%; object-fit: cover; }
-.sin-3d .escenario-foto { display: block; }
+/* Póster (fotograma de la propia escena): primer pintado y versión sin 3D. La piscina queda abajo a la derecha
+   (abajo en vertical), así que al recortar se conserva esa esquina. Cuando el lienzo ya se ha fundido encima, se oculta. */
+.escenario-foto { position: absolute; inset: 0; width: 100%; height: 100%; object-fit: cover; object-position: 100% 100%; }
+@media (max-aspect-ratio: 1/1) { .escenario-foto { object-position: 50% 100%; } }
+.escenario.listo .escenario-foto { visibility: hidden; transition: visibility 0s linear 1s; }
+.sin-3d .escenario-foto { visibility: visible; transition: none; }
 .viaje > section { position: relative; z-index: 1; pointer-events: none; }
-/* Rótulo de honestidad: la escena es una recreación ilustrativa, nunca una obra real. Solo con 3D;
-   en el configurador va en su hueco (el del escenario quedaría bajo el panel). */
+/* Rótulo de honestidad: la escena y su póster son recreaciones ilustrativas, nunca una obra real. Se ve con el
+   póster y con el 3D; en el configurador va en su hueco (el del escenario quedaría bajo el panel). */
 .escenario-rotulo, .config-rotulo {
   display: none; margin: 0; padding: 6px 11px; border-radius: var(--r-pastilla);
   background: rgba(5, 48, 74, .8); color: #fff; font: 600 12.5px/1.2 var(--f-texto); letter-spacing: .01em; pointer-events: none;
 }
-.con-3d .escenario-rotulo { display: block; position: absolute; z-index: 1; right: 16px; bottom: 16px; opacity: 0; transition: opacity .4s ease; }
-.con-3d .escenario.listo .escenario-rotulo { opacity: 1; }
+.escenario-rotulo { display: block; position: absolute; z-index: 1; right: 16px; bottom: 16px; transition: opacity .4s ease; }
 .con-3d.cfg-activa .escenario.listo .escenario-rotulo { opacity: 0; }
 .con-3d .config-rotulo { display: block; align-self: flex-end; margin-top: auto; }
 @media (max-width: 899px) {
-  .con-3d .escenario-rotulo { right: 12px; bottom: calc(76px + env(safe-area-inset-bottom)); }
+  .escenario-rotulo { right: 12px; bottom: calc(76px + env(safe-area-inset-bottom)); }
   .con-3d .config-rotulo { margin-right: 12px; }
 }
 
@@ -249,7 +252,7 @@ button { cursor: pointer; }
   .es-noche .portada::before { background: radial-gradient(ellipse 58% 78% at 14% 34%, rgba(3, 22, 39, .7) 0%, rgba(3, 22, 39, .35) 50%, rgba(3, 22, 39, 0) 76%); }
   .portada-in { padding-top: calc(var(--cab-alto) + clamp(28px, 7vh, 88px)); }
 }
-.sin-3d .portada::before { background: linear-gradient(90deg, rgba(246, 251, 252, .92) 0%, rgba(246, 251, 252, .75) 45%, rgba(246, 251, 252, .1) 80%); }
+/* sin 3D: el póster es un fotograma de la misma escena, así que vale el mismo velo que con el 3D */
 
 /* Configurador: en móvil, 3D arriba y hoja de controles abajo (con precio y botón fijos);
    en escritorio, la piscina a la izquierda y el panel a la derecha */
