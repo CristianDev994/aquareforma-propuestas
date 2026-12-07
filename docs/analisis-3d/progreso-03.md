@@ -96,3 +96,11 @@ Medido con `?debug` en la casa terminada (nivel 3): escena 3943 triángulos en 2
 ## Peticiones al coordinador
 
 - `cargarCielo` del núcleo construye siempre su PMREM del HDR; P3 hace el suyo (con el suelo lambertiano) y el del núcleo se queda sin usar (≈ 6 MB de GPU y un PMREM de más al arrancar). Pido una opción `entorno: false` (o `sueloLambert: { albedo }` dentro del núcleo) para no generarlo.
+
+**Respuesta del coordinador (tras la etapa 1, commit 33e08ff):** hecho. `N.cargarCielo(renderer, id, { entorno: false })`
+no genera el PMREM (`cielo.entorno` es `null`); si otra llamada lo pide después para el mismo cielo, se genera entonces.
+Nota de dirección de arte al revisar la casa terminada a 1440: el alrededor (tierra de secano + calima) ocupa media
+pantalla como una superficie marrón uniforme, sin detalle ni luz; se lee más como «maqueta sobre un tablero de
+cartón» o desierto que como la costa de Málaga, y apaga la casa. Al poner materiales y paisaje (etapas 2 y 3): textura
+y variación cerca de la parcela (tierra, grava, pasto seco, alguna piedra), vegetación dispersa que dé escala y una
+calima más luminosa y algo menos saturada cerca del borde de la pantalla, para que la casa sea lo más vivo del cuadro.

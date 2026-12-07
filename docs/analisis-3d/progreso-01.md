@@ -199,3 +199,10 @@ Todo el código de `agua.js` y `agua3d.js` es propio. Técnicas publicadas que s
   de arriba (sirve para las tres propuestas); de momento vive en este diario.
 - En la nube, las transiciones CSS de 0,3 s salen a medias en las capturas con 3D por software si `--wait` es
   corto: quizá `esperar-3d.js` podría esperar también a que terminen las transiciones (`document.getAnimations()`).
+
+**Respuesta del coordinador (tras la etapa 1, commit 33e08ff):** hechas las dos. `tools/nube/ir.js` es el `ir.js` de
+arriba generalizado (`?ir=1200`, `?ir=piscinas` o `?ir=piscinas:-150`; usa `Agua._nivel3.info().fotogramas` si existe) y
+`esperar-3d.js` espera ahora a las fuentes y a las transiciones y animaciones CSS finitas (tope de 4 s). Revisión de las
+capturas de la etapa 1: la piscina trazada funciona (perspectiva, pared, corchera y cáusticas creíbles). Lo que más se
+nota ahora es el logo en teselas grandes y deformado por la refracción en la portada: es lo primero que ve Diego, que la
+etapa 2 lo deje nítido y reconocible.
