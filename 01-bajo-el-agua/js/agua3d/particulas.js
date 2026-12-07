@@ -55,7 +55,7 @@ export function crearParticulas({ movil = false, uniformes, conCausticas = false
     const j = i * 4;
     nace[j] = -0.3 + 1.6 * a(); nace[j + 1] = a(); nace[j + 2] = Math.pow(a(), 0.8); nace[j + 3] = -1e9;
     vel[j] = 4 + 10 * a(); vel[j + 1] = 3 + 8 * a(); vel[j + 2] = 0.12 + 0.25 * a(); vel[j + 3] = 1e12;
-    tipo[j] = 2; tipo[j + 1] = 0.9 + 1.4 * a() * a(); tipo[j + 2] = a(); tipo[j + 3] = 0.4 + 1.2 * a() * a();
+    tipo[j] = 2; tipo[j + 1] = 1.4 + 2.4 * a() * a(); tipo[j + 2] = a(); tipo[j + 3] = 0.4 + 1.2 * a() * a();
   }
   // Las dinámicas empiezan muertas (vida 0)
   for (let i = NM; i < N; i++) { nace[i * 4 + 3] = -1e9; vel[i * 4 + 3] = 0; }
@@ -105,6 +105,7 @@ export function crearParticulas({ movil = false, uniformes, conCausticas = false
     actualizar({ s, cssW, cssH, pxSalida, visible }) {
       S = s;
       propios.uParticulas.value.set(1, G * S, 1.6 * cssH, visible ? 1 : 0);
+      malla.visible = !!visible;   // movimiento reducido: ni se dibujan
       propios.uPartVista.value.set(cssW, pxSalida, 0, 0);
       if (sucio) { atNace.needsUpdate = true; atVel.needsUpdate = true; atTipo.needsUpdate = true; sucio = false; }
     },

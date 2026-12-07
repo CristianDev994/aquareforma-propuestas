@@ -15,8 +15,8 @@ Memoria entre etapas de la mejora 3D (rama `mejora-3d`). Lo escriben y lo leen l
   un campo de distancias generado desde el SVG de la cabecera, con teselas finas y cortadas en el contorno;
   el posproceso suma bloom, SMAA (escritorio) y grano, y la escala dinámica pasa por un pase de nitidez
   propio. Sin esas texturas: **modo analítico** (lo de la etapa 1, con el logo nuevo).
-- **Etapa 3 de 4 (intro, orillas, rayos, partículas, sombras): en curso.** Plan (por orden de prioridad, un
-  commit por subtarea):
+- **Etapa 3 de 4 (intro, orillas, rayos, partículas, sombras): terminada.** Por subtarea (un commit por
+  cada una):
   1. *Orillas: hecho.* El agua está 15 cm (`?borde=`) por debajo del plano de la página, que es el de la
      coronación (el DOM). Las paredes van pegadas a la línea ondulada de cada orilla (misma `ola()`, con su
      semilla; las de la cabecera y el pie, rectas): entre la coronación y el agua asoma la pared seca en
@@ -29,8 +29,8 @@ Memoria entre etapas de la mejora 3D (rama `mejora-3d`). Lo escriben y lo leen l
      hondo»: el vaso que entra por abajo empieza con el ojo un 60 % más alto (`?dolly=`) y baja al de serie
      cuando su pared de arriba llega al 15 % de la ventana (ligado al scroll; sin él con movimiento
      reducido). El toque y la estela caen en el agua que se ve bajo el dedo (no en la de la página).
-     Pendiente de esta parte: las salpicaduras (van con las partículas, subtarea 4).
-  2. *Intro: hecho (falta la corona de gotas, que va con las partículas).* main.js lee la animación
+     Las salpicaduras de la pared son partículas (4).
+  2. *Intro: hecho.* main.js lee la animación
      «emerger» del titular (círculo del clip-path desde la gota, curva `--ease-agua`) y pasa a `Agua.frame`
      `e.intro = {t, x, y, r, xg, yg}`: el frente de luz tiene el mismo centro, radio y curva que el círculo
      del texto (y sigue abriéndose hasta pasar la esquina más lejana). Tras el frente sale el sol (en el 3D,
@@ -38,7 +38,10 @@ Memoria entre etapas de la mejora 3D (rama `mejora-3d`). Lo escriben y lo leen l
      el nivel 1, igual con `uFrente`); el frente es una cresta de 5 mm que viaja con él y enfoca un anillo
      de luz; las teselas del logo aparecen cuando las pasa, cada una con su retraso y un destello; en el
      impacto, un anillo de espuma que se abre y se deshace en 0,7 s. `?intro=s` congela la entrada en ese
-     instante (CSS incluido) y el agua. Titular legible a 1,1-1,2 s (1440, 390 y nivel 1).
+     instante (CSS incluido) y el agua. Titular legible a 1,1-1,2 s (1440, 390 y nivel 1). La corona de
+     gotas, el chorro central y las burbujas del impacto son partículas (4); si el 3D llega después del
+     impacto, al relevar al nivel 1 la gota se repite desde que cayó, corona incluida. El sol se enciende en
+     1,55 s (antes 1,7): la entrada acaba a 2,45 s.
   3. *Sombras: hecho.* `Agua.sombras(lista)` (motor 3D; el nivel 1 no la tiene y main.js lo comprueba)
      recibe en cada fotograma hasta 16 rectángulos redondeados en px de la ventana, `[cx, cy, semiancho,
      semialto, radio, opacidad, tipo]`: tipo 0 tapa el sol (fotos 0,85, `.plan` y `.plazos` 0,62, paneles
@@ -53,8 +56,26 @@ Memoria entre etapas de la mejora 3D (rama `mejora-3d`). Lo escriben y lo leen l
      al medir (los `sticky`, en cada fotograma) y manda los que están cerca de la ventana. Con el 3D
      (`.agua-3d` en `<html>`), las sombras CSS de las fotos y de la corchera se suavizan (la de verdad ya
      está en el fondo) y el brillo CSS de las orillas se quita (lo pinta el 3D).
-  4. *Rayos* (6-16 muestras de la textura de cáusticas con el ruido azul) y *partículas* (motas, burbujas
-     de los toques, salpicaduras del chapoteo).
+  4. *Rayos y partículas: hecho.* **Rayos** (solo en modo físico): la luz que el agua dispersa hacia el
+     ojo se integra a lo largo del rayo de la vista con 12 muestras (8 en nivel 2, 6 en móvil) de la textura
+     de cáusticas, con el desfase del ruido azul del núcleo (cambia cada fotograma; fijo con `?t=`). Cada
+     muestra lee la cáustica donde la cruza la luz del sol a esa altura (la misma indexación que el fondo),
+     con su desenfoque por distancia, y se atenúa con Beer-Lambert en los dos caminos. Se suma la
+     desviación respecto a la media (cero de media: los haces no aclaran el agua, la reparten), con
+     σ = 0,12 m⁻¹ (`?rayos=`) y nunca por debajo del 40 % de la dispersión de fondo. Detrás del texto no
+     hay rayos (tipo 2 de `Agua.sombras`, con el borde suave de la máscara). **Partículas**
+     (`agua3d/particulas.js`): un solo dibujo instanciado (720 en escritorio, 310 en móvil) cuyo
+     movimiento calcula el sombreador de vértices a partir de dónde, cuándo y con qué velocidad nació cada
+     una, así que con `?t=` sale siempre igual y la CPU solo escribe las que nacen. Gotas balísticas con la
+     g real (corona, chorro de Worthington en los toques fuertes y penachos de la pared en el chapoteo),
+     pintadas como una lente clara con el cielo en el borde y el destello del sol, con estela de 1/150 s;
+     burbujas que suben a 18-30 cm/s con vaivén y revientan arriba, plateadas y vistas a través del agua;
+     motas en suspensión (300/110) a una fracción de la profundidad, que solo brillan con la luz que les
+     llega (más dentro de un haz) y no se ven detrás del texto. Misma proyección que la vista (bajo el
+     agua, profundidad aparente z/1,333). Sin partículas con movimiento reducido ni en el nivel 1; el
+     gobernador las quita después de los rayos.
+- **Siguiente: etapa 4 (acabado).** Respaldos (JPG/AVIF y versión vertical con logo) y capturas del índice
+  regenerados con el motor, 30 fps en reposo, gobernador hasta el nivel 1, y lo que diga la revisión.
 
 ## Hecho por etapa
 
@@ -191,6 +212,29 @@ Memoria entre etapas de la mejora 3D (rama `mejora-3d`). Lo escriben y lo leen l
   390: todo ≥ 7,6:1 de mediana y ≥ 5,2:1 en el p90; movimiento reducido 1440, datos ≥ 7,6:1 de mediana
   (≥ 4,6:1 en el p90, sin contar el halo de la letra).
 
+### Etapa 3 · Intro, orillas, sombras, rayos y partículas
+
+- **Orillas** (commits de orillas y dolly): agua 15 cm bajo el plano de la página, paredes pegadas a la
+  línea ondulada de cada orilla con cenefa, canto en sombra, franja mojada, cáusticas en la pared al sol,
+  menisco de un px, quiebro de la refracción, sombra de la coronación, chapoteo con espuma pegada a la pared
+  y dolly al entrar en un vaso (detalle en «Estado y siguiente paso»). Comprobado también a 390.
+- **Intro:** frente de luz sincronizado con el círculo del titular, ola del frente con su anillo de luz,
+  logo que aparece tesela a tesela tras el frente, anillo de espuma en el impacto y, con las partículas,
+  la corona de gotas, el chorro y las burbujas. 2,45 s en total; titular legible a 1,1-1,2 s.
+- **Sombras de lo que flota y máscara de legibilidad** (`Agua.sombras`): en la malla de cáusticas y en la
+  vista (`luzFlotantes`), desplazadas como las desplaza el sol y con la penumbra del disco solar.
+- **Rayos de luz** por dispersión con la textura de cáusticas y ruido azul; **partículas** (gotas, burbujas
+  y motas) con un dibujo instanciado. Un fallo de esta parte, por si vuelve: el cuadrado de cada partícula
+  se construye en px CSS con la y hacia abajo y, al pasarlo a la pantalla, queda «de espaldas»; con la cara
+  por defecto se descartaba todo (`side: DoubleSide`).
+- **QA de cierre** (SwiftShader forzado con `?calidad=alta`): consola limpia y sin peticiones fallidas en
+  portada 1440 y 390, movimiento reducido 1440 y 390, entrada congelada (0,6-2,45 s), toque, chapoteo con
+  salpicaduras, paso por una orilla, nivel 1 (también la entrada a 390) y file://. Contraste del texto
+  blanco con el fondo (texto quitado, luminancia WCAG, mediana y p90 de la caja de cada bloque):
+  portada 1440 titular 13,1:1 (10,5:1), promesa 8,6:1 (5,9:1), entradilla 9,2:1 (5,7:1), datos 11,7:1
+  (9,4:1); 390 titular 13,0:1 (11,2:1), entradilla 10,1:1 (7,5:1), datos 7,7:1 (5,3:1); movimiento
+  reducido 1440 datos 10,2:1 (6,6:1) y 390 datos 7,6:1 (5,3:1). Todo igual o mejor que en la etapa 2.
+
 ## Decisiones
 
 - **Escala del mundo:** S = clamp(0,75 × ancho, 700, 1100) px por metro en el plano del agua; ojo a H = 2,2 m
@@ -237,6 +281,23 @@ Memoria entre etapas de la mejora 3D (rama `mejora-3d`). Lo escriben y lo leen l
   pantalla; detrás del texto el logo competía con él y no se leía. Abajo se ve entero al bajar un poco y,
   con `d0`, asoma ya la punta de la gota con el scroll arriba.
 
+- *(Etapa 3)* **Rayos como desviación de media cero y no como luz añadida:** sumando la luz dispersada tal
+  cual, con σ = 0,2 m⁻¹ el agua se volvía lechosa y bajaba el contraste del texto; con la desviación respecto
+  a la media, los haces se ven donde la superficie enfoca la luz sin aclarar el conjunto. 0,12 m⁻¹ es lo
+  que deja verlos sin que compitan con el logo ni con el texto (y detrás del texto, cero).
+- *(Etapa 3)* **Partículas con el movimiento en el sombreador** y no simuladas en la CPU: cero trabajo por
+  fotograma, deterministas con `?t=` y sin readback; a cambio no chocan con nada (las gotas vuelven al agua
+  por su vuelo balístico y las burbujas revientan en la superficie, que es lo que se ve desde arriba).
+- *(Etapa 3)* **Estela de 1/150 s** (no 1/60): con 1/60 las gotas de la corona parecían agujas o chispas;
+  con la exposición corta se leen como gotas que se mueven.
+- *(Etapa 3)* **Gotas de la entrada encendidas aunque el sol aún no haya salido:** brillan como la gota que
+  cae (la luz del cielo); oscuras, la corona no se veía.
+- *(Etapa 3)* **Motas discretas:** a 1-4 px y con la luz que les llega se notan sobre todo al moverse y
+  dentro de los haces; más grandes o brillantes parecían polvo en la pantalla. Si en la revisión se quieren
+  más, el factor está en `VERT_PARTICULA` (0,3) y el tamaño en `particulas.js`.
+- *(Etapa 3)* **Salpicaduras de la orilla en penachos** (4-13 por pared y pantalla, 4-12 gotas cada uno) y
+  no repartidas a lo largo: así salta el agua cuando la ola llega antes a un punto de la pared.
+
 ## Cómo capturar cada estado
 
 Servidor en la raíz (`python3 -m http.server 8000`). Todas las URL con `&limpio` para quitar el selector.
@@ -252,6 +313,12 @@ Servidor en la raíz (`python3 -m http.server 8000`). Todas las URL con `&limpio
 | Nitidez / escala | `&escala=0.7` (o 0.55) |
 | Modo analítico | `&analitico` |
 | Textura de cáusticas | `&vercaus` (enseña el RT tal cual) · `&disp=0\|1` (dispersión) |
+| Entrada congelada | `?intro=1.05` (s desde que carga: la gota cae desde 0,3, toca a 0,9; secuencia 0.6, 0.95, 1.05, 1.2, 1.5, 2.0, 2.45) |
+| Corona de un toque | `&gota=0.16,0.75,0.42,1.1` (en agua libre, a la derecha del titular) |
+| Salpicaduras de la orilla | `&ir=titulo-plan:-120&chapoteo=0.3,0.9` con `ir.js` y `--wait=3000` (salen en todas las orillas; mirar `1440-eval.jpg`) |
+| Paso por una orilla | `&ir=titulo-piscinas:-950` (y −750, −550, −350) con `ir.js` |
+| Rayos / partículas | `?rayos=0` (sin rayos) o `?rayos=0.2` (más) · `?particulas=0` |
+| Borde y dolly | `?borde=0.15` (m del agua bajo la página) · `?dolly=0.6` (0: sin dolly) |
 | Nivel 1 / sin WebGL | `?nivel=1&t=7.3` / `?nivel=0` |
 | file:// | `file:///…/01-bajo-el-agua/index.html?t=7.3` (se queda en nivel 1, motivo «file://») |
 | Ajustes | `?debug` (panel con nivel, modo, tamaño, DPR, fps, S, H, vasos, simulación y cáusticas), `?tono=agx\|neutral\|aces`, `?expo=1.25`, `?vista=0.42`, `?grano=0.035`, `?simvista=1`, `?caushondo=0.009`, `?caushalo=0.3` |
@@ -285,6 +352,13 @@ los botones), y la luminancia relativa WCAG por zonas de la captura (mediana y p
 - **Nivel 2, móvil** (390 × 844, DPR ≤ 1,5): simulación 82 × 202 celdas (≈ 0,26 MB), cáusticas 1 pasada de
   118 × 217 vértices (≈ 50 000 triángulos) a 384 × 688 (≈ 2,8 MB con mipmaps), piscina a ≈ 0,74 Mpx, bloom,
   sin SMAA. **≈ 22 llamadas de dibujo.**
+- **Etapa 3, lo que añade por fotograma (modo físico):** rayos, 12 lecturas de la textura de cáusticas + 1
+  del ruido azul por píxel de la piscina en nivel 3 (8 en nivel 2 de escritorio, 6 en móvil), saltadas
+  detrás del texto; primer escalón del gobernador tras la dispersión. Partículas: 1 llamada de dibujo
+  instanciada, 720 instancias (1440 triángulos) en escritorio y 310 (620) en móvil, 1 lectura de textura
+  por vértice en las motas y cuadrados de 2-10 px (relleno despreciable); la CPU solo sube 3 atributos
+  (≈ 35 KB) en los fotogramas en que nace alguna. Sombras de lo que flota: hasta 16 rectángulos por píxel
+  en la malla de cáusticas y en la vista. Ningún RT nuevo. **≈ 26-31 llamadas de dibujo** en nivel 3.
 - **Sin GPU no se puede medir la fluidez:** en SwiftShader, 1-3 s por fotograma. Con GPU real hay que mirar
   `?debug` en el PC y en un móvil; el gobernador recorta si no llega a 60/30 fps.
 - **Peso extra del 3D** (se descarga después de `load`, no toca el LCP), gzip: three.module.min +
@@ -292,6 +366,8 @@ los botones), y la luminancia relativa WCAG por zonas de la captura (mediana y p
   motor 13,9, glsl 9,8, sim 5,6, logo 4,2, cáusticas 3,5; antes 16 KB), HDRLoader 2 KB y el HDR del cielo:
   1,44 MB en escritorio (1k) y 0,38 MB en móvil (512). Ningún recurso nuevo descargado en la etapa 2.
   **Total ≈ 1,8 MB en escritorio y ≈ 0,75 MB en móvil** (lejos del tope de 8-10 MB y 3 MB).
+  Etapa 3: `particulas.js` 4,2 KB, glsl 14,1 → 17,4 KB, motor 16,1 → 17,1 KB (gzip) y el ruido azul del
+  núcleo (`assets/3d/ruido-azul-64.png`, 16,5 KB, solo si hay rayos): **≈ +25 KB**.
 
 ## Pendiente
 
@@ -301,9 +377,13 @@ los botones), y la luminancia relativa WCAG por zonas de la captura (mediana y p
 - **30 fps en reposo** (plan §6): el bucle de main.js pinta a la velocidad del rAF mientras el agua está a la
   vista. Limitarlo cuando no hay scroll, puntero ni ondas de la simulación (etapa de acabado).
 - **Gobernador hasta el nivel 1:** si con el 55 % aún no llega, hoy se queda ahí; el plan pide caer al nivel 1.
-- **Etapa 3:** orillas con pared, quiebro de refracción, menisco y espuma; intro con anillo de cáustica real
-  (un impulso `gota` en la simulación cuando cae `.hero__gota-caida`); rayos de luz que lean el RT de
-  cáusticas; partículas; sombras de lo que flota (`Agua.sombras`) y máscara de legibilidad.
+- **Fluidez de la etapa 3 con GPU real:** los rayos son lo más caro (12 lecturas por píxel); si el
+  gobernador los quita enseguida en el PC, bajar a 8 en nivel 3.
+- **Las motas en una captura fija apenas se ven** (decisión de arriba): juzgar en movimiento con GPU.
+- **Corona de la entrada detrás del titular:** la gota cae donde emerge el H1 (es la coreografía), así que
+  la mitad de la corona queda tapada por las letras; se ve entera en los toques.
+- **Estrellas oscuras en las cáusticas** de una gota fuerte (cúspides de la malla plegada, 3-6 px), vistas
+  en los toques a 1440: son de la malla (etapa 2), no de las partículas; mirar si la revisión las nota.
 - **Más adelante:** respaldos (JPG/AVIF y versión vertical con logo) y capturas del índice regenerados con el
   motor; final de Contacto («Tu primer chapuzón»).
 - **Detalles vistos en la QA:** en móvil los anillos de más de 1 s se ven poco en una captura fija (se apagan
@@ -327,6 +407,10 @@ copiar código:
 - Fresnel de Schlick (1994); GGX/Trowbridge-Reitz con Smith correlado (Walter et al. 2007; Heitz 2014);
   Beer-Lambert. Los fragmentos GLSL vienen del núcleo (`assets/3d/nucleo3d.js`).
 - Hash entero «lowbias32» de Chris Wellons (dominio público), en el núcleo y en JS en los dos niveles.
+- *(Etapa 3)* Generador xorshift32 de George Marsaglia («Xorshift RNGs», 2003) para sembrar las partículas
+  (`agua3d/particulas.js`); ruido azul y su lectura con desfase por fotograma, del núcleo. La integración
+  de la luz dispersada a lo largo del rayo (dispersión simple con la textura de cáusticas como mapa de luz)
+  y la balística de las gotas son propias.
 - Tono Khronos PBR Neutral: `NeutralToneMapping` de three.js (MIT) en el efecto de tono del núcleo, sobre
   `postprocessing` (pmndrs, Zlib); SMAA y bloom de `postprocessing` a través del núcleo.
 - Cielo: HDRI «Kloofendal 48d Partly Cloudy (Pure Sky)» de Poly Haven, CC0 (`assets/3d/CREDITOS.md`).
@@ -357,3 +441,9 @@ una orilla también a 390. (2) Rayos y partículas con mesura: donde no hay text
 (4) Las tarjetas que flotan (fotos, `.plan`, `.plazos`…) tienen que dejar su sombra en el fondo (`Agua.sombras`): es lo
 que hace creíble que flotan. (5) Guarda por subtarea (commit y «Estado y siguiente paso» del diario): el primer intento
 de la etapa 3 se cortó por el límite de uso antes de guardar nada.
+
+- Etapa 3: nada del núcleo. Una cosa de `tools/`: con `ir.js`, el `1440-00.jpg` de `qa-shot.mjs --no-scroll`
+  sale con el DOM arriba del todo y el lienzo de la sección bajada (mezcla de dos estados); el bueno es
+  `1440-eval.jpg`. Convendría que el disparo final no vuelva a subir la página o que lo diga el README.
+- Etapa 3: el coordinador guardó una instantánea (b6d0003) con mi código de depuración de las partículas a
+  medias; el commit siguiente (6241520) ya lo quita.

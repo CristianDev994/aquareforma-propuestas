@@ -239,7 +239,8 @@ export async function crearMotor({ Agua, cal, avisarListo, quedarseEnNivel1, not
         uniformes: { uT: u.uT, uOleaje: u.uOleaje, uParedes: u.uParedes, uScroll: u.uScroll, uOjo: u.uOjo, uOjosY: u.uOjosY,
           uOjosZ: u.uOjosZ, uTramos: u.uTramos, uNumTramos: u.uNumTramos, uBorde: u.uBorde, uRes: u.uRes, uPx: u.uPx,
           uSolDir: u.uSolDir, uSolRad: u.uSolRad, uSolAgua: u.uSolAgua, uSolDesv: u.uSolDesv, uAbs: u.uAbs, uLuz: u.uLuz,
-          uIntro: u.uIntro, uIntroOla: u.uIntroOla, uCausTex: u.uCausTex, uCausDom: u.uCausDom }
+          uIntro: u.uIntro, uIntroOla: u.uIntroOla, uCausTex: u.uCausTex, uCausDom: u.uCausDom,
+          uSombras: u.uSombras, uSombrasF: u.uSombrasF, uNumSombras: u.uNumSombras }
       });
       escena.add(part.malla);
     }
@@ -398,14 +399,16 @@ export async function crearMotor({ Agua, cal, avisarListo, quedarseEnNivel1, not
 
   /* ----- Gobernador: primero lo que menos se nota (dispersión, bloom), luego la resolución ----- */
   const recortado = {};
-  const escalones = [].concat(conDisp ? ['dispersion'] : [], u.uRuidoAzul.value ? ['rayos'] : [], ['bloom', 'res85'], conSmaa ? ['smaa'] : [], ['res70', 'res55']);
+  // Orden del plan: dispersión → rayos → partículas → bloom → escala (con el SMAA antes de bajar del 85 %)
+  const escalones = [].concat(conDisp ? ['dispersion'] : [], u.uRuidoAzul.value ? ['rayos'] : [], part ? ['particulas'] : [],
+    ['bloom', 'res85'], conSmaa ? ['smaa'] : [], ['res70', 'res55']);
   const gob = new N.Gobernador({
     escalones, presupuestoMs: cal.movil ? 1000 / 30 : 1000 / 60,
     alCambiar(ev) {
       recortado[ev.nombre] = ev.recortado;
       if (ev.nombre === 'dispersion') caus.ponerDispersion(!ev.recortado);
       else if (ev.nombre === 'bloom' || ev.nombre === 'smaa') post.activar(ev.nombre, !ev.recortado);
-      else if (ev.nombre === 'rayos') { /* uRayos.x se pone en cada fotograma */ }
+      else if (ev.nombre === 'rayos' || ev.nombre === 'particulas') { /* se miran en cada fotograma */ }
       else {
         escala = recortado.res55 ? 0.55 : recortado.res70 ? 0.7 : recortado.res85 ? 0.85 : 1;
         if (fisico) escalaSucia = true; else tamSucio = true;
@@ -645,7 +648,7 @@ export async function crearMotor({ Agua, cal, avisarListo, quedarseEnNivel1, not
         u.uCausLod.value.set(caus.pxTexel, CAUS_BASE, CAUS_HONDO, CAUS_HALO);
       }
     }
-    if (part) part.actualizar({ s: S, cssW, cssH, pxSalida: bufW / cssW, visible: !sinParalaje });
+    if (part) part.actualizar({ s: S, cssW, cssH, pxSalida: bufW / cssW, visible: !sinParalaje && !recortado.particulas });
     // Grano: otro en cada fotograma; fijo en las capturas y con movimiento reducido
     u.uGrano.value.set(GRANO, congelado || !e.medir ? 7 : fotogramas % 509);
     u.uRayos.value.set(recortado.rayos ? 0 : RAYOS_F, congelado || !e.medir ? 3 : fotogramas % 64, RAYOS_BORROSO, 0);

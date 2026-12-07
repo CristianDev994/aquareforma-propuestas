@@ -800,6 +800,9 @@ uniform float uLuz;
 uniform vec4  uParticulas;   // brillo, gravedad (px/s²), alto del mosaico de las motas (px), 1: se ven
 uniform vec4  uPartVista;    // ancho de la ventana (px), px del dispositivo por px (salida), -, -
 uniform vec3  uPartCielo;    // lo que reflejan el borde de las gotas y las burbujas
+uniform vec4  uSombras[16];  // lo que flota (main.js): las motas no se ven detrás del texto (tipo 2)
+uniform vec4  uSombrasF[16];
+uniform int   uNumSombras;
 #ifdef CAUS_RT
 uniform sampler2D uCausTex;
 uniform vec4  uCausDom;
@@ -899,7 +902,16 @@ void main() {
     if (min(min(uv.x, uv.y), min(1.0 - uv.x, 1.0 - uv.y)) > 0.0) cs = textureLod(uCausTex, uv, 1.0).g;
 #endif
     vec3 luz = uSolRad * luzP * exp(-uAbs * (d / max(-uSolAgua.z, 0.2) + d)) * cs;
-    vColor = vec4(luz * 0.05 * aTipo.w * alfa, 0.0);
+    // detrás del texto, nada (con el mismo borde suave que la máscara de legibilidad de la vista)
+    float tx = 0.0;
+    for (int i = 0; i < 16; i++) {
+      if (i >= uNumSombras) break;
+      vec4 rr = uSombras[i], ff = uSombrasF[i];
+      if (ff.z < 1.5) continue;
+      vec2 qm = abs(pv - rr.xy) - rr.zw;
+      tx = max(tx, 1.0 - smoothstep(-24.0, 64.0, length(max(qm, 0.0)) + min(max(qm.x, qm.y), 0.0)));
+    }
+    vColor = vec4(luz * 0.3 * aTipo.w * alfa * (1.0 - tx), 0.0);
   }
   vColor.rgb *= uParticulas.x;
   vDestello *= uParticulas.x;
