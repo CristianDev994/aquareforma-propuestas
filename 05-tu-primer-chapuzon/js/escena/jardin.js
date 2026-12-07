@@ -130,16 +130,29 @@ export function crearJardin(S) {
 
   /* Mobiliario: tumbonas, sombrilla, faroles, caseta de depuradora y bomba de calor */
   function caja(w, h, d, m, r) { return new THREE.Mesh(RBG && r ? new RBG(w, h, d, 2, r) : new THREE.BoxGeometry(w, h, d), m); }
+  /* Tumbona de aluminio y textileno: dos largueros de tubo que siguen el perfil (pies, asiento y respaldo
+     levantado), patas de tubo, colchoneta blanda de esquinas redondeadas en dos piezas y una toalla amarilla
+     doblada sobre el asiento */
+  var matAlu = new THREE.MeshStandardMaterial({ color: '#D9DCDD', roughness: 0.35, metalness: 0.8 });
+  function tubo(puntos, radio, segs, m) {
+    var g = new THREE.TubeGeometry(new THREE.CatmullRomCurve3(puntos, false, 'catmullrom', 0.15), segs, radio, 8, false);
+    var t = new THREE.Mesh(g, m); t.castShadow = true; t.receiveShadow = true; return t;
+  }
   function crearTumbona() {
     var g = new THREE.Group();
-    var marco = caja(1.95, 0.08, 0.68, mat.blanco, 0.03); marco.position.set(0, 0.3, 0);
-    var cojin = caja(1.25, 0.1, 0.62, mat.cojin, 0.045); cojin.position.set(-0.3, 0.39, 0);
-    var resp = caja(0.74, 0.1, 0.62, mat.cojin, 0.045); resp.position.set(0.6, 0.6, 0); resp.rotation.z = 0.6;
-    var toalla = caja(0.6, 0.025, 0.5, mat.flotador, 0.01); toalla.position.set(0.58, 0.67, 0); toalla.rotation.z = 0.6;
-    g.add(marco, cojin, resp, toalla);
-    [[-0.85, -0.28], [-0.85, 0.28], [0.85, -0.28], [0.85, 0.28]].forEach(function (p) {
-      var pata = caja(0.05, 0.28, 0.05, mat.blanco); pata.position.set(p[0], 0.14, p[1]); g.add(pata);
+    [-0.31, 0.31].forEach(function (z) {
+      // larguero: de los pies (−x) al asiento y sube por el respaldo (+x)
+      g.add(tubo([V3(-0.98, 0.29, z), V3(-0.6, 0.3, z), V3(0.25, 0.31, z), V3(0.42, 0.33, z), V3(0.75, 0.6, z), V3(0.9, 0.76, z)], 0.017, 40, matAlu));
+      g.add(tubo([V3(-0.86, 0.3, z), V3(-0.88, 0.15, z * 1.03), V3(-0.9, 0.0, z * 1.06)], 0.015, 6, matAlu));
+      g.add(tubo([V3(0.4, 0.32, z), V3(0.43, 0.16, z * 1.03), V3(0.45, 0.0, z * 1.06)], 0.015, 6, matAlu));
     });
+    g.add(tubo([V3(-0.98, 0.29, -0.31), V3(-0.99, 0.29, 0), V3(-0.98, 0.29, 0.31)], 0.017, 6, matAlu));
+    var asiento = caja(1.38, 0.075, 0.6, mat.cojin, 0.034); asiento.position.set(-0.3, 0.355, 0);
+    var resp = caja(0.62, 0.075, 0.6, mat.cojin, 0.034); resp.position.set(0.64, 0.56, 0); resp.rotation.z = 0.86;
+    // toalla doblada en tres sobre el asiento, con el borde caído por un lado
+    var toalla = caja(0.42, 0.03, 0.62, mat.flotador, 0.012); toalla.position.set(-0.55, 0.405, 0.0);
+    var caidaT = caja(0.42, 0.012, 0.16, mat.flotador, 0.005); caidaT.position.set(-0.55, 0.33, 0.36); caidaT.rotation.x = -1.25;
+    g.add(asiento, resp, toalla, caidaT);
     g.traverse(function (o) { if (o.isMesh) { o.castShadow = true; o.receiveShadow = true; } });
     return g;
   }
@@ -157,13 +170,61 @@ export function crearJardin(S) {
     return g;
   }
   var colSol = C('#FFC83D'), colBlanco = C('#FAFAF6');
+  /* Sombrilla de terraza: copa octogonal de lona en gajos amarillos y blancos que se comban entre las
+     varillas, faldón festoneado, chimenea de ventilación con su tejadillo, varillas y remate; mástil de
+     aluminio y base de granito */
   function crearSombrilla() {
-    var g = new THREE.Group();
-    var palo = new THREE.Mesh(new THREE.CylinderGeometry(0.025, 0.03, 2.4, 8), mat.blanco); palo.position.y = 1.2;
-    var tela = new THREE.Mesh(coloresPorSector(new THREE.ConeGeometry(1.35, 0.42, 8, 1, true), 8, colSol, colBlanco, 'xz'), mat.vertices);
-    tela.position.y = 2.28; tela.castShadow = true;
-    var pie = caja(0.42, 0.08, 0.42, mat.gris, 0.02); pie.position.y = 0.04;
-    g.add(palo, tela, pie); palo.castShadow = true;
+    var g = new THREE.Group(), R = 1.4, H = 0.36, Y0 = 2.18, NV = 8, NR = 7, NA = 5;
+    var pos = [], col = [], idx = [];
+    function alturaCopa(rho, u) { return Y0 + H * (1 - Math.pow(rho / R, 1.35)) - 0.05 * Math.sin(Math.PI * u) * (rho / R); }
+    for (var v = 0; v < NV; v++) {
+      var c = v % 2 ? colSol : colBlanco, base = pos.length / 3;
+      for (var i = 0; i <= NR; i++) {
+        var rho = 0.04 + (R - 0.04) * i / NR;
+        for (var j = 0; j <= NA; j++) {
+          var u = j / NA, a = (v + u) / NV * Math.PI * 2;
+          // entre varillas la lona se mete un poco hacia dentro (el octógono no es un círculo)
+          var rr = rho * (1 - 0.035 * Math.sin(Math.PI * u) * (rho / R));
+          pos.push(Math.cos(a) * rr, alturaCopa(rho, u), Math.sin(a) * rr); col.push(c.r, c.g, c.b);
+        }
+      }
+      for (i = 0; i < NR; i++) for (j = 0; j < NA; j++) {
+        var a0 = base + i * (NA + 1) + j, a1 = a0 + NA + 1;
+        idx.push(a0, a0 + 1, a1, a0 + 1, a1 + 1, a1);
+      }
+      // faldón: 12 cm que cuelgan del borde, festoneado
+      var bf = pos.length / 3;
+      for (j = 0; j <= NA * 2; j++) {
+        var uf = j / (NA * 2), af = (v + uf) / NV * Math.PI * 2, rf = R * (1 - 0.035 * Math.sin(Math.PI * uf)), yf = alturaCopa(R, uf);
+        var fest = 0.06 + 0.06 * Math.pow(Math.sin(Math.PI * uf), 0.8);
+        pos.push(Math.cos(af) * rf, yf, Math.sin(af) * rf, Math.cos(af) * rf * 1.005, yf - fest, Math.sin(af) * rf * 1.005);
+        col.push(c.r, c.g, c.b, c.r, c.g, c.b);
+        if (j < NA * 2) { var f0 = bf + j * 2; idx.push(f0, f0 + 1, f0 + 2, f0 + 1, f0 + 3, f0 + 2); }
+      }
+    }
+    var gc = new THREE.BufferGeometry();
+    gc.setAttribute('position', new THREE.Float32BufferAttribute(pos, 3)); gc.setAttribute('color', new THREE.Float32BufferAttribute(col, 3));
+    gc.setIndex(idx); gc.computeVertexNormals();
+    var tela = new THREE.Mesh(gc, mat.vertices); tela.castShadow = true;
+    // chimenea: tejadillo pequeño sobre la copa
+    var chim = new THREE.Mesh(coloresPorSector(new THREE.ConeGeometry(0.34, 0.12, 8, 1, true), 8, colSol, colBlanco, 'xz'), mat.vertices);
+    chim.position.y = Y0 + H + 0.1; chim.castShadow = true;
+    var remate = new THREE.Mesh(new THREE.SphereGeometry(0.035, 12, 8), mat.blanco); remate.position.y = Y0 + H + 0.19;
+    var palo = new THREE.Mesh(new THREE.CylinderGeometry(0.022, 0.026, Y0 + H + 0.12, 12), matAlu); palo.position.y = (Y0 + H + 0.12) / 2;
+    palo.castShadow = true;
+    // varillas bajo la lona y tirantes al cursor del mástil
+    for (var k = 0; k < NV; k++) {
+      var ak = k / NV * Math.PI * 2, ca = Math.cos(ak), sa = Math.sin(ak);
+      var pts = [];
+      for (var q = 0; q <= 6; q++) { var rq = 0.05 + (R - 0.06) * q / 6; pts.push(V3(ca * rq, alturaCopa(rq, 0) - 0.018, sa * rq)); }
+      g.add(tubo(pts, 0.008, 12, mat.blanco));
+      g.add(tubo([V3(ca * 0.03, Y0 - 0.32, sa * 0.03), V3(ca * R * 0.42, alturaCopa(R * 0.42, 0) - 0.02, sa * R * 0.42)], 0.006, 2, mat.blanco));
+    }
+    var cursor = new THREE.Mesh(new THREE.CylinderGeometry(0.04, 0.04, 0.09, 12), mat.blanco); cursor.position.y = Y0 - 0.32;
+    var pie = caja(0.5, 0.09, 0.5, mat.gris, 0.02); pie.position.y = 0.045;
+    g.add(palo, tela, chim, remate, cursor, pie);
+    // la lona no recibe sombras: en su propia curvatura, con la luz rasante, salía acné de sombra
+    g.traverse(function (o) { if (o.isMesh) { o.castShadow = true; o.receiveShadow = o !== tela && o !== chim; } });
     return g;
   }
   /* Solárium en el extremo de la zona de pie: no tapa la piscina desde el jardín */

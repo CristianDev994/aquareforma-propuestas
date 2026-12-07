@@ -254,9 +254,14 @@ export function crearMateriales(S) {
       }));
   };
 
-  /* Mar: material físico (IOR del agua) con la normal del oleaje. Refleja el cielo real (IBL) con su
-     Fresnel y el sol (o la luna) deja su camino de destellos: lejos, donde las olas ya no se ven, la
-     rugosidad crece y el reflejo se ensancha como en el mar de verdad. Cerca de la costa, más turquesa. */
+  /* Mar: material físico (IOR del agua) con la normal de un oleaje de Gerstner propio: nueve trenes de
+     ondas de 2 a 62 m que llegan de mar adentro con direcciones abiertas (mar de fondo y mar de viento),
+     con la velocidad de las ondas en aguas profundas (ω = √(g·k)) y crestas algo agudas (empinamiento Q).
+     Fórmula de la normal de las ondas de Gerstner (Gerstner, 1802; Tessendorf, «Simulating Ocean Water»,
+     2001), escrita aquí. Cada onda se apaga cuando cabe en pocos píxeles (sin centelleo a lo lejos) y encima
+     va el rizado fino de la textura de oleaje. Refleja el cielo real (IBL) con su Fresnel; el sol (o la luna)
+     deja su camino de destellos, que a lo lejos se ensancha como en el mar de verdad. Cerca de la costa, más
+     turquesa. */
   mat.mar.onBeforeCompile = function (sh) {
     sh.uniforms.uTime = U.uTime; sh.uniforms.uNight = U.uNight; sh.uniforms.uOlas = { value: texOlas }; sh.uniforms.uDetalle = U.uDetalle;
     sh.vertexShader = sh.vertexShader
@@ -266,12 +271,28 @@ export function crearMateriales(S) {
       .replace('#include <common>', [
         '#include <common>',
         'varying vec3 vMundoM; uniform float uTime, uNight, uDetalle;',
-        // pendiente del oleaje en dos escalas (la misma textura, desplazada); la fina se apaga a lo lejos
         'uniform sampler2D uOlas;',
-        'vec2 oleaje(vec2 q, float t, float fina){',
-        '  vec2 a = texture(uOlas, (q * vec2(0.016, 0.04) + vec2(t * 0.012, t * 0.035)) / 32.0).rg * 2.0 - 1.0;',
-        '  vec2 b = texture(uOlas, (q * vec2(0.05, 0.13) + vec2(-t * 0.025, t * 0.07)) / 32.0 + vec2(0.37, 0.61)).rg * 2.0 - 1.0;',
-        '  return a * vec2(0.016, 0.04) * 0.9 + b * vec2(0.05, 0.13) * 0.48 * fina; }'
+        // (dirección de avance en grados de atan2(z, x), longitud de onda en m, empinamiento k·A, fase)
+        'const vec4 ONDAS_MAR[9] = vec4[](vec4(-100.0, 62.0, 0.04, 0.0), vec4(-78.0, 41.0, 0.045, 1.3), vec4(-117.0, 27.0, 0.05, 2.1),',
+        '  vec4(-68.0, 17.0, 0.055, 4.2), vec4(-126.0, 11.0, 0.06, 0.7), vec4(-94.0, 7.3, 0.065, 3.3), vec4(-58.0, 4.9, 0.065, 5.1),',
+        '  vec4(-138.0, 3.3, 0.065, 2.6), vec4(-86.0, 2.2, 0.06, 1.9));',
+        'vec3 normalMar(vec2 p, float t, float px) {',
+        '  vec3 n = vec3(0.0, 1.0, 0.0);',
+        '  for (int i = 0; i < 9; i++) {',
+        '    vec4 o = ONDAS_MAR[i];',
+        '    float a = radians(o.x), k = 6.2831853 / o.y, w = sqrt(9.81 * k);',
+        '    vec2 D = vec2(cos(a), sin(a));',
+        '    float kA = o.z * 0.85 * smoothstep(2.5, 7.0, o.y / px);',
+        '    float f = k * dot(D, p) - w * t + o.w;',
+        '    n.xz -= D * (kA * cos(f));',
+        '    n.y -= 0.6 * kA * sin(f);',
+        '  }',
+        // rizado fino (textura de pendientes con mipmaps, isótropa)
+        '  vec2 r1 = texture(uOlas, p / 46.0 + vec2(t * 0.011, -t * 0.019)).rg * 2.0 - 1.0;',
+        '  vec2 r2 = texture(uOlas, p / 17.0 + vec2(-t * 0.023, -t * 0.031) + 0.37).rg * 2.0 - 1.0;',
+        '  n.xz -= (r1 * 0.05 + r2 * 0.035 * uDetalle) * smoothstep(0.6, 3.0, 2.0 / px);',
+        '  return normalize(n);',
+        '}'
       ].join('\n'))
       .replace('#include <map_fragment>', [
         '#include <map_fragment>',
@@ -282,17 +303,16 @@ export function crearMateriales(S) {
       .replace('#include <roughnessmap_fragment>', [
         '#include <roughnessmap_fragment>',
         'float distMar = length(cameraPosition - vMundoM);',
-        'roughnessFactor = mix(0.07, 0.26, smoothstep(40.0, 1800.0, distMar));'
+        'roughnessFactor = mix(0.05, 0.22, smoothstep(60.0, 2200.0, distMar));'
       ].join('\n'))
       .replace('#include <normal_fragment_maps>', [
         '#include <normal_fragment_maps>',
-        '{ vec2 g = oleaje(vMundoM.xz, uTime, (1.0 - smoothstep(260.0, 900.0, distMar)) * (0.5 + 0.5 * uDetalle));',
-        '  float amp = 1.7;',
-        '  vec3 nM = normalize(vec3(-g.x * amp, 1.0, -g.y * amp));',
+        '{ float px = max(length(fwidth(vMundoM.xz)), 1e-3);',
+        '  vec3 nM = normalMar(vMundoM.xz, uTime, px);',
         '  normal = normalize((viewMatrix * vec4(nM, 0.0)).xyz); }'
       ].join('\n'));
   };
-  mat.mar.customProgramCacheKey = function () { return 'aqf-mar-2'; };
+  mat.mar.customProgramCacheKey = function () { return 'aqf-mar-3'; };
 
   /* Vaso: material físico de three (luz del cielo, sol, sombras y niebla de la escena) con el gresite PBR
      (base.js: paleta del configurador + textura CC0 con la junta hundida, su sombra y el esmalte) y la
