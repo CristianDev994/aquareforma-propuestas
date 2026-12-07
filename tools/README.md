@@ -69,15 +69,39 @@ cd - && node tools/vendor.mjs /tmp/vendor-npm/node_modules [objects/Otro.js ...]
 
 Si cambias versiones, cámbialas también en `assets/3d/importmap.js`. Licencias: three (MIT), postprocessing (Zlib), n8ao (ISC/CC0): todas permiten uso comercial.
 
-## `recursos3d.py`: HDRI y texturas CC0
+## `recursos3d.py`: HDRI, texturas, atlas y modelos CC0
 
-Descarga de Poly Haven y ambientCG (catálogos 100 % CC0) los cielos HDR y las texturas PBR de `assets/3d/`, los reduce a tamaños web (1k y 512 px) y escribe `assets/3d/CREDITOS.md`. Necesita Python 3 con numpy y Pillow:
+Descarga de Poly Haven y ambientCG (catálogos 100 % CC0) los recursos de `assets/3d/`, los prepara para la web y lleva su registro en `assets/3d/recursos.json`, del que se genera `assets/3d/CREDITOS.md`. Necesita Python 3 con numpy y Pillow; para los modelos, además, Node con npx (usa `@gltf-transform/cli` 4.5.1, licencia MIT, solo como herramienta).
 
 ```bash
-python3 tools/recursos3d.py
+python3 tools/recursos3d.py                # rehace lo que falte de lo registrado y regenera CREDITOS.md
+python3 tools/recursos3d.py --lista        # qué hay: tipo, nombre, peso y uso
+python3 tools/recursos3d.py --anadir <tipo> <nombre> <fuente> <id> "<uso>" [opciones]
+python3 tools/recursos3d.py --quitar <nombre> [tipo]
+python3 tools/recursos3d.py --ayuda
 ```
 
-`assets/3d/hdri/soles.json` tiene la dirección y el color del sol de cada HDRI (convenio de three.js), para alinear la luz direccional y las sombras con el cielo.
+- **Añadir** (`--anadir`): comprueba en la ficha del recurso (o en la API) que es CC0, lo descarga y prepara solo ese recurso, y lo apunta en `recursos.json` y `CREDITOS.md`. Tipos: `textura` («Material» de ambientCG o textura de Poly Haven), `atlas` («Atlas» de ambientCG: hojas y follaje), `modelo` y `hdri` (de Poly Haven). Cualquier otra fuente se rechaza. El nombre es la carpeta en el repositorio: en español, en minúsculas y con guiones. Opciones: `--tamano=<m>` (lado real que cubre una textura, si la fuente no lo da), `--textura-max=<px>`, `--simplificar=<r>` y `--peso-max=<KB>` (modelos) y `--sin-fondo` (HDRI solo para iluminar). Ejemplo:
+
+  ```bash
+  python3 tools/recursos3d.py --anadir textura gresite-mosaico ambientcg Tiles132A "Gresite de piscina" --tamano=0.3
+  ```
+
+- **Varios agentes a la vez:** todo lo que escribe va bajo un cerrojo (`/tmp/aqf-recursos.lock`) y `recursos.json` se relee dentro de él; si otro agente lo está usando, espera su turno. No edites `recursos.json` a mano y sube los archivos nuevos junto con `recursos.json` y `CREDITOS.md`.
+- **Quitar** (`--quitar`): borra los archivos que el registro apunta de ese recurso y su entrada. Antes, comprueba con `grep -r <nombre>` que ninguna propuesta lo usa.
+- **Rehacer** un recurso: borra sus archivos y lanza el script sin argumentos.
+- **Créditos escritos a mano:** lo que haya en `CREDITOS.md` bajo `## Recursos propios` (por ejemplo, texturas generadas por código) se conserva al regenerarlo.
+
+Qué sale (rutas dentro de `assets/3d/`):
+
+| Tipo | Archivos | Cómo se usan |
+|---|---|---|
+| HDRI | `hdri/<nombre>_1k.hdr`, `_512.hdr`, `_fondo_4k.jpg`, `_fondo_2k.jpg` | `hdri/soles.json` tiene la dirección, el color y la irradiancia del sol de cada cielo (convenio de three.js), para alinear la luz direccional y las sombras con el cielo |
+| Textura | `texturas/<nombre>/color_1k.webp`, `normal_1k.jpg`, `arm_1k.jpg` (y `_512`) | color en sRGB; normal OpenGL (Y+, la de three.js); ARM: R = oclusión, G = rugosidad, B = metal, así que va en `aoMap`, `roughnessMap` y `metalnessMap` con `metalness: 1`. Objetivo: ≲ 1 MB a 1k |
+| Atlas | `atlas/<nombre>/…`, como las texturas | color en WebP RGBA (la opacidad va en el alfa: `alphaTest` o `alphaHash`), extendido bajo lo transparente para que los mipmaps no dejen halos; conserva la proporción del original (p. ej. 1024 × 512) |
+| Modelo | `modelos/<nombre>/<nombre>.glb` | un único .glb con Meshopt y texturas WebP (≲ 600 KB), a tamaño real en metros. En three.js: `new GLTFLoader().setMeshoptDecoder(MeshoptDecoder)`, con `three/addons/libs/meshopt_decoder.module.js` (ya está en `vendor/`) |
+
+`recursos.json` guarda de cada recurso la fuente, la autoría, la prueba de la licencia y su fecha, los archivos con sus bytes, los pesos, el tamaño real (`tamano_m`) y, en los modelos, los triángulos, las medidas (`caja_m`) y las mallas.
 
 ## `nube/`: ayudas para trabajar con varios agentes a la vez (sesión en la nube)
 

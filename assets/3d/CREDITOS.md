@@ -8,6 +8,9 @@ los reduce a tamaños web. Poly Haven y ambientCG publican todo su catálogo con
 - Poly Haven: https://polyhaven.com/license
 - ambientCG: https://docs.ambientcg.com/license/
 
+La licencia de cada recurso se comprobó en su ficha antes de descargarlo: la fecha y la prueba
+están en `recursos.json`, junto con los archivos, los pesos y el tamaño real.
+
 | Tipo | Archivo(s) | Recurso original | Autoría | Origen | Uso |
 |---|---|---|---|---|---|
 | HDRI | `hdri/kloofendal_48d_partly_cloudy_puresky_*` | Kloofendal 48d Partly Cloudy (Pure Sky) | Greg Zaal (Original), Jarod Guest (Sky edits) | https://polyhaven.com/a/kloofendal_48d_partly_cloudy_puresky | Día con nubes: luz y cielo de mediodía |
@@ -26,6 +29,31 @@ los reduce a tamaños web. Poly Haven y ambientCG publican todo su catálogo con
 | Textura | `texturas/grava/` | clean_pebbles | Dario Barresi (Processing ), Charlotte Baglioni (Photography) | https://polyhaven.com/a/clean_pebbles | Grava de jardín |
 | Textura | `texturas/corteza-palmera/` | palm_tree_bark | Dimitrios Savva (Photography), Rico Cilliers (Processing) | https://polyhaven.com/a/palm_tree_bark | Tronco de palmera |
 | Textura | `texturas/corteza-olivo/` | bark_brown_02 | Rob Tuytel (All) | https://polyhaven.com/a/bark_brown_02 | Tronco de olivo y otros árboles |
+| Textura | `texturas/gresite-mosaico/` | Tiles132A | Lennart Demes (ambientCG) | https://ambientcg.com/view?id=Tiles132A | Gresite de piscina: teselas de vidrio de 2,5 cm en placas de 30 × 30 cm (la textura es una placa de 12 × 12 teselas) |
+| Textura | `texturas/lona-tecnica/` | Fabric062 | Lennart Demes (ambientCG) | https://ambientcg.com/view?id=Fabric062 | Lona técnica color crudo (tipo textilene): tumbonas, sombrilla, toldo y caseta de obra |
+| Textura | `texturas/metal-cepillado/` | Metal009 | Lennart Demes (ambientCG) | https://ambientcg.com/view?id=Metal009 | Acero inoxidable cepillado: escalera y pasamanos de la piscina, ducha, barandillas y remates |
+| Textura | `texturas/encofrado-tablas/` | raw_wooden_floor_01 | Charlotte Baglioni (All) | https://polyhaven.com/a/raw_wooden_floor_01 | Tablas de encofrado usadas, con salpicaduras de hormigón: forjados, pilares y tableros de obra |
+| Textura | `texturas/tierra-talud/` | excavated_soil_wall | Amal Kumar (All) | https://polyhaven.com/a/excavated_soil_wall | Pared de tierra recién excavada, con las marcas del cazo: taludes del vaso y zanjas |
+| Textura | `texturas/mortero-gris/` | plaster_grey_04 | Rob Tuytel (All) | https://polyhaven.com/a/plaster_grey_04 | Enfoscado de mortero de cemento sin pintar: muros antes del revoco blanco y vaso antes del gresite |
+| Textura | `texturas/ladrillo-ceramico/` | Bricks092 | Lennart Demes (ambientCG) | https://ambientcg.com/view?id=Bricks092 | Fábrica de ladrillo cerámico con juntas de mortero, sin revocar: hiladas de los muros de la casa en obra |
+| Atlas | `atlas/hojas-olivo/` | LeafSet013 | Lennart Demes (ambientCG) | https://ambientcg.com/view?id=LeafSet013 | Hojas estrechas y lanceoladas para el olivo (teñir a verde grisáceo; el envés, plateado) |
+| Atlas | `atlas/hojas-buganvilla/` | LeafSet004 | Lennart Demes (ambientCG) | https://ambientcg.com/view?id=LeafSet004 | Hojas acorazonadas para la buganvilla y los arbustos del jardín; teñidas de fucsia sirven de brácteas (las «flores») |
+| Atlas | `atlas/ramas-cipres/` | LeafSet019 | Lennart Demes (ambientCG) | https://ambientcg.com/view?id=LeafSet019 | Ramillas de ciprés para tarjetas: ciprés mediterráneo y setos de arizónica |
+| Atlas | `atlas/foliolos-palmera/` | Foliage001 | Lennart Demes (ambientCG) | https://ambientcg.com/view?id=Foliage001 | Hojas largas y nervadas para los folíolos de las frondas de palmera (Phoenix) y plantas de hoja acintada |
+| Atlas | `atlas/briznas-cesped/` | Foliage008 | Lennart Demes (ambientCG) | https://ambientcg.com/view?id=Foliage008 | Briznas de hierba para el césped instanciado en primer plano |
+| Modelo | `modelos/maceta-barro/` | Planter Pot Clay | Amal Kumar (All) | https://polyhaven.com/a/planter_pot_clay | Maceta de barro (terracota) para terrazas y bordes de piscina; admite una planta propia dentro |
+| Modelo | `modelos/maceta-suculenta/` | Potted Plant 04 | James Ray Cock (All) | https://polyhaven.com/a/potted_plant_04 | Maceta blanca con suculenta (haworthia) para la terraza o una mesa |
+| Modelo | `modelos/mesa-sillas-terraza/` | Outdoor Table Chair Set 01 | James Ray Cock (All) | https://polyhaven.com/a/outdoor_table_chair_set_01 | Mesa y dos sillas plegables de listones de madera y metal para la terraza |
+| Modelo | `modelos/patito-goma/` | Rubber Duck Toy | Plat251 (All) | https://polyhaven.com/a/rubber_duck_toy | Patito de goma flotando en la piscina (guiño al «primer chapuzón») |
+| Modelo | `modelos/manguera-pared/` | Garden Hose Wall Mounted 01 | Kuutti Siitonen (All) | https://polyhaven.com/a/garden_hose_wall_mounted_01 | Manguera enrollada en su soporte de pared: llenado de la piscina y riego |
+| Modelo | `modelos/regadera-zinc/` | Watering Can Metal 01 | Charles Nderitu (All) | https://polyhaven.com/a/watering_can_metal_01 | Regadera de zinc para el jardín |
+| Modelo | `modelos/escalera-aluminio/` | Ladder Sectioned 01 | MP (All) | https://polyhaven.com/a/ladder_sectioned_01 | Escalera de aluminio extensible apoyada en la obra |
+| Modelo | `modelos/pala-obra/` | Rusted Spade 01 | Blemonade (All) | https://polyhaven.com/a/rusted_spade_01 | Pala de obra para la fase de excavación |
+| Modelo | `modelos/pico-obra/` | Picke Dirty 01 | Dennis Halbeck (All) | https://polyhaven.com/a/picke_dirty_01 | Pico de obra para la fase de excavación |
+| Modelo | `modelos/gazanias/` | Flower Gazania | James Ray Cock (modeling), Jenelle van Heerden (Photography) | https://polyhaven.com/a/flower_gazania | Matas de gazania en flor (naranja), muy de jardín mediterráneo: arriates y bordes de la piscina; el modelo trae varias matas en fila, sepáralas o repítelas |
+
+Los modelos se han optimizado para web con glTF Transform (`@gltf-transform/cli`, licencia MIT),
+que solo se usa como herramienta: el resultado conserva la licencia CC0 del original.
 
 Los renders 3D que usan estos recursos son **ilustrativos**: no son obras de Aquareforma.
 
