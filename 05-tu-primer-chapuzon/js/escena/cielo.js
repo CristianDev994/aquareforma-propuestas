@@ -251,7 +251,8 @@ export function crearCielo(S) {
   const { renderer, scene, nivel } = S;
   const LED_COL = C('#7FF4FF');
   const U = S.U = {
-    uTime: { value: 0 }, uNight: { value: 0 }, uLed: { value: 0 }, uLedCol: { value: LED_COL.clone() },
+    // uLed: brillo medio de los LED de la piscina; uLedOn: el de cada foco (se encienden uno tras otro)
+    uTime: { value: 0 }, uNight: { value: 0 }, uLed: { value: 0 }, uLedOn: { value: new THREE.Vector4() }, uLedCol: { value: LED_COL.clone() },
     uSol: { value: new THREE.Vector3(0, 1, 0) }, uSolCol: { value: new THREE.Color(1, 1, 1) },
     uLuna: { value: dirDe(HORAS.noche.azimut, HORAS.noche.elevacion) },
     uEntorno: { value: null }, uExposicion: { value: 1 }, uDetalle: { value: 1 }, uCausticas: { value: 1 }

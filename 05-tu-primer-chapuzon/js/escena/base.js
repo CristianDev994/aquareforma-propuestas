@@ -170,6 +170,10 @@ export const GLSL_GRESITE = `
 uniform sampler2D uGresCol, uGresNor, uGresArm;
 uniform float uGresUsa, uGresMedia;
 uniform vec3 uTA, uTB, uTC, uJunta;
+// ola de teselas al cambiar de gresite (configurador): paleta anterior (uTA0…) y frente que recorre el vaso
+// tesela a tesela; uOlaG = (inicio en s, x de salida, largo, activa)
+uniform vec3 uTA0, uTB0, uTC0, uJunta0;
+uniform vec4 uOlaG;
 struct Gresite { vec3 color; float junta; float ao; float rug; vec3 nor; float lejos; vec2 uv; };
 Gresite gresite(vec3 p, vec3 n) {
   Gresite g;
@@ -179,6 +183,17 @@ Gresite gresite(vec3 p, vec3 n) {
   vec2 cel = floor(q), f = fract(q);
   float r = azarCelda(ivec2(cel));
   vec3 tes = r < 0.55 ? uTA : (r < 0.86 ? uTB : uTC);
+  vec3 jun = uJunta, med = uTA * 0.55 + uTB * 0.31 + uTC * 0.14;
+  if (uOlaG.w > 0.5) {
+    // cada tesela cambia entera: su centro (en el mundo) fija su turno, con algo de azar
+    vec3 cen = p + (t * (cel.x + 0.5 - q.x) + b * (cel.y + 0.5 - q.y)) * 0.1;
+    float turno = uOlaG.x + clamp((cen.x - uOlaG.y) / max(uOlaG.z, 0.1), 0.0, 1.0) * 0.85 + 0.25 * azarCelda(ivec2(cel) + ivec2(3, 5));
+    float kO = smoothstep(turno, turno + 0.14, uTime);
+    vec3 tesV = r < 0.55 ? uTA0 : (r < 0.86 ? uTB0 : uTC0);
+    tes = mix(tesV, tes, kO) * (1.0 + 0.4 * sin(3.14159265 * kO));
+    jun = mix(uJunta0, uJunta, kO);
+    med = mix(uTA0 * 0.55 + uTB0 * 0.31 + uTC0 * 0.14, med, smoothstep(uOlaG.x, uOlaG.x + 1.1, uTime));
+  }
   tes *= 0.93 + 0.14 * azarCelda(ivec2(cel) + ivec2(7, 13));
   vec2 fw = fwidth(q);
   g.lejos = clamp(max(fw.x, fw.y) * 2.2 - 0.35, 0.0, 1.0);
@@ -191,8 +206,7 @@ Gresite gresite(vec3 p, vec3 n) {
   float juntaTex = smoothstep(0.42, 0.72, ta.g);
   g.junta = mix(juntaProc, juntaTex, uGresUsa);
   float matiz = mix(1.0, clamp(dot(tc, vec3(0.2126, 0.7152, 0.0722)) / uGresMedia, 0.78, 1.22), uGresUsa * (1.0 - g.junta));
-  vec3 media = uTA * 0.55 + uTB * 0.31 + uTC * 0.14;
-  g.color = mix(mix(tes * matiz, uJunta, g.junta * 0.9), mix(media, uJunta, 0.12), g.lejos);
+  g.color = mix(mix(tes * matiz, jun, g.junta * 0.9), mix(med, jun, 0.12), g.lejos);
   g.ao = mix(1.0, ta.r, uGresUsa);
   g.rug = mix(mix(0.16, 0.85, g.junta * (1.0 - g.lejos)), ta.g, uGresUsa);
   g.nor = normalize(mix(n, t * tn.x + b * tn.y + n * tn.z, uGresUsa));

@@ -333,6 +333,7 @@ export function crearMateriales(S) {
   const uV = {
     uAgua: { value: 1 }, uNivel: { value: -0.14 }, uExc: { value: 1 },
     uTA: { value: C('#24B3C2') }, uTB: { value: C('#43C7D3') }, uTC: { value: C('#158DA0') }, uJunta: { value: C('#D0EBEE') }, uFondo: { value: C('#077A8E') },
+    uTA0: { value: C('#24B3C2') }, uTB0: { value: C('#43C7D3') }, uTC0: { value: C('#158DA0') }, uJunta0: { value: C('#D0EBEE') }, uOlaG: { value: new THREE.Vector4(0, -4, 8, 0) },
     uHorm: { value: 1 }, uImp: { value: 1 }, uGres: { value: 1 }, uSpan: { value: new THREE.Vector2(-4, 4) },
     uLeds: { value: [new THREE.Vector3(), new THREE.Vector3(), new THREE.Vector3(), new THREE.Vector3()] },
     uTierra: { value: C('#8E6C4B') }, uHormigon: { value: C('#94958F') }, uLamina: { value: C('#8FA9B6') },
@@ -469,25 +470,26 @@ export function crearMateriales(S) {
   /* Lámina de agua: optica.js (comparte con el vaso los colores del gresite, sus texturas y los focos) */
   var matAgua = crearMatAgua(S, uV);
 
-  /* Agua que cae: desbordante y cascada. Hilos de agua con la luz del cielo y del sol. */
+  /* Agua que cae: desbordante y cascada. Hilos de agua con la luz del cielo y del sol. uChorro (0-1) engorda
+     la lámina un par de segundos: el agua que rebosa al elegir la desbordante. */
   function crearMatCaida() {
     return new THREE.ShaderMaterial({
       transparent: true, depthWrite: false, side: THREE.DoubleSide,
       uniforms: { uTime: U.uTime, uNight: U.uNight, uLed: U.uLed, uLedCol: U.uLedCol, uEntorno: U.uEntorno, uSol: U.uSol, uSolCol: U.uSolCol,
-        uCol: { value: C('#7FDCE6') }, uOpac: { value: 0 }, uVel: { value: 3.2 }, uAncho: { value: 8 }, uAlto: { value: 1 } },
+        uCol: { value: C('#7FDCE6') }, uOpac: { value: 0 }, uVel: { value: 3.2 }, uAncho: { value: 8 }, uAlto: { value: 1 }, uChorro: { value: 0 } },
       vertexShader: 'varying vec2 vUv; void main(){ vUv = uv; gl_Position = projectionMatrix * modelViewMatrix * vec4(position, 1.0); }',
       fragmentShader: [
-        'uniform float uTime, uNight, uLed, uOpac, uVel, uAncho, uAlto; uniform vec3 uCol, uLedCol, uSol, uSolCol; varying vec2 vUv;',
+        'uniform float uTime, uNight, uLed, uOpac, uVel, uAncho, uAlto, uChorro; uniform vec3 uCol, uLedCol, uSol, uSolCol; varying vec2 vUv;',
         'uniform samplerCube uEntorno;',
         GLSL_COMUN,
         // hilos de agua: ruido muy estirado en vertical que baja a velocidad constante
         'void main(){ float s = 1.0 - vUv.y; float x = vUv.x * uAncho; float y = s * uAlto;',
         '  float h1 = ruido(vec2(x * 15.0, y * 1.1 - uTime * uVel));',
         '  float h2 = ruido(vec2(x * 41.0 + 7.0, y * 2.2 - uTime * uVel * 1.35));',
-        '  float hilo = smoothstep(0.42, 0.95, h1 * 0.62 + h2 * 0.5);',
-        '  float labio = smoothstep(0.06, 0.0, y);',
+        '  float hilo = smoothstep(0.42 - 0.2 * uChorro, 0.95, h1 * 0.62 + h2 * 0.5);',
+        '  float labio = smoothstep(0.06 + 0.1 * uChorro, 0.0, y);',
         '  float pie = smoothstep(uAlto - 0.16, uAlto, y);',
-        '  float a = 0.16 + 0.58 * hilo + 0.5 * labio + 0.45 * pie * (0.6 + 0.4 * h2);',
+        '  float a = 0.16 + 0.3 * uChorro + 0.58 * hilo + 0.5 * labio + 0.45 * pie * (0.6 + 0.4 * h2);',
         '  a *= smoothstep(0.0, 0.05, vUv.x) * smoothstep(0.0, 0.05, 1.0 - vUv.x);',
         '  vec3 irr = textureLod(uEntorno, vec3(0.0, 1.0, 0.0), 5.0).rgb * 3.14159265 + uSolCol * max(uSol.y, 0.0) * 0.6;',
         '  vec3 col = mix(uCol, vec3(1.0), 0.18 + 0.7 * hilo + 0.6 * labio + 0.5 * pie) * irr * 0.3183099 * 0.8;',

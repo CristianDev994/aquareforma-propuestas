@@ -13,12 +13,14 @@
      camara    encuadres, vistas y arrastre   bucle     scroll, hora, luces de noche y pintado
      optica    lámina de agua (refracción)    olas      ondas en la GPU
      causticas cáusticas por malla            reflejo   reflejo plano de la lámina
+     luces     focos LED con cookie de cáusticas (noche)
      pbr       texturas CC0 y su proyección
    Parámetros (para capturas deterministas; ver docs/analisis-3d/progreso-05.md):
      ?calidad=baja|media|alta|ultra (núcleo) · ?hora=mediodia|dorada|azul|noche · ?noche (= hora
      noche + LED) · ?fase=0..8 (obra; admite decimales) · ?vista=jardin|arriba|agua|mar (configurador)
      · ?seccion=disena|obra · ?t=segundos o ?congelar (reloj fijo) · ?tono=agx · ?debug
-     · ?chapuzon=s (con el reloj congelado: las ondas del chapuzón de hace s segundos)
+     · ?chapuzon=s (con el reloj congelado: el chapuzón de hace s segundos: flotador, corona, gotas,
+       espuma, ondas y pulso de cáusticas)
      y los del configurador (js/main.js): ?tipo= ?largo= ?ancho= ?prof= ?gresite= ?coronacion= ?extras=
    Las medidas son las de una recreación ilustrativa: no es una obra real de Aquareforma.
    ========================================================================== */
@@ -40,6 +42,7 @@ import { crearBucle } from './bucle.js';
 import { crearOlas } from './olas.js';
 import { crearCausticas } from './causticas.js';
 import { crearReflejo } from './reflejo.js';
+import { crearFocosLed } from './luces.js';
 
 /* Horas a las que la página llega sola (sin ?hora=): mediodía y, con el LED encendido, noche */
 const HORAS_EN_USO = ['mediodia', 'noche'];
@@ -75,9 +78,11 @@ export async function iniciar() {
     window.AQF_P5 = S;
     /* Capturas de varios estados en una sola carga (solo con ?debug): desplaza a la fase o sección pedida,
        fija el reloj, la edad del chapuzón y la vista, y espera a que el fotograma esté completo */
-    window.AQF_P5_ir = async ({ fase, seccion, t, chapuzon, vista, intro } = {}) => {
+    window.AQF_P5_ir = async ({ fase, seccion, t, chapuzon, vista, intro, led, rebose } = {}) => {
       if (t !== undefined) S.reloj.t = t;
       if (chapuzon !== undefined) S.chapuzonFijo = chapuzon;
+      if (led !== undefined) S.ledFijo = led;          // s desde que se encendieron los LED (uno tras otro)
+      if (rebose !== undefined) S.reboseFijo = rebose; // s desde que se eligió la desbordante
       let y = null;
       if (fase !== undefined) y = S.scrollDeFase(fase);
       else if (seccion === 'disena') y = S.secConfig.getBoundingClientRect().top + window.scrollY + 2;
@@ -106,6 +111,7 @@ export async function iniciar() {
   // agua física: ondas en la GPU, cáusticas por malla y reflejo plano (estos dos, niveles 2 y 3)
   crearOlas(S);
   crearCausticas(S);
+  crearFocosLed(S);   // focos LED con el cookie de cáusticas (necesita causticas)
   crearReflejo(S);
   // capa 1: lo que la cámara principal ve pero el reflejo plano no (el cielo lo pone el entorno; lo demás
   // queda bajo el plano del agua)

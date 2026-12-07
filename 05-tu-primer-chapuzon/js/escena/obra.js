@@ -139,7 +139,7 @@ export function crearObra(S) {
     matDesborde.uniforms.uOpac.value = vd; matDesborde.uniforms.uAncho.value = L; matDesborde.uniforms.uAlto.value = 1.06;
     canal.scale.set(L + 0.4, 0.4, 0.62); canal.position.set(0, -1.32, Z_BORDE + 0.62);
     aguaCanal.scale.set(L + 0.2, 1, 0.5); aguaCanal.position.set(0, -1.11, Z_BORDE + 0.6);
-    matAgua.uniforms.uBorde.value.set(Z_BORDE + 0.3, inf * lleno, 0, 0);
+    matAgua.uniforms.uBorde.value.x = Z_BORDE + 0.3; matAgua.uniforms.uBorde.value.y = inf * lleno;   // .z: el rebose (bucle.js)
 
     // cascada
     var vc = actual.casc * (fase >= 7 ? 1 : 0);
@@ -198,6 +198,7 @@ export function crearObra(S) {
       matAgua.uniforms.uFocos.value[i].set(pl[i][0], yLed, pl[i][1] + (i < 2 ? -0.012 : 0.012));
     });
     matAgua.uniforms.uFocosOn.value = actual.led > 0.5 ? 1 : 0;
+    if (S.focosLed) S.focosLed.colocar(pl, nivel);   // focos con cáusticas sobre sombrilla, pretil y palmera
     luzPiscina.position.set(0, 0.45, cz);
     halo.position.set(0, 0.045, cz); halo.scale.set(L + 10, 1, W + 10);
     matHalo.uniforms.uTam.value.set(L, W); matHalo.uniforms.uCentro.value.set(0, cz);

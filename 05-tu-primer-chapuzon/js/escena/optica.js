@@ -33,11 +33,12 @@ const ABS_LUZ = 'vec3(0.36, 0.075, 0.05)', ABS_VISTA = 'vec3(0.46, 0.11, 0.075)'
 export function crearMatAgua(S, uV) {
   const { U } = S;
   const u = {
-    uTime: U.uTime, uNight: U.uNight, uLed: U.uLed, uSol: U.uSol, uSolCol: U.uSolCol, uLedCol: U.uLedCol, uEntorno: U.uEntorno,
+    uTime: U.uTime, uNight: U.uNight, uLed: U.uLed, uLedOn: U.uLedOn, uSol: U.uSol, uSolCol: U.uSolCol, uLedCol: U.uLedCol, uEntorno: U.uEntorno,
     uDetalle: U.uDetalle, uCausticas: U.uCausticas,
     uTinte: { value: C('#3CC8D4') }, uOpac: { value: 1 }, uSoloAlfa: { value: 0 },
     // compartidos con el vaso (colores del gresite, focos)
     uTA: uV.uTA, uTB: uV.uTB, uTC: uV.uTC, uJunta: uV.uJunta, uFondo: uV.uFondo, uLeds: uV.uLeds,
+    uTA0: uV.uTA0, uTB0: uV.uTB0, uTC0: uV.uTC0, uJunta0: uV.uJunta0, uOlaG: uV.uOlaG,
     uGresCol: uV.uGresCol, uGresNor: uV.uGresNor, uGresArm: uV.uGresArm, uGresUsa: uV.uGresUsa, uGresMedia: uV.uGresMedia,
     // forma del vaso (obra.js)
     uPisc: { value: new THREE.Vector4(-4, 4, -1.4, 2.6) }, uProf: { value: new THREE.Vector4(8, 1.6, 0, -0.14) },
@@ -69,7 +70,7 @@ export function crearMatAgua(S, uV) {
       uniform vec3 uSol, uSolCol, uTinte, uLedCol, uFlot, uFondo;
       uniform samplerCube uEntorno;
       uniform vec4 uPisc, uProf, uBordes;
-      uniform vec3 uLeds[4], uFocos[4]; uniform float uFocosOn;
+      uniform vec3 uLeds[4], uFocos[4]; uniform float uFocosOn; uniform vec4 uLedOn;
       uniform vec3 uPeldMin[3], uPeldMax[3];
       uniform sampler2D uOlas; uniform float uHayOlas;
       uniform sampler2D uCaus; uniform vec4 uCausDom; uniform float uHayCaus;
@@ -242,21 +243,26 @@ export function crearMatAgua(S, uV) {
         ao = im.tipo > 2.5 ? 1.0 : ao;
         vec3 Ecielo = irr * (0.5 + 0.5 * nq.y) * exp(-${ABS_LUZ} * profQ * 1.25) * gr.ao * ao * 0.93;
         // focos LED (de noche): luz que cae con la distancia en agua algo turbia
+        // focos LED: cada uno con su brillo (uLedOn), que se encienden uno tras otro
         vec3 led = vec3(0.0);
-        for (int i = 0; i < 4; i++) { vec3 L = uLeds[i] - q; float d2 = dot(L, L); led += uLedCol * (0.25 + 0.75 * max(dot(nq, normalize(L)), 0.0)) / (1.0 + d2 * 2.2); }
-        float disco = 0.0;
-        for (int i = 0; i < 4; i++) disco = max(disco, 1.0 - smoothstep(0.075, 0.095, distance(q, uFocos[i])));
-        disco *= uFocosOn;
+        float disco = 0.0, discoOn = 0.0;
+        for (int i = 0; i < 4; i++) {
+          vec3 L = uLeds[i] - q; float d2 = dot(L, L);
+          led += uLedOn[i] * uLedCol * (0.25 + 0.75 * max(dot(nq, normalize(L)), 0.0)) / (1.0 + d2 * 2.2);
+          float di = 1.0 - smoothstep(0.075, 0.095, distance(q, uFocos[i]));
+          disco = max(disco, di); discoOn = max(discoOn, di * uLedOn[i]);
+        }
+        disco *= uFocosOn; discoOn *= uFocosOn;
         vec3 alb = mix(gr.color, vec3(0.82), disco);
-        vec3 Lq = alb * (Esol + Ecielo) * INV_PI + alb * (led * 0.85 + uLedCol * 0.06) * uLed + uLedCol * disco * uLed * 9.0;
+        vec3 Lq = alb * (Esol + Ecielo) * INV_PI + alb * (led * 0.85 + uLedCol * 0.06 * uLed) + uLedCol * discoOn * 9.0;
 
         // ---- camino por el agua: absorción y luz esparcida
         float dv = distance(q, vPos);
         vec3 Tv = exp(-(${ABS_VISTA} + uTurbio * vec3(5.2, 4.9, 4.6)) * dv);
         vec3 Ebaja = uSolCol * max(uSol.y, 0.0) * mix(1.0, somP, 0.7) + irr;
         vec3 medio = 0.5 * (q + vPos), ledM = vec3(0.0);
-        for (int i = 0; i < 4; i++) { vec3 L = uLeds[i] - medio; ledM += uLedCol / (1.0 + dot(L, L) * 1.6); }
-        vec3 Ls = uFondo * Ebaja * INV_PI * 0.7 + uFondo * ledM * uLed * 0.12 + uLedCol * uLed * 0.02;
+        for (int i = 0; i < 4; i++) { vec3 L = uLeds[i] - medio; ledM += uLedOn[i] * uLedCol / (1.0 + dot(L, L) * 1.6); }
+        vec3 Ls = uFondo * Ebaja * INV_PI * 0.7 + uFondo * ledM * 0.12 + uLedCol * uLed * 0.02;
         Ls = mix(Ls, vec3(0.66, 0.74, 0.66) * Ebaja * INV_PI * 0.75, uTurbio);   // lo que flota esparce casi gris (agua lechosa)
         vec3 Lrefr = (Lq * Tv + Ls * (1.0 - Tv)) * 0.84;   // al salir al aire la radiancia baja (ley n²) y algo se refleja
 
@@ -269,7 +275,12 @@ export function crearMatAgua(S, uV) {
           es += (1.0 - smoothstep(0.0, 0.32, length(dc))) * (0.45 + 0.55 * ruido(p * 18.0 + uTime * 3.0)) * uCaida.z;
         }
         if (uOrilla.y > 0.0) { float dx = abs(p.x - uOrilla.x); es += (1.0 - smoothstep(0.0, 0.14, dx)) * 0.7 * (0.45 + 0.55 * ruido(vec2(p.y * 9.0, uTime * 1.5))) * uOrilla.y; }
-        if (uBorde.y > 0.0) { float dz = abs(p.y - uBorde.x); es += (1.0 - smoothstep(0.0, 0.06, dz)) * 0.5 * uBorde.y; }
+        // desbordante: espuma en el borde que rebosa; al elegirla (uBorde.z, unos segundos) el agua se va con
+        // más fuerza y la franja se ensancha en jirones
+        if (uBorde.y > 0.0) {
+          float dz = abs(p.y - uBorde.x);
+          es += (1.0 - smoothstep(0.0, 0.06 + 0.22 * uBorde.z, dz)) * (0.5 + 0.8 * uBorde.z * (0.4 + 0.6 * ruido(vec2(p.x * 7.0, uTime * 2.5 - dz * 9.0)))) * uBorde.y;
+        }
         es += smoothstep(0.12, 0.45, abs(ol.g)) * 0.6 * uHayOlas * (0.5 + 0.5 * ruido(p * 22.0 + uTime * 2.0));
         // chapuzón: espuma revuelta donde cayó y un anillo que se abre y se deshace en jirones
         float tauC = uTime - uChap.w;

@@ -5,7 +5,8 @@
    gradiente nulo). Canales: R altura (m), G velocidad (m/s), B y A pendiente (dh/dx, dh/dz).
    Resolución por nivel: 64 × 32 (nivel 1), 128 × 64 (2) y 256 × 128 (3), estirada sobre la lámina de la
    piscina que haya (el patrón se estira con el configurador). Impulsos: el chapuzón del flotador, su
-   vaivén, el chorro de la cascada y, al cambiar el vaso de forma, un leve vaivén de toda la lámina.
+   vaivén, el chorro de la cascada y, al cambiar el vaso en el configurador, el chapoteo de las paredes que
+   se mueven (cada una empuja el agua como una pala) y el rebose de la desbordante.
    Sin texturas de coma flotante en las que pintar (EXT_color_buffer_float/half_float) devuelve null y el
    agua usa los anillos analíticos de siempre.
    Con el reloj congelado (?t=) o movimiento reducido no avanza sola: se calcula una vez, de forma
@@ -15,7 +16,7 @@
 import * as THREE from 'three';
 import { aleatorio } from './base.js';
 
-const MAX_IMP = 12;
+const MAX_IMP = 24;
 const C_ONDA = 0.62;            // m/s: velocidad de las ondas (ondas de gravedad de unos 20-40 cm)
 const AMORT = 0.42;             // 1/s: se apagan en unos segundos
 
@@ -120,17 +121,37 @@ export function crearOlas(S) {
     const inf = S.actual ? S.actual.inf : 0;
     if (inf > 0.5) impulso(m.x0 + 0.1 + R() * (m.x1 - m.x0 - 0.2), m.z1 - 0.05, 0.06, -0.0009 * inf);
   }
-  /* Al cambiar el vaso (medidas o tipo) el agua se balancea de punta a punta: un vaivén por cambio, no
-     uno por fotograma mientras el configurador anima las medidas */
-  let dimsPrevias = '', ultimoCambio = -1e9;
-  function vaiven(t) {
-    const m = marco(), a = S.actual || {};
-    const clave = [m.L, m.W, m.D, a.playa, a.inf, a.casc].map((v) => (+v || 0).toFixed(2)).join();
-    if (clave === dimsPrevias) return;
-    if (dimsPrevias && t - ultimoCambio > 0.5) {
-      impulso(m.x0 + 0.5, m.cz, 0.8, 0.012); impulso(m.x1 - 0.5, m.cz, 0.8, -0.012);
+  /* Chapoteo al cambiar el vaso en el configurador: las medidas van hacia su valor en unos 0,6 s y cada
+     pared que se mueve empuja el agua como la pala de un canal de olas: la que avanza hacia dentro levanta
+     una cresta y la que se retira deja un seno (altura proporcional a lo que se ha movido en el fotograma,
+     con tope). Las ondas cruzan el vaso, rebotan y se apagan. Al cambiar la profundidad el agua «respira» en
+     el centro, y al pasar a desbordante el agua que se va por el borde deja un seno a lo largo de él. */
+  const K_PALA = 0.05, TOPE_PALA = 0.016;
+  let previo = null, infPrevio = -1;
+  function pala(d, signo, fijo, a, b, enX) {
+    const h = Math.max(-TOPE_PALA, Math.min(TOPE_PALA, K_PALA * d * signo));
+    if (Math.abs(h) < 0.0003) return;
+    const n = Math.max(2, Math.min(5, Math.round((b - a) / 1.2)));
+    for (let i = 0; i < n; i++) {
+      const s = a + (b - a) * (i + 0.5) / n;
+      if (enX) impulso(fijo, s, 0.5, h); else impulso(s, fijo, 0.5, h);
     }
-    dimsPrevias = clave; ultimoCambio = t;
+  }
+  function vaiven() {
+    const m = marco(), a = S.actual || {};
+    if (!S.marco || !S.marco.L) return;
+    const p = previo;
+    previo = { x0: m.x0, x1: m.x1, z0: m.z0, z1: m.z1, D: m.D };
+    const inf = +a.inf || 0, rebosa = infPrevio >= 0 && infPrevio < 0.5 && inf >= 0.5;
+    infPrevio = inf;
+    if (!p) return;
+    pala(m.x0 - p.x0, 1, m.x0 + 0.05, m.z0, m.z1, true);
+    pala(m.x1 - p.x1, -1, m.x1 - 0.05, m.z0, m.z1, true);
+    pala(m.z0 - p.z0, 1, m.z0 + 0.05, m.x0, m.x1, false);
+    pala(m.z1 - p.z1, -1, m.z1 - 0.05, m.x0, m.x1, false);
+    const dD = m.D - p.D;
+    if (Math.abs(dD) > 0.002) impulso((m.x0 + m.x1) / 2, m.cz, Math.min(m.L, m.W) * 0.22, Math.max(-0.012, Math.min(0.012, -0.08 * dD)));
+    if (rebosa) for (let i = 0; i < 5; i++) impulso(m.x0 + m.L * (i + 0.5) / 5, m.z1 - 0.08, 0.45, -0.014);
   }
   /* Avance en tiempo real (pasos fijos; como mucho 4 por fotograma) */
   function actualizar(dt, t) {
@@ -138,7 +159,7 @@ export function crearOlas(S) {
     acumulado = Math.min(acumulado + dt, h * 4);
     let n = 0;
     const previo = renderer.getRenderTarget();
-    vaiven(t);
+    vaiven();
     while (acumulado >= h) { fuentes(t, h, rnd); paso(h, false); acumulado -= h; n++; }
     renderer.setRenderTarget(previo);   // sin posproceso (nivel 1) el pintado principal va al lienzo
     return n > 0;

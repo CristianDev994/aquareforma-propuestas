@@ -15,18 +15,52 @@ export function crearBucle(S) {
   const reloj = S.reloj = new N.Reloj({ tFijo: 5 });
 
   /* --------------------------------------------------------- colores y luces de noche */
-  function aplicarColoresGres(k) {
-    ['a', 'b', 'c', 'junta', 'agua', 'fondo'].forEach(function (c) { colGres[c].lerp(colGresObj[c], k); });
+  /* Colores del gresite. Al cambiarlo en el configurador, las teselas cambian una a una en una ola que
+     recorre el vaso de la zona de pie a la honda (base.js, GLSL_GRESITE); el tinte del agua y el color del
+     fondo se funden. Con movimiento reducido, de golpe. */
+  const TESELAS = ['a', 'b', 'c', 'junta'], OLA_G = 1.4;
+  function aplicarColoresGres(k, t) {
     const u = matVaso.userData.u;
+    const cambia = TESELAS.some(function (c) { return !colGres[c].equals(colGresObj[c]); });
+    if (cambia) {
+      if (S.RM || reloj.congelado) u.uOlaG.value.w = 0;
+      else {
+        // la paleta que se ve pasa a ser la «anterior» y la nueva entra por la ola
+        u.uTA0.value.copy(colGres.a); u.uTB0.value.copy(colGres.b); u.uTC0.value.copy(colGres.c); u.uJunta0.value.copy(colGres.junta);
+        u.uOlaG.value.set(t, S.marco.x0, S.marco.L, 1);
+      }
+      TESELAS.forEach(function (c) { colGres[c].copy(colGresObj[c]); });
+    }
+    // (con movimiento reducido config.js ya ha copiado la paleta: aquí solo se pasa a los uniformes)
     u.uTA.value.copy(colGres.a); u.uTB.value.copy(colGres.b); u.uTC.value.copy(colGres.c); u.uJunta.value.copy(colGres.junta);
+    if (u.uOlaG.value.w > 0.5 && t - u.uOlaG.value.x > OLA_G) u.uOlaG.value.w = 0;
+    ['agua', 'fondo'].forEach(function (c) { colGres[c].lerp(colGresObj[c], k); });
     u.uFondo.value.copy(colGres.fondo);
     matAgua.uniforms.uTinte.value.copy(colGres.agua);
   }
-  let esNoche = false;
-  function aplicarLucesNoche() {
-    const n = U.uNight.value, led = actual.led * suave(0.3, 0.9, n);
+  /* Luces de noche. Los cuatro LED del vaso se encienden uno tras otro, en corro (cerca y fondo del lado del
+     solárium, luego fondo y cerca del otro), con un pequeño destello al prender; cada uno lleva su foco de
+     cáusticas (luces.js) sobre la sombrilla, el pretil o la palmera. Los faroles del jardín, con la noche.
+     Con movimiento reducido o el reloj congelado, todo a la vez. */
+  const ORDEN_LED = [0, 2, 3, 1], PASO_LED = 0.34;
+  let esNoche = false, ledEncendido = false, tLed = -100;
+  function aplicarLucesNoche(t, inst) {
+    const n = U.uNight.value, fuerza = actual.led * suave(0.3, 0.9, n);
+    if (fuerza > 0.01 && !ledEncendido) { ledEncendido = true; tLed = inst ? -100 : t; }
+    else if (fuerza <= 0.01) ledEncendido = false;
+    if (S.ledFijo != null && ledEncendido) tLed = t - S.ledFijo;   // capturas: encendido de hace S.ledFijo s
+    const on = U.uLedOn.value;
+    let suma = 0;
+    for (let k = 0; k < 4; k++) {
+      const ti = tLed + k * PASO_LED, dt = t - ti - 0.12;
+      const e = tLed < -50 ? 1 : suave(ti, ti + 0.12, t) * (1 + 0.45 * Math.exp(-dt * dt / 0.006));
+      on.setComponent(ORDEN_LED[k], fuerza * e);
+      suma += fuerza * e;
+    }
+    const led = suma / 4;
     U.uLed.value = led;
-    luzPiscina.intensity = led * 9;
+    luzPiscina.intensity = led * (S.focosLed ? 6 : 9);
+    if (S.focosLed) S.focosLed.encender(S.faseObra >= 7);
     matHalo.uniforms.uFuerza.value = led * (S.post ? 0.16 : 0.3);   // con posproceso, el bloom ya hace el halo
     halo.visible = led > 0.002 && S.faseObra >= 6;
     const farol = suave(0.25, 0.9, n);
@@ -82,7 +116,7 @@ export function crearBucle(S) {
   let activo = true, raf = 0, tiempo = reloj.t, primerFrame = true, listoSenalado = false, olasPreparadas = false;
   const chapuzonHace = Math.max(0, parseFloat(new URLSearchParams(location.search).get('chapuzon')) || 0);
   const CHAPUZON_RM = 0.2;   // s tras el impacto: corona arriba, gotas en el aire y el flotador aplastado
-  let haceVisto = -1;
+  let haceVisto = -1, infAntes = actual.inf, tRebose = -100;
   function despertar() { if (!raf && activo) raf = requestAnimationFrame(bucle); }
 
   /* Alto de las tarjetas de fase y su hueco inferior (móvil): marcan cuándo cambia la fase */
@@ -132,7 +166,15 @@ export function crearBucle(S) {
       const d = objetivo[c] - actual[c];
       if (Math.abs(d) > 0.0005) { actual[c] += d * k; cambia = true; } else actual[c] = objetivo[c];
     });
-    aplicarColoresGres(am(5));
+    aplicarColoresGres(am(5), tiempo);
+    // desbordante: al elegirla, el agua sube hasta el borde y rebosa con fuerza un par de segundos (lámina
+    // más gruesa y espuma en el borde; el seno que deja junto al borde lo pone olas.js)
+    if (!inst && infAntes < 0.5 && actual.inf >= 0.5) tRebose = tiempo;
+    infAntes = actual.inf;
+    if (S.reboseFijo != null) tRebose = tiempo - S.reboseFijo;   // capturas: rebose de hace S.reboseFijo s
+    const tr = tiempo - tRebose, chorro = tr > 0 && tr < 6 ? suave(0, 0.3, tr) * Math.exp(-tr / 1.4) : 0;
+    matAgua.uniforms.uBorde.value.z = chorro;
+    S.matDesborde.uniforms.uChorro.value = chorro;
 
     // fase de obra
     const P = s.obra ? s.P : 8;
@@ -158,7 +200,7 @@ export function crearBucle(S) {
     const nube = Math.max(0, Math.sin(P * 2.6 + 0.4)) * Math.max(0, Math.sin(P * 1.15 + 1.1));
     S.cielo.fijarLapso(wL * 0.62 * Math.sin(P * 1.75), 1 - wL * 0.55 * nube * nube);
     const cielo = S.cielo.actualizar(dt, inst);
-    aplicarLucesNoche();
+    aplicarLucesNoche(tiempo, inst);
 
     // cámara
     const { vista, vistaObj, rA, rB, rM } = S;
@@ -213,6 +255,7 @@ export function crearBucle(S) {
         ua.uOlas.value = S.olas.textura(); ua.uHayOlas.value = 1;
       }
       const hayCaus = S.causticas ? S.causticas.render() : false;
+      if (S.focosLed && U.uLed.value > 0.001) S.causticas.renderFocos();   // cookie de los focos LED
       ua.uHayCaus.value = hayCaus ? 1 : 0;
       if (hayCaus) { ua.uCaus.value = S.causticas.textura; ua.uCausDom.value.copy(S.causticas.dominio); }
       const hayRefl = S.reflejo ? S.reflejo.render() : false;

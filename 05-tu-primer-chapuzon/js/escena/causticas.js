@@ -12,6 +12,9 @@
    del vaso, el dominio con margen para las paredes y la mezcla con la brisa analítica son de esta escena.
    Las paredes se iluminan con el mismo mapa: el punto de la pared se lleva por el rayo de sol (con el agua
    quieta) hasta el suelo virtual de detrás y se lee allí (ver optica.js).
+   De noche, con los LED, la misma malla pinta con una luz casi vertical un cuadrado del centro del vaso en
+   otra textura (renderFocos): es el «cookie» de los focos de luces.js, que proyectan sobre la sombrilla, el
+   pretil y el tronco de la palmera las cáusticas que la luz de la piscina hace al salir por el agua rizada.
    ========================================================================== */
 import * as THREE from 'three';
 import { GLSL_COMUN, GLSL_PERFIL } from './base.js';
@@ -25,6 +28,15 @@ export function crearCausticas(S) {
     minFilter: THREE.LinearFilter, magFilter: THREE.LinearFilter
   });
   rt.texture.name = 'causticasAQF';
+  // cookie de los focos LED (de noche): cuadrado, sin mipmaps, con tope más bajo para que no deslumbre
+  const LADO = nivel >= 3 && !S.calidad.movil ? 512 : 256;
+  const rtFocos = new THREE.WebGLRenderTarget(LADO, LADO, {
+    type: THREE.HalfFloatType, format: THREE.RGBAFormat, depthBuffer: false, generateMipmaps: false,
+    minFilter: THREE.LinearFilter, magFilter: THREE.LinearFilter
+  });
+  rtFocos.texture.name = 'causticasFocosAQF';
+  // que exista desde el principio: los focos la llevan siempre puesta, también de día
+  { const previo = renderer.getRenderTarget(); renderer.setRenderTarget(rtFocos); renderer.clear(true, false, false); renderer.setRenderTarget(previo); }
   // rejilla (u, v) en 0..1
   const pos = new Float32Array((GX + 1) * (GZ + 1) * 3), idx = [];
   for (let j = 0, k = 0; j <= GZ; j++) for (let i = 0; i <= GX; i++, k += 3) { pos[k] = i / GX; pos[k + 1] = j / GZ; }
@@ -37,14 +49,15 @@ export function crearCausticas(S) {
   geo.setIndex(idx);
   const u = {
     uOlas: { value: null }, uHayOlas: { value: 0 }, uPisc: { value: new THREE.Vector4() }, uProf: { value: new THREE.Vector4() },
-    uSol: U.uSol, uTime: U.uTime, uBrisa: { value: 2.6 }, uDom: { value: new THREE.Vector4() }
+    uLuz: { value: new THREE.Vector3(0, 1, 0) }, uTime: U.uTime, uBrisa: { value: 2.6 }, uDom: { value: new THREE.Vector4() },
+    uTope: { value: 40 }
   };
   const material = new THREE.ShaderMaterial({
     name: 'causticasAQF', uniforms: u, side: THREE.DoubleSide, depthTest: false, depthWrite: false,
     blending: THREE.CustomBlending, blendEquation: THREE.AddEquation, blendSrc: THREE.OneFactor, blendDst: THREE.OneFactor,
     vertexShader: /* glsl */`
       uniform sampler2D uOlas; uniform float uHayOlas, uTime, uBrisa;
-      uniform vec4 uPisc, uProf, uDom; uniform vec3 uSol;
+      uniform vec4 uPisc, uProf, uDom; uniform vec3 uLuz;
       varying vec3 vViejo, vNuevo;
       ${GLSL_COMUN}
       ${GLSL_PERFIL}
@@ -65,16 +78,17 @@ export function crearCausticas(S) {
         if (uHayOlas > 0.5) g += textureLod(uOlas, uv, 0.0).ba;
         vec3 n = normalize(vec3(-g.x, 1.0, -g.y));
         vec3 P = vec3(p.x, uProf.w, p.y);
-        vNuevo = alSuelo(P, refract(-uSol, n, 0.75));
-        vViejo = alSuelo(P, refract(-uSol, vec3(0.0, 1.0, 0.0), 0.75));
+        vNuevo = alSuelo(P, refract(-uLuz, n, 0.75));
+        vViejo = alSuelo(P, refract(-uLuz, vec3(0.0, 1.0, 0.0), 0.75));
         gl_Position = vec4((vNuevo.xz - uDom.xy) * uDom.zw * 2.0 - 1.0, 0.0, 1.0);
       }`,
     fragmentShader: /* glsl */`
+      uniform float uTope;
       varying vec3 vViejo, vNuevo;
       void main() {
         float a0 = length(cross(dFdx(vViejo), dFdy(vViejo)));
         float a1 = length(cross(dFdx(vNuevo), dFdy(vNuevo)));
-        gl_FragColor = vec4(min(a0 / max(a1, 1e-12), 40.0), 0.0, 0.0, 1.0);
+        gl_FragColor = vec4(vec3(min(a0 / max(a1, 1e-12), uTope)), 1.0);   // gris: el cookie de un foco tiñe con .rgb
       }`
   });
   const malla = new THREE.Mesh(geo, material);
@@ -85,6 +99,22 @@ export function crearCausticas(S) {
   const dom = new THREE.Vector4();
   let activo = true;
 
+  function pintar(destino) {
+    const m = S.marco;
+    u.uPisc.value.set(m.x0, m.x1, m.z0, m.z1);
+    u.uProf.value.set(m.L, m.D, S.actual.playa, m.nivelAgua);
+    u.uOlas.value = S.olas ? S.olas.textura() : null;
+    u.uHayOlas.value = S.olas ? 1 : 0;
+    u.uBrisa.value = 2.6 * (0.35 + 0.65 * U.uDetalle.value);
+    const rtPrevio = renderer.getRenderTarget(), alfaPrevio = renderer.getClearAlpha();
+    renderer.getClearColor(colorPrevio);
+    renderer.setRenderTarget(destino);
+    renderer.setClearColor(0x000000, 0);
+    renderer.clear(true, false, false);
+    renderer.render(escena, cam);
+    renderer.setRenderTarget(rtPrevio);
+    renderer.setClearColor(colorPrevio, alfaPrevio);
+  }
   /* Pinta el mapa del fotograma. Devuelve false si no hay sol que refractar (noche, sol bajo). */
   function render() {
     const m = S.marco, sol = U.uSol.value;
@@ -94,25 +124,28 @@ export function crearCausticas(S) {
     const margen = Math.min(2.6, m.D * tanT + 0.25);
     dom.set(m.x0 - margen, m.z0 - margen, 1 / (m.x1 - m.x0 + 2 * margen), 1 / (m.z1 - m.z0 + 2 * margen));
     u.uDom.value.copy(dom);
-    u.uPisc.value.set(m.x0, m.x1, m.z0, m.z1);
-    u.uProf.value.set(m.L, m.D, S.actual.playa, m.nivelAgua);
-    u.uOlas.value = S.olas ? S.olas.textura() : null;
-    u.uHayOlas.value = S.olas ? 1 : 0;
-    u.uBrisa.value = 2.6 * (0.35 + 0.65 * U.uDetalle.value);
-    const rtPrevio = renderer.getRenderTarget(), alfaPrevio = renderer.getClearAlpha();
-    renderer.getClearColor(colorPrevio);
-    renderer.setRenderTarget(rt);
-    renderer.setClearColor(0x000000, 0);
-    renderer.clear(true, false, false);
-    renderer.render(escena, cam);
-    renderer.setRenderTarget(rtPrevio);
-    renderer.setClearColor(colorPrevio, alfaPrevio);
+    u.uLuz.value.copy(sol);
+    u.uTope.value = 40;
+    pintar(rt);
+    return true;
+  }
+  /* Cookie de los focos LED: luz casi vertical (algo ladeada, para que el dibujo no salga simétrico) sobre
+     un cuadrado del centro del vaso; el tope bajo evita puntos que deslumbren en la sombrilla */
+  const LUZ_FOCOS = new THREE.Vector3(0.1, 1, 0.06).normalize();
+  function renderFocos() {
+    const m = S.marco;
+    if (!activo || !m || !m.L) return false;
+    const lado = Math.min(m.L, m.W) * 0.9, cx = (m.x0 + m.x1) / 2;
+    u.uDom.value.set(cx - lado / 2, m.cz - lado / 2, 1 / lado, 1 / lado);
+    u.uLuz.value.copy(LUZ_FOCOS);
+    u.uTope.value = 7;
+    pintar(rtFocos);
     return true;
   }
   S.causticas = {
-    render, textura: rt.texture, dominio: dom, RX, RZ, GX, GZ,
+    render, renderFocos, textura: rt.texture, texturaFocos: rtFocos.texture, dominio: dom, RX, RZ, GX, GZ,
     get activo() { return activo; }, set activo(v) { activo = !!v; },
-    liberar() { rt.dispose(); geo.dispose(); material.dispose(); }
+    liberar() { rt.dispose(); rtFocos.dispose(); geo.dispose(); material.dispose(); }
   };
   return S.causticas;
 }
