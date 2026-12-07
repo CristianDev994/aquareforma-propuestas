@@ -10,7 +10,7 @@
      un haz (leen la textura de cáusticas).
    - Gotas: la corona y el chorro central de una gota que cae (la de la entrada, un toque) y la
      salpicadura de la pared con el chapoteo del scroll; se pintan alargadas en la dirección en que se
-     mueven (1/90 s), con el cielo en el borde y el destello del sol.
+     mueven (1/150 s de exposición), con el cielo en el borde y el destello del sol.
    - Burbujas: el aire que mete la gota; suben a 18-30 cm/s con vaivén y revientan arriba.
    Sin movimiento reducido ni nivel 1 (allí no hay partículas).
    ============================================================================= */
@@ -114,13 +114,14 @@ export function crearParticulas({ movil = false, uniformes, conCausticas = false
       const f = Math.max(0.3, Math.min(1.6, fuerza || 0.6)), r = azar(sembrar(t0, x, y));
       const mm = S / 1000;
       // Corona: el borde de la cavidad se rompe en gotas que salen hacia fuera y hacia arriba
-      const n = Math.round(12 + 16 * f), r0 = (0.012 + 0.012 * f) * S;
+      // (casi todas despacio, cerca del borde de la corona, y unas pocas lejos; muchas pequeñas y pocas grandes)
+      const n = Math.round(14 + 22 * f), r0 = (0.012 + 0.012 * f) * S;
       for (let i = 0; i < n; i++) {
-        const th = 2 * Math.PI * (i + 0.7 * r()) / n;
-        const vh = (0.3 + 0.6 * r()) * S * (0.45 + 0.55 * f), vz = (0.9 + 1.4 * r()) * S * (0.5 + 0.5 * f);
-        const z0 = 0.006 * S, ti = t0 + 0.015 + 0.06 * r();
-        const c = Math.cos(th), sn = Math.sin(th);
-        poner(x + c * r0, y + sn * r0, z0, ti, c * vh, sn * vh, vz, vuelo(vz, z0), 0, (1.4 + 3.2 * r() * r()) * mm * (0.5 + 0.5 * f), r(), 1);
+        const th = 2 * Math.PI * (i + 0.8 * r()) / n, u1 = r();
+        const vh = (0.22 + 0.85 * u1 * u1) * S * (0.45 + 0.55 * f), vz = (0.8 + 1.5 * r()) * S * (0.5 + 0.5 * f);
+        const z0 = 0.006 * S, ti = t0 + 0.012 + 0.09 * r();
+        const c = Math.cos(th), sn = Math.sin(th), ra = r();
+        poner(x + c * r0, y + sn * r0, z0, ti, c * vh, sn * vh, vz, vuelo(vz, z0), 0, (1.0 + 4.6 * ra * ra * ra) * mm * (0.5 + 0.5 * f), r(), 1);
       }
       // Chorro central (Worthington): sube cuando se cierra la cavidad
       if (f >= 0.8) {
@@ -147,13 +148,18 @@ export function crearParticulas({ movil = false, uniformes, conCausticas = false
       const f = Math.max(0, Math.min(1, Math.abs(fuerza)));
       if (f < 0.08) return;
       const r = azar(sembrar(t0, yPared, 977 * f)), mm = S / 1000;
-      const n = Math.round(10 + 26 * f);
-      for (let i = 0; i < n; i++) {
-        const x = x0 + (x1 - x0) * (i + r()) / n;
-        const yl = yPared + (semilla < 0 ? 0 : ola(x, t0, oleaje, semilla)) + haciaDentro * (2 + 6 * r());
-        const vz = (0.5 + 1.0 * r()) * S * (0.4 + 0.6 * f), z0 = 0.01 * S;
-        poner(x, yl, z0, t0 + 0.04 + 0.16 * r(), (r() - 0.5) * 0.3 * S, haciaDentro * (0.12 + 0.4 * r()) * S, vz,
-          vuelo(vz, z0), 0, (0.8 + 1.6 * r() * r()) * mm, r(), 0.9);
+      // En penachos: donde la ola llega antes a la pared salta un abanico de gotas (unos pocos por pantalla)
+      const np = Math.round(4 + 9 * f);
+      for (let k = 0; k < np; k++) {
+        const xc = x0 + (x1 - x0) * (k + 0.2 + 0.6 * r()) / np, tk = t0 + 0.03 + 0.14 * r();
+        const vk = (0.6 + 0.9 * r()) * (0.45 + 0.55 * f), m = 4 + Math.round(8 * f * r());
+        for (let i = 0; i < m; i++) {
+          const x = xc + (r() - 0.5) * 70;
+          const yl = yPared + (semilla < 0 ? 0 : ola(x, t0, oleaje, semilla)) + haciaDentro * (2 + 6 * r());
+          const vz = vk * (0.5 + 0.8 * r()) * S, z0 = 0.01 * S, ra = r();
+          poner(x, yl, z0, tk + 0.05 * r(), (x - xc) * 2.2 + (r() - 0.5) * 0.12 * S, haciaDentro * (0.1 + 0.45 * r()) * S, vz,
+            vuelo(vz, z0), 0, (0.9 + 3.4 * ra * ra) * mm, r(), 0.9);
+        }
       }
     },
     /** px por metro (al redimensionar: las que nacen antes del primer fotograma ya salen a su escala) */

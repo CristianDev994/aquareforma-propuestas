@@ -384,6 +384,7 @@
   const introUrl = parseFloat(busqueda.get('intro'));
   const INTRO_FIJA = Number.isFinite(introUrl) ? Math.max(0, introUrl) : null;
   const IMPACTO_S = 0.9;          // la gota toca el agua (fin de la animación «caer»: .3s + .6s)
+  const LUZ_S = 1.55;             // y el sol se enciende en 1,55 s: la entrada acaba a 2,45 s
   const T_CONGELADO = Number.isFinite(tUrl) ? tUrl : (busqueda.has('congelar') || INTRO_FIJA !== null ? T_FIJO : null);
   let rafId = 0;
   let medidaPendiente = true;
@@ -439,10 +440,10 @@
     if (intro === 'hecho') return 1;
     if (intro === 'espera') return 0;
     if (intro === 'fija') {
-      const k = limitar((INTRO_FIJA - IMPACTO_S) / 1.7, 0, 1);
+      const k = limitar((INTRO_FIJA - IMPACTO_S) / LUZ_S, 0, 1);
       return k * k * (3 - 2 * k);
     }
-    const k = limitar((ms - impactoMs) / 1700, 0, 1);
+    const k = limitar((ms - impactoMs) / (LUZ_S * 1000), 0, 1);
     if (k >= 1) intro = 'hecho';
     return k * k * (3 - 2 * k);
   }

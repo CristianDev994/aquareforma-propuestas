@@ -60,8 +60,8 @@ const VISTA_FINAS = num('vista', 0.42);
 const CIELO = 'kloofendal_48d_partly_cloudy_puresky';
 const MAX_GOTAS = 16, SUAVES = 10;
 const RAYOS_F = Math.max(0, Math.min(2, num('rayos', 0.12)));  // dispersión del sol en el agua (1/m, con la fase; 0: sin rayos)
-const RAYOS_BORROSO = 0.08;
-const PARTICULAS = num('particulas', 1) > 0;   // ?particulas=0: sin motas, burbujas ni gotas         // px de borrosidad de los haces por px de altura sobre el fondo
+const RAYOS_BORROSO = 0.08;        // px de borrosidad de los haces por px de altura sobre el fondo
+const PARTICULAS = num('particulas', 1) > 0;   // ?particulas=0: sin motas, burbujas ni gotas
 const GRANO = num('grano', 0.035);  // grano fino: ±1,75 % de la luz, distinto en cada fotograma
 const ESCALA_URL = num('escala', 0);
 const SIM_VISTA = num('simvista', 1);   // peso de la simulación en la refracción de la vista
@@ -446,11 +446,11 @@ export async function crearMotor({ Agua, cal, avisarListo, quedarseEnNivel1, not
     return chap;
   }
   // El agua golpea la pared hacia la que se amontona (la de abajo si f > 0) y salpica a lo largo de la orilla
-  function salpicar(f, t0, sy) {
+  function salpicar(f, t0, sy, todas) {
     if (!part) return;
     for (const tr of mundo.tramos) {
       const abajo = f > 0, y = abajo ? tr.yB : tr.yT;
-      if (y < sy - 40 || y > sy + cssH + 40) continue;
+      if (!todas && (y < sy - 40 || y > sy + cssH + 40)) continue;
       part.pared({ yPared: y, semilla: abajo ? tr.semB : tr.semT, haciaDentro: abajo ? -1 : 1, fuerza: f, t0,
         x0: -40, x1: cssW + 40, oleaje: u.uOleaje.value });
     }
@@ -523,7 +523,7 @@ export async function crearMotor({ Agua, cal, avisarListo, quedarseEnNivel1, not
         // ?chapoteo=edad[,fuerza]: el scroll dio un tirón hace «edad» s
         for (const [edad, f = 0.6] of chapoteoUrl) {
           tiron(tc - edad, f);
-          salpicar(f, t - edad, sy);
+          salpicar(f, t - edad, sy, true);   // en todas las orillas: ?ir= baja después del primer fotograma
           for (const tr of mundo.tramos) {
             if (tr.yB > sy && tr.yB < sy + cssH + 300) sim.impulso({ tipo: 'linea', x0: -80, y0: tr.yB - 12, x1: cssW + 80, y1: tr.yB - 12, fuerza: f, t0: tc - edad });
             if (tr.yT > sy - 300 && tr.yT < sy + cssH) sim.impulso({ tipo: 'linea', x0: -80, y0: tr.yT + 12, x1: cssW + 80, y1: tr.yT + 12, fuerza: -f, t0: tc - edad });
@@ -826,6 +826,7 @@ export async function crearMotor({ Agua, cal, avisarListo, quedarseEnNivel1, not
           const w = alAgua(gotas[j], gotas[j + 1] - ultimoScroll);
           gotas[j] = w[0]; gotas[j + 1] = w[1] + ultimoScroll;
           sim.impulso({ tipo: 'gota', x0: gotas[j], y0: gotas[j + 1], x1: gotas[j], y1: gotas[j + 1], fuerza: gotas[j + 3], t0: gotas[j + 2] });
+          if (part && gotas[j + 3] >= 0.5) part.impacto(gotas[j], gotas[j + 1], gotas[j + 3], gotas[j + 2]);   // y su corona
           tMin = Math.min(tMin, gotas[j + 2]);
         }
         if (tMin < Infinity) sim.rebobinar(tMin);

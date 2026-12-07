@@ -808,6 +808,7 @@ varying vec2 vUv;            // en radios: x a lo largo del movimiento, y de tra
 varying vec4 vColor;         // cuerpo (premultiplicado) y cobertura
 varying vec4 vForma;         // tipo, medio largo de la estela (radios), destello (en radios, en el marco de la estela)
 varying float vDestello;
+varying float vRadio;        // radio en píxeles CSS (para el borde y el destello sin dientes)
 
 void main() {
   float tipo = aTipo.x;
@@ -854,7 +855,7 @@ void main() {
     float D = tr.z + (tr.w - tr.z) * (Wp.y - tr.x) / max(tr.y - tr.x, 1.0);   // profundidad del fondo
     Wp.z = -mix(0.06, 0.94, aNace.z) * D;
   }
-  // Proyección (la de la vista) y velocidad en la pantalla (para la estela de 1/90 s)
+  // Proyección (la de la vista) y velocidad en la pantalla (para la estela: 1/150 s de exposición)
   vec2 E = vec2(uOjo.x, ojoY);
   float Hw = ojoZ + uBorde;
   float bajo = step(Wp.z, 0.0);
@@ -867,7 +868,7 @@ void main() {
   float rMin = 0.7 / uPartVista.y;              // sin bajar de 0,7 px del dispositivo: lo que falta, en transparencia
   alfa *= min(1.0, (r * r) / (rMin * rMin));
   r = max(r, rMin);
-  float L = length(vp) / 60.0;
+  float L = length(vp) / 150.0;
   vec2 a = L > 0.05 ? vp / length(vp) : vec2(1.0, 0.0);
   vec2 b = vec2(-a.y, a.x);
   float semi = 0.5 * L / r;
@@ -875,14 +876,17 @@ void main() {
   vec2 c = pv - a * (0.5 * L);
   vec2 pos = c + a * (position.x * (r + 0.5 * L)) + b * (position.y * r);
   vUv = vec2(position.x * (1.0 + semi), position.y);
+  vRadio = r * uPartVista.y;
   // Destello del sol en una esfera vista desde arriba: donde la normal es la bisectriz (en radios)
   vec3 hS = normalize(uSolDir + vec3(0.0, 0.0, 1.0));
   vForma = vec4(tipo, semi, dot(hS.xy, a), dot(hS.xy, b));
   float luzP = max(uLuz, trasFrente(Wp.xy));   // en la entrada, el sol sale tras el frente
   float sol = max(max(uSolRad.r, uSolRad.g), uSolRad.b) * luzP;
   if (tipo < 0.5) {          // gota en el aire: casi transparente, el cielo en el borde y el destello
-    vColor = vec4(uPartCielo * 0.35 * mix(0.4, 1.0, luzP), 0.35) * alfa;
-    vDestello = alfa * sol * 0.9;
+    // (en la entrada, antes de que salga el sol, brillan como la gota que cae: la luz del cielo)
+    float lg = mix(0.7, 1.0, luzP);
+    vColor = vec4(uPartCielo * 0.35 * lg, 0.35) * alfa;
+    vDestello = alfa * max(max(uSolRad.r, uSolRad.g), uSolRad.b) * lg * 0.9;
   } else if (tipo < 1.5) {   // burbuja: plateada (reflexión total en su pared), vista a través del agua
     vec3 at = exp(-uAbs * (-Wp.z) * 1.6);
     vColor = vec4(uPartCielo * 0.75 * at, 0.45) * alfa;
@@ -908,20 +912,24 @@ varying vec2 vUv;
 varying vec4 vColor;
 varying vec4 vForma;
 varying float vDestello;
+varying float vRadio;
 void main() {
   float semi = vForma.y;
   vec2 q = vec2(vUv.x - clamp(vUv.x, -semi, semi), vUv.y);   // de la estela (cápsula) al círculo
   float r = length(q);
   if (r >= 1.0) discard;
-  float disco = 1.0 - smoothstep(0.55, 1.0, r);
+  float px = 1.0 / max(vRadio, 1.0);                     // un píxel del dispositivo, en radios
+  float disco = 1.0 - smoothstep(1.0 - 2.0 * px, 1.0, r);
   vec2 g = q - vForma.zw;
   if (vForma.x < 0.5) {
-    float borde = smoothstep(0.3, 0.85, r) * disco;
-    float dest = exp(-dot(g, g) / 0.09);
-    gl_FragColor = vec4(vColor.rgb * (0.3 * disco + 0.7 * borde) + vDestello * dest, vColor.a * (0.25 * disco + 0.75 * borde));
+    // Gota: una lente clara (deja ver el agua de debajo), el cielo en el borde (Fresnel) y el sol en un punto
+    float borde = smoothstep(0.5, 0.95, r) * disco;
+    float dest = exp(-dot(g, g) / max(0.035, 1.5 * px * px));
+    gl_FragColor = vec4(vColor.rgb * (0.25 * disco + 0.75 * borde) + vDestello * dest, vColor.a * (0.3 * disco + 0.7 * borde));
   } else if (vForma.x < 1.5) {
-    float anillo = exp(-(r - 0.74) * (r - 0.74) / 0.03);
-    float dest = exp(-dot(g, g) / 0.03);
+    float an = max(0.09, 1.5 * px);
+    float anillo = exp(-(r - 0.74) * (r - 0.74) / (an * an * 3.7));
+    float dest = exp(-dot(g, g) / max(0.03, 1.5 * px * px));
     gl_FragColor = vec4(vColor.rgb * (0.2 * disco + anillo) + vDestello * dest, vColor.a * (0.1 * disco + 0.85 * anillo));
   } else {
     gl_FragColor = vec4(vColor.rgb * exp(-3.0 * r * r), 0.0);
