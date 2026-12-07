@@ -107,6 +107,13 @@ Memoria entre etapas de la mejora 3D (rama `mejora-3d`; 4 etapas: 1 base, cielo,
 - **Legibilidad del inicio estático** (movimiento reducido, casa terminada): con el paisaje, detrás de las letras cae la tierra del campo, una copa o una mata (gris medio). Un velo de papel detrás del bloque de texto que se desvanece antes de la casa (el mismo hueco que el velo oscuro del inicio animado), un halo pegado a cada letra (sombras de texto del color del papel) y el botón secundario con fondo de papel devuelven el fondo claro alrededor del trazo. Contraste medido en la captura, junto al trazo: ver «Revisión final de la etapa 4».
 - **Calima de las fichas** más lejana ahora que hay campo alrededor: 62 m más allá del objetivo por defecto (antes 28), 40 en baño y pladur; la de piscina, la de siempre.
 
+#### Revisión final de la etapa 4
+
+Capturas en `/tmp/claude-0/s/206349465024/scratchpad/p03/final4/` (se pierden al reiniciar; los comandos están en «Cómo capturar»). WebGL por software (SwiftShader).
+
+- **Enlaces** (`node tools/linkcheck.mjs`): los 12 recursos del mismo origen responden 200; las seis imágenes del respaldo (van en `data-srcset`, que la herramienta no lee), los atlas y la corteza, comprobados aparte: 200. Fuera, los tres de siempre que no son enlaces (raíces de `fonts.googleapis.com` y `fonts.gstatic.com` de los `preconnect` y `cdn.jsdelivr.net/npm/` de un comentario del importmap). Contra `python3 -m http.server` (HTTP/1.0) la herramienta se cae con un `assert(!this.paused)` de undici (Node 22) al cerrar la conexión; contra un servidor HTTP/1.1 (`python3 -m http.server 8010 --protocol HTTP/1.1`) pasa a la primera. No es cosa de la página.
+REVISION_PENDIENTE
+
 ## Decisiones
 
 - **Neutral y no AgX.** Comparadas en terminado y en obra (`?tono=agx`, exposición 0,62): AgX lava el turquesa del agua (62, 162, 178 → 133, 180, 188 en sRGB), el césped y el contraste de las fachadas; el resultado es lechoso. Neutral conserva el color del gresite y de la marca. AgX queda disponible por URL.

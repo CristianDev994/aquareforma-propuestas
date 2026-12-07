@@ -438,6 +438,7 @@ export function crearObra(d) {
   diffuseColor.rgb *= texture(uLCol, aqfUv).rgb * vec3(1.06, 0.97, 0.9);`);
     DESPUES(sh, '#include <normal_fragment_maps>', '  normal = normalize((viewMatrix * vec4(conRelieve(texture(uLNor, aqfUv).xyz, aqfT, aqfB, aqfN, 1.0), 0.0)).xyz);');
   };
+  let clavePales = '';
   const pilas = new THREE.InstancedMesh(new THREE.BoxGeometry(1.16, 1, 0.78).translate(0, 0.5, 0), matLad, Math.max(1, pales.length));
   for (const im of [palesIM, pilas]) { im.castShadow = true; im.receiveShadow = true; im.visible = false; grupo.add(im); ocultos.push(im); }
 
@@ -595,7 +596,9 @@ export function crearObra(d) {
     // palés vacíos vuelven a subir
     const onP = (v.pales || 0) > 0.001 && pales.length > 0;
     vis(pilas, onP);
-    if (vis(palesIM, onP)) {
+    const claveP = onP ? v.pales.toFixed(4) + '|' + niveles.muro.toFixed(3) : '';
+    if (vis(palesIM, onP) && claveP !== clavePales) {   // solo si han bajado o se ha gastado una hilada
+      clavePales = claveP;
       const e = 1 - v.pales, sube = 2.6 * e * e;
       pales.forEach((p, i) => {
         _q.setFromAxisAngle(_y, p.giro || 0);
