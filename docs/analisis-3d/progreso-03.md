@@ -154,3 +154,15 @@ pantalla como una superficie marrón uniforme, sin detalle ni luz; se lee más c
 cartón» o desierto que como la costa de Málaga, y apaga la casa. Al poner materiales y paisaje (etapas 2 y 3): textura
 y variación cerca de la parcela (tierra, grava, pasto seco, alguna piedra), vegetación dispersa que dé escala y una
 calima más luminosa y algo menos saturada cerca del borde de la pantalla, para que la casa sea lo más vivo del cuadro.
+
+**Nota del coordinador (revisión de las capturas de la etapa 2, para la etapa 3):** la obra en modo plano (fondo de
+plano, tapas de sección y línea amarilla de nivel) es lo mejor de la propuesta y su identidad: mantenla en toda la
+secuencia. (1) En la casa terminada, por las ventanas traseras se ven rectángulos gris claro planos que parecen hojas
+de papel colgadas (captura `tardecerca`); con las cámaras de ficha se verán de cerca: dales un exterior creíble (cielo
+y suelo del equirect algo desenfocados, o un jardín sugerido) o un vidrio más oscuro. (2) El alrededor sigue siendo una
+explanada beige con calima y los árboles son poliedros. La vegetación es de la etapa 4, pero si el paso «solado,
+césped, riego y árboles» pone árboles, que use el sistema definitivo o sustitutos que la etapa 4 pueda cambiar sin
+tocar la secuencia; y que ninguna cámara de ficha encuadre la explanada vacía. (3) Con luz de tarde, la cámara de la
+ficha Piscina debe ver el destello del sol en el agua. (4) Cada fase de la obra con su «plano bonito»: replanteo,
+ferralla, gunitado y llenado son los momentos espectaculares. (5) Guarda por subtarea (commit y «Estado y siguiente
+paso»): el primer intento de la etapa 3 se cortó por el límite de uso antes de guardar nada.

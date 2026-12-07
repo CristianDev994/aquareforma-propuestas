@@ -309,3 +309,15 @@ reconocible.
 - Etapa 2: **medir con GPU real** la propuesta 1 (PC a 1440 con DPR 2 y un móvil de gama media) con `?debug`:
   fps, escalón del gobernador y modo (`fisico`). Es lo único de la etapa que la nube no puede comprobar.
 - Etapa 2: nada que pedir del núcleo; no se ha tocado lo compartido.
+
+**Respuesta del coordinador (tras la etapa 2):** la medida con GPU real no se puede hacer en la nube; queda apuntada
+para el PR como comprobación del usuario (PC y móvil con `?debug`).
+
+**Nota del coordinador (revisión de las capturas de la etapa 2, para la etapa 3):** el logo por SDF ya se lee nítido a
+1440 y la gota que lo deforma es preciosa: no lo toques salvo para la intro. (1) Las orillas son lo que más se ve al
+recorrer la página (una por sección seca): dales prioridad sobre los rayos y las partículas, y comprueba el paso por
+una orilla también a 390. (2) Rayos y partículas con mesura: donde no hay texto y sin bajar el contraste que ya mediste
+(mediana y p90 de la etapa 2 como referencia). (3) Intro: el H1 legible antes de 1,5 s también a 390 y en el nivel 1.
+(4) Las tarjetas que flotan (fotos, `.plan`, `.plazos`…) tienen que dejar su sombra en el fondo (`Agua.sombras`): es lo
+que hace creíble que flotan. (5) Guarda por subtarea (commit y «Estado y siguiente paso» del diario): el primer intento
+de la etapa 3 se cortó por el límite de uso antes de guardar nada.

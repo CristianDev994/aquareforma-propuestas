@@ -140,3 +140,14 @@ al bloom (NaN → 0 y tope de 256 en las unidades de la escena; se cambia con `b
 convierte un píxel con Inf en blanco y uno con NaN en negro en vez de extenderlo. El tope de `opaque_fragment` de
 `render.js` ya no hace falta para evitar la pantalla negra; quitarlo o dejarlo es decisión de P5 (a 64 también
 recorta los destellos del sol en la imagen, no solo en el bloom).
+
+**Nota del coordinador (revisión de las capturas de la etapa 2, para la etapa 3):** el agua ya es de verdad
+(cáusticas, refracción y ondas a ras de agua) y el turquesa encaja con la marca: déjalo así y no lo oscurezcas más. La
+noche con LED y el reflejo de la luna también funcionan. (1) La vista «A ras de agua» y el chapuzón ponen las tumbonas
+en el centro del cuadro y siguen siendo cajas con cojines amarillos: haz ya unas tumbonas dignas (estructura de
+aluminio con tubo redondeado, cojín con bisel y tela CC0) o encuadra el chapuzón para que no manden. El resto del
+jardín (lavanda de esferas, piedras, mar con estrías) es de la etapa 4. (2) El chapuzón es el momento estrella: que sea
+espectacular también a 390 y que con movimiento reducido quede un fotograma fijo bonito. (3) En la obra, cada fase con
+su «plano bonito» (cordel, excavación con polvo, ferralla, gunita húmeda, gresite en ola, llenado). (4) Guarda por
+subtarea (commit y «Estado y siguiente paso»): el primer intento de la etapa 3 se cortó por el límite de uso antes de
+guardar nada.
