@@ -125,7 +125,7 @@ export function crearMateriales(S) {
     gris: std({ color: '#D8DDDF', roughness: 0.7 }),
     oscuro: std({ color: '#2F3B40', roughness: 0.6 }),
     acero: std({ color: '#C9D1D4', roughness: 0.3, metalness: 0.7 }),
-    ferralla: std({ color: '#8A5536', roughness: 0.9, metalness: 0.15 }),
+    ferralla: std({ color: '#5E4537', roughness: 0.85, metalness: 0.2 }),
     estaca: std({ color: '#B58A5A', roughness: 0.9 }),
     cordel: std({ color: '#FFC83D', roughness: 0.6, emissive: C('#FFC83D'), emissiveIntensity: 0.25 }),
     pintura: std({ color: '#FFFFFF', roughness: 0.8, emissive: C('#FFFFFF'), emissiveIntensity: 0.15 }),

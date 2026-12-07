@@ -279,13 +279,14 @@ button { cursor: pointer; }
 .sin-3d .config-vistas, .sin-3d .config-pista { display: none; }
 
 .config-panel {
-  position: relative; flex: 0 1 auto; max-height: 60%; overflow-y: auto;
+  position: relative; flex: 0 1 auto; max-height: 60%; display: flex; flex-direction: column; overflow: hidden;
   pointer-events: auto; background: var(--blanco);
   border-radius: 28px 28px 0 0;
-  padding: 14px 16px 0;
   box-shadow: 0 -20px 50px -30px rgba(5, 48, 74, .45);
-  scrollbar-width: thin;
 }
+/* El desplazamiento va en un envoltorio interior recortado (clip-path): el panel como contenedor
+   de desplazamiento con esquinas redondeadas dejaba en Chrome un rectángulo claro bajo él al salir de pantalla */
+.config-desliza { flex: 1 1 auto; min-height: 0; overflow-y: auto; clip-path: inset(0); padding: 14px 16px 0; scrollbar-width: thin; }
 .config-cab { display: flex; flex-direction: column; gap: 4px; margin-bottom: 10px; }
 .config-cab h2 { font-size: 24px; letter-spacing: -.02em; }
 .config-intro { display: none; font-size: 15px; color: var(--tinta); line-height: 1.45; }
@@ -430,9 +431,8 @@ input[type="range"]:focus-visible::-moz-range-thumb { box-shadow: 0 0 0 3px var(
     padding: 8px 14px; border-radius: var(--r-pastilla); background: rgba(255, 255, 255, .9); color: var(--abismo);
     font: 600 14px/1 var(--f-titulo); box-shadow: 0 6px 16px -10px rgba(5, 48, 74, .5);
   }
-  .config-panel {
-    max-height: calc(100vh - var(--cab-alto) - 36px); border-radius: var(--r-hoja); padding: 22px 24px 0; box-shadow: var(--sombra-flotante);
-  }
+  .config-panel { max-height: calc(100vh - var(--cab-alto) - 36px); border-radius: var(--r-hoja); box-shadow: var(--sombra-flotante); }
+  .config-desliza { padding: 22px 24px 0; }
   .config-cab { margin-bottom: 14px; }
   .config-cab h2 { font-size: 40px; }
   .config-intro { display: block; }
@@ -486,8 +486,13 @@ input[type="range"]:focus-visible::-moz-range-thumb { box-shadow: 0 0 0 3px var(
 .historia-intro p { margin: 22px auto 0; max-width: 52ch; font-size: clamp(18px, 1.5vw, 21px); line-height: 1.5; color: var(--tinta); }
 /* Con 3D, detrás del título se ve la piscina rebobinándose hasta el solar: un halo claro bajo el texto
    (contraste AA sobre cualquier fotograma) en vez del velo de antes */
-.con-3d:not(.rm) .historia-intro { background: radial-gradient(ellipse 46% 40% at 50% 50%, rgba(246, 251, 252, .95) 0 62%, rgba(246, 251, 252, 0) 100%); }
-@media (max-width: 699px) { .con-3d:not(.rm) .historia-intro { background: radial-gradient(ellipse 120% 40% at 50% 50%, rgba(246, 251, 252, .95) 0 62%, rgba(246, 251, 252, 0) 100%); } }
+.con-3d:not(.rm) .historia-intro { position: relative; isolation: isolate; }
+.con-3d:not(.rm) .historia-intro::before {
+  content: ""; position: absolute; z-index: -1; inset: 0 calc(-1 * var(--margen)); pointer-events: none;
+  background: radial-gradient(ellipse 44% 40% at 50% 50%, rgba(246, 251, 252, .95) 0 62%, rgba(246, 251, 252, 0) 100%);
+}
+/* En móvil el halo ocupa todo el ancho (la caja sale hasta los bordes de la pantalla: sin cantos rectos) */
+@media (max-width: 699px) { .con-3d:not(.rm) .historia-intro::before { background: radial-gradient(ellipse 120% 40% at 50% 50%, rgba(246, 251, 252, .95) 0 62%, rgba(246, 251, 252, 0) 100%); } }
 .fases { list-style: none; }
 .fase { position: relative; min-height: 112vh; display: flex; flex-direction: column; justify-content: flex-end; padding: 0 12px; }
 .fase-tarjeta {

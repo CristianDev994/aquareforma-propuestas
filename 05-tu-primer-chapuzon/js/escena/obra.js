@@ -276,9 +276,9 @@ export function crearObra(S) {
       for (z = z0 + 0.1; z < -z0; z += sep) pts.push(xw, dd, z + cz, xw, -0.05, z + cz);
       for (y = -0.15; y > dd; y -= sep) pts.push(xw, y, z0 + cz, xw, y, -z0 + cz);
     });
-    // tramos seguidos en la misma dirección, una sola barra; cada barra, una caja de 16 mm de canto
-    // (un redondo del 12 algo engordado para que no desaparezca a la distancia de la obra)
-    var GR = 0.016, barras = [], k, dx, dy, dz, l, u;
+    // tramos seguidos en la misma dirección, una sola barra; cada barra, un prisma de 22 mm
+    // (un redondo del 12 engordado para que se lea a la distancia de la obra)
+    var GR = 0.022, barras = [], k, dx, dy, dz, l, u;
     for (k = 0; k < pts.length; k += 6) {
       dx = pts[k + 3] - pts[k]; dy = pts[k + 4] - pts[k + 1]; dz = pts[k + 5] - pts[k + 2];
       l = Math.hypot(dx, dy, dz); if (l < 1e-4) continue;

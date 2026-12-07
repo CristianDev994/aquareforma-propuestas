@@ -124,7 +124,7 @@ export function crearJardin(S) {
   mobiliario.add(tumbona1, tumbona2, sombrilla);
 
   /* Flotador: vinilo hinchable, con una capa de barniz (clearcoat) que da el brillo de plástico mojado */
-  var flotador = new THREE.Mesh(coloresPorSector(new THREE.TorusGeometry(0.36, 0.12, 18, 48), 8, colSol, colBlanco, 'xy'),
+  var flotador = new THREE.Mesh(coloresPorSector(new THREE.TorusGeometry(0.36, 0.12, 24, 72), 8, colSol, colBlanco, 'xy'),
     new THREE.MeshPhysicalMaterial({ vertexColors: true, roughness: 0.38, clearcoat: 1, clearcoatRoughness: 0.06 }));
   flotador.geometry.rotateX(Math.PI / 2);
   scene.add(flotador);

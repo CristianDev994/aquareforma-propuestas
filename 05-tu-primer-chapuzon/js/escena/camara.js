@@ -134,12 +134,15 @@ export function crearCamara(S) {
     // ferralla: cerca, mirando al fondo armado y a la pared del fondo
     { P: 2.2, az: -0.3, el: 0.86, dm: 0.92, zona: function (m) { return caja(m.x0, m.z0, m.x0 + m.L * 0.6, m.z1, -m.D, 0); } },
     { P: 2.8, az: 0.18, el: 0.7, dm: 0.92, zona: function (m) { return caja(m.x0 + m.L * 0.35, m.z0, m.x1, m.z1, -m.D, 0); } },
-    // gunitado: la boquilla contra la pared del fondo, siguiendo el frente
-    { P: 3.2, az: -0.12, el: 0.44, dm: 0.95, zona: function (m) { var xf = m.x0 + m.L * 0.25; return caja(xf - 1.6, m.z0 + m.W * 0.3, xf + 1.6, m.z1, -m.D, 1.0); } },
-    { P: 3.8, az: 0.22, el: 0.5, dm: 0.95, zona: function (m) { var xf = m.x0 + m.L * 0.75; return caja(xf - 2.2, m.z0, xf + 1.4, m.z1, -m.D, 0.8); } },
-    // gresite: la pared del fondo de cerca (placas que llegan en ola) y luego el vaso entero
-    { P: 4.22, az: 0.02, el: 0.3, dm: 0.92, zona: function (m) { return caja(m.x0 + 0.2, m.z1 - 0.4, m.x0 + m.L * 0.55, m.z1, -m.D * 0.9, 0); } },
-    { P: 4.8, az: 0.3, el: 0.56, dm: 0.96, zona: function (m) { return caja(m.x0, m.z0, m.x1, m.z1, -m.D, 0); } },
+    // gunitado: la boquilla y el frente húmedo (el frente sale de la zona de pie hacia P 3.2 y llega a la
+    // honda hacia P 3.8; cada caja incluye la boquilla, que va 45 cm por detrás del frente)
+    { P: 3.25, az: -0.25, el: 0.5, dm: 0.92, zona: function (m) { return caja(m.x0 - 0.9, m.z0 + m.W * 0.25, m.x0 + 2.4, m.z1 + 0.2, -m.D, 1.0); } },
+    { P: 3.75, az: 0.15, el: 0.5, dm: 0.94, zona: function (m) { var xf = m.x0 + m.L * 0.8; return caja(xf - 1.6, m.z0 + m.W * 0.2, xf + 1.2, m.z1 + 0.2, -m.D, 1.0); } },
+    // impermeabilización (el vaso entero, desde arriba y con el fondo al sol), el frente de las placas
+    // de gresite de cerca y el vaso entero revestido
+    { P: 4.22, az: -0.2, el: 0.66, dm: 0.95, zona: function (m) { return caja(m.x0 - 0.2, m.z0 - 0.2, m.x1 + 0.2, m.z1 + 0.2, -m.D, 0.2); } },
+    { P: 4.6, az: -0.32, el: 0.5, dm: 0.9, zona: function (m) { return caja(m.x0 - 0.3, m.z0, m.x0 + m.L * 0.45, m.z1, -m.D * 0.8, 0.2); } },
+    { P: 4.92, az: 0.3, el: 0.56, dm: 0.96, zona: function (m) { return caja(m.x0, m.z0, m.x1, m.z1, -m.D, 0); } },
     // coronación y depuración: piezas, pavimento y la caseta que se monta detrás
     { P: 5.2, az: 0.85, el: 0.46, dm: 0.95, zona: function (m) { return caja(m.x0 - 0.6, m.z0 - 0.6, m.x1 + 0.6, m.z1 + 0.6, -0.4, 0.3); } },
     { P: 5.8, az: 1.42, el: 0.36, dm: 1.0, zona: function (m) { return caja(-13.2, Math.min(m.z0, -8.0), m.x1 + 0.4, m.z1 + 0.2, 0, 1.5); } },
@@ -150,16 +153,19 @@ export function crearCamara(S) {
     { P: 7.12, agua: 0 },
     { P: 7.9, agua: 1 }
   ];
-  var rK = KF.map(function () { return {}; });
+  var rK = KF.map(function () { return {}; }), vChap = new THREE.Vector3();
   function rigAgua(o, m, deriva) {
-    // cámara dentro del vaso, a 9 cm del agua, en la zona de pie, mirando a donde cae el flotador (y al mar):
-    // las tumbonas del solárium quedan detrás
-    var sx = m.x0 + Math.min(0.42, m.L * 0.06), sz = m.cz + m.W * (0.2 - 0.06 * deriva);
-    var tx = m.x0 + m.L * 0.62, tz = m.cz - m.W * 0.08, ty = m.nivelAgua + 0.22 + 0.05 * deriva;
-    var py = m.nivelAgua + 0.085 + 0.02 * deriva;
-    var dx = sx - tx, dz = sz - tz, dy = py - ty, d = Math.hypot(dx, dy, dz);
+    // cámara dentro del vaso, a 7,5 cm del agua, mirando a donde cae el flotador (hacia la zona honda y el
+    // muro del fondo): las tumbonas del solárium quedan detrás
     var port = camera.aspect < 1;
-    var fov = port ? 58 : 40;
+    var pc = S.puntoChapuzon ? S.puntoChapuzon(S.U.uTime.value, vChap) : vChap.set(m.x0 + m.L * 0.62, 0, m.cz - m.W * 0.08);
+    // a 2,6 m del punto de caída (2,3 m en vertical), hacia la zona de pie y algo de lado; sin salir del vaso
+    var dC = (port ? 2.3 : 2.6) + 0.35 * deriva;
+    var sx = Math.max(m.x0 + 0.3, pc.x - dC * 0.94), sz = clamp(pc.z + dC * (0.34 - 0.08 * deriva), m.z0 + 0.3, m.z1 - 0.3);
+    var tx = pc.x, tz = pc.z, ty = m.nivelAgua + 0.2 + 0.05 * deriva;
+    var py = m.nivelAgua + 0.075 + 0.02 * deriva;
+    var dx = sx - tx, dz = sz - tz, dy = py - ty, d = Math.hypot(dx, dy, dz);
+    var fov = port ? 62 : 44;
     rig(o, Math.atan2(dx, -dz), Math.asin(dy / d), d, tx, ty, tz, fov, (rO.x0 + rO.x1) / 2, port ? (rO.y0 + rO.y1) / 2 + 0.06 : (rO.y0 + rO.y1) / 2 + 0.1);
     o.foco = d;
     return o;
@@ -174,10 +180,19 @@ export function crearCamara(S) {
     return o;
   }
   var CLAVES = ['az', 'el', 'dist', 'tx', 'ty', 'tz', 'fov', 'sx', 'sy', 'foco'];
-  /* Hermite con tangentes de Catmull-Rom para nudos no uniformes: m_i = (p[i+1] − p[i−1]) / (P[i+1] − P[i−1]) */
+  /* Hermite con tangentes de Catmull-Rom para nudos no uniformes: m_i = (p[i+1] − p[i−1]) / (P[i+1] − P[i−1]),
+     limitadas como en la interpolación monótona de Fritsch y Carlson (1980): sin pasarse de la clave (de un
+     plano general a uno a ras de agua la distancia caía por debajo de la del plano de llegada) */
   function hermite(p0, p1, p2, p3, t0, t1, t2, t3, P) {
     var h = t2 - t1, u = (P - t1) / h, u2 = u * u, u3 = u2 * u;
     var m1 = (p2 - p0) / Math.max(t2 - t0, 1e-4) * h, m2 = (p3 - p1) / Math.max(t3 - t1, 1e-4) * h;
+    var d = p2 - p1;
+    if (Math.abs(d) < 1e-9) { m1 = 0; m2 = 0; } else {
+      if (m1 * d <= 0) m1 = 0;
+      if (m2 * d <= 0) m2 = 0;
+      var a = m1 / d, b = m2 / d, q = a * a + b * b;
+      if (q > 9) { var k = 3 / Math.sqrt(q); m1 = k * a * d; m2 = k * b * d; }
+    }
     return (2 * u3 - 3 * u2 + 1) * p1 + (u3 - 2 * u2 + u) * m1 + (-2 * u3 + 3 * u2) * p2 + (u3 - u2) * m2;
   }
   function rigObra(o, P, rebobina) {

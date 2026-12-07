@@ -1,13 +1,12 @@
 /* ==========================================================================
    Aquareforma · Propuesta 5 · escena 3D · agua.js
-   Lámina de agua, desbordante y canal, cascada, halo de noche, salpicaduras y flotador.
+   Lámina de agua, desbordante y canal, cascada, halo de noche y flotador (su caída y el instante del chapuzón).
    ========================================================================== */
 import * as THREE from 'three';
-import { C, aleatorio } from './base.js';
 
 export function crearAgua(S) {
-  const { RBG, U, crearMatCaida, doc, mat, matAgua, scene, texPunto } = S;
-  Object.assign(S, { actualizarGotas, lanzarFlotador, actualizarFlotador });
+  const { RBG, U, crearMatCaida, doc, mat, matAgua, scene } = S;
+  Object.assign(S, { lanzarFlotador, actualizarFlotador, fijarChapuzon, puntoChapuzon });
   /* Lámina de agua */
   var geoPlano = new THREE.PlaneGeometry(1, 1); geoPlano.rotateX(-Math.PI / 2);
   /* Opaca (optica.js lo calcula todo) y la primera de los opacos: tapa el vaso de debajo, que así no se
@@ -86,68 +85,70 @@ export function crearAgua(S) {
   halo.renderOrder = 5; halo.frustumCulled = false; halo.visible = false; halo.layers.set(1);
   scene.add(halo);
 
-  /* Salpicadura */
-  var N_GOTAS = 170;
-  var geoGotas = new THREE.BufferGeometry();
-  var posGotas = new Float32Array(N_GOTAS * 3), velGotas = new Float32Array(N_GOTAS * 3);
-  for (var ig = 0; ig < N_GOTAS; ig++) posGotas[ig * 3 + 1] = -99;
-  geoGotas.setAttribute('position', new THREE.BufferAttribute(posGotas, 3).setUsage(THREE.DynamicDrawUsage));
-  var gotas = new THREE.Points(geoGotas, new THREE.PointsMaterial({ size: 0.075, map: texPunto, color: C('#EFFFFF'), transparent: true, depthWrite: false, opacity: 0.95 }));
-  gotas.frustumCulled = false; gotas.renderOrder = 4; gotas.layers.set(1); scene.add(gotas);
-  var salpicando = false, ondaIdx = 0;
-
-  /* ------------------------------------------------- salpicadura */
-  function salpicar(x, z, fuerza) {
-    var r = aleatorio(Math.floor(performance.now()));
-    for (var i = 0; i < N_GOTAS; i++) {
-      var a = r() * Math.PI * 2, v = (0.4 + r() * 1.3) * fuerza, up = (1.8 + r() * 2.8) * fuerza;
-      var rad = 0.15 + r() * 0.2;
-      posGotas[i * 3] = x + Math.cos(a) * rad; posGotas[i * 3 + 1] = S.marco.nivelAgua + 0.02; posGotas[i * 3 + 2] = z + Math.sin(a) * rad;
-      velGotas[i * 3] = Math.cos(a) * v; velGotas[i * 3 + 1] = up; velGotas[i * 3 + 2] = Math.sin(a) * v;
-    }
-    geoGotas.attributes.position.needsUpdate = true;
-    salpicando = true;
+  /* ------------------------------------------------- chapuzón del flotador */
+  // Todo cuelga del instante del impacto (caidaFlot.t0, reloj de la escena): la caída es una parábola que
+  // acaba en t0, la corona y las gotas (chapuzon.js) y la espuma (optica.js) leen uChap.w = t0, y el
+  // flotador se aplasta y rebota con un muelle amortiguado. Con el reloj congelado o movimiento reducido,
+  // bucle.js fija t0 = t − «hace» y sale el mismo fotograma siempre.
+  var CAIDA = 0.75;   // s desde 2,8 m sobre la lámina
+  var caidaFlot = { activa: false, t0: -100, avisado: true, x: 0, z: 0 };
+  var ondaIdx = 0;
+  function derivaX(t) { var m = S.marco; return m.x0 + m.L * 0.62 + Math.sin(t * 0.07) * Math.max(m.L / 2 - 1.6, 0.3) * 0.5; }
+  function derivaZ(t) { var m = S.marco; return m.cz - m.W * 0.08 + Math.sin(t * 0.053 + 1.3) * Math.max(m.W / 2 - 0.8, 0.2) * 0.45; }
+  // olas que deja el impacto (simulación) y anillos analíticos (sin simulación)
+  function salpicar(x, z, fuerza, t) {
     var o = matAgua.uniforms.uOndas.value[ondaIdx++ % 3];
-    o.set(x, z, U.uTime.value, fuerza);
-    // en la simulación: el hoyo que deja el flotador al caer y el anillo de gotas que vuelve
+    o.set(x, z, t, fuerza);
     if (S.olas) { S.olas.impulso(x, z, 0.3, -0.045 * fuerza); S.olas.impulso(x + 0.25, z - 0.1, 0.12, -0.012 * fuerza); }
   }
-  function actualizarGotas(dt) {
-    if (!salpicando) return;
-    var vivas = 0;
-    for (var i = 0; i < N_GOTAS; i++) {
-      if (posGotas[i * 3 + 1] < -50) continue;
-      velGotas[i * 3 + 1] -= 9.8 * dt;
-      posGotas[i * 3] += velGotas[i * 3] * dt; posGotas[i * 3 + 1] += velGotas[i * 3 + 1] * dt; posGotas[i * 3 + 2] += velGotas[i * 3 + 2] * dt;
-      if (posGotas[i * 3 + 1] < S.marco.nivelAgua && velGotas[i * 3 + 1] < 0) posGotas[i * 3 + 1] = -99; else vivas++;
-    }
-    geoGotas.attributes.position.needsUpdate = true;
-    if (!vivas) salpicando = false;
-  }
-
-  /* Flotador: deriva tranquila; en la entrada y en la fase 8 cae al agua */
-  var caidaFlot = { activa: false, y: 2.6, v: 0, x: 0, z: 0 };
   function lanzarFlotador() {
-    caidaFlot.activa = true; caidaFlot.y = 2.8; caidaFlot.v = 0;
-    caidaFlot.x = S.marco.x0 + S.marco.L * 0.62; caidaFlot.z = S.marco.cz - S.marco.W * 0.08;
+    var t = U.uTime.value;
+    caidaFlot.activa = true; caidaFlot.avisado = false; caidaFlot.t0 = t + CAIDA;
+  }
+  // chapuzón ya ocurrido hace «hace» segundos (o ninguno con hace ≤ 0): estado fijo para capturas y RM
+  function fijarChapuzon(t, hace) {
+    caidaFlot.activa = false; caidaFlot.avisado = true;
+    caidaFlot.t0 = hace > 0 ? t - hace : -100;
   }
   function actualizarFlotador(dt, t, visible) {
     S.flotador.visible = visible;
-    if (!visible) { matAgua.uniforms.uFlotP.value.w = 0; return; }
-    var m = S.marco, nivel = m.nivelAgua;
-    var bx = m.x0 + m.L * 0.62 + Math.sin(t * 0.07) * Math.max(m.L / 2 - 1.6, 0.3) * 0.5;
-    var bz = m.cz - m.W * 0.08 + Math.sin(t * 0.053 + 1.3) * Math.max(m.W / 2 - 0.8, 0.2) * 0.45;
+    var uc = matAgua.uniforms.uChap.value;
+    if (!visible) { matAgua.uniforms.uFlotP.value.w = 0; uc.w = -100; return; }
+    var nivel = S.marco.nivelAgua;
+    var tau = t - caidaFlot.t0;
+    var bx = derivaX(t), bz = derivaZ(t);
+    var cx = derivaX(caidaFlot.t0), cz = derivaZ(caidaFlot.t0);
+    if (caidaFlot.activa && tau >= 0) {
+      caidaFlot.activa = false;
+      if (!caidaFlot.avisado) { caidaFlot.avisado = true; salpicar(cx, cz, 1, caidaFlot.t0); doc.dispatchEvent(new Event('aqf:chapuzon')); }
+    }
+    var y, sy = 1, sxz = 1, inc = 0;
     if (caidaFlot.activa) {
-      caidaFlot.v -= 9.8 * dt; caidaFlot.y += caidaFlot.v * dt;
-      if (caidaFlot.y <= nivel + 0.03) {
-        caidaFlot.activa = false; salpicar(bx, bz, 1); doc.dispatchEvent(new Event('aqf:chapuzon'));
+      // cayendo: parábola que toca la lámina en t0, algo estirado y girando
+      y = nivel + 0.035 + 4.905 * tau * tau;
+      bx = cx; bz = cz; sy = 1.04; sxz = 0.98; inc = 0.18 * tau;
+    } else {
+      y = nivel + 0.035 + Math.sin(t * 1.3) * 0.012;
+      if (tau >= 0 && tau < 4) {
+        // aplastado al tocar, rebote amortiguado y hundimiento breve
+        var e = Math.exp(-5.5 * tau), c = Math.cos(15 * tau);
+        sy = 1 - 0.3 * e * c; sxz = 1 + 0.13 * e * c;
+        y -= 0.085 * Math.exp(-3.2 * tau) * Math.sin(10 * tau);
+        var k = Math.min(tau / 1.2, 1);
+        bx = cx + (bx - cx) * k; bz = cz + (bz - cz) * k;
       }
     }
-    var y = caidaFlot.activa ? caidaFlot.y : nivel + 0.035 + Math.sin(t * 1.3) * 0.012;
     S.flotador.position.set(bx, y, bz);
-    S.flotador.rotation.set(Math.sin(t * 0.9) * 0.05, t * 0.12, Math.cos(t * 0.8) * 0.05);
+    S.flotador.scale.set(sxz, sy, sxz);
+    S.flotador.rotation.set(Math.sin(t * 0.9) * 0.05 + inc, t * 0.12, Math.cos(t * 0.8) * 0.05 - inc * 0.6);
     matAgua.uniforms.uFlot.value.set(bx, bz, caidaFlot.activa ? 0 : 1);
     matAgua.uniforms.uFlotP.value.set(bx, y, bz, 1);
+    uc.set(cx, nivel, cz, caidaFlot.t0);
+  }
+  /* Punto donde cae (o cayó) el flotador: lo mira la cámara a ras de agua */
+  function puntoChapuzon(t, v) {
+    var t0 = caidaFlot.t0 > -50 ? caidaFlot.t0 : t;
+    return v.set(derivaX(t0), S.marco.nivelAgua, derivaZ(t0));
   }
   Object.assign(S, { agua, matDesborde, desborde, canal, aguaCanal, grupoCascada, matCascada, matHalo, halo, caidaFlot });
 }

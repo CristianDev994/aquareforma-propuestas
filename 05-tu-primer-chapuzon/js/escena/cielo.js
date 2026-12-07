@@ -356,7 +356,17 @@ export function crearCielo(S) {
 
   /* Aplica la mezcla: luz, exposición, niebla, uniformes. */
   const estado = { exposicion: 1, noche: 0, sierra: new THREE.Color(1, 1, 1) };
-  function aplicar() {
+  /* Time-lapse de la obra: el sol gira en azimut (las sombras barren el solar) y baja cuando pasa una nube;
+     el fondo gira con él para que el disco del sol siga en su sitio. Sin recomponer el entorno (caro): el
+     brillo difuso del cielo apenas cambia con unos grados de giro. */
+  const lapso = { giro: 0, luz: 1 };
+  let sucioLapso = false;
+  const EJE_Y = new THREE.Vector3(0, 1, 0);
+  function fijarLapso(giro, luzF) {
+    if (Math.abs(giro - lapso.giro) < 1e-4 && Math.abs(luzF - lapso.luz) < 1e-4) return;
+    lapso.giro = giro; lapso.luz = luzF; sucioLapso = true;
+  }
+  function aplicar(soloLapso) {
     const k = N.curvas?.suave ? N.curvas.suave(t) : t * t * (3 - 2 * t);
     mu.t.value = pu.t.value = k;
     // dirección: entre dos soles se gira; si una es la luna, la luz se apaga y vuelve a encenderse
@@ -364,6 +374,9 @@ export function crearCielo(S) {
     let int;
     if (!cambiaAstro) { tmpV.copy(A.dir).lerp(B.dir, k).normalize(); int = lerp(A.solInt, B.solInt, k); }
     else { tmpV.copy(k < 0.5 ? A.dir : B.dir); int = k < 0.5 ? A.solInt * (1 - 2 * k) : B.solInt * (2 * k - 1); }
+    if (lapso.giro) tmpV.applyAxisAngle(EJE_Y, lapso.giro);
+    int *= lapso.luz;
+    pu.giroA.value = A.giro + lapso.giro; pu.giroB.value = B.giro + lapso.giro;
     luz.position.copy(tmpV).multiplyScalar(60); luz.target.position.set(0, 0, 0); luz.target.updateMatrixWorld();
     tmpC.copy(A.solCol).lerp(B.solCol, k);
     luz.color.copy(tmpC); luz.intensity = int;
@@ -378,7 +391,7 @@ export function crearCielo(S) {
     scene.fog.color.copy(A[clave]).lerp(tmpC2.copy(B[clave]), k);
     estado.sierra.copy(A.sierra).lerp(B.sierra, k);
     if (S.matSierra) S.matSierra.color.copy(estado.sierra);
-    mezclador.componer(renderer);
+    if (!soloLapso) mezclador.componer(renderer);
     S.sombraSucia = true;
   }
 
@@ -403,9 +416,10 @@ export function crearCielo(S) {
     if (fuentes[objetivo] !== B) revisar(instantaneo);
     if (S.post !== postVisto) { postVisto = S.post; sucio = true; }   // la niebla depende del camino de pintado
     if (t < 1) { t = instantaneo ? 1 : Math.min(1, t + dt / duracion); sucio = true; if (t >= 1) { A = B; ponerFuentes(); } }
-    if (!sucio) return false;
-    sucio = false;
-    aplicar();
+    if (!sucio && !sucioLapso) return false;
+    const soloLapso = !sucio;
+    sucio = sucioLapso = false;
+    aplicar(soloLapso);
     return true;
   }
   /* Promesa: la hora pedida está completa (HDR cargado) y sin transición. */
@@ -420,7 +434,7 @@ export function crearCielo(S) {
 
   Object.assign(S, { luz, luzPiscina, lucesJardin, mezclador, fondoCielo: fondo });
   S.cielo = {
-    fijarHora, actualizar, listo, precargar, cargar,
+    fijarHora, actualizar, listo, precargar, cargar, fijarLapso,
     get hora() { return objetivo; }, get fuente() { return B; }, get transicion() { return t; }, estado,
     medidas: () => Object.fromEntries(Object.entries(fuentes).filter(([, f]) => f.medida).map(([n, f]) => [n, f.medida]))
   };

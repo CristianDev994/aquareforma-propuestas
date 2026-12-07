@@ -81,6 +81,8 @@ export function crearBucle(S) {
   /* ------------------------------------------------------- bucle */
   let activo = true, raf = 0, tiempo = reloj.t, primerFrame = true, listoSenalado = false, olasPreparadas = false;
   const chapuzonHace = Math.max(0, parseFloat(new URLSearchParams(location.search).get('chapuzon')) || 0);
+  const CHAPUZON_RM = 0.2;   // s tras el impacto: corona arriba, gotas en el aire y el flotador aplastado
+  let haceVisto = -1;
   function despertar() { if (!raf && activo) raf = requestAnimationFrame(bucle); }
 
   /* Alto de las tarjetas de fase y su hueco inferior (móvil): marcan cuándo cambia la fase */
@@ -150,6 +152,11 @@ export function crearBucle(S) {
     // hora: la fijada por la URL o, como antes, la noche cuando hay LED (salvo «Ver de día») fuera de la obra
     const hora = S.fijo.hora || ((!s.obra && actual.led > 0.5 && !S.verDeDia) ? 'noche' : 'mediodia');
     if (hora !== S.cielo.hora) S.cielo.fijarHora(hora, { instantaneo: inst });
+    // time-lapse de la obra (función de la fase, sin contador de días): el sol barre el solar dos veces y
+    // pasan nubes; se apaga antes del llenado para que el chapuzón tenga su sol de siempre
+    const wL = s.obra && !S.fijo.hora ? 1 - suave(6.3, 6.9, P) : 0;
+    const nube = Math.max(0, Math.sin(P * 2.6 + 0.4)) * Math.max(0, Math.sin(P * 1.15 + 1.1));
+    S.cielo.fijarLapso(wL * 0.62 * Math.sin(P * 1.75), 1 - wL * 0.55 * nube * nube);
     const cielo = S.cielo.actualizar(dt, inst);
     aplicarLucesNoche();
 
@@ -184,8 +191,14 @@ export function crearBucle(S) {
     S.camMinY = ras > 0.01 ? Math.min(0.12, S.marco.nivelAgua + 0.05) : 0.12;
     S.actualizarCamara(dt, inst);
 
-    S.actualizarFlotador(reloj.dtFisica, tiempo, P >= 7.3 || S.caidaFlot.activa);
-    S.actualizarGotas(reloj.dtFisica);
+    // chapuzón: con el reloj congelado o movimiento reducido, uno fijo de hace «hace» segundos (?chapuzon=
+    // o AQF_P5_ir); con movimiento reducido, en la portada, la foto del flotador entrando en el agua
+    const fijo = S.RM || reloj.congelado;
+    const hace = fijo ? (S.chapuzonFijo ?? (chapuzonHace || (S.RM && !s.obra && s.tCfg < 0.5 ? CHAPUZON_RM : 0))) : 0;
+    if (fijo && !S.caidaFlot.activa) S.fijarChapuzon(tiempo, hace);
+    S.actualizarFlotador(reloj.dtFisica, tiempo, P >= 7.12 || S.caidaFlot.activa);
+    if (S.chapuzon) S.chapuzon.actualizar(tiempo);
+    if (hace !== haceVisto) { haceVisto = hace; S.olasSucias = true; }
     if (!S.texturasObra && (s.velo > 0.01 || s.obra)) { S.texturasObra = true; S.cargarObra(); }
 
     if (S.faenas) S.faenas.actualizar(dt);
@@ -195,7 +208,7 @@ export function crearBucle(S) {
     const ua = matAgua.uniforms;
     if (S.agua.visible) {
       if (S.olas) {
-        if (S.RM || reloj.congelado) { if (!olasPreparadas || cambia || S.olasSucias) { S.olas.preparar(tiempo, S.chapuzonFijo ?? chapuzonHace); olasPreparadas = true; S.olasSucias = false; } }
+        if (S.RM || reloj.congelado) { if (!olasPreparadas || cambia || S.olasSucias) { S.olas.preparar(tiempo, hace); olasPreparadas = true; S.olasSucias = false; } }
         else S.olas.actualizar(reloj.dtFisica, tiempo);
         ua.uOlas.value = S.olas.textura(); ua.uHayOlas.value = 1;
       }
@@ -205,6 +218,17 @@ export function crearBucle(S) {
       const hayRefl = S.reflejo ? S.reflejo.render() : false;
       ua.uHayReflejo.value = hayRefl ? 1 : 0;
       if (hayRefl) { ua.uReflejo.value = S.reflejo.textura; ua.uReflejoMat.value.copy(S.reflejo.matriz); }
+    }
+    // profundidad de campo a ras de agua (chapuzón de la obra): foco en el flotador
+    if (S.dof) {
+      const dof = s.obra ? clamp((rM.agua || 0) * 2 - 0.6, 0, 1) : 0;
+      S.dof.paso.enabled = dof > 0;
+      if (dof > 0) {
+        const c = S.dof.efecto.cocMaterial;
+        c.focusDistance = camera.position.distanceTo(S.flotador.position);
+        c.focusRange = 2.6 + 6 * (1 - dof);
+        S.dof.efecto.bokehScale = (S.nivel >= 3 ? 2.2 : 1.7) * dof;
+      }
     }
     if (S.post) S.post.render(dt); else renderer.render(S.scene, camera);
     if (S.gobernador && !primerFrame) S.gobernador.registrar(reloj.dtMs, ahora);

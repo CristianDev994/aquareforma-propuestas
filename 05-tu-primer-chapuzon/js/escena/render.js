@@ -72,7 +72,27 @@ export async function crearPost(S) {
     S.post = null;
     renderer.toneMapping = S.tono === 'agx' ? THREE.AgXToneMapping : THREE.NeutralToneMapping;
   }
+  if (S.post) crearDof(S);
   return S.post;
+}
+
+/* Profundidad de campo del chapuzón (pmndrs postprocessing, Zlib): un EffectPass propio justo antes del
+   tono (en HDR) que solo se enciende con la cámara a ras de agua; el resto del tiempo no cuesta nada.
+   Foco y bokeh en metros (bucle.js los pone cada fotograma). */
+async function crearDof(S) {
+  try {
+    const PP = await import('postprocessing');
+    const { composer, tono } = S.post;
+    const efecto = new PP.DepthOfFieldEffect(S.camera, { focusDistance: 2.5, focusRange: 1.6, bokehScale: S.nivel >= 3 ? 2.6 : 2.0, resolutionScale: 0.5 });
+    const paso = new PP.EffectPass(S.camera, efecto);
+    paso.enabled = false;
+    const i = composer.passes.findIndex((p) => p.effects && p.effects.includes(tono));
+    composer.addPass(paso, i < 0 ? undefined : i);
+    S.dof = { efecto, paso };
+  } catch (err) {
+    S.dof = null;
+    if (N.depurar) console.info('[P5] sin profundidad de campo:', err);
+  }
 }
 
 /* Gobernador: escalones de recorte, del primero al último */

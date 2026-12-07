@@ -5,7 +5,8 @@
    Módulos (todos comparten el contexto S):
      contexto  página y preferencias          render    renderer, niveles, posproceso, gobernador
      cielo     horas, IBL, sol, niebla        materiales texturas y materiales
-     vaso      vaso, suelos, coronación       agua      lámina, desborde, cascada, halo, gotas, flotador
+     vaso      vaso, suelos, coronación       agua      lámina, desborde, cascada, halo, flotador
+     chapuzon  corona, gotas y chorro del chapuzón (GPU, función del instante del impacto)
      jardin    vegetación y mobiliario        paisaje   terraza, ladera, mar, sierras, casa
      config    estado del configurador        obra      disposición por fases (obra 0..8)
      faenas    lo que se mueve en cada fase de la obra (estacas, cordel, polvo, boquilla, mangueras)
@@ -33,6 +34,7 @@ import { crearPaisaje } from './paisaje.js';
 import { crearConfig } from './config.js';
 import { crearObra } from './obra.js';
 import { crearFaenas } from './faenas.js';
+import { crearChapuzon } from './chapuzon.js';
 import { crearCamara } from './camara.js';
 import { crearBucle } from './bucle.js';
 import { crearOlas } from './olas.js';
@@ -100,6 +102,7 @@ export async function iniciar() {
   crearConfig(S);
   crearObra(S);
   crearFaenas(S);
+  crearChapuzon(S);
   // agua física: ondas en la GPU, cáusticas por malla y reflejo plano (estos dos, niveles 2 y 3)
   crearOlas(S);
   crearCausticas(S);
