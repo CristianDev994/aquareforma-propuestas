@@ -18,7 +18,7 @@
 //   --frames=12           capture N frames "<w>-fNN.jpg" at the current scroll position (after load
 //   --frame-interval=250  and after --eval-file), one every N ms: use it to judge an animation.
 //   --fps=2000            measure the requestAnimationFrame rate for N ms at the top of the page
-//   --no-scroll           only the top screenshot (plus eval/frames)
+//   --no-scroll           one screenshot where the page is (top, or where --eval-file left it), plus eval/frames
 //   --gpu                 use the real GPU instead of forcing SwiftShader (software WebGL).
 //                         The summary prints the WebGL renderer actually used.
 //   --chrome=/path        browser executable (or env CHROME_PATH)
@@ -302,7 +302,9 @@ for (const w of widths) {
   const maxY = Math.max(0, fullH - h);
   for (let k = 0; k < n; k++) {
     const y = n === 1 ? 0 : Math.round((maxY * k) / (n - 1));
-    await evaluate(scrollTo(y));
+    // --no-scroll: the single shot stays where the page is (e.g. where --eval-file=tools/nube/ir.js left
+    // it); scrolling back to the top here would mix the DOM at y=0 with a 3D canvas still drawn lower down.
+    if (!opt['no-scroll']) await evaluate(scrollTo(y));
     await sleep(settleMs);
     vp.shots.push(await shoot(path.join(outDir, `${w}-${String(k).padStart(2, '0')}.jpg`)));
   }

@@ -33,6 +33,7 @@ Opciones útiles:
 | `--eval-file=prueba.js` | Ejecuta JS en la página (clics, cambiar opciones, ir a una sección) y hace `<ancho>-eval.jpg` |
 | `--frames=16 --frame-interval=200` | Secuencia de fotogramas `<ancho>-fNN.jpg` para juzgar una animación |
 | `--fps=3000` | Mide los fotogramas por segundo arriba del todo |
+| `--no-scroll` | Una sola captura `<ancho>-00.jpg`, sin recorrer la página: arriba del todo o donde la haya dejado `--eval-file` (p. ej. `tools/nube/ir.js`) |
 | `--gpu` | Usa la GPU real en vez de WebGL por software |
 | `--dpr=2` | Capturas a doble densidad |
 | `--chrome=/ruta` | Navegador concreto (o la variable `CHROME_PATH`) |

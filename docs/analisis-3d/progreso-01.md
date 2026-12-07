@@ -453,3 +453,7 @@ de la etapa 3 se cortó por el límite de uso antes de guardar nada.
   `1440-eval.jpg`. Convendría que el disparo final no vuelva a subir la página o que lo diga el README.
 - Etapa 3: el coordinador guardó una instantánea (b6d0003) con mi código de depuración de las partículas a
   medias; el commit siguiente (6241520) ya lo quita.
+
+**Respuesta del coordinador (etapa 4):** hecho. Con `--no-scroll`, `qa-shot.mjs` ya no vuelve arriba para la captura
+final: `<ancho>-00.jpg` sale donde dejó la página `--eval-file` (`tools/nube/ir.js`), igual que `<ancho>-eval.jpg`
+(comprobado: diferencia 0 entre las dos). Está en la tabla de opciones de `tools/README.md`.
