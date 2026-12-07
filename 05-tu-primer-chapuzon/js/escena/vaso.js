@@ -1,0 +1,121 @@
+/* ==========================================================================
+   Aquareforma · Propuesta 5 · escena 3D · vaso.js
+   Vaso (suelo y paredes con topología fija y posiciones vivas), peldaños, suelos con hueco
+   (césped, pavimento, tierra de obra, trazo), coronación instanciada y focos LED.
+   ========================================================================== */
+import * as THREE from 'three';
+import { profundidad } from './base.js';
+
+export function crearVaso(S) {
+  const { RBG, mat, matVaso, scene } = S;
+  Object.assign(S, { actualizarMarco, actualizarRect, actualizarVaso });
+  /* ------------------------------------------------------ geometría base */
+  var Z_BORDE = 4.0;           // borde de la terraza (hacia el mar)
+  var NX = 56, NZ = 14;
+
+  function geoDinamica(n, indices) {
+    var g = new THREE.BufferGeometry();
+    g.setAttribute('position', new THREE.BufferAttribute(new Float32Array(n * 3), 3).setUsage(THREE.DynamicDrawUsage));
+    g.setAttribute('normal', new THREE.BufferAttribute(new Float32Array(n * 3), 3).setUsage(THREE.DynamicDrawUsage));
+    g.setAttribute('uv', new THREE.BufferAttribute(new Float32Array(n * 2), 2).setUsage(THREE.DynamicDrawUsage));
+    g.setIndex(indices);
+    return g;
+  }
+  /* Marco: rectángulo con hueco rectangular (4 bandas), normal hacia arriba */
+  function crearMarco() {
+    var idx = [];
+    for (var q = 0; q < 4; q++) { var o = q * 4; idx.push(o, o + 1, o + 2, o + 2, o + 1, o + 3); }
+    var g = geoDinamica(16, idx);
+    var n = g.attributes.normal.array;
+    for (var i = 0; i < 16; i++) n[i * 3 + 1] = 1;
+    return g;
+  }
+  function ponerQuad(pos, uv, q, x0, z0, x1, z1, y, esc) {
+    var o = q * 4, pts = [x0, z0, x0, z1, x1, z0, x1, z1];
+    for (var k = 0; k < 4; k++) {
+      pos[(o + k) * 3] = pts[k * 2]; pos[(o + k) * 3 + 1] = y; pos[(o + k) * 3 + 2] = pts[k * 2 + 1];
+      uv[(o + k) * 2] = pts[k * 2] / esc; uv[(o + k) * 2 + 1] = pts[k * 2 + 1] / esc;
+    }
+  }
+  function actualizarMarco(g, ex, ix, y, esc) { // ex/ix = [x0, z0, x1, z1]
+    var pos = g.attributes.position.array, uv = g.attributes.uv.array;
+    var iz0 = Math.max(ix[1], ex[1]), iz1 = Math.min(ix[3], ex[3]);
+    ponerQuad(pos, uv, 0, ex[0], ex[1], ex[2], iz0, y, esc);
+    ponerQuad(pos, uv, 1, ex[0], iz1, ex[2], ex[3], y, esc);
+    ponerQuad(pos, uv, 2, ex[0], iz0, Math.max(ix[0], ex[0]), iz1, y, esc);
+    ponerQuad(pos, uv, 3, Math.min(ix[2], ex[2]), iz0, ex[2], iz1, y, esc);
+    g.attributes.position.needsUpdate = true; g.attributes.uv.needsUpdate = true;
+    g.computeBoundingSphere();
+  }
+  function crearRect() { // rectángulo simple (1 quad)
+    var g = geoDinamica(4, [0, 1, 2, 2, 1, 3]);
+    var n = g.attributes.normal.array; for (var i = 0; i < 4; i++) n[i * 3 + 1] = 1;
+    return g;
+  }
+  function actualizarRect(g, r, y, esc) {
+    ponerQuad(g.attributes.position.array, g.attributes.uv.array, 0, r[0], r[1], r[2], r[3], y, esc);
+    g.attributes.position.needsUpdate = true; g.attributes.uv.needsUpdate = true; g.computeBoundingSphere();
+  }
+
+  /* Vaso: suelo en rejilla + 4 paredes, topología fija y posiciones vivas */
+  var nSuelo = (NX + 1) * (NZ + 1), nParX = 2 * (NX + 1), nParZ = 2 * (NZ + 1);
+  var oCerca = nSuelo, oLejos = oCerca + nParX, oIzq = oLejos + nParX, oDer = oIzq + nParZ;
+  var geoVaso = (function () {
+    var idx = [], i, j;
+    for (i = 0; i < NX; i++) for (j = 0; j < NZ; j++) {
+      var a = i * (NZ + 1) + j, b = a + 1, c = a + NZ + 1, d = c + 1;
+      idx.push(a, b, c, c, b, d);
+    }
+    for (i = 0; i < NX; i++) { var b0 = oCerca + i, t0 = oCerca + NX + 1 + i; idx.push(b0, b0 + 1, t0, t0, b0 + 1, t0 + 1); }
+    for (i = 0; i < NX; i++) { var b1 = oLejos + i, t1 = oLejos + NX + 1 + i; idx.push(b1, t1, b1 + 1, t1, t1 + 1, b1 + 1); }
+    for (j = 0; j < NZ; j++) { var b2 = oIzq + j, t2 = oIzq + NZ + 1 + j; idx.push(b2, t2, b2 + 1, t2, t2 + 1, b2 + 1); }
+    for (j = 0; j < NZ; j++) { var b3 = oDer + j, t3 = oDer + NZ + 1 + j; idx.push(b3, b3 + 1, t3, t3, b3 + 1, t3 + 1); }
+    return geoDinamica(oDer + nParZ, idx);
+  })();
+  function actualizarVaso(L, W, D, playa, topeLejos) {
+    var p = geoVaso.attributes.position.array, k = 0, i, j, r, x, y;
+    var x0 = -L / 2, z0 = -W / 2, tope = -0.02;
+    var prof = new Float32Array(NX + 1);
+    for (i = 0; i <= NX; i++) prof[i] = -profundidad(x0 + L * i / NX, L, D, playa);
+    for (i = 0; i <= NX; i++) {
+      x = x0 + L * i / NX;
+      for (j = 0; j <= NZ; j++) { p[k++] = x; p[k++] = prof[i]; p[k++] = z0 + W * j / NZ; }
+    }
+    for (r = 0; r < 2; r++) for (i = 0; i <= NX; i++) { y = r ? tope : Math.min(prof[i], tope); p[k++] = x0 + L * i / NX; p[k++] = y; p[k++] = z0; }
+    for (r = 0; r < 2; r++) for (i = 0; i <= NX; i++) { y = r ? topeLejos : Math.min(prof[i], topeLejos); p[k++] = x0 + L * i / NX; p[k++] = y; p[k++] = -z0; }
+    for (r = 0; r < 2; r++) for (j = 0; j <= NZ; j++) { p[k++] = x0; p[k++] = r ? tope : Math.min(prof[0], tope); p[k++] = z0 + W * j / NZ; }
+    for (r = 0; r < 2; r++) for (j = 0; j <= NZ; j++) { p[k++] = -x0; p[k++] = r ? tope : Math.min(prof[NX], tope); p[k++] = z0 + W * j / NZ; }
+    geoVaso.attributes.position.needsUpdate = true;
+    geoVaso.computeVertexNormals();
+    geoVaso.computeBoundingSphere();
+  }
+  var vaso = new THREE.Mesh(geoVaso, matVaso);
+  vaso.frustumCulled = false; vaso.receiveShadow = true; vaso.castShadow = true;
+  scene.add(vaso);
+
+  /* Escalera de obra: 3 peldaños que suben desde el fondo */
+  var peldanos = [0, 1, 2].map(function () {
+    var m = new THREE.Mesh(new THREE.BoxGeometry(1, 1, 1), matVaso);
+    m.frustumCulled = false; scene.add(m); return m;
+  });
+
+  /* Suelo: césped con hueco, pavimento con hueco, tierra de obra y parche de césped */
+  var cesped = new THREE.Mesh(crearMarco(), mat.cesped); cesped.receiveShadow = true; scene.add(cesped);
+  var pavimento = new THREE.Mesh(crearMarco(), mat.suelo); pavimento.receiveShadow = true; scene.add(pavimento);
+  var tierraObra = new THREE.Mesh(crearMarco(), mat.tierra); tierraObra.receiveShadow = true; scene.add(tierraObra);
+  var parcheCesped = new THREE.Mesh(crearRect(), mat.cesped); parcheCesped.receiveShadow = true; scene.add(parcheCesped);
+  var trazo = new THREE.Mesh(crearMarco(), mat.pintura); scene.add(trazo);
+
+  /* Coronación (albardilla): piezas instanciadas */
+  var MAX_PIEZAS = 96;
+  var geoPieza = RBG ? new RBG(1, 0.05, 0.33, 2, 0.014) : new THREE.BoxGeometry(1, 0.05, 0.33);
+  var piezas = new THREE.InstancedMesh(geoPieza, mat.coronacion, MAX_PIEZAS);
+  piezas.castShadow = true; piezas.receiveShadow = true; piezas.frustumCulled = false;
+  piezas.instanceMatrix.setUsage(THREE.DynamicDrawUsage);
+  scene.add(piezas);
+  var listaPiezas = []; // {x, z, len, rot}
+
+  /* Focos LED en las paredes del vaso */
+  var focos = [0, 1, 2, 3].map(function () { var m = new THREE.Mesh(new THREE.CircleGeometry(0.09, 20), mat.led); scene.add(m); return m; });
+  Object.assign(S, { Z_BORDE, vaso, peldanos, cesped, pavimento, tierraObra, parcheCesped, trazo, MAX_PIEZAS, piezas, listaPiezas, focos });
+}

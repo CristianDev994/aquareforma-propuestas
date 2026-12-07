@@ -1,0 +1,214 @@
+/* ==========================================================================
+   Aquareforma · Propuesta 5 · escena 3D · bucle.js
+   Scroll y modos (portada, configurador, obra), hora del día, colores, luces de noche y bucle de
+   pintado con reloj de tiempo real (sin cámara lenta en equipos lentos), gobernador y pausa fuera de
+   pantalla o con la pestaña oculta. Con movimiento reducido o el reloj congelado (?t=, ?congelar),
+   todo salta a su sitio y solo se pinta cuando algo cambia.
+   ========================================================================== */
+import * as N from 'aqf3d';
+import { clamp, easeInOut, lerp, suave } from './base.js';
+
+export function crearBucle(S) {
+  const { U, actual, objetivo, colGres, colGresObj, camera, disponer, doc, esMovil, escenario, html, hueco, lanzarFlotador,
+    listaFases, matAgua, matVaso, mqRM, panelCfg, portada, renderer, secConfig, secObra, tarjetas, textoPortada, velo, viaje,
+    vistasCfg, luzPiscina, lucesJardin, mat, halo, matHalo } = S;
+  const reloj = S.reloj = new N.Reloj({ tFijo: 5 });
+
+  /* --------------------------------------------------------- colores y luces de noche */
+  function aplicarColoresGres(k) {
+    ['a', 'b', 'c', 'junta', 'agua', 'fondo'].forEach(function (c) { colGres[c].lerp(colGresObj[c], k); });
+    const u = matVaso.userData.u;
+    u.uTA.value.copy(colGres.a); u.uTB.value.copy(colGres.b); u.uTC.value.copy(colGres.c); u.uJunta.value.copy(colGres.junta);
+    u.uFondo.value.copy(colGres.fondo);
+    matAgua.uniforms.uTinte.value.copy(colGres.agua);
+  }
+  let esNoche = false;
+  function aplicarLucesNoche() {
+    const n = U.uNight.value, led = actual.led * suave(0.3, 0.9, n);
+    U.uLed.value = led;
+    luzPiscina.intensity = led * 14;
+    matHalo.uniforms.uFuerza.value = led * 0.42;
+    halo.visible = led > 0.002 && S.faseObra >= 6;
+    const farol = suave(0.25, 0.9, n);
+    mat.cristal.emissiveIntensity = farol * 1.4;
+    mat.faroLuz.emissiveIntensity = farol * 3.0;
+    lucesJardin.forEach(function (l) { l.intensity = farol * 3.2; });
+    if ((n > 0.5) !== esNoche) { esNoche = n > 0.5; html.classList.toggle('es-noche', esNoche); }
+  }
+
+  /* ------------------------------------------------- scroll y modos */
+  S.enConfig = false; S.faseObra = 8; let modoObra = false, faseActiva = -1;
+  function leerScroll() {
+    const vh = window.innerHeight;
+    const rc = secConfig.getBoundingClientRect();
+    const tCfg = clamp(1 - rc.top / (vh * 0.85), 0, 1);
+    const re = escenario.getBoundingClientRect();
+    hueco.H = re.height || vh; hueco.W = re.width || window.innerWidth;
+    if (panelCfg) { const rp = panelCfg.getBoundingClientRect(); hueco.panelTop = rp.top - re.top; hueco.panelLeft = rp.left - re.left; }
+    else { hueco.panelTop = hueco.H; hueco.panelLeft = hueco.W; }
+    if (vistasCfg) { const rv = vistasCfg.getBoundingClientRect(); hueco.vistasBottom = rv.height ? rv.bottom - re.top : 0; }
+    if (portada && textoPortada) hueco.textoBottom = textoPortada.getBoundingClientRect().bottom - portada.getBoundingClientRect().top;
+    const res = { tCfg: tCfg, obra: false, P: 8, velo: 0, u: -1 };
+    if (!S.RM) {
+      const ro = secObra.getBoundingClientRect(), rl = listaFases.getBoundingClientRect();
+      const tIntro = clamp(1 - ro.top / vh, 0, 1);
+      const slot = Math.max(rl.height / 8, 1);
+      const u = (vh * umbralFase() - rl.top) / slot;
+      res.u = u;
+      res.velo = suave(0.18, 0.6, tIntro) * (1 - suave(-0.3, 0.1, (vh * 0.5 - rl.top) / slot));
+      res.obra = tIntro > 0.6;
+      if (res.obra) res.P = clamp(u, 0, 8);
+    }
+    return res;
+  }
+  /* En móvil la tarjeta va abajo, pegada encima de la barra de contacto. La fase cambia cuando su
+     tarjeta ya ha subido a su sitio: así nunca se enciende escondida tras las barras fijas. */
+  function umbralFase() {
+    const vh = window.innerHeight;
+    return esMovil() ? clamp((vh - tarjetaAbajo - tarjetaAlto - 10) / vh, 0.25, 0.86) : 0.5;
+  }
+  /* Scroll que deja la obra en la fase P (para ?fase=): la inversa de leerScroll */
+  S.scrollDeFase = function (P) {
+    const vh = window.innerHeight, rl = listaFases.getBoundingClientRect();
+    const slot = Math.max(rl.height / 8, 1), arriba = rl.top + window.scrollY;
+    return Math.max(0, arriba - (vh * umbralFase() - clamp(P, 0, 8) * slot));
+  };
+
+  /* ------------------------------------------------------- bucle */
+  let activo = true, raf = 0, tiempo = reloj.t, primerFrame = true, listoSenalado = false;
+  function despertar() { if (!raf && activo) raf = requestAnimationFrame(bucle); }
+
+  /* Alto de las tarjetas de fase y su hueco inferior (móvil): marcan cuándo cambia la fase */
+  let tarjetaAlto = 300, tarjetaAbajo = 130;
+  function medirTarjetas() {
+    let alto = 0;
+    tarjetas.forEach(function (li) { const c = li.querySelector('.fase-tarjeta'); if (c) alto = Math.max(alto, c.offsetHeight); });
+    if (alto) tarjetaAlto = alto;
+    const c0 = tarjetas[0] && tarjetas[0].querySelector('.fase-tarjeta');
+    const b = c0 ? parseFloat(getComputedStyle(c0).bottom) : NaN;
+    if (b > 0) tarjetaAbajo = b;
+  }
+  S.medirTarjetas = medirTarjetas;
+  function redimensionar() {
+    const w = escenario.clientWidth || window.innerWidth, h = escenario.clientHeight || window.innerHeight;
+    renderer.setPixelRatio(S.dpr);
+    renderer.setSize(w, h, false);
+    if (S.post) S.post.setSize(w, h, false);
+    camera.aspect = w / h;
+    medirTarjetas();
+    despertar();
+  }
+  S.redimensionar = redimensionar;
+  window.addEventListener('resize', redimensionar);
+  redimensionar();
+  if (doc.fonts && doc.fonts.ready) doc.fonts.ready.then(medirTarjetas);
+
+  function bucle(ahora) {
+    raf = 0;
+    if (!activo) return;
+    reloj.tick(ahora);
+    const inst = S.RM || reloj.congelado || primerFrame;
+    const dt = reloj.dt;
+    if (!S.RM || reloj.congelado) tiempo = reloj.t;
+    U.uTime.value = tiempo;
+    const am = (lambda) => (inst ? 1 : 1 - Math.exp(-dt * lambda));   // amortiguación exponencial
+
+    const s = leerScroll();
+    S.enConfig = s.tCfg > 0.55 && !s.obra;
+    escenario.classList.toggle('interactivo', S.enConfig);
+    if (velo) velo.style.opacity = s.velo.toFixed(3);
+
+    // parámetros de la piscina hacia su objetivo
+    const k = am(6);
+    let cambia = false;
+    Object.keys(objetivo).forEach(function (c) {
+      const d = objetivo[c] - actual[c];
+      if (Math.abs(d) > 0.0005) { actual[c] += d * k; cambia = true; } else actual[c] = objetivo[c];
+    });
+    aplicarColoresGres(am(5));
+
+    // fase de obra
+    const P = s.obra ? s.P : 8;
+    if (P !== S.faseObra || cambia || S.geoSucia) {
+      disponer(P);
+      S.geoSucia = false;
+      if (s.obra && S.faseObra < 7.25 && P >= 7.25 && !inst) lanzarFlotador();
+    }
+    if (s.obra !== modoObra) { modoObra = s.obra; html.classList.toggle('en-obra', modoObra); }
+    S.faseObra = P;
+    const fa = s.obra ? Math.min(Math.floor(clamp(s.u, 0, 7.999)), 7) : -1;
+    if (fa !== faseActiva) {
+      faseActiva = fa;
+      tarjetas.forEach(function (t, i) { t.classList.toggle('activa', i === fa); });
+    }
+
+    // hora: la fijada por la URL o, como antes, la noche cuando hay LED (salvo «Ver de día») fuera de la obra
+    const hora = S.fijo.hora || ((!s.obra && actual.led > 0.5 && !S.verDeDia) ? 'noche' : 'mediodia');
+    if (hora !== S.cielo.hora) S.cielo.fijarHora(hora, { instantaneo: inst });
+    const cielo = S.cielo.actualizar(dt, inst);
+    aplicarLucesNoche();
+
+    // cámara
+    const { vista, vistaObj, rA, rB, rM } = S;
+    const kv = am(6);
+    vista.az = lerp(vista.az, vistaObj.az, kv);
+    vista.el = lerp(vista.el, vistaObj.el, kv);
+    vista.dist = lerp(vista.dist, vistaObj.dist, kv);
+    vista.ty = lerp(vista.ty, vistaObj.ty, kv);
+    vista.tz = lerp(vista.tz, vistaObj.tz, kv);
+    vista.azp = lerp(vista.azp, vistaObj.azp, kv);
+    vista.agua = lerp(vista.agua, vistaObj.agua, am(4));
+    if (Math.abs(vista.agua - vistaObj.agua) < 0.002) vista.agua = vistaObj.agua;
+    if (s.obra) S.rigObra(rM, s.P);
+    else {
+      S.rigPortada(rA); S.rigConfig(rB);
+      const tt = S.RM ? (s.tCfg > 0.5 ? 1 : 0) : easeInOut(s.tCfg);
+      S.mezclarRig(rA, rB, tt, rM);
+    }
+    if (reloj.congelado) S.entrada = 1;
+    if (S.entrada < 1) { // grúa de entrada (tiempo real: dura lo mismo en cualquier equipo)
+      S.entrada = Math.min(1, S.entrada + dt / 2.6);
+      const e = 1 - easeInOut(S.entrada);
+      rM.el += e * 0.42; rM.dist *= 1 + e * 0.5; rM.az -= e * 0.25;
+    }
+    S.aplicarRig(rM);
+    S.actualizarCamara(dt, inst || s.velo > 0.9);
+
+    S.actualizarFlotador(reloj.dtFisica, tiempo, P >= 7.3 || S.caidaFlot.activa);
+    S.actualizarGotas(reloj.dtFisica);
+
+    if (S.sombraSucia) { renderer.shadowMap.needsUpdate = true; S.sombraSucia = false; }
+    if (S.post) S.post.render(dt); else renderer.render(S.scene, camera);
+    if (S.gobernador && !primerFrame) S.gobernador.registrar(reloj.dtMs, ahora);
+
+    if (primerFrame) {
+      primerFrame = false;
+      escenario.classList.add('listo');
+      html.classList.remove('sin-3d');
+      html.classList.add('con-3d');
+      S.marca('primerFotograma');
+      doc.dispatchEvent(new Event('aqf:3d-listo'));
+      if (!S.RM && !reloj.congelado) setTimeout(function () { if (!modoObra) lanzarFlotador(); }, 900);
+      else doc.dispatchEvent(new Event('aqf:chapuzon'));
+    }
+    if (!listoSenalado && S.listoFinal && S.listoFinal()) { listoSenalado = true; S.senalar(); }
+
+    // con movimiento normal se pinta sin parar mientras se ve; si no, solo mientras algo cambie
+    if (!S.RM && !reloj.congelado) raf = requestAnimationFrame(bucle);
+    else if (cielo || cambia || S.geoSucia || !listoSenalado) raf = requestAnimationFrame(bucle);
+  }
+
+  /* Pausa fuera de pantalla y con la pestaña oculta: hacen falta las dos condiciones para pintar */
+  N.vigilar(viaje, function (visible) {
+    const antes = activo;
+    activo = visible;
+    if (activo && !antes) { reloj.reanudar(); despertar(); }
+    if (!activo) reloj.pausar();
+  }, { margen: '80px 0px' });
+  window.addEventListener('scroll', function () { if (S.RM || reloj.congelado) despertar(); }, { passive: true });
+  mqRM.addEventListener && mqRM.addEventListener('change', function (e) { S.RM = e.matches; despertar(); });
+
+  Object.assign(S, { despertar, aplicarColoresGres });
+  disponer(8);
+  return { arrancar: despertar };
+}

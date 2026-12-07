@@ -28,12 +28,13 @@
 <link rel="preconnect" href="https://api.fontshare.com" crossorigin>
 <link rel="preconnect" href="https://cdn.fontshare.com" crossorigin>
 <link rel="preconnect" href="https://images.unsplash.com">
-<link rel="preconnect" href="https://cdn.jsdelivr.net" crossorigin>
 <!-- Tipografías: Pally (títulos, Fontshare) y Atkinson Hyperlegible Next (lectura, Google Fonts) -->
 <link rel="stylesheet" href="https://api.fontshare.com/v2/css?f%5B%5D=pally@500,700&display=swap">
 <link rel="stylesheet" href="https://fonts.googleapis.com/css2?family=Atkinson+Hyperlegible+Next:ital,wght@0,400;0,500;0,700;1,400&display=swap">
 <link rel="stylesheet" href="css/styles.css">
 
+<!-- Mapa de módulos 3D compartido (three, postprocessing, n8ao y núcleo aqf3d desde vendor/): antes de cualquier import() -->
+<script src="../assets/3d/importmap.js"></script>
 <script>
   /* Antes de pintar: movimiento reducido y modo sin 3D (?sin3d para probar la alternativa) */
   (function (h) {
@@ -1009,24 +1010,6 @@
 </dialog>
 
 <script src="js/main.js" defer></script>
-<script src="js/escena-piscina.js" defer></script>
-<script type="importmap">
-{
-  "imports": {
-    "three": "https://cdn.jsdelivr.net/npm/three@0.170.0/build/three.module.min.js",
-    "three/addons/": "https://cdn.jsdelivr.net/npm/three@0.170.0/examples/jsm/"
-  }
-}
-</script>
-<script type="module">
-  /* three.js desde CDN con importmap (funciona también con doble clic, file://).
-     La escena vive en js/escena-piscina.js (script clásico) y recibe THREE aquí. */
-  import * as THREE from 'three';
-  import { RoundedBoxGeometry } from 'three/addons/geometries/RoundedBoxGeometry.js';
-  const arrancar = () => window.AQF_escena3D && window.AQF_escena3D(THREE, { RoundedBoxGeometry });
-  if (window.AQF_escena3D) arrancar();
-  else document.addEventListener('aqf:escena-lista', arrancar, { once: true });
-</script>
 <!-- Navegador entre propuestas: solo para la presentación, se quita en producción -->
 <script src="../assets/propuesta-nav.js" defer></script>
 </body>

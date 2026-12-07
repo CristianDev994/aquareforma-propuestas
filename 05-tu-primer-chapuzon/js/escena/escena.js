@@ -1,0 +1,118 @@
+/* ==========================================================================
+   Aquareforma · Propuesta 5 «Tu primer chapuzón» · escena 3D · escena.js (entrada)
+   Piscina configurable + obra paso a paso, con three.js 0.187 (vendor/, por assets/3d/importmap.js) y
+   el núcleo común aqf3d. js/main.js la carga con import() cuando la página ya está pintada.
+   Módulos (todos comparten el contexto S):
+     contexto  página y preferencias          render    renderer, niveles, posproceso, gobernador
+     cielo     horas, IBL, sol, niebla        materiales texturas y materiales
+     vaso      vaso, suelos, coronación       agua      lámina, desborde, cascada, halo, gotas, flotador
+     jardin    vegetación y mobiliario        paisaje   terraza, ladera, mar, sierras, casa
+     config    estado del configurador        obra      disposición por fases (obra 0..8)
+     camara    encuadres, vistas y arrastre   bucle     scroll, hora, luces de noche y pintado
+   Parámetros (para capturas deterministas; ver docs/analisis-3d/progreso-05.md):
+     ?calidad=baja|media|alta|ultra (núcleo) · ?hora=mediodia|dorada|azul|noche · ?noche (= hora
+     noche + LED) · ?fase=0..8 (obra; admite decimales) · ?vista=jardin|arriba|agua|mar (configurador)
+     · ?seccion=disena|obra · ?t=segundos o ?congelar (reloj fijo) · ?tono=agx · ?debug
+     y los del configurador (js/main.js): ?tipo= ?largo= ?ancho= ?prof= ?gresite= ?coronacion= ?extras=
+   Las medidas son las de una recreación ilustrativa: no es una obra real de Aquareforma.
+   ========================================================================== */
+import * as N from 'aqf3d';
+import { crearContexto } from './contexto.js';
+import { crearRender, crearPost, crearGobernador } from './render.js';
+import { crearCielo, HORAS } from './cielo.js';
+import { crearMateriales } from './materiales.js';
+import { crearVaso } from './vaso.js';
+import { crearAgua } from './agua.js';
+import { crearJardin } from './jardin.js';
+import { crearPaisaje } from './paisaje.js';
+import { crearConfig } from './config.js';
+import { crearObra } from './obra.js';
+import { crearCamara } from './camara.js';
+import { crearBucle } from './bucle.js';
+
+function leerParametros() {
+  const q = new URLSearchParams(location.search);
+  const num = (n) => { const v = parseFloat(q.get(n)); return Number.isFinite(v) ? v : null; };
+  let hora = (q.get('hora') || '').toLowerCase().normalize('NFD').replace(/[̀-ͯ]/g, '');
+  if (q.has('noche')) hora = 'noche';
+  if (!HORAS[hora]) hora = null;
+  const vista = q.get('vista');
+  return {
+    hora, fase: num('fase'), vista: ['jardin', 'arriba', 'agua', 'mar'].includes(vista) ? vista : null,
+    seccion: q.get('seccion') || (num('fase') !== null ? 'obra' : vista ? 'disena' : null)
+  };
+}
+
+const esperar = (ms) => new Promise((ok) => setTimeout(ok, ms));
+const dosFotogramas = () => new Promise((ok) => requestAnimationFrame(() => requestAnimationFrame(ok)));
+
+export async function iniciar() {
+  const S = { t0: performance.now(), marcas: {} };
+  S.marca = (n) => { S.marcas[n] = Math.round(performance.now() - S.t0); };
+  if (crearContexto(S) === false) return;
+  if (!crearRender(S)) {
+    S.html.classList.add('sin-3d');
+    N.senalarListo('p5', { respaldo: true, motivo: S.nivel === 0 ? 'nivel 0' : 'sin renderer', calidad: S.calidad?.motivos });
+    return;
+  }
+  S.marca('renderer');
+  S.fijo = leerParametros();
+  if (N.depurar) window.AQF_P5 = S;
+
+  crearCielo(S);
+  crearMateriales(S);
+  crearVaso(S);
+  crearAgua(S);
+  crearJardin(S);
+  crearPaisaje(S);
+  crearConfig(S);
+  crearObra(S);
+  crearCamara(S);
+  S.cielo.fijarHora(S.fijo.hora || 'mediodia', { instantaneo: true });
+  S.marca('escena');
+
+  await crearPost(S);
+  S.marca('posproceso');
+  const bucle = crearBucle(S);
+  crearGobernador(S);
+
+  // estado pedido por la URL: sección, fase de obra y vista del configurador
+  if (S.fijo.seccion) {
+    if (S.doc.fonts && S.doc.fonts.ready) await Promise.race([S.doc.fonts.ready, esperar(1500)]);
+    S.medirTarjetas();
+    let y = null;
+    if (S.fijo.seccion === 'obra') y = S.scrollDeFase(S.fijo.fase ?? 0);
+    else if (S.fijo.seccion === 'disena') y = S.secConfig.getBoundingClientRect().top + window.scrollY + 2;
+    if (y !== null) window.scrollTo({ top: y, left: 0, behavior: 'instant' });
+    if (S.fijo.vista) S.doc.querySelector('[data-vista="' + S.fijo.vista + '"]')?.click();
+  }
+
+  // primer fotograma: con los programas ya compilados (en paralelo si el navegador sabe)
+  const rt = S.post ? S.post.composer.inputBuffer : null;
+  S.renderer.setRenderTarget(rt);
+  S.camera.aspect = (S.escenario.clientWidth || innerWidth) / (S.escenario.clientHeight || innerHeight);
+  S.camera.updateProjectionMatrix();
+  await N.compilar(S.renderer, S.scene, S.camera);
+  S.renderer.setRenderTarget(null);
+  S.marca('compilado');
+
+  // aviso final para capturas: la hora con su HDR, sin transiciones, y la cámara en su sitio
+  let cieloListo = false;
+  S.cielo.listo().then(() => { cieloListo = true; S.marca('cielo'); S.despertar(); });
+  S.listoFinal = () => cieloListo && S.entrada >= 1 && S.cielo.transicion >= 1;
+  S.senalar = () => {
+    S.marca('listo');
+    const f = S.cielo.fuente;
+    N.senalarListo('p5', {
+      nivel: S.nivel, calidad: S.calidad.motivos, software: S.calidad.software, dpr: S.dpr, post: !!S.post,
+      hora: S.cielo.hora, hdri: !!f.entorno, exposicion: +S.renderer.toneMappingExposure.toFixed(3), fase: S.faseObra,
+      tiempos: S.marcas, medidas: S.cielo.medidas()
+    });
+    // las demás horas se cargan después, sin prisa, para que el cambio sea inmediato
+    if (window.AQF3D_RECURSOS) S.cielo.precargar(Object.keys(HORAS).filter((h) => h !== S.cielo.hora && HORAS[h].hdri));
+  };
+  // red de seguridad: aunque algo no llegue, la captura no se queda esperando
+  setTimeout(() => { if (!S.marcas.listo) { S.listoFinal = () => true; S.despertar(); } }, 25000);
+  bucle.arrancar();
+  await dosFotogramas();
+}

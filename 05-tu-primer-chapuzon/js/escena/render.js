@@ -1,0 +1,91 @@
+/* ==========================================================================
+   Aquareforma · Propuesta 5 · escena 3D · render.js
+   Renderer, niveles de calidad (0-3, del núcleo), posproceso y gobernador.
+   Nivel 0: sin 3D (respaldo de la página). Nivel 1 (WebGL por software, equipos justos): pintado
+   directo con tono neutro, sin pasadas extra. Nivel 2 (móvil, GPU integrada): posproceso con oclusión
+   ambiental N8AO a media resolución, bloom y SMAA. Nivel 3 (escritorio con GPU): N8AO completa,
+   SMAA alto, fondo 4k y sombras de 2048.
+   El gobernador recorta en este orden si el fotograma no llega: AO → reflejos → bloom → ondas → DPR.
+   ========================================================================== */
+import * as THREE from 'three';
+import * as N from 'aqf3d';
+
+export function crearRender(S) {
+  const { escenario, AQF } = S;
+  const calidad = S.calidad = N.detectarCalidad();
+  S.nivel = calidad.nivel;
+  if (calidad.nivel <= 0) return false;
+  let renderer;
+  try {
+    // con posproceso el antialiasing lo hace SMAA; en el nivel 1 directo, el MSAA del lienzo (salvo por software)
+    renderer = new THREE.WebGLRenderer({ antialias: calidad.nivel <= 1 && !calidad.software, powerPreference: 'high-performance',
+      stencil: false });
+  } catch (err) {
+    return false;
+  }
+  AQF.escena = true;
+  const lienzo = renderer.domElement;
+  lienzo.className = 'escenario-lienzo';
+  lienzo.setAttribute('aria-hidden', 'true');
+  escenario.insertBefore(lienzo, escenario.firstChild);
+  renderer.outputColorSpace = THREE.SRGBColorSpace;
+  S.tono = String(N.param('tono', 'neutral')).toLowerCase() === 'agx' ? 'agx' : 'neutral';
+  renderer.toneMapping = S.tono === 'agx' ? THREE.AgXToneMapping : THREE.NeutralToneMapping;
+  renderer.toneMappingExposure = 1;
+  renderer.shadowMap.enabled = true;
+  renderer.shadowMap.type = THREE.PCFShadowMap;   // r187: suavizado con shadow.radius (PCFSoftShadowMap ya no existe)
+  renderer.shadowMap.autoUpdate = false;
+  S.dprMax = calidad.dprMax;
+  S.dpr = calidad.dpr;
+  renderer.setPixelRatio(S.dpr);
+
+  const scene = new THREE.Scene();
+  const camera = new THREE.PerspectiveCamera(36, 1, 0.1, 7000);
+  Object.assign(S, { renderer, lienzo, scene, camera });
+  // los módulos del posproceso se piden ya (en paralelo con la construcción de la escena)
+  if (S.nivel >= 2) S.promesaPost = Promise.all([import('postprocessing'), S.nivel >= 2 ? import('n8ao') : null]).catch(() => null);
+  return true;
+}
+
+/* Posproceso (niveles 2 y 3). AO con radio de escala de jardín; bloom solo para lo que pasa de 1,2
+   (destellos del sol en el agua, LED de noche): el cielo no brilla de más. */
+export async function crearPost(S) {
+  const { renderer, scene, camera, nivel } = S;
+  if (nivel < 2) return null;
+  await S.promesaPost;
+  try {
+    S.post = await N.crearPosproceso(renderer, scene, camera, {
+      nivel, tonemapping: S.tono, exposicion: renderer.toneMappingExposure,
+      ao: { radio: 0.9, caida: 0.6, intensidad: 2.2, mitad: nivel < 3, calidad: nivel >= 3 ? 'Medium' : 'Performance' },
+      bloom: { intensidad: 0.42, umbral: 1.15, radio: 0.62 }
+    });
+  } catch (err) {
+    console.warn('[P5] posproceso no disponible:', err);
+    S.post = null;
+    renderer.toneMapping = S.tono === 'agx' ? THREE.AgXToneMapping : THREE.NeutralToneMapping;
+  }
+  return S.post;
+}
+
+/* Gobernador: escalones de recorte, del primero al último */
+export function crearGobernador(S) {
+  const escalones = [];
+  if (S.post?.n8ao) escalones.push('ao');
+  escalones.push('reflejo');
+  if (S.post?.bloom) escalones.push('bloom');
+  escalones.push('ondas', 'dpr', 'dpr2');
+  S.gobernador = new N.Gobernador({
+    escalones, presupuestoMs: S.calidad.movil ? 1000 / 30 : 1000 / 60,
+    alCambiar: ({ nombre, recortado, p90 }) => {
+      if (nombre === 'ao') S.post.activar('ao', !recortado);
+      else if (nombre === 'bloom') S.post.activar('bloom', !recortado);
+      else if (nombre === 'reflejo') S.U.uDetalle.value = recortado ? 0 : 1;
+      else if (nombre === 'ondas') S.U.uCausticas.value = recortado ? 0 : 1;
+      else if (nombre === 'dpr') { S.dpr = recortado ? Math.max(1, S.dprMax * 0.75) : S.dprMax; S.redimensionar(); }
+      else if (nombre === 'dpr2') { S.dpr = recortado ? 1 : Math.max(1, S.dprMax * 0.75); S.redimensionar(); }
+      if (N.depurar) console.info('[P5] gobernador:', nombre, recortado ? 'recortado' : 'repuesto', 'p90', p90.toFixed(1), 'ms');
+      S.sucio = true;
+    }
+  });
+  return S.gobernador;
+}
