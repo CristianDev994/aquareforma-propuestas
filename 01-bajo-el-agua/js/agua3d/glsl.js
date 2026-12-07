@@ -391,6 +391,10 @@ Gres gresite(vec2 q, vec2 fw, float pared, float cenefa) {
 void main() {
   vec2 res = uRes / uPx;
   vec2 pv = vec2(gl_FragCoord.x, uRes.y - gl_FragCoord.y) / uPx;   // px CSS de la ventana, origen arriba a la izquierda
+#if defined(VER_CAUS) && defined(CAUS_RT)
+  gl_FragColor = vec4(0.35 * textureLod(uCausTex, (pv - uCausDom.xy) * uCausDom.zw, 0.0).rgb, 1.0);   // prueba: la textura tal cual
+  return;
+#endif
 
   // 1. Vaso bajo este píxel (fuera de los vasos: la albardilla mojada, que tapa el DOM)
   vec4 tr = vec4(pv.y - 2000.0, pv.y + 2000.0, 1000.0, 1000.0);
@@ -477,7 +481,10 @@ void main() {
   vec2 cf = floor(qf);
   uint hf = aqfHash(uvec2(ivec2(cf) + ivec2(40000)));
   vec2 pf = (fract(qf) - 0.35 - 0.3 * vec2(aqfU01(aqfHash(hf ^ 0x2c1b3c6du)), aqfU01(aqfHash(hf ^ 0x297a2d39u)))) * 5.0;
-  float punto = exp(-0.78 * dot(pf, pf));
+  // Un destello no es más fino que el píxel (tampoco con la resolución reducida): se ensancha y se
+  // atenúa conservando su energía, sin el parpadeo del aliasing
+  float s2 = max(0.64, 0.36 / (uPx * uPx));
+  float punto = exp(-0.5 * dot(pf, pf) / s2) * (0.64 / s2);
   float giro = 6.2831853 * (aqfU01(hf) + uT * (0.4 + 0.5 * aqfU01(aqfHash(hf))));
   vec3 Nf = normalize(N + vec3(0.05 * vec2(cos(giro), sin(giro)) * aqfU01(aqfHash(hf ^ 0x68e31da4u)), 0.0));
   vec3 brillo = punto > 0.01 ? min(especularGGX(Nf, -v, uSolDir, 0.035, vec3(0.02)) * uSolRad, vec3(7.0)) * 3.0 * punto : vec3(0.0);

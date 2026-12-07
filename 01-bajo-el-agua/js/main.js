@@ -537,6 +537,12 @@
 
   window.addEventListener('pointermove', (e) => {
     if (!Agua.ok || reducido.matches || !e.isPrimary) return;
+    // Con el motor 3D (superficie simulada), el puntero deja una estela continua; sin él, gotas sueltas
+    if (Agua.estela) {
+      if (sobreAgua(e.target)) Agua.estela(e.clientX, e.clientY, e.timeStamp);
+      else Agua.estela(null);
+      return;
+    }
     const d = Math.hypot(e.clientX - ultimaGota.x, e.clientY - ultimaGota.y);
     const dt = e.timeStamp - ultimaGota.ms;
     if (d < 38 || dt < 150 || !sobreAgua(e.target)) return;
@@ -544,6 +550,12 @@
     Agua.gota(e.clientX, e.clientY, Math.min(0.45, 0.12 + vel * 0.00012));
     ultimaGota = { x: e.clientX, y: e.clientY, ms: e.timeStamp };
   }, { passive: true });
+  // La estela se corta al levantar el dedo o al salir el ratón de la ventana
+  const cortarEstela = (e) => {
+    if (!Agua.estela) return;
+    if (e.type === 'pointerout' ? !e.relatedTarget : e.pointerType !== 'mouse') Agua.estela(null);
+  };
+  ['pointerup', 'pointercancel', 'pointerout'].forEach((tipo) => window.addEventListener(tipo, cortarEstela, { passive: true }));
 
   /* ---------- WhatsApp flotante: en escritorio aparece cuando los botones de la portada ya no se ven ---------- */
   const ctas = $('.hero__ctas');

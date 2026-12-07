@@ -10,7 +10,7 @@
      texels; la forma sigue la del dominio). La vista la lee más borrosa cuanto más hondo (el disco
      del sol y la turbidez) y le suma un halo.
    - Dispersión (solo nivel 3): tres pasadas con el índice del rojo, el verde y el azul, cada una en
-     su canal. Exagerada a ±0,012 para que se vea el filo de color de las cúspides.
+     su canal (±0,006: el doble de la real, para que se vea el filo de color de las cúspides).
    - El dominio (en px de la ventana) se recalcula en cada fotograma para cubrir lo que se ve del
      fondo de los vasos visibles; su origen va pegado a la página y su tamaño cambia a saltos, así
      los vértices no «nadan» sobre las ondas al hacer scroll.
@@ -21,6 +21,9 @@ import {
   ShaderMaterial, Vector4, WebGLRenderTarget, Color
 } from 'three';
 import { GLSL_ONDAS, GLSL_SIM, VERT_CAUSTICA, FRAG_CAUSTICA } from './glsl.js';
+
+const IOR = 1.333;
+const DISP = 0.006;   // ±: el doble de la dispersión real del agua entre el rojo y el azul, para que se vea
 
 /** opciones: { texels (1024² o 512²), vertices (de la malla), aspecto (ancho / alto típico del dominio),
     dispersion, sim (bool), uniformes: objeto con los uniformes compartidos con la vista
@@ -50,10 +53,12 @@ export function crearCausticas(renderer, { texels, vertices, aspecto = 1, disper
 
   const propios = { uDomC: { value: new Vector4(0, 0, 1, 1) }, uAreaTexel: { value: 1 } };
   const defines = sim ? { SIM: 1 } : {};
-  const canales = dispersion
-    ? [[1.321, [1, 0, 0, 0]], [1.333, [0, 1, 0, 0]], [1.345, [0, 0, 1, 0]]]
-    : [[1.333, [1, 1, 1, 0]]];
+  // Una pasada blanca y, con dispersión, otras tres (rojo, verde y azul) que la sustituyen; el
+  // gobernador puede volver a la blanca en caliente (ponerDispersion)
+  const canales = [[IOR, [1, 1, 1, 0]]].concat(dispersion
+    ? [[IOR - DISP, [1, 0, 0, 0]], [IOR, [0, 1, 0, 0]], [IOR + DISP, [0, 0, 1, 0]]] : []);
   const escena = new Scene();
+  const mallas = [];
   const materiales = canales.map(([ior, canal]) => {
     const m = new ShaderMaterial({
       name: 'causticaAQF', defines,
@@ -66,8 +71,15 @@ export function crearCausticas(renderer, { texels, vertices, aspecto = 1, disper
     const malla = new Mesh(geo, m);
     malla.frustumCulled = false;
     escena.add(malla);
+    mallas.push(malla);
     return m;
   });
+  let conDispersion = false;
+  function ponerDispersion(si) {
+    conDispersion = !!si && mallas.length > 1;
+    mallas.forEach((m, i) => { m.visible = conDispersion ? i > 0 : i === 0; });
+  }
+  ponerDispersion(dispersion);
   const cam = new OrthographicCamera(-1, 1, 1, -1, 0, 1);
   const negro = new Color(0, 0, 0), guardado = new Color();
   let dom = [0, 0, 1, 1], paso = 1;
@@ -118,7 +130,10 @@ export function crearCausticas(renderer, { texels, vertices, aspecto = 1, disper
     get dominio() { return dom; },
     /** px de fondo por texel (media de los dos ejes) */
     get pxTexel() { return Math.sqrt((dom[2] / rtW) * (dom[3] / rtH)); },
-    info() { return { rt: rtW + '×' + rtH, malla: mx + '×' + my, paso: +paso.toFixed(2), pasadas: materiales.length }; },
+    ponerDispersion,
+    /** Compila los programas antes del primer fotograma. */
+    compilar() { mallas.forEach((m) => { m.visible = true; }); renderer.compile(escena, cam); ponerDispersion(conDispersion); },
+    info() { return { rt: rtW + '×' + rtH, malla: mx + '×' + my, paso: +paso.toFixed(2), pasadas: conDispersion ? 3 : 1 }; },
     liberar() { rt.dispose(); geo.dispose(); materiales.forEach((m) => m.dispose()); }
   };
 }

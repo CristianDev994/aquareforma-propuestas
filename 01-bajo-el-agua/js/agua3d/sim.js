@@ -97,7 +97,10 @@ void main() {
     Devuelve { medir(cssW, cssH, S), vasos(lista), impulso(i), avanzar(tc, scrollY), dominio(scrollY),
     textura, info(), liberar() }. Impulsos: { tipo: 'gota' | 'estela' | 'linea', x0, y0, x1, y1 (px de
     página), fuerza, t0 (s, en el tiempo continuo del motor) }. */
-export function crearSimulacion(renderer, { celdas = 65536, maxPasos = 4, congelado = false } = {}) {
+export function crearSimulacion(renderer, { celdas = 65536, maxPasos = 4, congelado = false, ajustes = {} } = {}) {
+  // Ajustes (para afinar desde la URL en las pruebas): fuerza de cada impulso, amortiguamiento (1/s) y
+  // viscosidad (en fracción del máximo estable)
+  const aj = Object.assign({ gota: 1, estela: 1, linea: 1, amort: 0.3, visc: 0.006, vel: 0.17 }, ajustes);
   const u = {
     uEstado: { value: null }, uTam: { value: new Vector2(1, 1) }, uDesp: { value: new Vector2() },
     uDx: { value: 6 }, uDt: { value: DT_SIM }, uC2: { value: 0 }, uAmort: { value: 0.9 }, uVisc: { value: 0 },
@@ -147,13 +150,14 @@ export function crearSimulacion(renderer, { celdas = 65536, maxPasos = 4, congel
     rtA = crearRT(); rtB = crearRT();
     limpiar();
     oyIdx = null;
-    // Ondas de una piscina a escala: c ≈ 0,17 m/s (calma, como el nivel 1), anillos de ~6 cm
-    const c = 0.17 * S;
+    // Ondas de una piscina a escala: c ≈ 0,17 m/s (calma, como el nivel 1), anillos de ~6 cm. Poco
+    // amortiguamiento (0,3/s): en el agua, lo que apaga los anillos es sobre todo que se abren
+    const c = aj.vel * S;
     u.uC2.value = c * c;
     u.uDx.value = dx;
     u.uTam.value.set(nx, ny);
-    u.uAmort.value = 0.85;
-    u.uVisc.value = 0.06 * dx * dx / DT_SIM * 0.25;   // estable: ν·dt/dx² = 0,015
+    u.uAmort.value = aj.amort;
+    u.uVisc.value = aj.visc * dx * dx / DT_SIM;   // estable si ν·dt/dx² < 1/4
     if (congelado) reconstruir = true;
   }
 
@@ -174,10 +178,10 @@ export function crearSimulacion(renderer, { celdas = 65536, maxPasos = 4, congel
     const e = e1120(), f = imp.fuerza;
     if (imp.tipo === 'gota') {
       const lam = 64 * e;
-      return [-1.9 * e * f, 0, 0.8 * lam, 2 * Math.PI / lam];           // cráter con dos o tres anillos
+      return [-7.6 * aj.gota * e * f, 0, 0.8 * lam, 2 * Math.PI / lam];           // cráter (7 mm) con dos o tres anillos
     }
-    if (imp.tipo === 'linea') return [0.9 * e * f, 0, 26 * e, 0];      // chapoteo contra la pared
-    return [-0.55 * e * f, 0, 7.5 * e, 0];                               // estela del puntero
+    if (imp.tipo === 'linea') return [0.9 * aj.linea * e * f, 0, 26 * e, 0];      // chapoteo contra la pared
+    return [-0.55 * aj.estela * e * f, 0, Math.max(7.5 * e, 2.2 * dx), 0];          // estela del puntero (≥ 2 celdas)
   }
 
   function paso(dt, desp, imps) {
@@ -245,6 +249,8 @@ export function crearSimulacion(renderer, { celdas = 65536, maxPasos = 4, congel
 
   return {
     medir, avanzar,
+    /** Compila el programa antes del primer fotograma. */
+    compilar() { renderer.compile(escena, cam); },
     get textura() { return rtA ? rtA.texture : null; },
     /** Dominio en px de la ventana: [x0, y0, ancho, alto]. */
     dominio(sy) { return [ox, (oyIdx ?? Math.floor((sy - extArriba) / dx)) * dx - sy, nx * dx, ny * dx]; },
@@ -257,6 +263,22 @@ export function crearSimulacion(renderer, { celdas = 65536, maxPasos = 4, congel
     /** En vivo: vuelve atrás hasta t (s) para reproducir impulsos del pasado (las gotas del nivel 1). */
     rebobinar(t) { if (!congelado) rebobinarA = rebobinarA === null ? t : Math.min(rebobinarA, t); },
     info() { return { nx, ny, dx: +dx.toFixed(2), pasos: pasosHechos, ultimoPasos, pendientes: pendientes.length, historial: historial.length }; },
+    /** Solo para las pruebas (?debug): lee la textura (lento) y resume la altura y la pendiente. */
+    estadistica() {
+      if (!rtA) return null;
+      const gl = renderer.getContext(), previo = renderer.getRenderTarget(), px = new Float32Array(nx * ny * 4);
+      renderer.setRenderTarget(rtA);
+      gl.readPixels(0, 0, nx, ny, gl.RGBA, gl.FLOAT, px);
+      renderer.setRenderTarget(previo);
+      let hMin = 0, hMax = 0, gMax = 0, e2 = 0;
+      for (let i = 0; i < nx * ny; i++) {
+        const h = px[i * 4];
+        hMin = Math.min(hMin, h); hMax = Math.max(hMax, h); e2 += h * h;
+        gMax = Math.max(gMax, Math.hypot(px[i * 4 + 2], px[i * 4 + 3]));
+      }
+      const r = (v) => +v.toFixed(4);
+      return { hMin: r(hMin), hMax: r(hMax), gMax: r(gMax), rms: r(Math.sqrt(e2 / (nx * ny))) };
+    },
     liberar() { rtA?.dispose(); rtB?.dispose(); mat.dispose(); geo.dispose(); }
   };
 }
