@@ -115,6 +115,9 @@ q { quotes: '“' '”'; }
 }
 .agua canvas { display: block; width: 100%; height: 100%; opacity: 0; transition: opacity 1.1s ease; }
 .agua canvas.lista { opacity: 1; }
+/* Motor 3D (agua3d.js): encima del nivel 1 mientras se funde; sin fundido en capturas y movimiento reducido */
+.agua #agua-lienzo-3d { position: absolute; inset: 0; }
+.agua canvas.al-instante { transition: none; }
 /* Sin WebGL: fotograma fijo del mismo agua */
 .sin-webgl .agua {
   background: url(../img/agua-estatica.jpg) center / cover no-repeat,

@@ -26,6 +26,9 @@
   var calidadFija = qs.get('calidad') || (qs.has('nivel') || qs.has('t') ? 'fija' : null);
   var esMovil = matchMedia('(max-width: 767px)').matches || matchMedia('(pointer: coarse)').matches;
 
+  // ?nivel=0: la alternativa sin WebGL (fotograma fijo), para comprobarla
+  if (qs.get('nivel') === '0') { raiz.classList.add('sin-webgl'); return; }
+
   var gl = null;
   try {
     var opciones = {
