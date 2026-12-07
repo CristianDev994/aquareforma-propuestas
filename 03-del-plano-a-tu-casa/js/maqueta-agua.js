@@ -91,7 +91,7 @@ export function crearAgua({ pisc, coronacionY, vuelo = 0, gresite, U, escalera =
     return hit;
   }`;
   const GLSL = N.glsl('ruidoGradiente') + GLSL_MARCO + `
-  uniform float uTiempo, uNivel, uTurb, uEspuma, uCaus, uOlaK, uReflejoA;
+  uniform float uTiempo, uNivel, uTurb, uEspuma, uCaus, uOlaK, uReflejoA, uEscalera;
   uniform vec3 uSolDir, uSolCol, uIrrCielo, uAbs;
   uniform vec4 uChorro;
   uniform sampler2D uGresite, uReflejo;

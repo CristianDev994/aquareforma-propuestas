@@ -241,6 +241,6 @@ export const SHOTS = {
   terraza: { th: 30, ph: 30, R: 2.1, tgt: [0.6, 4.05, -0.45], fov: 30 },
   instalaciones: { th: 30, ph: 23, R: 6.8, tgt: [-2.6, 3.0, -3.4], fov: 30, rayos: true },
   pladur: { th: -40, ph: 36, R: 2.1, tgt: [-4.3, 4.75, -5.5], fov: 30, corte: 5.9, niebla: 40 },
-  piscina: { th: 103, ph: 21, R: 3.9, tgt: [-1.9, -0.2, 4.6], fov: 30, sol: true, dth: -5, dph: 1.5, niebla: 48 },   // calima algo más cerca: a contraluz, el sur de la parcela queda abierto al campo
+  piscina: { th: 103, ph: 21, R: 3.9, tgt: [-1.9, -0.2, 4.6], fov: 30, sol: true, dth: -5, dph: 1.5 },   // con la calima de siempre (62 m): a contraluz, al oeste se ve el campo abierto
   jardin: { th: -24, ph: 26, R: 2.2, tgt: [7.2, 0.5, 4.6], fov: 30 }
 };
