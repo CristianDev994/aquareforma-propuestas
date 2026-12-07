@@ -8,7 +8,7 @@ import { clamp, easeInOut, lerp, suave } from './base.js';
 
 export function crearCamara(S) {
   const { camera, doc, esMovil, escenario, lienzo, ptsEncuadre, ptsVaso } = S;
-  Object.assign(S, { mezclarRig, rigPortada, rigConfig, rigObra, aplicarRig, actualizarCamara });
+  Object.assign(S, { mezclarRig, rigPortada, rigConfig, rigObra, rigAgua, aplicarRig, actualizarCamara, micro });
   /* ----------------------------------------------------------- cámara */
   var vista = { az: 0, azp: 0, el: 0, dist: 1, ty: 0, tz: 0, agua: 0 }, vistaObj = { az: 0, azp: 0, el: 0, dist: 1, ty: 0, tz: 0, agua: 0 };
   var cam = { pos: new THREE.Vector3(-8, 4, -14), tgt: new THREE.Vector3(0, 0, 1), fov: 36, sx: 0, sy: 0 };
@@ -20,6 +20,7 @@ export function crearCamara(S) {
   }
   function mezclarRig(a, b, t, o) {
     ['az', 'el', 'dist', 'tx', 'ty', 'tz', 'fov', 'sx', 'sy'].forEach(function (k) { o[k] = lerp(a[k], b[k], t); });
+    o.foco = lerp(a.foco === undefined ? a.dist : a.foco, b.foco === undefined ? b.dist : b.foco, t);
     return o;
   }
   var rA = {}, rB = {}, rM = {}, rAg = {}, rO1 = {}, rO2 = {};
@@ -110,35 +111,115 @@ export function crearCamara(S) {
     }
     return o;
   }
-  /* Obra: una cámara por fase, siempre desde el jardín (la casa queda detrás).
-     Hasta la coronación se encuadra el vaso; después, el pavimento con el solárium.
-     d > 1 abre el plano; d < 1 lo acerca. */
+  /* Obra: dos planos por fase (uno al empezar la faena y otro cuando ya se ve hecha) y una curva de Hermite
+     con tangentes de Catmull-Rom que pasa por todos (giro, elevación, distancia, pivote, lente y desplazamiento
+     de lente): la cámara no se para entre fases y nunca da saltos. Cada plano se encuadra con encuadrar(), así
+     que sirve para cualquier medida del vaso y de la pantalla (en móvil, encima de la tarjeta).
+     zona: qué se mantiene a la vista (caja en el mundo) · az, el: giro y elevación · dm: distancia relativa */
+  var Z = [];
+  for (var iz = 0; iz < 12; iz++) Z.push(new THREE.Vector3());
+  function caja(x0, z0, x1, z1, y0, y1) {
+    var n = 0;
+    [x0, x1].forEach(function (x) { [z0, z1].forEach(function (z) { [y0, y1].forEach(function (y) { Z[n++].set(x, y, z); }); }); });
+    return n;
+  }
   var KF = [
-    { az: -0.3, el: 1.02, d: 1.3 },
-    { az: -0.78, el: 0.55, d: 1.2 },
-    { az: -0.22, el: 0.66, d: 1.0 },
-    { az: 0.32, el: 0.55, d: 1.0 },
-    { az: 0.1, el: 0.52, d: 0.98 },
-    { az: -0.95, el: 0.4, d: 1.0 },
-    { az: -0.5, el: 0.34, d: 0.92 },
-    { az: -0.42, el: 0.28, d: 0.92 }
+    // replanteo: el solar entero, luego a ras de cordel desde la esquina y al final el trazo completo
+    { P: 0.04, az: -0.42, el: 0.9, dm: 1.12, zona: function (m) { return caja(m.x0 - 1.2, m.z0 - 1.2, m.x1 + 1.2, m.z1 + 1.2, 0, 0); } },
+    { P: 0.5, az: -0.98, el: 0.36, dm: 1.0, zona: function (m) { return caja(m.x0 - 0.4, m.z0 - 0.4, m.x0 + m.L * 0.62, m.z1 + 0.3, 0, 0.45); } },
+    { P: 0.9, az: -0.62, el: 0.72, dm: 1.0, zona: function (m) { return caja(m.x0 - 0.6, m.z0 - 0.6, m.x1 + 0.6, m.z1 + 0.6, 0, 0); } },
+    // excavación: la máquina avanza de la zona de pie a la honda (rampa y polvo) y el hoyo terminado
+    { P: 1.2, az: -1.02, el: 0.46, dm: 0.96, zona: function (m) { return caja(m.x0 - 0.3, m.z0 - 0.3, m.x1 + 2.8, m.z1 + 0.3, -m.D, 1.0); } },
+    { P: 1.8, az: -0.55, el: 0.66, dm: 0.92, zona: function (m) { return caja(m.x0, m.z0, m.x1, m.z1, -m.D, 0); } },
+    // ferralla: cerca, mirando al fondo armado y a la pared del fondo
+    { P: 2.2, az: -0.3, el: 0.86, dm: 0.92, zona: function (m) { return caja(m.x0, m.z0, m.x0 + m.L * 0.6, m.z1, -m.D, 0); } },
+    { P: 2.8, az: 0.18, el: 0.7, dm: 0.92, zona: function (m) { return caja(m.x0 + m.L * 0.35, m.z0, m.x1, m.z1, -m.D, 0); } },
+    // gunitado: la boquilla contra la pared del fondo, siguiendo el frente
+    { P: 3.2, az: -0.12, el: 0.44, dm: 0.95, zona: function (m) { var xf = m.x0 + m.L * 0.25; return caja(xf - 1.6, m.z0 + m.W * 0.3, xf + 1.6, m.z1, -m.D, 1.0); } },
+    { P: 3.8, az: 0.22, el: 0.5, dm: 0.95, zona: function (m) { var xf = m.x0 + m.L * 0.75; return caja(xf - 2.2, m.z0, xf + 1.4, m.z1, -m.D, 0.8); } },
+    // gresite: la pared del fondo de cerca (placas que llegan en ola) y luego el vaso entero
+    { P: 4.22, az: 0.02, el: 0.3, dm: 0.92, zona: function (m) { return caja(m.x0 + 0.2, m.z1 - 0.4, m.x0 + m.L * 0.55, m.z1, -m.D * 0.9, 0); } },
+    { P: 4.8, az: 0.3, el: 0.56, dm: 0.96, zona: function (m) { return caja(m.x0, m.z0, m.x1, m.z1, -m.D, 0); } },
+    // coronación y depuración: piezas, pavimento y la caseta que se monta detrás
+    { P: 5.2, az: 0.85, el: 0.46, dm: 0.95, zona: function (m) { return caja(m.x0 - 0.6, m.z0 - 0.6, m.x1 + 0.6, m.z1 + 0.6, -0.4, 0.3); } },
+    { P: 5.8, az: 1.42, el: 0.36, dm: 1.0, zona: function (m) { return caja(-13.2, Math.min(m.z0, -8.0), m.x1 + 0.4, m.z1 + 0.2, 0, 1.5); } },
+    // llenado: a ras de la manguera y luego el agua ya clara
+    { P: 6.2, az: -1.05, el: 0.3, dm: 0.92, zona: function (m) { var xb = m.x0 + Math.min(1.4, m.L * 0.2); return caja(xb - 1.2, m.z0 - 0.6, xb + 2.4, m.z0 + 1.8, -0.6, 0.4); } },
+    { P: 6.8, az: -0.62, el: 0.42, dm: 0.95, zona: function (m) { return caja(m.x0 - 0.4, m.z0 - 0.4, m.x1 + 0.4, m.z1 + 0.4, -0.2, 0.2); } },
+    // primer chapuzón: a ras de agua (plano propio, ver rigAgua)
+    { P: 7.12, agua: 0 },
+    { P: 7.9, agua: 1 }
   ];
-  function rigObra(o, P) {
+  var rK = KF.map(function () { return {}; });
+  function rigAgua(o, m, deriva) {
+    // cámara dentro del vaso, a 9 cm del agua, en la zona de pie, mirando a donde cae el flotador (y al mar):
+    // las tumbonas del solárium quedan detrás
+    var sx = m.x0 + Math.min(0.42, m.L * 0.06), sz = m.cz + m.W * (0.2 - 0.06 * deriva);
+    var tx = m.x0 + m.L * 0.62, tz = m.cz - m.W * 0.08, ty = m.nivelAgua + 0.22 + 0.05 * deriva;
+    var py = m.nivelAgua + 0.085 + 0.02 * deriva;
+    var dx = sx - tx, dz = sz - tz, dy = py - ty, d = Math.hypot(dx, dy, dz);
+    var port = camera.aspect < 1;
+    var fov = port ? 58 : 40;
+    rig(o, Math.atan2(dx, -dz), Math.asin(dy / d), d, tx, ty, tz, fov, (rO.x0 + rO.x1) / 2, port ? (rO.y0 + rO.y1) / 2 + 0.06 : (rO.y0 + rO.y1) / 2 + 0.1);
+    o.foco = d;
+    return o;
+  }
+  function evaluarKF(i, port, fov) {
+    var k = KF[i], o = rK[i], m = S.marco;
+    if (k.agua !== undefined) return rigAgua(o, m, k.agua);
+    var n = k.zona(m), cx = 0, cz = 0;
+    for (var j = 0; j < n; j++) { cx += Z[j].x; cz += Z[j].z; }
+    encuadrar(o, Z, n, cx / n, cz / n, k.az, k.el, fov, -0.4, rO, k.az, k.dm * (port ? 1.08 : 1));
+    o.foco = o.dist;
+    return o;
+  }
+  var CLAVES = ['az', 'el', 'dist', 'tx', 'ty', 'tz', 'fov', 'sx', 'sy', 'foco'];
+  /* Hermite con tangentes de Catmull-Rom para nudos no uniformes: m_i = (p[i+1] − p[i−1]) / (P[i+1] − P[i−1]) */
+  function hermite(p0, p1, p2, p3, t0, t1, t2, t3, P) {
+    var h = t2 - t1, u = (P - t1) / h, u2 = u * u, u3 = u2 * u;
+    var m1 = (p2 - p0) / Math.max(t2 - t0, 1e-4) * h, m2 = (p3 - p1) / Math.max(t3 - t1, 1e-4) * h;
+    return (2 * u3 - 3 * u2 + 1) * p1 + (u3 - 2 * u2 + u) * m1 + (-2 * u3 + 3 * u2) * p2 + (u3 - u2) * m2;
+  }
+  function rigObra(o, P, rebobina) {
     var port = camera.aspect < 1;
     var fov = port ? 50 : 36;
     camObj.fov = fov;
-    var k = Math.min(Math.floor(P), 7), fr = P - k;
-    var a = KF[k], b = KF[Math.min(k + 1, 7)];
-    var t = easeInOut(suave(0.55, 1, fr));
-    if (k >= 7) t = 0;
     if (port) { rO.x0 = -0.94; rO.x1 = 0.94; rO.y0 = ndcY(hueco.H - 450); rO.y1 = ndcY(74); }
     else { rO.x0 = AJ.obra.x0; rO.x1 = AJ.obra.x1; rO.y0 = AJ.obra.y0; rO.y1 = AJ.obra.y1; }
-    var az = lerp(a.az, b.az, t), el = lerp(a.el, b.el, t), dm = lerp(a.d, b.d, t) * (port ? 1.1 : 1);
-    var mezcla = suave(4.55, 5.7, P);
-    encuadrar(rO1, ptsVaso, 4, 0, S.marco.cz, az, el, fov, -0.6, rO, az, dm);
-    if (mezcla <= 0) return mezclarRig(rO1, rO1, 0, o);
-    encuadrar(rO2, ptsEncuadre, S.nPts, S.marco.dx, S.marco.dz, az, el, fov, -0.4, rO, az, dm);
-    return mezclarRig(rO1, rO2, mezcla, o);
+    var n = KF.length, i = 0;
+    if (rebobina !== undefined && rebobina < 1) return rigRebobinado(o, rebobina, port, fov);
+    P = clamp(P, KF[0].P, KF[n - 1].P);
+    while (i < n - 2 && P > KF[i + 1].P) i++;
+    var a = Math.max(i - 1, 0), b = i, c = i + 1, d = Math.min(i + 2, n - 1);
+    var A = evaluarKF(a, port, fov), B = evaluarKF(b, port, fov), Cc = evaluarKF(c, port, fov), D = evaluarKF(d, port, fov);
+    var ta = KF[a].P - (a === b ? 1 : 0), tb = KF[b].P, tc = KF[c].P, td = KF[d].P + (d === c ? 1 : 0);
+    CLAVES.forEach(function (k) { o[k] = hermite(A[k], B[k], Cc[k], D[k], ta, tb, tc, td, P); });
+    o.agua = clamp((P - 6.85) / 0.27, 0, 1);
+    return o;
+  }
+  /* Rebobinado: del configurador a una vista alta del jardín, donde la piscina terminada se «desconstruye»
+     hacia atrás (obra.js con P de 8 a 0, bucle.js), y de ahí al primer plano del replanteo */
+  var rVista = {}, rCfgReb = {};
+  function rigRebobinado(o, r, port, fov) {
+    var m = S.marco;
+    var n = caja(m.x0 - 3.2, m.z0 - 2.2, m.x1 + 1.6, Math.min(m.z1 + 1.0, 4), 0, 0);
+    encuadrar(rVista, Z, n, (m.x0 + m.x1) / 2 - 0.8, m.cz, -0.5, 0.82, fov, -0.4, rO, -0.5, port ? 1.15 : 1.05);
+    rVista.foco = rVista.dist;
+    rigConfig(rCfgReb); rCfgReb.foco = rCfgReb.dist;
+    var p0 = evaluarKF(0, port, fov);
+    if (r < 0.32) mezclarRig(rCfgReb, rVista, easeInOut(r / 0.32), o);
+    else if (r < 0.78) mezclarRig(rVista, rVista, 0, o);
+    else mezclarRig(rVista, p0, easeInOut((r - 0.78) / 0.22), o);
+    o.foco = o.dist; o.agua = 0;
+    return o;
+  }
+  /* Portada: un respiro de cámara (unos centímetros y décimas de grado) para que la escena no parezca una
+     foto; con movimiento reducido o el reloj congelado, quieta en su fotograma */
+  function micro(o, t) {
+    o.az += 0.022 * Math.sin(t * 0.11) + 0.008 * Math.sin(t * 0.31 + 1.7);
+    o.el += 0.01 * Math.sin(t * 0.17 + 0.6);
+    o.dist *= 1 + 0.012 * Math.sin(t * 0.07 + 2.1);
+    return o;
   }
   function aplicarRig(r) {
     var cosE = Math.cos(r.el);
@@ -150,7 +231,7 @@ export function crearCamara(S) {
     var k = instantaneo ? 1 : 1 - Math.exp(-dt * 7);
     cam.pos.lerp(camObj.pos, k); cam.tgt.lerp(camObj.tgt, k);
     cam.fov = lerp(cam.fov, camObj.fov, k); cam.sx = lerp(cam.sx, camObj.sx, k); cam.sy = lerp(cam.sy, camObj.sy, k);
-    if (cam.pos.y < 0.12) cam.pos.y = 0.12;
+    if (cam.pos.y < (S.camMinY ?? 0.12)) cam.pos.y = S.camMinY ?? 0.12;
     camera.position.copy(cam.pos);
     camera.fov = cam.fov;
     camera.lookAt(cam.tgt);

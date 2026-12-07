@@ -57,23 +57,27 @@ export function crearVaso(S) {
     g.attributes.position.needsUpdate = true; g.attributes.uv.needsUpdate = true; g.computeBoundingSphere();
   }
 
-  /* Vaso: suelo en rejilla + 4 paredes, topología fija y posiciones vivas */
-  var nSuelo = (NX + 1) * (NZ + 1), nParX = 2 * (NX + 1), nParZ = 2 * (NZ + 1);
+  /* Vaso: suelo en rejilla + 4 paredes de NR filas (las filas intermedias dejan que la excavación salga
+     irregular: materiales.js desplaza los vértices hasta que llega la gunita), topología fija y posiciones vivas */
+  var NR = 7;
+  var nSuelo = (NX + 1) * (NZ + 1), nParX = NR * (NX + 1), nParZ = NR * (NZ + 1);
   var oCerca = nSuelo, oLejos = oCerca + nParX, oIzq = oLejos + nParX, oDer = oIzq + nParZ;
   var geoVaso = (function () {
-    var idx = [], i, j;
+    var idx = [], i, j, r;
     for (i = 0; i < NX; i++) for (j = 0; j < NZ; j++) {
       var a = i * (NZ + 1) + j, b = a + 1, c = a + NZ + 1, d = c + 1;
       idx.push(a, b, c, c, b, d);
     }
-    for (i = 0; i < NX; i++) { var b0 = oCerca + i, t0 = oCerca + NX + 1 + i; idx.push(b0, b0 + 1, t0, t0, b0 + 1, t0 + 1); }
-    for (i = 0; i < NX; i++) { var b1 = oLejos + i, t1 = oLejos + NX + 1 + i; idx.push(b1, t1, b1 + 1, t1, t1 + 1, b1 + 1); }
-    for (j = 0; j < NZ; j++) { var b2 = oIzq + j, t2 = oIzq + NZ + 1 + j; idx.push(b2, t2, b2 + 1, t2, t2 + 1, b2 + 1); }
-    for (j = 0; j < NZ; j++) { var b3 = oDer + j, t3 = oDer + NZ + 1 + j; idx.push(b3, b3 + 1, t3, t3, b3 + 1, t3 + 1); }
+    for (r = 0; r < NR - 1; r++) {
+      for (i = 0; i < NX; i++) { var b0 = oCerca + r * (NX + 1) + i, t0 = b0 + NX + 1; idx.push(b0, b0 + 1, t0, t0, b0 + 1, t0 + 1); }
+      for (i = 0; i < NX; i++) { var b1 = oLejos + r * (NX + 1) + i, t1 = b1 + NX + 1; idx.push(b1, t1, b1 + 1, t1, t1 + 1, b1 + 1); }
+      for (j = 0; j < NZ; j++) { var b2 = oIzq + r * (NZ + 1) + j, t2 = b2 + NZ + 1; idx.push(b2, t2, b2 + 1, t2, t2 + 1, b2 + 1); }
+      for (j = 0; j < NZ; j++) { var b3 = oDer + r * (NZ + 1) + j, t3 = b3 + NZ + 1; idx.push(b3, b3 + 1, t3, t3, b3 + 1, t3 + 1); }
+    }
     return geoDinamica(oDer + nParZ, idx);
   })();
   function actualizarVaso(L, W, D, playa, topeLejos) {
-    var p = geoVaso.attributes.position.array, k = 0, i, j, r, x, y;
+    var p = geoVaso.attributes.position.array, k = 0, i, j, r, x, a, y0;
     var x0 = -L / 2, z0 = -W / 2, tope = -0.02;
     var prof = new Float32Array(NX + 1);
     for (i = 0; i <= NX; i++) prof[i] = -profundidad(x0 + L * i / NX, L, D, playa);
@@ -81,10 +85,11 @@ export function crearVaso(S) {
       x = x0 + L * i / NX;
       for (j = 0; j <= NZ; j++) { p[k++] = x; p[k++] = prof[i]; p[k++] = z0 + W * j / NZ; }
     }
-    for (r = 0; r < 2; r++) for (i = 0; i <= NX; i++) { y = r ? tope : Math.min(prof[i], tope); p[k++] = x0 + L * i / NX; p[k++] = y; p[k++] = z0; }
-    for (r = 0; r < 2; r++) for (i = 0; i <= NX; i++) { y = r ? topeLejos : Math.min(prof[i], topeLejos); p[k++] = x0 + L * i / NX; p[k++] = y; p[k++] = -z0; }
-    for (r = 0; r < 2; r++) for (j = 0; j <= NZ; j++) { p[k++] = x0; p[k++] = r ? tope : Math.min(prof[0], tope); p[k++] = z0 + W * j / NZ; }
-    for (r = 0; r < 2; r++) for (j = 0; j <= NZ; j++) { p[k++] = -x0; p[k++] = r ? tope : Math.min(prof[NX], tope); p[k++] = z0 + W * j / NZ; }
+    // filas de abajo (r = 0, en el fondo) arriba (r = NR - 1, en el borde)
+    for (r = 0; r < NR; r++) { a = r / (NR - 1); for (i = 0; i <= NX; i++) { y0 = Math.min(prof[i], tope); p[k++] = x0 + L * i / NX; p[k++] = y0 + (tope - y0) * a; p[k++] = z0; } }
+    for (r = 0; r < NR; r++) { a = r / (NR - 1); for (i = 0; i <= NX; i++) { y0 = Math.min(prof[i], topeLejos); p[k++] = x0 + L * i / NX; p[k++] = y0 + (topeLejos - y0) * a; p[k++] = -z0; } }
+    for (r = 0; r < NR; r++) { a = r / (NR - 1); for (j = 0; j <= NZ; j++) { y0 = Math.min(prof[0], tope); p[k++] = x0; p[k++] = y0 + (tope - y0) * a; p[k++] = z0 + W * j / NZ; } }
+    for (r = 0; r < NR; r++) { a = r / (NR - 1); for (j = 0; j <= NZ; j++) { y0 = Math.min(prof[NX], tope); p[k++] = -x0; p[k++] = y0 + (tope - y0) * a; p[k++] = z0 + W * j / NZ; } }
     geoVaso.attributes.position.needsUpdate = true;
     geoVaso.computeVertexNormals();
     geoVaso.computeBoundingSphere();
@@ -127,6 +132,7 @@ export function crearVaso(S) {
   }
   var vaso = new THREE.Mesh(geoVaso, matVaso);
   vaso.frustumCulled = false; vaso.receiveShadow = true; vaso.castShadow = true;
+  vaso.customDepthMaterial = S.matVasoSombra;   // la sombra sigue a la excavación (mismo desplazamiento)
   scene.add(vaso);
 
   /* Escalera de obra: 3 peldaños que suben desde el fondo */

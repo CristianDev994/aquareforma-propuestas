@@ -54,7 +54,9 @@ export function crearMatAgua(S, uV) {
     // eventos (como en la v1)
     uOndas: { value: [new THREE.Vector4(0, 0, -99, 0), new THREE.Vector4(0, 0, -99, 0), new THREE.Vector4(0, 0, -99, 0)] },
     uFlot: { value: new THREE.Vector3(0, 0, 0) }, uFlotP: { value: new THREE.Vector4(0, 0, 0, 0) }, uCaida: { value: new THREE.Vector4(0, 0, 0, 0.6) },
-    uOrilla: { value: new THREE.Vector4(0, 0, 0, 0) }, uBorde: { value: new THREE.Vector4(0, 0, 0, 0) }
+    uOrilla: { value: new THREE.Vector4(0, 0, 0, 0) }, uBorde: { value: new THREE.Vector4(0, 0, 0, 0) },
+    // agua turbia al llenar (polvo y restos de obra) que la depuración aclara (obra.js, fase 6)
+    uTurbio: { value: 0 }
   };
   const pasos = S.nivel >= 2 ? 10 : 6;
   const material = new THREE.ShaderMaterial({
@@ -62,7 +64,7 @@ export function crearMatAgua(S, uV) {
     defines: { PASOS: pasos },
     vertexShader: 'varying vec3 vPos; void main(){ vec4 w = modelMatrix * vec4(position, 1.0); vPos = w.xyz; gl_Position = projectionMatrix * viewMatrix * w; }',
     fragmentShader: /* glsl */`
-      uniform float uTime, uNight, uLed, uOpac, uDetalle, uCausticas, uSoloAlfa;
+      uniform float uTime, uNight, uLed, uOpac, uDetalle, uCausticas, uSoloAlfa, uTurbio;
       uniform vec3 uSol, uSolCol, uTinte, uLedCol, uFlot, uFondo;
       uniform samplerCube uEntorno;
       uniform vec4 uPisc, uProf, uBordes;
@@ -222,7 +224,8 @@ export function crearMatAgua(S, uV) {
         float cauAna = uCausticas > 0.5 ? causticaPiscina(ps.xz, uTime, sS, 2.6 * fBrisa) : 1.0;
         cauAna = mix(1.0, cauAna, clamp(1.0 - length(fwidth(ps.xz)) * 5.0, 0.0, 1.0));   // sin centelleo a lo lejos
         float cau = uHayCaus > 0.5 ? cauMalla : dentro * cauAna;
-        vec3 trS = exp(-${ABS_LUZ} * sS);
+        cau = mix(cau, 1.0, uTurbio * 0.85);   // en agua turbia la luz se difumina antes de enfocarse
+        vec3 trS = exp(-(${ABS_LUZ} + uTurbio * 1.4) * sS);
         vec3 Esol = uSolCol * max(dot(nq, -rs), 0.0) * somQ * cau * trS * 0.97 * step(0.0, uSol.y);
         // luz del cielo: la que entra por la ventana de Snell, menos en las paredes y en las esquinas
         vec3 irr = textureLod(uEntorno, vec3(0.0, 1.0, 0.0), 5.0).rgb * PI_A;
@@ -242,11 +245,12 @@ export function crearMatAgua(S, uV) {
 
         // ---- camino por el agua: absorción y luz esparcida
         float dv = distance(q, vPos);
-        vec3 Tv = exp(-${ABS_VISTA} * dv);
+        vec3 Tv = exp(-(${ABS_VISTA} + uTurbio * vec3(2.7, 2.5, 2.6)) * dv);
         vec3 Ebaja = uSolCol * max(uSol.y, 0.0) * mix(1.0, somP, 0.7) + irr;
         vec3 medio = 0.5 * (q + vPos), ledM = vec3(0.0);
         for (int i = 0; i < 4; i++) { vec3 L = uLeds[i] - medio; ledM += uLedCol / (1.0 + dot(L, L) * 1.6); }
         vec3 Ls = uFondo * Ebaja * INV_PI * 0.7 + uFondo * ledM * uLed * 0.12 + uLedCol * uLed * 0.02;
+        Ls = mix(Ls, vec3(0.62, 0.68, 0.58) * Ebaja * INV_PI * 0.6, uTurbio);   // lo que flota esparce casi gris
         vec3 Lrefr = (Lq * Tv + Ls * (1.0 - Tv)) * 0.84;   // al salir al aire la radiancia baja (ley n²) y algo se refleja
 
         vec3 col = refl * F + Lrefr * (1.0 - F) + esp;

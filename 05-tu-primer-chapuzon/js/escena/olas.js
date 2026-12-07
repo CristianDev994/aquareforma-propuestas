@@ -113,6 +113,9 @@ export function crearOlas(S) {
       // la lámina de la cascada cae a unos 0,6 m de la pared del fondo y mide 1,2 m de ancho
       for (let k = 0; k < 2; k++) impulso(m.x1 - 0.59 + (R() - 0.5) * 0.12, m.cz + (R() - 0.5) * 1.15, 0.05 + R() * 0.04, -0.0035 * vc * (0.5 + R()));
     }
+    // llenado: el chorro de la manguera (faenas.js) que cae a la lámina
+    const ch = S.chorroLlenado;
+    if (ch && ch.fuerza > 0.05) for (let k = 0; k < 2; k++) impulso(ch.x + (R() - 0.5) * 0.05, ch.z + (R() - 0.5) * 0.05, 0.04 + R() * 0.03, -0.0028 * ch.fuerza * (0.5 + R()));
     // desbordante: el agua se acelera hacia el borde que rebosa y lo riza un poco
     const inf = S.actual ? S.actual.inf : 0;
     if (inf > 0.5) impulso(m.x0 + 0.1 + R() * (m.x1 - m.x0 - 0.2), m.z1 - 0.05, 0.06, -0.0009 * inf);

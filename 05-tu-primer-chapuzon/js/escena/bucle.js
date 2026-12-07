@@ -48,16 +48,20 @@ export function crearBucle(S) {
     else { hueco.panelTop = hueco.H; hueco.panelLeft = hueco.W; }
     if (vistasCfg) { const rv = vistasCfg.getBoundingClientRect(); hueco.vistasBottom = rv.height ? rv.bottom - re.top : 0; }
     if (portada && textoPortada) hueco.textoBottom = textoPortada.getBoundingClientRect().bottom - portada.getBoundingClientRect().top;
-    const res = { tCfg: tCfg, obra: false, P: 8, velo: 0, u: -1 };
+    const res = { tCfg: tCfg, obra: false, P: 8, velo: 0, u: -1, reb: 1 };
     if (!S.RM) {
       const ro = secObra.getBoundingClientRect(), rl = listaFases.getBoundingClientRect();
       const tIntro = clamp(1 - ro.top / vh, 0, 1);
       const slot = Math.max(rl.height / 8, 1);
       const u = (vh * umbralFase() - rl.top) / slot;
       res.u = u;
-      res.velo = suave(0.18, 0.6, tIntro) * (1 - suave(-0.3, 0.1, (vh * 0.5 - rl.top) / slot));
-      res.obra = tIntro > 0.6;
-      if (res.obra) res.P = clamp(u, 0, 8);
+      // rebobinado (en vez del velo de antes): al entrar en «Del terreno al primer chapuzón» la piscina
+      // terminada se deshace hacia atrás, de la fase 8 a la 0, mientras la cámara sube a ver el jardín
+      res.obra = tIntro > 0.1;
+      if (res.obra) {
+        res.reb = u >= 0 ? 1 : clamp((tIntro - 0.1) / 0.88, 0, 1);
+        res.P = u >= 0 ? clamp(u, 0, 8) : 8 * (1 - suave(0.3, 0.8, res.reb));
+      }
     }
     return res;
   }
@@ -133,7 +137,7 @@ export function crearBucle(S) {
     if (P !== S.faseObra || cambia || S.geoSucia) {
       disponer(P);
       S.geoSucia = false;
-      if (s.obra && S.faseObra < 7.25 && P >= 7.25 && !inst) lanzarFlotador();
+      if (s.obra && S.faseObra < 7.12 && P >= 7.12 && !inst) lanzarFlotador();
     }
     if (s.obra !== modoObra) { modoObra = s.obra; html.classList.toggle('en-obra', modoObra); }
     S.faseObra = P;
@@ -160,11 +164,13 @@ export function crearBucle(S) {
     vista.azp = lerp(vista.azp, vistaObj.azp, kv);
     vista.agua = lerp(vista.agua, vistaObj.agua, am(4));
     if (Math.abs(vista.agua - vistaObj.agua) < 0.002) vista.agua = vistaObj.agua;
-    if (s.obra) S.rigObra(rM, s.P);
+    if (s.obra) S.rigObra(rM, s.P, s.reb);
     else {
       S.rigPortada(rA); S.rigConfig(rB);
+      if (!S.RM) S.micro(rA, tiempo);
       const tt = S.RM ? (s.tCfg > 0.5 ? 1 : 0) : easeInOut(s.tCfg);
       S.mezclarRig(rA, rB, tt, rM);
+      rM.agua = 0;
     }
     if (reloj.congelado) S.entrada = 1;
     if (S.entrada < 1) { // grúa de entrada (tiempo real: dura lo mismo en cualquier equipo)
@@ -173,19 +179,23 @@ export function crearBucle(S) {
       rM.el += e * 0.42; rM.dist *= 1 + e * 0.5; rM.az -= e * 0.25;
     }
     S.aplicarRig(rM);
-    S.actualizarCamara(dt, inst || s.velo > 0.9);
+    // a ras de agua (chapuzón de la obra y vista «A ras de agua») la cámara puede bajar hasta la lámina
+    const ras = Math.max(rM.agua || 0, S.vista.agua);
+    S.camMinY = ras > 0.01 ? Math.min(0.12, S.marco.nivelAgua + 0.05) : 0.12;
+    S.actualizarCamara(dt, inst);
 
     S.actualizarFlotador(reloj.dtFisica, tiempo, P >= 7.3 || S.caidaFlot.activa);
     S.actualizarGotas(reloj.dtFisica);
     if (!S.texturasObra && (s.velo > 0.01 || s.obra)) { S.texturasObra = true; S.cargarObra(); }
 
+    if (S.faenas) S.faenas.actualizar(dt);
     if (S.sombraSucia) { renderer.shadowMap.needsUpdate = true; S.sombraSucia = false; }
     // agua: ondas (pasos fijos en tiempo real; congeladas, una vez y deterministas), cáusticas y reflejo,
     // antes del pintado principal (el reflejo ya deja hecho el mapa de sombras si tocaba)
     const ua = matAgua.uniforms;
     if (S.agua.visible) {
       if (S.olas) {
-        if (S.RM || reloj.congelado) { if (!olasPreparadas || (cambia && olasPreparadas)) { S.olas.preparar(tiempo, chapuzonHace); olasPreparadas = true; } }
+        if (S.RM || reloj.congelado) { if (!olasPreparadas || cambia || S.olasSucias) { S.olas.preparar(tiempo, S.chapuzonFijo ?? chapuzonHace); olasPreparadas = true; S.olasSucias = false; } }
         else S.olas.actualizar(reloj.dtFisica, tiempo);
         ua.uOlas.value = S.olas.textura(); ua.uHayOlas.value = 1;
       }

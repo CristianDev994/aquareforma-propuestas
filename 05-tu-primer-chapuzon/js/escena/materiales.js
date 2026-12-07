@@ -184,12 +184,20 @@ export function crearMateriales(S) {
   /* Ferralla: barras de acero corrugado con óxido (textura CC0 por pbr.js) que desaparecen bajo la gunita
      a medida que se proyecta: la misma frontera (uHorm, uSpan y el mismo ruido) con la que el vaso pinta
      el hormigón. También en su sombra (customDepthMaterial). */
+  /* Y se coloca barra a barra: cada barra (instancia) tiene su turno (aRev, obra.js) y crece desde un extremo
+     cuando le llega (uFer, de 0 a 1 en la fase 2). */
+  const uFer = S.uFer = { value: 1 };
   function bajoGunita(material) {
     material.onBeforeCompile = function (sh) {
-      sh.uniforms.uHorm = uV.uHorm; sh.uniforms.uSpan = uV.uSpan;
+      sh.uniforms.uHorm = uV.uHorm; sh.uniforms.uSpan = uV.uSpan; sh.uniforms.uFer = uFer;
       sh.vertexShader = sh.vertexShader
-        .replace('#include <common>', '#include <common>\nvarying vec3 vPosF;')
-        .replace('#include <begin_vertex>', ['#include <begin_vertex>', '{ vec4 wF = vec4(transformed, 1.0);',
+        .replace('#include <common>', '#include <common>\nvarying vec3 vPosF;\n#ifdef USE_INSTANCING\nattribute float aRev; uniform float uFer;\n#endif')
+        .replace('#include <begin_vertex>', ['#include <begin_vertex>',
+          '#ifdef USE_INSTANCING',
+          '{ float lr = clamp((uFer * 1.25 - aRev) / 0.2, 0.0, 1.0); lr = lr * lr * (3.0 - 2.0 * lr);',
+          '  transformed.x = (transformed.x + 0.5) * lr - 0.5; transformed *= step(0.0005, lr); }',
+          '#endif',
+          '{ vec4 wF = vec4(transformed, 1.0);',
           '#ifdef USE_INSTANCING', '  wF = instanceMatrix * wF;', '#endif', '  vPosF = (modelMatrix * wF).xyz; }'].join('\n'));
       sh.fragmentShader = sh.fragmentShader
         .replace('#include <common>', '#include <common>\nvarying vec3 vPosF; uniform float uHorm; uniform vec2 uSpan;\n' + GLSL_COMUN)
@@ -330,16 +338,39 @@ export function crearMateriales(S) {
     uTierra: { value: C('#8E6C4B') }, uHormigon: { value: C('#94958F') }, uLamina: { value: C('#8FA9B6') },
     uGresCol: { value: RELLENO.col }, uGresNor: { value: RELLENO.nor }, uGresArm: { value: RELLENO.arm }, uGresUsa: { value: 0 }, uGresMedia: { value: 0.4 },
     uHormCol: { value: RELLENO.col }, uHormNor: { value: RELLENO.nor }, uTierraCol: { value: RELLENO.col }, uTierraNor: { value: RELLENO.nor },
-    uObraUsa: { value: 0 }, uHormMedia: { value: 0.5 }, uTierraMedia: { value: 0.5 }
+    uObraUsa: { value: 0 }, uHormMedia: { value: 0.5 }, uTierraMedia: { value: 0.5 },
+    uMitad: { value: new THREE.Vector3(4, 2, 0.6) }   // medio largo, medio ancho y centro (z) del vaso (excavación irregular)
   };
+  /* Excavación (vértice): la máquina avanza de la zona de pie a la honda y deja una rampa; hasta que llega la
+     gunita, las paredes salen hacia fuera y el fondo hacia abajo con un ruido de 2 a 12 cm (la tierra
+     excavada no es lisa). El desplazamiento solo depende de la posición, así que el suelo y las paredes, que
+     comparten aristas, se mueven igual y no se abren grietas. Lo usan el vaso y su sombra. */
+  const GLSL_EXCAVAR = [
+    'uniform float uExc, uHorm; uniform vec2 uSpan; uniform vec3 uMitad;',
+    GLSL_COMUN,
+    'vec3 excavar(vec3 p) {',
+    '  float sxE = (p.x - uSpan.x) / max(uSpan.y - uSpan.x, 0.01);',
+    '  float kE = clamp((uExc * 1.35 - sxE) / 0.35, 0.0, 1.0); kE = kE * kE * (3.0 - 2.0 * kE);',
+    '  p.y = min(p.y * kE, -0.004 * uExc);',
+    '  float gun = smoothstep(-0.06, 0.06, uHorm * 1.2 - 0.1 - sxE);',
+    '  float hondo = smoothstep(0.0, 0.28, -p.y) * (1.0 - gun) * step(0.001, uExc);',
+    '  float a1 = ruido(p.xz * 1.7 + p.y * 2.3), a2 = ruido(p.xz * 4.9 + p.y * 5.1 + 17.0);',
+    '  float a = 0.02 + 0.075 * a1 + 0.03 * a2;',
+    '  float ex = sign(p.x) * smoothstep(uMitad.x - 0.45, uMitad.x - 0.01, abs(p.x));',
+    '  float zc = p.z - uMitad.z, ez = sign(zc) * smoothstep(uMitad.y - 0.45, uMitad.y - 0.01, abs(zc));',
+    '  return p + vec3(ex * a, -(0.012 + 0.05 * a1 * a2 + 0.025 * a2), ez * a) * hondo;',
+    '}',
+    // en el mundo (los peldaños comparten material y van escalados): el desplazamiento vuelve a lo local
+    'vec3 excavarLocal(vec3 t) { vec3 w = (modelMatrix * vec4(t, 1.0)).xyz; return t + inverse(mat3(modelMatrix)) * (excavar(w) - w); }'
+  ].join('\n');
   var matVaso = new THREE.MeshPhysicalMaterial({ color: 0xffffff, roughness: 0.6, metalness: 0, clearcoat: 1, clearcoatRoughness: 0.07 });
   matVaso.uniforms = uV;          // obra.js mueve estos uniformes como antes
   matVaso.userData.u = uV;
   matVaso.onBeforeCompile = function (sh) {
     Object.assign(sh.uniforms, uV, { uTime: U.uTime, uSol: U.uSol, uSolCol: U.uSolCol });
     sh.vertexShader = sh.vertexShader
-      .replace('#include <common>', '#include <common>\nuniform float uExc;\nvarying vec3 vPosV; varying vec3 vNorV;')
-      .replace('#include <begin_vertex>', '#include <begin_vertex>\ntransformed.y = min(transformed.y * uExc, -0.004 * uExc);')
+      .replace('#include <common>', '#include <common>\n' + GLSL_EXCAVAR + '\nvarying vec3 vPosV; varying vec3 vNorV;')
+      .replace('#include <begin_vertex>', '#include <begin_vertex>\ntransformed = excavarLocal(transformed);')
       .replace('#include <worldpos_vertex>', '#include <worldpos_vertex>\nvPosV = (modelMatrix * vec4(transformed, 1.0)).xyz;\nvNorV = normalize(mat3(modelMatrix) * objectNormal);');
     sh.fragmentShader = sh.fragmentShader
       .replace('#include <common>', [
@@ -356,22 +387,39 @@ export function crearMateriales(S) {
         'Gresite gV = gresite(vPosV, nV);',
         'float nz = ruido(vPosV.xz * 2.6 + vPosV.y * 3.0); float nz2 = ruido(vPosV.xz * 11.0 + vPosV.y * 9.0);',
         'float sx = (vPosV.x - uSpan.x) / max(uSpan.y - uSpan.x, 0.01) + (nz - 0.5) * 0.14;',
-        'float zH = step(sx, uHorm * 1.2 - 0.1), zI = step(sx, uImp * 1.2 - 0.1), zG = step(sx, uGres * 1.2 - 0.1);',
+        'float frH = uHorm * 1.2 - 0.1;',
+        'float zH = step(sx, frH), zI = step(sx, uImp * 1.2 - 0.1), zG = 1.0;',
         'vec3 norW = gV.nor;',
         'vec3 baseV = gV.color;',
         'float rugV = mix(0.42, 0.9, gV.junta);',
         'if (uGres < 0.999) {',   // en obra (uniforme: todo el vaso toma el mismo camino)
         '  vec3 tO, bO; marcoPlanar(nV, tO, bO);',
         '  vec2 uvO = vec2(dot(vPosV, tO), dot(vPosV, bO));',
+        // gresite en placas de 30 × 30 cm (3 × 3 teselas) que se colocan en ola: cada placa tiene su turno según
+        // dónde cae su centro, con algo de azar y una ola que sube y baja por la pared
+        '  vec2 qP = uvO / 0.3, cP = floor(qP);',
+        '  vec3 cen = vPosV + tO * ((cP.x + 0.5 - qP.x) * 0.3) + bO * ((cP.y + 0.5 - qP.y) * 0.3);',
+        '  float hP = azarCelda(ivec2(cP) + ivec2(int(nV.x * 3.0) * 101 + 91, int(nV.z * 3.0) * 57 + 37));',
+        '  float ordP = (cen.x - uSpan.x) / max(uSpan.y - uSpan.x, 0.01) + 0.05 * hP + 0.035 * sin(cen.y * 6.0 + cen.z * 2.1 + cen.x * 0.8);',
+        '  float edadG = uGres * 1.2 - 0.1 - ordP;',
+        '  zG = step(0.0, edadG);',
+        '  vec2 fP = abs(fract(qP) - 0.5);',
+        '  float costura = smoothstep(0.47, 0.5, max(fP.x, fP.y)) * (1.0 - smoothstep(0.0, 0.06, edadG));',   // placa recién puesta: se ve su borde
         '  vec3 hc = texture(uHormCol, uvO / 1.23).rgb, hn = texture(uHormNor, uvO / 1.23).xyz * 2.0 - 1.0;',
         '  vec3 tc = texture(uTierraCol, uvO / 2.0).rgb, tn = texture(uTierraNor, uvO / 2.0).xyz * 2.0 - 1.0;',
         '  vec3 tierra = mix(uTierra * (0.74 + 0.4 * nz) * (0.88 + 0.24 * nz2), uTierra * tc / uTierraMedia * 0.62, uObraUsa);',
         '  vec3 horm = mix(uHormigon * (0.86 + 0.2 * nz2), uHormigon * clamp(dot(hc, vec3(0.2126, 0.7152, 0.0722)) / uHormMedia, 0.6, 1.4), uObraUsa);',
+        // gunita: recién proyectada está húmeda (oscura y con brillo) y se seca detrás del frente
+        '  float humedo = (1.0 - smoothstep(0.0, 0.2, frH - sx)) * step(uHorm, 0.999);',
+        '  horm *= mix(1.0, 0.6, humedo);',
         '  vec3 lam = uLamina * (0.94 + 0.1 * nz);',
-        '  baseV = mix(mix(mix(tierra, horm, zH), lam, zI), gV.color, zG);',
-        '  rugV = mix(mix(mix(1.0, 0.93, zH), 0.5, zI), rugV, zG);',
-        '  vec3 nT = normalize(tO * tn.x + bO * tn.y + nV * tn.z), nH = normalize(tO * hn.x + bO * hn.y + nV * hn.z);',
-        '  norW = normalize(mix(nV, mix(mix(nT, nH, zH), nV, zI), uObraUsa));',
+        '  baseV = mix(mix(mix(tierra, horm, zH), lam, zI), gV.color * (1.0 - 0.55 * costura), zG);',
+        '  rugV = mix(mix(mix(1.0, mix(0.93, 0.36, humedo), zH), 0.5, zI), rugV, zG);',
+        // la tierra excavada es irregular (excavar() en el vértice): su normal sale de la propia superficie
+        '  vec3 nD = normalize(cross(dFdx(vPosV), dFdy(vPosV))); nD *= sign(dot(nD, nV) + 1e-4);',
+        '  vec3 nBase = normalize(mix(nV, nD, 0.65 * (1.0 - zH)));',
+        '  vec3 nT = normalize(tO * tn.x + bO * tn.y + nBase * tn.z), nH = normalize(tO * hn.x * (1.0 - 0.6 * humedo) + bO * hn.y * (1.0 - 0.6 * humedo) + nV * hn.z);',
+        '  norW = normalize(mix(nBase, mix(mix(nT, nH, zH), nV, zI), uObraUsa));',
         '  norW = zG > 0.5 ? gV.nor : norW;',
         '}',
         // franja mojada sobre la lámina y vaso vacío más oscuro cuanto más hondo
@@ -407,7 +455,16 @@ export function crearMateriales(S) {
         '#include <aomap_fragment>'
       ].join('\n'));
   };
-  matVaso.customProgramCacheKey = function () { return 'aqf-vaso-4'; };
+  matVaso.customProgramCacheKey = function () { return 'aqf-vaso-5'; };
+  /* Sombra del vaso con el mismo desplazamiento de la excavación (vaso.js la pone como customDepthMaterial) */
+  S.matVasoSombra = new THREE.MeshDepthMaterial();
+  S.matVasoSombra.onBeforeCompile = function (sh) {
+    Object.assign(sh.uniforms, { uExc: uV.uExc, uHorm: uV.uHorm, uSpan: uV.uSpan, uMitad: uV.uMitad });
+    sh.vertexShader = sh.vertexShader
+      .replace('#include <common>', '#include <common>\n' + GLSL_EXCAVAR)
+      .replace('#include <begin_vertex>', '#include <begin_vertex>\ntransformed = excavarLocal(transformed);');
+  };
+  S.matVasoSombra.customProgramCacheKey = function () { return 'aqf-vaso-sombra'; };
 
   /* Lámina de agua: optica.js (comparte con el vaso los colores del gresite, sus texturas y los focos) */
   var matAgua = crearMatAgua(S, uV);

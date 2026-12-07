@@ -136,15 +136,43 @@ export function crearJardin(S) {
     g.add(cuerpo, luz); cuerpo.castShadow = true; scene.add(g); return g;
   });
 
+  /* Caseta de la depuradora: cuatro paneles que se levantan girando sobre su arista de abajo (como un muro
+     prefabricado), el techo que baja a su sitio y la puerta y la rejilla al final. Se monta, no se escala:
+     montarCaseta(k) con k de 0 a 1 (obra.js, fase 5). */
   var caseta = new THREE.Group(); scene.add(caseta);
+  var panelesCaseta = [], techoCaseta, puertaCaseta, rejillaCaseta;
   (function () {
-    var cuerpo = caja(1.7, 1.4, 1.3, mat.revoco, 0.04); cuerpo.position.y = 0.7;
-    var techo = caja(1.9, 0.12, 1.5, mat.revocoSombra, 0.03); techo.position.y = 1.46;
-    var puerta = new THREE.Mesh(new THREE.BoxGeometry(0.75, 1.1, 0.03), mat.oscuro); puerta.position.set(0.2, 0.6, 0.66);
-    var rejilla = new THREE.Mesh(new THREE.BoxGeometry(0.4, 0.2, 0.03), mat.gris); rejilla.position.set(-0.45, 1.05, 0.66);
-    [cuerpo, techo].forEach(function (m) { m.castShadow = true; m.receiveShadow = true; });
-    caseta.add(cuerpo, techo, puerta, rejilla);
+    var A = 1.7, F = 1.3, H = 1.4, G = 0.1;
+    // [ancho, x, z, giro y]: el panel se levanta hacia fuera desde su arista exterior
+    [[A, 0, F / 2 - G / 2, 0], [A, 0, -F / 2 + G / 2, Math.PI], [F - 2 * G, A / 2 - G / 2, 0, Math.PI / 2], [F - 2 * G, -A / 2 + G / 2, 0, -Math.PI / 2]].forEach(function (d) {
+      var bisagra = new THREE.Group();
+      bisagra.position.set(d[1], 0, d[2]); bisagra.rotation.y = d[3];
+      var pared = caja(d[0], H, G, mat.revoco, 0.02); pared.position.set(0, H / 2, 0);
+      pared.castShadow = true; pared.receiveShadow = true;
+      var giro = new THREE.Group(); giro.position.z = G / 2;   // la arista exterior de abajo
+      pared.position.z = -G / 2;
+      giro.add(pared); bisagra.add(giro); caseta.add(bisagra); panelesCaseta.push(giro);
+    });
+    techoCaseta = caja(1.9, 0.12, 1.5, mat.revocoSombra, 0.03); techoCaseta.position.y = 1.46;
+    techoCaseta.castShadow = true; techoCaseta.receiveShadow = true;
+    puertaCaseta = new THREE.Mesh(new THREE.BoxGeometry(0.75, 1.1, 0.03), mat.oscuro); puertaCaseta.position.set(0.2, 0.6, 0.66);
+    rejillaCaseta = new THREE.Mesh(new THREE.BoxGeometry(0.4, 0.2, 0.03), mat.gris); rejillaCaseta.position.set(-0.45, 1.05, 0.66);
+    caseta.add(techoCaseta, puertaCaseta, rejillaCaseta);
   })();
+  var curvaCaseta = { panel: function (x) { x = Math.min(Math.max(x, 0), 1); var c = 1.70158; x -= 1; return 1 + (c + 1) * x * x * x + c * x * x; } };
+  S.montarCaseta = function (k) {
+    caseta.visible = k > 0.001;
+    panelesCaseta.forEach(function (g, i) {
+      var u = curvaCaseta.panel((k - 0.04 - i * 0.13) / 0.2);
+      g.visible = k > 0.04 + i * 0.13;
+      g.rotation.x = (1 - u) * Math.PI / 2;   // tumbado hacia fuera → de pie
+    });
+    var t = Math.min(Math.max((k - 0.62) / 0.2, 0), 1);
+    techoCaseta.visible = t > 0;
+    techoCaseta.position.y = 1.46 + (1 - t) * (1 - t) * 1.6;
+    puertaCaseta.visible = k > 0.86; puertaCaseta.position.z = 0.66 + (1 - Math.min(1, (k - 0.86) / 0.07)) * 0.5;
+    rejillaCaseta.visible = k > 0.93;
+  };
   caseta.position.set(-12.2, 0, -7.2);
   var bombaCalor = new THREE.Group(); scene.add(bombaCalor);
   (function () {

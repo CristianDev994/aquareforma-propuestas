@@ -1,26 +1,30 @@
 /* ==========================================================================
    Aquareforma · Propuesta 5 · escena 3D · obra.js
-   Obra paso a paso: estacas, cordel, montón de tierra, ferralla y disposición de toda la
-   escena para la fase de obra P (0..8, 8 = terminada), con los puntos para encuadrar.
+   Obra paso a paso: disposición de toda la escena para la fase de obra P (0..8, 8 = terminada), con
+   los puntos para encuadrar; montón de tierra y ferralla. Lo que se mueve en cada faena (estacas, cordel,
+   trazo, polvo, boquilla, mangueras) está en faenas.js.
    ========================================================================== */
 import * as THREE from 'three';
-import { abollar, clamp, easeOutBack, lerp, profundidad, suave } from './base.js';
+import { abollar, aleatorio, clamp, easeOutBack, lerp, profundidad, suave } from './base.js';
 
 export function crearObra(S) {
   const { MAX_PIEZAS, Z_BORDE, actual, actualizarMarco, actualizarRect, actualizarVaso, agua, aguaCanal, bombaCalor, canal, caseta, cesped, colocarJardin, desborde, faroles, focos, grupoCascada, halo, listaPiezas, lucesJardin, luzPiscina, mat, matAgua, matCascada, matDesborde, matHalo, matVaso, mobiliario, muroCen, muroDer, muroIzq, palmera1, palmera2, parcheCesped, pavimento, peldanos, piezas, pretilDer, pretilIzq, scene, sombrilla, tierraObra, trazo, tumbona1, tumbona2, vaso } = S;
   Object.assign(S, { disponer });
-  /* Obra: estacas, cordel, montón de tierra y ferralla */
-  var estacas = []; for (var ie = 0; ie < 8; ie++) { var es = new THREE.Mesh(new THREE.BoxGeometry(0.05, 0.7, 0.05), mat.estaca); es.castShadow = true; scene.add(es); estacas.push(es); }
-  var cordeles = []; for (var ic = 0; ic < 4; ic++) { var co = new THREE.Mesh(new THREE.BoxGeometry(1, 0.014, 0.014), mat.cordel); scene.add(co); cordeles.push(co); }
+  /* Obra: montón de tierra y ferralla */
   var monton = new THREE.Mesh(abollar(new THREE.SphereGeometry(1, 20, 12, 0, Math.PI * 2, 0, Math.PI / 2), 0.18, 77), mat.tierra);
   monton.castShadow = true; monton.receiveShadow = true; scene.add(monton);
-  // ferralla: barras instanciadas (caja unitaria estirada en cada tramo); se rehace si cambia el vaso
-  var barra = new THREE.BoxGeometry(1, 1, 1), ferralla = null, capFerralla = 0, nFerralla = 0, claveFerralla = '';
+  // ferralla: redondos instanciados (cilindro unitario a lo largo de x, estirado en cada tramo); se rehace si
+  // cambia el vaso. Cada barra lleva su turno de colocación (aRev): la armadura avanza como una ola.
+  var barra = new THREE.CylinderGeometry(0.5, 0.5, 1, 6, 1, true).rotateZ(-Math.PI / 2), ferralla = null, capFerralla = 0, nFerralla = 0, claveFerralla = '';
+  var revFerralla = null;
   function mallaFerralla(n) {
     if (ferralla && n <= capFerralla) return;
     if (ferralla) { scene.remove(ferralla); ferralla.dispose(); }
     capFerralla = Math.ceil(n * 1.3 / 256) * 256;
-    ferralla = new THREE.InstancedMesh(barra, mat.ferralla, capFerralla);
+    var g = barra.clone();
+    revFerralla = new THREE.InstancedBufferAttribute(new Float32Array(capFerralla), 1);
+    g.setAttribute('aRev', revFerralla);
+    ferralla = new THREE.InstancedMesh(g, mat.ferralla, capFerralla);
     ferralla.castShadow = true; ferralla.receiveShadow = true;
     ferralla.customDepthMaterial = mat.ferrallaSombra;
     ferralla.frustumCulled = false; ferralla.visible = false; ferralla.count = 0;
@@ -43,6 +47,7 @@ export function crearObra(S) {
     actualizarVaso(L, W, D, playa, topeLejos);
     vaso.position.set(0, 0, cz);
     matVaso.uniforms.uSpan.value.set(x0, x1);
+    matVaso.uniforms.uMitad.value.set(L / 2, W / 2, cz);
 
     // fases de obra
     var f = function (k) { return clamp(fase - k, 0, 1); };
@@ -77,37 +82,14 @@ export function crearObra(S) {
     if (pavimento.visible) actualizarMarco(pavimento.geometry, pavRect, piscinaRect, 0, S.escalaSuelo);
     colocarJardin(pavFinal, obraRect, x1, fase);
 
-    // replanteo: estacas, cordel y trazo
-    var rep = f(0), quitar = suave(0.0, 0.25, f(1));
-    var esquinas = [[x0, z0], [x1, z0], [x1, z1], [x0, z1], [0, z0], [x1, cz], [0, z1], [x0, cz]];
-    estacas.forEach(function (e, i) {
-      var s = suave(i * 0.05, i * 0.05 + 0.25, rep) * (1 - quitar);
-      e.visible = s > 0.01;
-      var dx = esquinas[i][0] === x0 ? -0.25 : esquinas[i][0] === x1 ? 0.25 : 0;
-      var dz = esquinas[i][1] === z0 ? -0.25 : esquinas[i][1] === z1 ? 0.25 : 0;
-      e.position.set(esquinas[i][0] + dx, 0.35 * s - 0.02, esquinas[i][1] + dz);
-      e.scale.y = Math.max(s, 0.001);
-    });
-    var lados = [[x0, z0 - 0.25, x1, z0 - 0.25], [x1 + 0.25, z0, x1 + 0.25, z1], [x1, z1 + 0.25, x0, z1 + 0.25], [x0 - 0.25, z1, x0 - 0.25, z0]];
-    cordeles.forEach(function (c, i) {
-      var s = suave(0.35 + i * 0.06, 0.6 + i * 0.06, rep) * (1 - quitar);
-      c.visible = s > 0.01;
-      var a = lados[i], lx = a[2] - a[0], lz = a[3] - a[1], len = Math.hypot(lx, lz) + 0.5;
-      c.scale.x = Math.max(len * s, 0.001);
-      c.position.set(a[0] + lx * s / 2 + (lx ? Math.sign(lx) * -0.25 * (1 - s) : 0), 0.26, a[1] + lz * s / 2);
-      c.rotation.y = -Math.atan2(lz, lx);
-    });
-    trazo.visible = fase < 1.3 && rep > 0.6;
-    if (trazo.visible) {
-      var g = 0.05 * suave(0.6, 0.9, rep);
-      actualizarMarco(trazo.geometry, [x0 - g, z0 - g, x1 + g, z1 + g], [x0 + g, z0 + g, x1 - g, z1 - g], -0.006, 1);
-    }
+    trazo.visible = false;   // el trazo de pintura ahora es de faenas.js (se dibuja alrededor del vaso)
 
     // montón de tierra
     var mt = suave(0.1, 0.9, f(1)) * (1 - suave(0.2, 0.7, f(5)));
     monton.visible = mt > 0.01;
     monton.scale.set(1.6 * (0.4 + 0.6 * mt), 0.95 * mt + 0.001, 1.3 * (0.4 + 0.6 * mt));
     monton.position.set(x1 + 2.6, -0.02, Math.min(z1, Z_BORDE - 0.6) - 0.9);
+    S.marco.monton = (S.marco.monton || new THREE.Vector3()).set(monton.position.x, 0.95 * mt * 0.8, monton.position.z);
 
     // ferralla
     // (se coloca barra a barra en la fase 2 y la gunita la va tapando en la 3: ver bajoGunita en materiales.js)
@@ -117,9 +99,10 @@ export function crearObra(S) {
       if (claveF !== claveFerralla) { claveFerralla = claveF; construirFerralla(L, W, D, playa, cz); }
     }
     if (ferralla) {
-      ferralla.visible = verFerralla;
-      ferralla.count = verFerralla ? Math.floor(nFerralla * suave(0, 0.85, fe)) : 0;
+      ferralla.visible = verFerralla && fe > 0.001;
+      ferralla.count = verFerralla ? nFerralla : 0;
     }
+    S.uFer.value = suave(0, 0.9, fe);
 
     // agua
     var lleno = suave(0.05, 0.92, f(6));
@@ -203,9 +186,7 @@ export function crearObra(S) {
     lucesJardin[1].position.set(esqP[1][0], 0.6, esqP[1][1]);
 
     // caseta, bomba de calor y focos
-    var vcas = fase >= 5 ? easeOutBack(suave(0.3, 0.9, f(5))) : 0;
-    if (fase >= 6) vcas = 1;
-    caseta.visible = vcas > 0.01; caseta.scale.setScalar(Math.max(vcas, 0.001));
+    S.montarCaseta(fase >= 6 ? 1 : fase >= 5 ? suave(0.2, 0.95, f(5)) : 0);
     bombaCalor.visible = actual.bomba > 0.01 && fase >= 8;
     bombaCalor.scale.setScalar(Math.max(easeOutBack(actual.bomba), 0.001));
     var yLed = nivel - 0.45;
@@ -232,6 +213,12 @@ export function crearObra(S) {
     // y los del vaso, para la obra
     ptsVaso[0].set(x0 - 0.7, 0, z0 - 0.7); ptsVaso[1].set(x1 + 0.7, 0, z0 - 0.7);
     ptsVaso[2].set(x0 - 0.7, 0, z1 + 0.5); ptsVaso[3].set(x1 + 0.7, 0, z1 + 0.5);
+    // faenas de cada fase (replanteo, polvo, boquilla, mangueras) y turbidez del agua al llenar
+    S.marco.nivelAgua = nivelAgua;
+    if (S.faenas) S.faenas.disponer(fase, S.marco);
+    matAgua.uniforms.uTurbio.value = fase < 7 ? (S.turbidez || 0) : 0;
+    var ch = S.chorroLlenado;
+    if (ch && ch.fuerza > 0.01 && !(actual.casc > 0.01 && fase >= 7)) matAgua.uniforms.uCaida.value.set(ch.x, ch.z, ch.fuerza * 0.7, 0.0);
     S.sombraSucia = true;
   }
   var ptsEncuadre = []; S.nPts = 0; var ptsVaso = [];
@@ -304,7 +291,11 @@ export function crearObra(S) {
     }
     mallaFerralla(barras.length);
     var m4 = new THREE.Matrix4(), pm = new THREE.Vector3(), dir = new THREE.Vector3(), qb = new THREE.Quaternion(), sb = new THREE.Vector3(), ejeX = new THREE.Vector3(1, 0, 0);
+    var rnd = aleatorio(29);
     barras.forEach(function (b, i) {
+      // turno: avanza de la zona de pie a la honda, primero el fondo y luego las paredes, con algo de azar
+      var cx = (b[0] + b[3]) / 2, cy = (b[1] + b[4]) / 2, enPared = cy > pr(cx) + 0.05;
+      revFerralla.array[i] = clamp((cx - x0) / L * 0.76 + (enPared ? 0.13 : 0) + rnd() * 0.08, 0, 1);
       dir.set(b[3] - b[0], b[4] - b[1], b[5] - b[2]);
       var lb = dir.length(); dir.divideScalar(lb);
       qb.setFromUnitVectors(ejeX, dir);
@@ -313,6 +304,7 @@ export function crearObra(S) {
       ferralla.setMatrixAt(i, m4.compose(pm, qb, sb));
     });
     ferralla.instanceMatrix.needsUpdate = true;
+    revFerralla.needsUpdate = true;
     nFerralla = barras.length;
   }
   Object.assign(S, { ptsEncuadre, ptsVaso });

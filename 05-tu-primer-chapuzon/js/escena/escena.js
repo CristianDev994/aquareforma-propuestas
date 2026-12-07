@@ -8,6 +8,7 @@
      vaso      vaso, suelos, coronación       agua      lámina, desborde, cascada, halo, gotas, flotador
      jardin    vegetación y mobiliario        paisaje   terraza, ladera, mar, sierras, casa
      config    estado del configurador        obra      disposición por fases (obra 0..8)
+     faenas    lo que se mueve en cada fase de la obra (estacas, cordel, polvo, boquilla, mangueras)
      camara    encuadres, vistas y arrastre   bucle     scroll, hora, luces de noche y pintado
      optica    lámina de agua (refracción)    olas      ondas en la GPU
      causticas cáusticas por malla            reflejo   reflejo plano de la lámina
@@ -31,6 +32,7 @@ import { crearJardin } from './jardin.js';
 import { crearPaisaje } from './paisaje.js';
 import { crearConfig } from './config.js';
 import { crearObra } from './obra.js';
+import { crearFaenas } from './faenas.js';
 import { crearCamara } from './camara.js';
 import { crearBucle } from './bucle.js';
 import { crearOlas } from './olas.js';
@@ -67,7 +69,27 @@ export async function iniciar() {
   }
   S.marca('renderer');
   S.fijo = leerParametros();
-  if (N.depurar) window.AQF_P5 = S;
+  if (N.depurar) {
+    window.AQF_P5 = S;
+    /* Capturas de varios estados en una sola carga (solo con ?debug): desplaza a la fase o sección pedida,
+       fija el reloj, la edad del chapuzón y la vista, y espera a que el fotograma esté completo */
+    window.AQF_P5_ir = async ({ fase, seccion, t, chapuzon, vista, intro } = {}) => {
+      if (t !== undefined) S.reloj.t = t;
+      if (chapuzon !== undefined) S.chapuzonFijo = chapuzon;
+      let y = null;
+      if (fase !== undefined) y = S.scrollDeFase(fase);
+      else if (seccion === 'disena') y = S.secConfig.getBoundingClientRect().top + window.scrollY + 2;
+      else if (seccion === 'portada') y = 0;
+      else if (seccion === 'intro') y = S.secObra.getBoundingClientRect().top + window.scrollY - innerHeight * (1 - (intro ?? 0.5));
+      if (y !== null) window.scrollTo({ top: y, left: 0, behavior: 'instant' });
+      if (vista) S.doc.querySelector('[data-vista="' + vista + '"]')?.click();
+      S.geoSucia = true; S.olasSucias = true; S.despertar();
+      const f0 = S.reloj.fotograma;
+      while (S.reloj.fotograma < f0 + 3 || !S.listoFinal()) { await esperar(60); S.despertar(); }
+      await dosFotogramas();
+      return { fase: S.faseObra, fotograma: S.reloj.fotograma };
+    };
+  }
 
   crearCielo(S);
   crearMateriales(S);
@@ -77,6 +99,7 @@ export async function iniciar() {
   crearPaisaje(S);
   crearConfig(S);
   crearObra(S);
+  crearFaenas(S);
   // agua física: ondas en la GPU, cáusticas por malla y reflejo plano (estos dos, niveles 2 y 3)
   crearOlas(S);
   crearCausticas(S);

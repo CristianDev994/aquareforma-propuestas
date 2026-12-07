@@ -484,6 +484,10 @@ input[type="range"]:focus-visible::-moz-range-thumb { box-shadow: 0 0 0 3px var(
 .historia-intro { min-height: 100vh; display: grid; place-content: center; text-align: center; padding-block: 120px; pointer-events: auto; }
 .historia-intro h2 { font-size: clamp(40px, 6.4vw, 92px); line-height: .96; letter-spacing: -.035em; max-width: 12ch; margin-inline: auto; }
 .historia-intro p { margin: 22px auto 0; max-width: 52ch; font-size: clamp(18px, 1.5vw, 21px); line-height: 1.5; color: var(--tinta); }
+/* Con 3D, detrás del título se ve la piscina rebobinándose hasta el solar: un halo claro bajo el texto
+   (contraste AA sobre cualquier fotograma) en vez del velo de antes */
+.con-3d:not(.rm) .historia-intro { background: radial-gradient(ellipse 46% 40% at 50% 50%, rgba(246, 251, 252, .95) 0 62%, rgba(246, 251, 252, 0) 100%); }
+@media (max-width: 699px) { .con-3d:not(.rm) .historia-intro { background: radial-gradient(ellipse 120% 40% at 50% 50%, rgba(246, 251, 252, .95) 0 62%, rgba(246, 251, 252, 0) 100%); } }
 .fases { list-style: none; }
 .fase { position: relative; min-height: 112vh; display: flex; flex-direction: column; justify-content: flex-end; padding: 0 12px; }
 .fase-tarjeta {
