@@ -1,0 +1,7 @@
+# Briefs internos: no se publican
+_brief/
+
+# Archivos del sistema
+Thumbs.db
+desktop.ini
+.DS_Store

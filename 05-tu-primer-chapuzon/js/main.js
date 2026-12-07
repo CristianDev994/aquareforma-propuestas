@@ -1,0 +1,1006 @@
+/* ==========================================================================
+   Aquareforma · Propuesta 5 «Tu primer chapuzón» — interacciones de la página
+   Script clásico con defer (funciona con doble clic, file://). Sin librerías.
+   - Precios: un único objeto PRECIOS (justo debajo). Diego debe confirmarlos.
+   - Configurador: su estado vive en window.AQF.config y avisa a la escena 3D
+     (js/escena-piscina.js) con el evento 'aqf:piscina'.
+   ========================================================================== */
+(function () {
+  'use strict';
+
+  // PRECIOS ORIENTATIVOS PROVISIONALES — Diego debe confirmarlos antes de publicar. IVA no incluido.
+  const PRECIOS = {
+    calidad: { basica: 0.85, media: 1, alta: 1.35 },           // multiplicador para reformas
+    bano:        { nombre: 'Reforma de baño completo', base: [2500, 3500], porM2: [450, 1100], plazo: '1–2 semanas' },
+    ducha:       { nombre: 'Cambio de bañera por plato de ducha', fijo: [1200, 2500] },
+    cocina:      { nombre: 'Reforma de cocina', base: [3000, 5000], porM2: [400, 1250] },
+    integral:    { nombre: 'Reforma integral de vivienda', porM2: [450, 850] },
+    pintura:     { nombre: 'Pintura interior (m² de pared y techo)', porM2: [8, 14] },
+    pladur:      { nombre: 'Tabique o trasdosado de pladur', porM2: [35, 60] },
+    techo:       { nombre: 'Falso techo de pladur', porM2: [30, 50] },
+    porcelanico: { nombre: 'Solado porcelánico (material medio y colocación)', porM2: [40, 75] },
+    tarima:      { nombre: 'Tarima o parquet instalado', porM2: [30, 70] },
+    impermeab:   { nombre: 'Impermeabilización de terraza o cubierta', porM2: [35, 70] },
+    cesped:      { nombre: 'Césped artificial instalado', porM2: [25, 45] },
+    clima:       { nombre: 'Aire acondicionado split instalado', fijo: [900, 1800] },
+    gresite:     { nombre: 'Renovación de gresite de piscina', porM2: [60, 110] },
+    fugas:       { nombre: 'Detección y reparación de fugas en piscina', desde: 250 },
+    puestaPunto: { nombre: 'Puesta a punto de piscina (visita)', desde: 80 },
+    piscina: {
+      nombre: 'Piscina de hormigón proyectado',
+      porM2Lamina: [780, 1250],                  // € por m² de lámina de agua (8 × 4 m ≈ 25.000–40.000 €)
+      factorTipo: { clasica: 1, desbordante: 1.55 },
+      extras: { cascada: [2500, 6000], playa: [3000, 8000], led: [600, 1500], escalera: [800, 1800], bombaCalor: [3000, 6000] },
+      profundidadMas16: 0.08,                    // +8 % si la profundidad máxima supera 1,6 m
+      plazo: 'unas 6 semanas, según tamaño y complejidad'
+    }
+  };
+  // Cálculo: [min, max] = (base + m² × porM2) × calidad; piscina = largo × ancho × porM2Lamina × factorTipo (+ extras) (× 1.08 si prof. > 1,6 m).
+  // Redondea a centenas. Formatea con new Intl.NumberFormat('es-ES', { useGrouping: 'always' }) → "5.800 €"
+
+  /* Datos de contacto: los mismos en toda la página */
+  const TELEFONO_WA = '34698930488';
+  const TELEFONO_VER = '698 930 488';
+  const EMAIL = 'dwvg2025@hotmail.com';
+  const NOTA_PRECIO = 'Orientativo, IVA no incluido. El precio final, gratis y por escrito tras la visita.';
+  const ZONAS = ['Málaga capital', 'Torremolinos', 'Benalmádena', 'Fuengirola', 'Mijas', 'Marbella', 'Estepona', 'Manilva', 'Benahavís',
+    'Rincón de la Victoria', 'Vélez-Málaga', 'Torre del Mar', 'Nerja', 'Alhaurín de la Torre', 'Alhaurín el Grande', 'Coín', 'Cártama', 'Álora', 'Antequera'];
+
+  const doc = document, html = doc.documentElement;
+  const AQF = window.AQF = window.AQF || {};
+  const $ = (s, c) => (c || doc).querySelector(s);
+  const $$ = (s, c) => Array.prototype.slice.call((c || doc).querySelectorAll(s));
+  const mqRM = window.matchMedia('(prefers-reduced-motion: reduce)');
+  // Si cambia con la página abierta, la clase también: la lista de fases depende de ella
+  if (mqRM.addEventListener) mqRM.addEventListener('change', (e) => html.classList.toggle('rm', e.matches));
+  const sinMovimiento = () => mqRM.matches;
+  const comoDesplazar = () => (sinMovimiento() ? 'auto' : 'smooth');
+  const ICONO = (id) => '<svg class="ico" aria-hidden="true"><use href="#' + id + '"/></svg>';
+
+  /* ------------------------------------------------------------ formato */
+  const fmt = (function () {
+    try { return new Intl.NumberFormat('es-ES', { useGrouping: 'always' }); } catch (e) { return null; }
+  })();
+  function miles(n) {
+    const s = fmt ? fmt.format(n) : String(n);
+    // Navegadores antiguos no agrupan los miles de 4 cifras en español: lo hacemos a mano
+    return (n >= 1000 && /^\d+$/.test(s)) ? String(n).replace(/\B(?=(\d{3})+(?!\d))/g, '.') : s;
+  }
+  const centenas = (v) => Math.round(v / 100) * 100;
+  // Espacio de no separación (U+00A0) entre la cifra y su unidad: «5.800 €» nunca se parte en dos líneas
+  const NB = '\u00A0';
+  const EUR = NB + '€';
+  const euros = (n) => miles(n) + EUR;
+  const tramo = (a, b) => miles(a) + '–' + miles(b) + EUR;
+  const tramoLargo = (a, b) => miles(a) + ' – ' + miles(b) + EUR;
+  const porM2 = (a, b) => miles(a) + '–' + miles(b) + EUR + '/m²';
+  const coma = (v) => String(Math.round(v * 10) / 10).replace('.', ',');
+  const enlaceWA = (texto) => 'https://wa.me/' + TELEFONO_WA + '?text=' + encodeURIComponent(texto);
+  const enlaceEmail = (asunto, cuerpo) => 'mailto:' + EMAIL + '?subject=' + encodeURIComponent(asunto) + '&body=' + encodeURIComponent(cuerpo);
+  const sinTildes = (s) => String(s).normalize('NFD').replace(/[̀-ͯ]/g, '').toLowerCase().replace(/[-,.;:'"()]/g, ' ').replace(/\s+/g, ' ').trim();
+  const escapar = (s) => String(s).replace(/[&<>"']/g, (c) => ({ '&': '&amp;', '<': '&lt;', '>': '&gt;', '"': '&quot;', "'": '&#39;' }[c]));
+  const mayuscula = (s) => s.charAt(0).toUpperCase() + s.slice(1);
+
+  /* ------------------------------------------------------------ cálculo */
+  /* Reformas: (base + m² × porM2) × calidad. Precio fijo: fijo × unidades × calidad. */
+  function precioTrabajo(clave, cantidad, calidad) {
+    const p = PRECIOS[clave];
+    if (!p) return null;
+    if (p.desde) return { desde: p.desde };
+    const k = PRECIOS.calidad[calidad] || 1;
+    let min = 0, max = 0;
+    if (p.base) { min += p.base[0]; max += p.base[1]; }
+    if (p.porM2) { min += cantidad * p.porM2[0]; max += cantidad * p.porM2[1]; }
+    if (p.fijo) { const u = cantidad || 1; min += p.fijo[0] * u; max += p.fijo[1] * u; }
+    return { min: centenas(min * k), max: centenas(max * k) };
+  }
+  /* Piscina: largo × ancho × €/m² × factor del tipo + extras; × 1,08 si pasa de 1,6 m */
+  function extrasPiscina(c) {
+    const lista = [];
+    if (c.tipo === 'playa') lista.push('playa');
+    if (c.tipo === 'cascada' || c.extras.cascada) lista.push('cascada');
+    ['led', 'escalera', 'bombaCalor'].forEach((k) => { if (c.extras[k]) lista.push(k); });
+    return lista;
+  }
+  function precioPiscina(c) {
+    const P = PRECIOS.piscina;
+    const f = P.factorTipo[c.tipo] || P.factorTipo.clasica; // «con cascada» y «con playa» parten de la clásica
+    const lamina = c.largo * c.ancho;
+    let min = lamina * P.porM2Lamina[0] * f, max = lamina * P.porM2Lamina[1] * f;
+    extrasPiscina(c).forEach((k) => { min += P.extras[k][0]; max += P.extras[k][1]; });
+    if (Math.round(c.prof * 10) > 16) { min *= 1 + P.profundidadMas16; max *= 1 + P.profundidadMas16; }
+    return [centenas(min), centenas(max)];
+  }
+  /* Mismo perfil de vaso que la escena 3D: zona de pie (hasta 1,1 m) y pendiente a la zona honda */
+  const suaveStep = (a, b, x) => { const t = Math.min(1, Math.max(0, (x - a) / (b - a))); return t * t * (3 - 2 * t); };
+  function profundidad(x, L, D, playa) {
+    const s = Math.min(1.1, D), t = (x + L / 2) / L;
+    let d = s + (D - s) * suaveStep(0.42, 0.74, t);
+    if (playa) {
+      const b = Math.min(2.4, L * 0.3), xb = x + L / 2;
+      if (xb < b) d = Math.min(d, 0.42 * (xb / b));
+      else if (xb < b + 0.4) d = Math.min(d, 0.42 + (s - 0.42) * suaveStep(0, 1, (xb - b) / 0.4));
+    }
+    return d;
+  }
+  function volumen(c) {
+    const n = 160, playa = c.tipo === 'playa';
+    let suma = 0;
+    for (let i = 0; i < n; i++) suma += profundidad(-c.largo / 2 + c.largo * (i + 0.5) / n, c.largo, c.prof, playa);
+    return suma / n * c.largo * c.ancho;
+  }
+
+  /* ------------------------------------------------- 3D: ¿se puede? */
+  function hayWebGL2() {
+    try {
+      const c = doc.createElement('canvas');
+      const gl = c.getContext('webgl2');
+      if (!gl) return false;
+      const ext = gl.getExtension('WEBGL_lose_context');
+      if (ext) ext.loseContext();
+      return true;
+    } catch (e) { return false; }
+  }
+  function preparar3D() {
+    if (html.classList.contains('sin-3d')) return; // ?sin3d en la URL
+    if (!hayWebGL2()) { html.classList.add('sin-3d'); return; }
+    const pasarASin3D = () => { if (!AQF.escena) { AQF.respaldoPorTiempo = true; html.classList.add('sin-3d'); } };
+    const espera = setTimeout(pasarASin3D, 9000); // si three.js no llega (sin conexión), la versión sin 3D
+    doc.addEventListener('aqf:3d-listo', () => clearTimeout(espera), { once: true });
+    window.addEventListener('error', (e) => {
+      const t = e.target;
+      if (t && t.tagName === 'SCRIPT' && t.type === 'module') { clearTimeout(espera); pasarASin3D(); }
+    }, true);
+  }
+
+  /* ---------------------------------------------- portada: el título flota */
+  function titulo() {
+    const h1 = $('[data-titulo]');
+    if (!h1) return;
+    const texto = h1.textContent.trim();
+    let i = 0;
+    const palabras = texto.split(' ').map((p) => '<span class="palabra">' +
+      Array.from(p).map((l) => '<span class="letra" style="--i:' + (i++) + '">' + escapar(l) + '</span>').join('') + '</span>').join(' ');
+    h1.innerHTML = '<span class="vh">' + escapar(texto) + '</span><span aria-hidden="true">' + palabras + '</span>';
+    doc.addEventListener('aqf:chapuzon', () => {
+      if (sinMovimiento() || window.scrollY > window.innerHeight) return;
+      h1.classList.remove('chapuzon');
+      void h1.offsetWidth;
+      h1.classList.add('chapuzon');
+    });
+  }
+
+  /* -------------------------------------------- configurador de piscina */
+  const NOMBRES = {
+    tipo: { clasica: 'clásica', desbordante: 'desbordante', cascada: 'con cascada', playa: 'con playa' },
+    gresite: { blanco: 'blanco', azul: 'azul', turquesa: 'turquesa', arena: 'arena', grafito: 'gris grafito' },
+    coronacion: { 'piedra-clara': 'piedra clara', 'piedra-arena': 'piedra arena', madera: 'madera técnica' },
+    extras: { led: 'luces LED', escalera: 'escalera de obra', cascada: 'cascada', bombaCalor: 'bomba de calor', playa: 'playa' }
+  };
+  const ILUSTRACION = {
+    agua: { blanco: '#8FE0E6', azul: '#3C98D2', turquesa: '#3CC8D4', arena: '#7DD5C4', grafito: '#2C6E7D' },
+    corona: { 'piedra-clara': '#EFE8DA', 'piedra-arena': '#D9C29C', madera: '#A57A58' },
+    suelo: { 'piedra-clara': '#F2EEE4', 'piedra-arena': '#E3D3B5', madera: '#B08664' }
+  };
+
+  function configurador() {
+    const panel = $('[data-config]');
+    if (!panel) return;
+    const cfg = AQF.config = { tipo: 'clasica', largo: 8, ancho: 4, prof: 1.6, gresite: 'turquesa', coronacion: 'piedra-clara', extras: {} };
+    const radio = (name) => { const r = panel.querySelector('input[name="' + name + '"]:checked'); return r ? r.value : null; };
+    const marcar = (name, value) => { const r = panel.querySelector('input[name="' + name + '"][value="' + value + '"]'); if (r) r.checked = true; };
+    const casillaExtra = (v) => panel.querySelector('input[name="extra"][value="' + v + '"]');
+    const rangos = $$('input[type="range"]', panel);
+    const anuncio = $('[data-cfg-anuncio]', panel);
+    const chipNoche = $('[data-dianoche]');
+    let deDia = false, ledAntes = false, tAnuncio = 0;
+
+    /* Pestañas: flechas, Inicio y Fin */
+    const pestanas = $$('[role="tab"]', $('[data-pestanas]', panel));
+    function activarPestana(t, foco) {
+      pestanas.forEach((x) => {
+        const sel = x === t;
+        x.setAttribute('aria-selected', String(sel));
+        x.tabIndex = sel ? 0 : -1;
+        doc.getElementById(x.getAttribute('aria-controls')).hidden = !sel;
+      });
+      if (foco) t.focus();
+    }
+    pestanas.forEach((t, i) => {
+      t.addEventListener('click', () => activarPestana(t));
+      t.addEventListener('keydown', (e) => {
+        let j = null;
+        if (e.key === 'ArrowRight') j = (i + 1) % pestanas.length;
+        else if (e.key === 'ArrowLeft') j = (i - 1 + pestanas.length) % pestanas.length;
+        else if (e.key === 'Home') j = 0;
+        else if (e.key === 'End') j = pestanas.length - 1;
+        if (j !== null) { e.preventDefault(); activarPestana(pestanas[j], true); }
+      });
+    });
+
+    function leer() {
+      cfg.tipo = radio('tipo') || 'clasica';
+      cfg.largo = parseFloat($('#cfg-largo').value) || 8;
+      cfg.ancho = parseFloat($('#cfg-ancho').value) || 4;
+      cfg.prof = parseFloat($('#cfg-prof').value) || 1.6;
+      cfg.gresite = radio('gresite') || 'turquesa';
+      cfg.coronacion = radio('coronacion') || 'piedra-clara';
+      const ex = {};
+      $$('input[name="extra"]', panel).forEach((c) => { ex[c.value] = c.checked; });
+      cfg.extras = ex;
+    }
+    function pintarRango(r) {
+      const v = parseFloat(r.value), min = parseFloat(r.min), max = parseFloat(r.max);
+      r.style.setProperty('--p', ((v - min) / (max - min) * 100).toFixed(2) + '%');
+      r.setAttribute('aria-valuetext', coma(v) + ' metros');
+      const out = panel.querySelector('[data-salida="' + r.name + '"]');
+      if (out) out.textContent = coma(v) + NB + 'm';
+    }
+    function textoMensaje(a, b) {
+      const ex = extrasPiscina(cfg).filter((k) => k !== 'playa' && !(k === 'cascada' && cfg.tipo === 'cascada'));
+      return [
+        'Hola Diego, he diseñado mi piscina en la web de Aquareforma:',
+        '- Tipo: piscina ' + NOMBRES.tipo[cfg.tipo] + ', de hormigón proyectado',
+        '- Medidas: ' + coma(cfg.largo) + ' × ' + coma(cfg.ancho) + ' m, con ' + coma(cfg.prof) + ' m de profundidad máxima',
+        '- Lámina de agua: ' + coma(cfg.largo * cfg.ancho) + ' m² (unos ' + Math.round(volumen(cfg)) + ' m³ de agua)',
+        '- Gresite: ' + NOMBRES.gresite[cfg.gresite],
+        '- Coronación: ' + NOMBRES.coronacion[cfg.coronacion],
+        '- Extras: ' + (ex.length ? ex.map((k) => NOMBRES.extras[k]).join(', ') : 'ninguno'),
+        '- Precio orientativo de la web: ' + tramoLargo(a, b) + ' (IVA no incluido)',
+        '',
+        '¿Cuándo podrías venir a ver el terreno? Estoy en: '
+      ].join('\n');
+    }
+    function pintarIlustracion() {
+      const svg = $('[data-ilustracion]');
+      if (!svg) return;
+      const k = Math.min(250 / 12, 132 / 6), w = cfg.largo * k, h = cfg.ancho * k, cx = 200, cy = 122;
+      const x = cx - w / 2, y = cy - h / 2;
+      const pon = (el, a) => { if (el) Object.keys(a).forEach((n) => el.setAttribute(n, typeof a[n] === 'number' ? a[n].toFixed(1) : a[n])); };
+      const noche = !!cfg.extras.led;
+      pon(svg.querySelector('rect'), { fill: noche ? '#14364C' : '#A9C98A' });
+      pon($('[data-il-pav]', svg), { x: x - 30, y: y - 26, width: w + 60, height: h + 52, fill: ILUSTRACION.suelo[cfg.coronacion] });
+      const desb = cfg.tipo === 'desbordante';
+      pon($('[data-il-cor]', svg), { x: x - 8, y: y - 8, width: w + 16, height: h + (desb ? 8 : 16), fill: ILUSTRACION.corona[cfg.coronacion] });
+      pon($('[data-il-agua]', svg), { x: x, y: y, width: w, height: h, fill: noche ? '#5FE3EE' : ILUSTRACION.agua[cfg.gresite] });
+      let d = 'M' + (x + 14).toFixed(1) + ' ' + (cy - 4).toFixed(1);
+      for (let i = 0; (i + 1) * 24 < w - 24; i++) d += ' q6 -6 12 0 q6 6 12 0';
+      pon($('[data-il-ondas]', svg), { d: d });
+      pon($('[data-il-flot]', svg), { cx: cx + w * 0.22, cy: cy + h * 0.18 });
+      const med = $('[data-il-medidas]', svg);
+      if (med) { med.textContent = coma(cfg.largo) + NB + '×' + NB + coma(cfg.ancho) + NB + 'm'; med.setAttribute('fill', noche ? '#FFFFFF' : '#05304A'); }
+    }
+    function anunciar(extraTxt) {
+      clearTimeout(tAnuncio);
+      tAnuncio = setTimeout(() => {
+        const [a, b] = precioPiscina(cfg);
+        anuncio.textContent = (extraTxt ? extraTxt + ' ' : '') + 'Piscina ' + NOMBRES.tipo[cfg.tipo] + ' de ' + coma(cfg.largo) + ' por ' + coma(cfg.ancho) +
+          ' metros: entre ' + miles(a) + ' y ' + miles(b) + ' euros, orientativo.';
+      }, 800);
+    }
+    function pintarChipNoche() {
+      if (!chipNoche) return;
+      chipNoche.hidden = !(cfg.extras.led && html.classList.contains('con-3d'));
+    }
+    /* El precio corre hasta la cifra nueva (0,4 s) para que se vea qué ha cambiado al tocar algo.
+       Al cargar y con movimiento reducido, directo. El anuncio para lectores de pantalla va aparte. */
+    const cifraPrecio = $('[data-cfg-rango]', panel);
+    let precioVisto = null, precioRaf = 0, precioFin = 0;
+    function fijarPrecio(a, b) {
+      cancelAnimationFrame(precioRaf); clearTimeout(precioFin);
+      precioVisto = [a, b];
+      cifraPrecio.textContent = tramoLargo(a, b);
+    }
+    function mostrarPrecio(a, b, animar) {
+      const desde = precioVisto;
+      if (!animar || !desde || sinMovimiento() || (desde[0] === a && desde[1] === b)) { fijarPrecio(a, b); return; }
+      cancelAnimationFrame(precioRaf); clearTimeout(precioFin);
+      const t0 = performance.now(), dur = 420;
+      const paso = (ahora) => {
+        const t = Math.min(1, Math.max(0, (ahora - t0) / dur)), k = 1 - Math.pow(1 - t, 3);
+        if (t >= 1) { fijarPrecio(a, b); return; }
+        precioVisto = [centenas(desde[0] + (a - desde[0]) * k), centenas(desde[1] + (b - desde[1]) * k)];
+        cifraPrecio.textContent = tramoLargo(precioVisto[0], precioVisto[1]);
+        precioRaf = requestAnimationFrame(paso);
+      };
+      precioRaf = requestAnimationFrame(paso);
+      // aunque el navegador vaya a pocos fotogramas (o la pestaña esté oculta), la cifra exacta llega a su hora
+      precioFin = setTimeout(() => fijarPrecio(a, b), dur + 40);
+    }
+    function actualizar(porUsuario) {
+      leer();
+      rangos.forEach(pintarRango);
+      const [a, b] = precioPiscina(cfg);
+      mostrarPrecio(a, b, porUsuario);
+      $('[data-cfg-m2]', panel).textContent = coma(cfg.largo * cfg.ancho) + NB + 'm²';
+      $('[data-cfg-m3]', panel).textContent = Math.round(volumen(cfg)) + NB + 'm³';
+      const texto = textoMensaje(a, b);
+      $$('[data-cfg-wa]').forEach((el) => { el.href = enlaceWA(texto); });
+      $$('[data-cfg-email]').forEach((el) => {
+        el.href = enlaceEmail('Presupuesto de piscina ' + NOMBRES.tipo[cfg.tipo] + ' de ' + coma(cfg.largo) + ' × ' + coma(cfg.ancho) + ' m', texto);
+      });
+      const selG = $('[data-sel="gresite"]', panel), selC = $('[data-sel="coronacion"]', panel);
+      if (selG) selG.textContent = ': ' + NOMBRES.gresite[cfg.gresite];
+      if (selC) selC.textContent = ': ' + NOMBRES.coronacion[cfg.coronacion];
+      pintarIlustracion();
+      // La luz LED enciende la noche; «Ver de día» la apaga solo en pantalla
+      const led = !!cfg.extras.led;
+      if (led && !ledAntes && deDia) { deDia = false; if (chipNoche) chipNoche.setAttribute('aria-pressed', 'false'); doc.dispatchEvent(new CustomEvent('aqf:dianoche', { detail: { dia: false } })); }
+      const encendida = led && !ledAntes;
+      ledAntes = led;
+      pintarChipNoche();
+      doc.dispatchEvent(new CustomEvent('aqf:piscina', { detail: { tipo: cfg.tipo, largo: cfg.largo, ancho: cfg.ancho, prof: cfg.prof, gresite: cfg.gresite, coronacion: cfg.coronacion, extras: Object.assign({}, cfg.extras) } }));
+      if (porUsuario) anunciar(encendida ? 'Luces LED encendidas: así se ve de noche.' : '');
+    }
+
+    panel.addEventListener('input', (e) => { if (e.target.type === 'range') actualizar(true); });
+    panel.addEventListener('change', (e) => {
+      const t = e.target;
+      if (t.name === 'tipo') {
+        const cas = casillaExtra('cascada');
+        if (t.value === 'cascada') cas.checked = true;
+        else if (cfg.tipo === 'cascada') cas.checked = false;
+      }
+      if (t.name === 'extra' && t.value === 'cascada') {
+        const tipo = radio('tipo');
+        if (t.checked && tipo === 'clasica') marcar('tipo', 'cascada');
+        if (!t.checked && tipo === 'cascada') marcar('tipo', 'clasica');
+      }
+      if (t.type !== 'range') actualizar(true);
+    });
+
+    /* Vistas y día/noche */
+    const vistas = $$('[data-vista]');
+    function elegirVista(nombre) {
+      vistas.forEach((x) => x.setAttribute('aria-pressed', String(x.dataset.vista === nombre)));
+      doc.dispatchEvent(new CustomEvent('aqf:vista', { detail: nombre }));
+    }
+    vistas.forEach((b) => b.addEventListener('click', () => elegirVista(b.dataset.vista)));
+    // Al elegir «Desbordante», la cámara va al mar para enseñar cómo rebosa el agua
+    panel.addEventListener('change', (e) => {
+      if (e.target.name === 'tipo' && e.target.value === 'desbordante' && html.classList.contains('con-3d')) elegirVista('mar');
+    });
+    if (chipNoche) chipNoche.addEventListener('click', () => {
+      deDia = !deDia;
+      chipNoche.setAttribute('aria-pressed', String(deDia));
+      doc.dispatchEvent(new CustomEvent('aqf:dianoche', { detail: { dia: deDia } }));
+    });
+    doc.addEventListener('aqf:3d-listo', pintarChipNoche);
+
+    // El tipo «con cascada» y la casilla de cascada van siempre juntos (también si el navegador recuerda el formulario)
+    if (radio('tipo') === 'cascada') casillaExtra('cascada').checked = true;
+    actualizar(false);
+    ledAntes = !!cfg.extras.led;
+
+    /* Precio de cada extra junto a su casilla */
+    $$('[data-precio-extra]', panel).forEach((el) => {
+      const r = PRECIOS.piscina.extras[el.dataset.precioExtra];
+      if (r) el.textContent = '+' + tramo(r[0], r[1]);
+    });
+  }
+
+  /* -------------------------------------------- precios en las secciones */
+  /* Cada línea es [qué, cuánto]: el qué con la letra de lectura y la cifra con la de títulos,
+     que tiene el cero sin barra y se lee como una etiqueta de precio */
+  function lineaPrecio(clave) {
+    const p = PRECIOS[clave];
+    if (!p) return null;
+    if (clave === 'piscina') {
+      const r = precioPiscina({ tipo: 'clasica', largo: 8, ancho: 4, prof: 1.6, extras: {} });
+      return ['Piscina de 8' + NB + '×' + NB + '4' + NB + 'm', tramo(r[0], r[1])];
+    }
+    if (clave === 'bano') { const r = precioTrabajo('bano', 5, 'media'); return ['Baño completo de 5' + NB + 'm², calidades medias', tramo(r.min, r.max)]; }
+    if (clave === 'cocina') { const r = precioTrabajo('cocina', 8, 'media'); return ['Cocina de 8' + NB + 'm², calidades medias', tramo(r.min, r.max)]; }
+    if (p.desde) return [p.nombre, 'desde ' + euros(p.desde)];
+    if (p.fijo) return [p.nombre, tramo(p.fijo[0], p.fijo[1])];
+    if (p.porM2) return [p.nombre, porM2(p.porM2[0], p.porM2[1])];
+    return null;
+  }
+  function precios() {
+    $$('[data-precios-lista]').forEach((el) => {
+      // Los «: » ocultos hacen que un lector de pantalla (y el copiar y pegar) lea «Falso techo de pladur: 30–50 €/m²»
+      el.innerHTML = el.dataset.preciosLista.split(',').map((k) => lineaPrecio(k.trim())).filter(Boolean)
+        .map((l) => '<span class="precio-linea"><span>' + escapar(l[0]) + '</span><span class="vh">: </span><b>' + escapar(l[1]) + '</b></span>')
+        .join('');
+    });
+    $$('[data-precio]').forEach((el) => {
+      const k = el.dataset.precio, p = PRECIOS[k];
+      if (!p) return;
+      if (k === 'puestaPunto') el.textContent = 'desde ' + euros(p.desde) + ' la visita';
+      else if (p.desde) el.textContent = 'desde ' + euros(p.desde);
+      else if (p.porM2) el.textContent = porM2(p.porM2[0], p.porM2[1]);
+    });
+  }
+
+  /* ------------------------------------------- asistente «¿Qué reformamos?» */
+  const TIPOS = [
+    { id: 'bano', txt: 'Baño', sub: [{ id: 'bano', txt: 'Reforma completa' }, { id: 'ducha', txt: 'Cambiar la bañera por plato de ducha' }], q: '¿Reforma completa del baño, o solo cambiar la bañera por un plato de ducha?' },
+    { id: 'cocina', txt: 'Cocina' },
+    { id: 'integral', txt: 'Toda la vivienda' },
+    { id: 'pintura', txt: 'Pintura' },
+    { id: 'suelos', txt: 'Suelos', sub: [{ id: 'porcelanico', txt: 'Porcelánico' }, { id: 'tarima', txt: 'Tarima o parquet' }], q: '¿Qué suelo te gustaría?' },
+    { id: 'pladurT', txt: 'Pladur y techos', sub: [{ id: 'pladur', txt: 'Tabique o trasdosado' }, { id: 'techo', txt: 'Falso techo' }], q: '¿Qué hacemos con pladur?' },
+    { id: 'exterior', txt: 'Terraza o exterior', sub: [{ id: 'impermeab', txt: 'Impermeabilizar terraza o cubierta' }, { id: 'cesped', txt: 'Césped artificial' }], q: '¿Qué hacemos fuera?' },
+    { id: 'clima', txt: 'Aire acondicionado' },
+    { id: 'piscinaT', txt: 'Mi piscina', sub: [{ id: 'gresite', txt: 'Renovar el gresite' }, { id: 'fugas', txt: 'Buscar y reparar una fuga' }, { id: 'puestaPunto', txt: 'Ponerla a punto' }, { id: 'nueva', txt: 'Hacer una piscina nueva' }], q: '¿Qué necesita tu piscina?' },
+    { id: 'otra', txt: 'Otra cosa' }
+  ];
+  const MEDIDAS = {
+    bano: { u: 'm²', min: 2, max: 15, paso: 0.5, def: 5, q: '¿Cuántos m² tiene el baño, más o menos?', ayuda: 'Un baño normal suele tener entre 4 y 6 m².' },
+    cocina: { u: 'm²', min: 4, max: 30, paso: 1, def: 8, q: '¿Cuántos m² tiene la cocina?', ayuda: 'Si no lo sabes, deja 8 m²: lo medimos en la visita.' },
+    integral: { u: 'm²', min: 30, max: 300, paso: 5, def: 80, q: '¿Cuántos m² tiene la vivienda?', ayuda: 'Valen los de la escritura o el catastro.' },
+    pintura: { u: 'm²', min: 10, max: 800, paso: 10, def: 200, q: '¿Cuántos m² de pared y techo hay que pintar?', ayuda: 'Para orientarte: un piso de 80 m² tiene unos 250 m² de pared y techo.' },
+    porcelanico: { u: 'm²', min: 5, max: 300, paso: 5, def: 60, q: '¿Cuántos m² de suelo?' },
+    tarima: { u: 'm²', min: 5, max: 300, paso: 5, def: 60, q: '¿Cuántos m² de suelo?' },
+    pladur: { u: 'm²', min: 2, max: 200, paso: 1, def: 20, q: '¿Cuántos m² de tabique o trasdosado?', ayuda: 'Largo por alto de la pared: 4 × 2,5 m son 10 m².' },
+    techo: { u: 'm²', min: 2, max: 200, paso: 1, def: 20, q: '¿Cuántos m² de techo?' },
+    impermeab: { u: 'm²', min: 5, max: 400, paso: 5, def: 40, q: '¿Cuántos m² tiene la terraza o la cubierta?' },
+    cesped: { u: 'm²', min: 5, max: 500, paso: 5, def: 50, q: '¿Cuántos m² de césped?' },
+    clima: { u: 'aparatos', min: 1, max: 6, paso: 1, def: 1, q: '¿Cuántos aparatos de aire (split) quieres?' },
+    gresite: { u: 'm²', min: 10, max: 150, paso: 5, def: 60, q: '¿Cuántos m² de vaso hay que revestir?', ayuda: 'Fondo y paredes. Una piscina de 8 × 4 m tiene unos 60 m².' }
+  };
+  const CON_CALIDAD = ['bano', 'ducha', 'cocina', 'integral', 'porcelanico', 'tarima'];
+  const CALIDADES = [{ id: 'basica', txt: 'Básicas', desc: 'Buenas y sencillas' }, { id: 'media', txt: 'Medias', desc: 'Lo más habitual' }, { id: 'alta', txt: 'Altas', desc: 'Gama alta, grandes formatos' }];
+  const CUANDO = ['Lo antes posible', 'En 1 a 3 meses', 'Más adelante', 'Solo estoy mirando precios'];
+
+  function asistente() {
+    const raiz = $('[data-asistente]');
+    if (!raiz) return;
+    const log = $('[data-chat-log]', raiz), opc = $('[data-chat-opciones]', raiz);
+    let est = {}, historial = [], turno = null, ocupado = false, nombre = '';
+
+    const tipoDe = (id) => TIPOS.find((t) => t.id === id);
+    const nombreTrabajo = () => {
+      if (est.trabajo === 'otra') return 'Otra cosa';
+      if (est.trabajo === 'nueva') return 'Piscina nueva';
+      return (PRECIOS[est.trabajo] && PRECIOS[est.trabajo].nombre) || '';
+    };
+    function burbuja(texto, quien, animar) {
+      const p = doc.createElement('p');
+      p.className = 'burbuja burbuja-' + quien + (animar && !sinMovimiento() ? ' burbuja-entra' : '');
+      p.innerHTML = '<span class="vh">' + (quien === 'diego' ? 'Diego: ' : 'Tú: ') + '</span>' + escapar(texto);
+      return p;
+    }
+    function siguiente() {
+      if (!est.tipo) return 'tipo';
+      const t = tipoDe(est.tipo);
+      if (t.sub && !est.trabajo) return 'sub';
+      if (est.trabajo === 'nueva') return 'nueva';
+      if (MEDIDAS[est.trabajo] && est.cantidad == null) return 'medida';
+      if (CON_CALIDAD.indexOf(est.trabajo) >= 0 && !est.calidad) return 'calidad';
+      if (!est.zona) return 'zona';
+      if (!est.cuando) return 'cuando';
+      return 'resumen';
+    }
+    function preguntas(paso) {
+      switch (paso) {
+        case 'tipo': return ['¿Qué quieres reformar?'];
+        case 'sub': return [tipoDe(est.tipo).q];
+        case 'nueva': return ['Para una piscina nueva tengo algo mejor: el configurador. La diseñas a tu gusto y ves su precio orientativo al momento.'];
+        case 'medida': return [MEDIDAS[est.trabajo].q];
+        case 'calidad': return ['¿Qué calidades tienes en mente? Es lo que más mueve el precio.'];
+        case 'zona': return ['¿En qué zona está la obra?'];
+        case 'cuando': return ['¿Para cuándo lo quieres?'];
+        default: return ['Hecho. Esto es lo que me has contado, con su precio orientativo:'];
+      }
+    }
+    function nuevoTurno(paso, animar) {
+      turno = doc.createElement('div');
+      turno.className = 'chat-turno';
+      turno.dataset.paso = paso;
+      preguntas(paso).forEach((q) => turno.appendChild(burbuja(q, 'diego', animar)));
+      if (paso === 'resumen') turno.appendChild(tarjetaResumen(animar));
+      log.appendChild(turno);
+    }
+
+    /* Precio y textos del resumen */
+    function calculo() {
+      const tr = est.trabajo;
+      if (!PRECIOS[tr]) return null;
+      return precioTrabajo(tr, est.cantidad, CON_CALIDAD.indexOf(tr) >= 0 ? est.calidad : 'media');
+    }
+    function textoPrecio(r) {
+      if (!r) return 'Lo vemos en persona';
+      if (r.desde) return 'Desde ' + euros(r.desde) + (est.trabajo === 'puestaPunto' ? ' la visita' : '');
+      return tramoLargo(r.min, r.max);
+    }
+    function textoMedida() {
+      const m = MEDIDAS[est.trabajo];
+      if (!m || est.cantidad == null) return '';
+      const v = m.u === 'aparatos' ? est.cantidad + NB + (est.cantidad === 1 ? 'aparato' : 'aparatos') : coma(est.cantidad) + NB + 'm²';
+      return est.sabe ? v : v + ' (aproximado: lo medimos en la visita)';
+    }
+    function textoPlazo() {
+      if (est.trabajo === 'bano') return 'De ' + PRECIOS.bano.plazo.replace('–', ' a ');
+      return 'Según tamaño y complejidad, con calendario de fechas';
+    }
+    function filasResumen() {
+      const f = [['Trabajo', nombreTrabajo()]];
+      if (textoMedida()) f.push(['Medida', textoMedida()]);
+      if (est.calidad && CON_CALIDAD.indexOf(est.trabajo) >= 0) f.push(['Calidades', CALIDADES.find((c) => c.id === est.calidad).txt]);
+      f.push(['Zona', est.zona], ['Para cuándo', est.cuando], ['Plazo', textoPlazo()]);
+      return f;
+    }
+    function tarjetaResumen(animar) {
+      const r = calculo();
+      const div = doc.createElement('div');
+      div.className = 'resumen' + (animar && !sinMovimiento() ? ' burbuja-entra' : '');
+      div.innerHTML = '<h3>Tu reforma, en resumen</h3>' +
+        '<dl>' + filasResumen().map((x) => '<dt>' + escapar(x[0]) + '</dt><dd>' + escapar(x[1]) + '</dd>').join('') + '</dl>' +
+        '<p class="resumen-rango">' + escapar(textoPrecio(r)) + '</p>' +
+        '<p class="nota-precio">' + (r ? NOTA_PRECIO : 'Esto mejor verlo: te damos el precio gratis y por escrito tras la visita.') + '</p>' +
+        '<p class="resumen-y">Y ahora:</p><ol><li>Me lo mandas por WhatsApp o por email.</li><li>Voy a ver la obra y medimos.</li>' +
+        '<li>Te doy el presupuesto detallado y por escrito en 24–48&nbsp;h. Gratis y sin compromiso.</li></ol>';
+      return div;
+    }
+    function mensajeResumen() {
+      const r = calculo();
+      const lineas = [(nombre ? 'Hola Diego, soy ' + nombre + '.' : 'Hola Diego.') + ' Te escribo desde el asistente de reformas de la web:'];
+      filasResumen().forEach((x) => { if (x[0] !== 'Plazo') lineas.push('- ' + x[0] + ': ' + x[1]); });
+      lineas.push('- Precio orientativo: ' + textoPrecio(r) + (r && !r.desde ? ' (IVA no incluido)' : ''));
+      lineas.push('', '¿Cuándo podrías venir a verlo?');
+      return lineas.join('\n');
+    }
+
+    /* Botones de cada paso */
+    function boton(texto, clase, accion, desc) {
+      const b = doc.createElement('button');
+      b.type = 'button';
+      b.className = clase || 'opcion';
+      b.innerHTML = escapar(texto) + (desc ? '<span class="opcion-desc">' + escapar(desc) + '</span>' : '');
+      if (desc) b.classList.add('con-desc');
+      b.addEventListener('click', accion);
+      return b;
+    }
+    function grupo(clase) { const d = doc.createElement('div'); d.className = 'opciones' + (clase ? ' ' + clase : ''); return d; }
+    function pintarOpciones(paso, enfocar) {
+      opc.innerHTML = '';
+      let primero = null;
+      const elegir = (claves, etiqueta) => () => responder(paso, claves, etiqueta);
+      if (paso === 'tipo' || paso === 'sub' || paso === 'calidad' || paso === 'zona' || paso === 'cuando') {
+        const g = grupo(paso === 'zona' ? 'opciones-zonas' : '');
+        let lista = [];
+        if (paso === 'tipo') lista = TIPOS.map((t) => [t.txt, t.sub ? { tipo: t.id } : { tipo: t.id, trabajo: t.id }]);
+        if (paso === 'sub') lista = tipoDe(est.tipo).sub.map((s) => [s.txt, { trabajo: s.id }]);
+        if (paso === 'calidad') lista = CALIDADES.map((c) => [c.txt, { calidad: c.id }, c.desc]);
+        if (paso === 'zona') lista = ZONAS.concat(['Otro pueblo de la provincia', 'Una provincia cercana']).map((z) => [z, { zona: z }]);
+        if (paso === 'cuando') lista = CUANDO.map((c) => [c, { cuando: c }]);
+        lista.forEach((x) => {
+          const etiqueta = paso === 'calidad' ? 'Calidades ' + x[0].toLowerCase() : x[0];
+          g.appendChild(boton(x[0], 'opcion', elegir(x[1], etiqueta), x[2]));
+        });
+        if (paso === 'zona') g.setAttribute('aria-label', 'Zonas');
+        opc.appendChild(g);
+        primero = g.querySelector('button');
+      } else if (paso === 'medida') {
+        primero = pintarMedidor();
+      } else if (paso === 'nueva') {
+        const g = grupo();
+        const a = doc.createElement('a');
+        a.className = 'btn btn-sol';
+        a.href = '#disena';
+        a.textContent = 'Diseñar mi piscina';
+        g.appendChild(a);
+        opc.appendChild(g);
+        primero = a;
+      } else if (paso === 'resumen') {
+        primero = pintarEnvio();
+      }
+      // Volver atrás (desde el segundo paso) y empezar de nuevo
+      if (historial.length) {
+        const g = grupo('opciones-nav');
+        const v = boton('', 'volver', atras);
+        v.innerHTML = ICONO('i-volver') + 'Volver atrás';
+        g.appendChild(v);
+        if (paso === 'resumen' || paso === 'nueva') g.appendChild(boton('Empezar de nuevo', 'volver', reiniciar));
+        opc.appendChild(g);
+      }
+      if (enfocar && primero) {
+        primero.focus({ preventScroll: true });
+        asegurarVisible();
+      }
+    }
+    function asegurarVisible() {
+      const r = opc.getBoundingClientRect(), vh = window.innerHeight;
+      const abajo = window.innerWidth < 900 ? 84 : 16;
+      if (r.bottom > vh - abajo || r.top < 80) {
+        const y = window.scrollY + r.top - Math.max(90, vh - abajo - r.height - 24);
+        window.scrollTo({ top: Math.max(0, y), behavior: comoDesplazar() });
+      }
+    }
+    function pintarMedidor() {
+      const m = MEDIDAS[est.trabajo];
+      let v = m.def;
+      const unidad = (x) => (m.u === 'aparatos' ? x + NB + (x === 1 ? 'aparato' : 'aparatos') : coma(x) + NB + 'm²');
+      const caja = doc.createElement('div');
+      caja.className = 'medidor';
+      caja.innerHTML =
+        '<div class="medidor-fila">' +
+          '<button type="button" class="btn-redondo" data-menos aria-label="Menos">' + ICONO('i-menos') + '</button>' +
+          '<output class="medidor-valor" aria-live="polite"></output>' +
+          '<button type="button" class="btn-redondo" data-mas aria-label="Más">' + ICONO('i-mas') + '</button>' +
+        '</div>' +
+        '<input type="range" min="' + m.min + '" max="' + m.max + '" step="' + m.paso + '" value="' + v + '" aria-label="' + (m.u === 'aparatos' ? 'Número de aparatos' : 'Metros cuadrados') + '">' +
+        (m.ayuda ? '<p class="medidor-ayuda">' + escapar(m.ayuda) + '</p>' : '') +
+        '<div class="fila-botones"><button type="button" class="btn btn-oscuro" data-seguir></button><button type="button" class="opcion" data-nolose>No lo sé</button></div>';
+      const out = $('output', caja), rango = $('input', caja), seguir = $('[data-seguir]', caja);
+      const pintar = () => {
+        out.textContent = unidad(v);
+        rango.value = v;
+        rango.style.setProperty('--p', ((v - m.min) / (m.max - m.min) * 100).toFixed(2) + '%');
+        rango.setAttribute('aria-valuetext', m.u === 'aparatos' ? unidad(v) : coma(v) + ' metros cuadrados');
+        seguir.textContent = 'Seguir con ' + unidad(v);
+        $('[data-menos]', caja).setAttribute('aria-disabled', String(v <= m.min));
+        $('[data-mas]', caja).setAttribute('aria-disabled', String(v >= m.max));
+      };
+      const cambiar = (n) => { v = Math.min(m.max, Math.max(m.min, Math.round(n / m.paso) * m.paso)); pintar(); };
+      $('[data-menos]', caja).addEventListener('click', () => cambiar(v - m.paso));
+      $('[data-mas]', caja).addEventListener('click', () => cambiar(v + m.paso));
+      rango.addEventListener('input', () => cambiar(parseFloat(rango.value)));
+      seguir.addEventListener('click', () => responder('medida', { cantidad: v, sabe: true }, unidad(v)));
+      $('[data-nolose]', caja).addEventListener('click', () => responder('medida', { cantidad: m.def, sabe: false }, 'No lo sé'));
+      pintar();
+      opc.appendChild(caja);
+      return $('[data-mas]', caja);
+    }
+    function pintarEnvio() {
+      const caja = doc.createElement('div');
+      caja.className = 'chat-envio';
+      caja.innerHTML =
+        '<div class="resumen-nombre"><label for="chat-nombre">Tu nombre <span class="opcional">(opcional)</span></label>' +
+        '<input id="chat-nombre" type="text" autocomplete="given-name" value="' + escapar(nombre) + '"></div>' +
+        '<div class="fila-botones">' +
+          '<a class="btn btn-wa" data-chat-wa target="_blank" rel="noopener" href="#">' + ICONO('i-wa') + 'Enviar a Diego por WhatsApp</a>' +
+          '<a class="btn btn-claro" data-chat-email href="#">' + ICONO('i-mail') + 'Enviar por email</a>' +
+        '</div>';
+      const input = $('input', caja), aWa = $('[data-chat-wa]', caja), aMail = $('[data-chat-email]', caja);
+      const enlazar = () => {
+        nombre = input.value.trim();
+        const texto = mensajeResumen();
+        aWa.href = enlaceWA(texto);
+        aMail.href = enlaceEmail('Reforma: ' + nombreTrabajo() + ' en ' + est.zona, texto);
+      };
+      input.addEventListener('input', enlazar);
+      enlazar();
+      opc.appendChild(caja);
+      return aWa;
+    }
+
+    function responder(paso, claves, etiqueta) {
+      if (ocupado) return;
+      ocupado = true;
+      Object.keys(claves).forEach((k) => { est[k] = claves[k]; });
+      historial.push({ paso: paso, claves: Object.keys(claves), turno: turno });
+      turno.appendChild(burbuja(etiqueta, 'tu', true));
+      opc.innerHTML = '';
+      const sigue = siguiente();
+      const mostrar = () => {
+        if (escribiendo) escribiendo.remove();
+        nuevoTurno(sigue, true);
+        pintarOpciones(sigue, true);
+        ocupado = false;
+      };
+      let escribiendo = null;
+      if (sinMovimiento()) { mostrar(); return; }
+      escribiendo = doc.createElement('p');
+      escribiendo.className = 'escribiendo';
+      escribiendo.setAttribute('aria-hidden', 'true');
+      escribiendo.innerHTML = '<i></i><i></i><i></i>';
+      log.appendChild(escribiendo);
+      setTimeout(mostrar, 520);
+    }
+    function atras() {
+      if (ocupado || !historial.length) return;
+      if (turno) turno.remove();
+      const h = historial.pop();
+      h.claves.forEach((k) => { delete est[k]; });
+      turno = h.turno;
+      const ultima = turno.lastElementChild;
+      if (ultima && ultima.classList.contains('burbuja-tu')) ultima.remove();
+      pintarOpciones(h.paso, true);
+    }
+    function reiniciar() {
+      est = {}; historial = []; log.innerHTML = '';
+      empezar(true);
+    }
+    function empezar(enfocar) {
+      turno = doc.createElement('div');
+      turno.className = 'chat-turno';
+      turno.appendChild(burbuja('¡Hola! Soy Diego. Te hago unas preguntas cortas y te doy un precio orientativo al momento.', 'diego', false));
+      turno.appendChild(burbuja('¿Qué quieres reformar?', 'diego', false));
+      log.appendChild(turno);
+      pintarOpciones('tipo', enfocar);
+    }
+    empezar(false);
+  }
+
+  /* ---------------------------------------------- galería y visor de fotos */
+  function galeria() {
+    const pista = $('[data-carrusel-pista]');
+    if (!pista) return;
+    const btns = $$('[data-carrusel]');
+    const estado = () => {
+      const max = pista.scrollWidth - pista.clientWidth - 4;
+      btns.forEach((b) => {
+        const fin = +b.dataset.carrusel < 0 ? pista.scrollLeft <= 4 : pista.scrollLeft >= max;
+        b.setAttribute('aria-disabled', String(fin));
+      });
+    };
+    btns.forEach((b) => b.addEventListener('click', () => {
+      if (b.getAttribute('aria-disabled') === 'true') return;
+      pista.scrollBy({ left: +b.dataset.carrusel * pista.clientWidth * 0.8, behavior: comoDesplazar() });
+    }));
+    pista.addEventListener('scroll', () => window.requestAnimationFrame(estado), { passive: true });
+    window.addEventListener('resize', estado);
+    estado();
+
+    const visor = $('[data-visor]');
+    if (!visor || typeof visor.showModal !== 'function') return;
+    const vImg = $('[data-visor-img]', visor), vPie = $('[data-visor-pie]', visor);
+    const items = $$('[data-ampliar]');
+    let idx = 0;
+    function mostrar(i) {
+      idx = (i + items.length) % items.length;
+      const b = items[idx], img = $('img', b);
+      const titulo = $('.obra-titulo', b);
+      vImg.src = img.currentSrc ? img.currentSrc.replace(/w=\d+/, 'w=1600') : img.src.replace(/w=\d+/, 'w=1600');
+      vImg.alt = img.alt;
+      vPie.textContent = (titulo ? titulo.textContent + '. ' : '') + 'Obra de ejemplo: foto de catálogo, no es una obra de Aquareforma.';
+    }
+    items.forEach((b, i) => b.addEventListener('click', () => { mostrar(i); visor.showModal(); }));
+    $$('[data-visor-mover]', visor).forEach((b) => b.addEventListener('click', () => mostrar(idx + (+b.dataset.visorMover))));
+    $('[data-visor-cerrar]', visor).addEventListener('click', () => visor.close());
+    visor.addEventListener('click', (e) => { if (e.target === visor) visor.close(); });
+    visor.addEventListener('keydown', (e) => {
+      if (e.key === 'ArrowRight') { e.preventDefault(); mostrar(idx + 1); }
+      if (e.key === 'ArrowLeft') { e.preventDefault(); mostrar(idx - 1); }
+    });
+    visor.addEventListener('close', () => {
+      const b = items[idx];
+      if (b) { b.focus({ preventScroll: true }); b.scrollIntoView({ block: 'nearest', inline: 'nearest', behavior: comoDesplazar() }); }
+    });
+  }
+
+  /* ---------------------------------------------- comparador antes/después */
+  // PAREJAS DE EJEMPLO: sustituir por fotos reales de Diego (misma estancia y encuadre)
+  const PARES = [
+    { antes: ['photo-1630840450974-7c7ddad8bdfe', 'Antes: baño antiguo con azulejos azules'], despues: ['photo-1771372012124-f7696f374a5a', 'Después: baño reformado con bañera exenta, doble lavabo y ducha'] },
+    { antes: ['photo-1699615823047-700ca5e2bab4', 'Antes: cocina antigua con muebles de madera'], despues: ['photo-1628745277866-0c4468030a81', 'Después: cocina blanca sin tiradores con encimera clara'] },
+    { antes: ['photo-1634586648651-f1fb9ec10d90', 'Antes: habitación desmantelada con puntales y escombros'], despues: ['photo-1630699144867-37acec97df5a', 'Después: estancia vacía recién reformada con suelo nuevo'] }
+  ];
+  const foto = (id, w) => 'https://images.unsplash.com/' + id + '?w=' + w + '&q=80&auto=format&fit=crop';
+  function comparador() {
+    const comp = $('[data-comparador]');
+    if (!comp) return;
+    const rango = $('[data-comp-rango]', comp), imgA = $('[data-comp-antes]', comp), imgD = $('[data-comp-despues]', comp);
+    const poner = (v) => {
+      v = Math.max(0, Math.min(100, v));
+      comp.style.setProperty('--pos', v.toFixed(1) + '%');
+      rango.value = Math.round(v);
+      rango.setAttribute('aria-valuetext', 'Se ve un ' + Math.round(v) + ' % del antes');
+    };
+    rango.addEventListener('input', () => poner(+rango.value));
+    let arrastre = null;
+    const desdePuntero = (e) => { const r = comp.getBoundingClientRect(); poner((e.clientX - r.left) / r.width * 100); };
+    comp.addEventListener('pointerdown', (e) => {
+      if (e.button !== undefined && e.button > 0) return;
+      arrastre = { x: e.clientX, y: e.clientY, id: e.pointerId, decidido: e.pointerType === 'mouse' };
+      if (arrastre.decidido) { try { comp.setPointerCapture(e.pointerId); } catch (err) { /* nada */ } desdePuntero(e); }
+    });
+    comp.addEventListener('pointermove', (e) => {
+      if (!arrastre || e.pointerId !== arrastre.id) return;
+      if (!arrastre.decidido) {
+        const dx = Math.abs(e.clientX - arrastre.x), dy = Math.abs(e.clientY - arrastre.y);
+        if (dx < 6 && dy < 6) return;
+        if (dy > dx) { arrastre = null; return; }
+        arrastre.decidido = true;
+        try { comp.setPointerCapture(e.pointerId); } catch (err) { /* nada */ }
+      }
+      desdePuntero(e);
+    });
+    const soltar = () => { arrastre = null; };
+    comp.addEventListener('pointerup', soltar);
+    comp.addEventListener('pointercancel', soltar);
+    const chips = $$('[data-par]');
+    chips.forEach((c) => c.addEventListener('click', () => {
+      const p = PARES[+c.dataset.par];
+      chips.forEach((x) => x.setAttribute('aria-pressed', String(x === c)));
+      [[imgA, p.antes], [imgD, p.despues]].forEach((par) => {
+        const img = par[0], id = par[1][0];
+        img.srcset = foto(id, 800) + ' 800w, ' + foto(id, 1400) + ' 1400w, ' + foto(id, 2000) + ' 2000w';
+        img.src = foto(id, 1400);
+        img.alt = par[1][1];
+      });
+      poner(50);
+    }));
+    poner(50);
+  }
+
+  /* -------------------------------------------------- ¿llegamos a tu casa? */
+  function zonas() {
+    const lista = $('#zonas-lista');
+    if (lista) lista.innerHTML = ZONAS.map((z) => '<option value="' + escapar(z) + '"></option>').join('');
+    const form = $('[data-zonas-form]'), input = $('#zona-buscar'), salida = $('[data-zonas-resultado]');
+    if (!form || !input || !salida) return;
+    const chips = $$('.chip-zona');
+    chips.forEach((c) => c.setAttribute('aria-pressed', 'false')); // botones de alternar desde el principio
+    function buscar(texto) {
+      const t = sinTildes(texto);
+      if (t.length < 3) return [];
+      if (t === 'malaga' || t === 'malaga capital' || t === 'malaga ciudad') return ['Málaga capital'];
+      const exacta = ZONAS.filter((z) => sinTildes(z) === t);
+      if (exacta.length) return exacta;
+      return ZONAS.filter((z) => { const n = sinTildes(z); return n.indexOf(t) === 0 || n.indexOf(' ' + t) >= 0 || t.indexOf(n) >= 0; });
+    }
+    function responder(texto) {
+      const limpio = texto.trim();
+      chips.forEach((c) => c.setAttribute('aria-pressed', String(c.textContent === limpio)));
+      if (!limpio) {
+        input.setAttribute('aria-invalid', 'true');
+        salida.innerHTML = '<p class="respuesta-error">Escribe el nombre de tu pueblo o ciudad para comprobarlo.</p>';
+        return;
+      }
+      input.removeAttribute('aria-invalid');
+      const hay = buscar(limpio);
+      if (hay.length) {
+        const lugar = hay.length > 1 ? hay.slice(0, -1).join(', ') + ' y ' + hay[hay.length - 1] : hay[0];
+        salida.innerHTML = '<div class="respuesta"><p><strong>Sí, trabajamos en ' + escapar(lugar) + '.</strong> Vamos a ver la obra y te damos el presupuesto por escrito en 24–48&nbsp;h, gratis.</p>' +
+          '<a class="btn btn-wa btn-peq" target="_blank" rel="noopener" href="' + escapar(enlaceWA('Hola Diego, estoy en ' + hay[0] + ' y quería pedir una visita para ')) + '">' + ICONO('i-wa') + 'Pedir visita en ' + escapar(hay[0]) + '</a></div>';
+      } else {
+        salida.innerHTML = '<div class="respuesta"><p><strong>' + escapar(mayuscula(limpio)) + ' no está en nuestra lista habitual,</strong> pero trabajamos en toda la provincia de Málaga y nos desplazamos a provincias cercanas. Pregúntanos y te lo confirmamos en el momento.</p>' +
+          '<a class="btn btn-wa btn-peq" target="_blank" rel="noopener" href="' + escapar(enlaceWA('Hola Diego, ¿trabajáis en ' + mayuscula(limpio) + '? Quería pedir una visita para ')) + '">' + ICONO('i-wa') + 'Preguntar por ' + escapar(mayuscula(limpio)) + '</a></div>';
+      }
+    }
+    form.addEventListener('submit', (e) => { e.preventDefault(); responder(input.value); });
+    input.addEventListener('input', () => { if (input.getAttribute('aria-invalid') === 'true' && input.value.trim()) { input.removeAttribute('aria-invalid'); salida.innerHTML = ''; } });
+    chips.forEach((c) => c.addEventListener('click', () => { input.value = c.textContent; responder(c.textContent); }));
+  }
+
+  /* ------------------------------------------------------- formularios */
+  const ERRORES = {
+    'tr-nombre': 'Escribe tu nombre para que Diego sepa con quién habla.',
+    'tr-oficio': 'Elige tu oficio.',
+    'tr-exp': 'Elige tus años de experiencia.',
+    'tr-zona': 'Escribe la zona o el pueblo donde vives.',
+    'tr-tel': 'Escribe un teléfono para que podamos llamarte.',
+    'ct-nombre': 'Escribe tu nombre para que Diego sepa con quién habla.',
+    'ct-tipo': 'Elige qué necesitas.',
+    'ct-zona': 'Escribe el pueblo o la zona de la obra.',
+    'ct-msg': 'Cuéntanos en una frase qué necesitas.'
+  };
+  function formularios() {
+    $$('form[data-form]').forEach((form) => {
+      const tipo = form.dataset.form;
+      const aviso = $('[data-form-estado]', form);
+      const campos = $$('input, select, textarea', form).filter((c) => c.name);
+      let via = 'wa';
+      $$('[data-envio]', form).forEach((b) => b.addEventListener('click', () => { via = b.dataset.envio; }));
+      const errorDe = (c) => {
+        const v = c.value.trim();
+        if (c.required && !v) return ERRORES[c.id] || 'Rellena este campo.';
+        if (c.type === 'tel' && v) {
+          const cifras = v.replace(/\D/g, '');
+          if (!/^[+\d\s().-]+$/.test(v) || cifras.length < 9 || cifras.length > 15) return 'Escribe un teléfono válido, por ejemplo 600 123 456.';
+        }
+        return '';
+      };
+      const mostrar = (c, msg) => {
+        const p = doc.getElementById(c.id + '-err');
+        if (!p) return;
+        p.textContent = msg;
+        p.hidden = !msg;
+        if (msg) c.setAttribute('aria-invalid', 'true'); else c.removeAttribute('aria-invalid');
+      };
+      campos.forEach((c) => {
+        c.addEventListener('blur', () => mostrar(c, errorDe(c)));
+        c.addEventListener('input', () => { if (c.getAttribute('aria-invalid') === 'true') mostrar(c, errorDe(c)); });
+        if (c.tagName === 'SELECT') c.addEventListener('change', () => mostrar(c, errorDe(c)));
+      });
+      form.addEventListener('submit', (e) => {
+        e.preventDefault();
+        if (e.submitter && e.submitter.dataset && e.submitter.dataset.envio) via = e.submitter.dataset.envio;
+        let primero = null;
+        campos.forEach((c) => { const m = errorDe(c); mostrar(c, m); if (m && !primero) primero = c; });
+        if (primero) {
+          aviso.textContent = 'Falta algún dato: revisa los campos marcados.';
+          primero.focus();
+          return;
+        }
+        const v = (n) => { const c = form.elements[n]; return c ? c.value.trim() : ''; };
+        let texto, asunto;
+        if (tipo === 'trabajo') {
+          texto = ['Hola Diego, me llamo ' + v('nombre') + ' y me gustaría trabajar con vosotros.',
+            '- Oficio: ' + v('oficio'), '- Experiencia: ' + v('experiencia'), '- Zona: ' + v('zona'), '- Teléfono: ' + v('telefono')]
+            .concat(v('mensaje') ? ['', v('mensaje')] : []).join('\n');
+          asunto = 'Trabaja con nosotros: ' + v('oficio') + ', ' + v('nombre');
+        } else {
+          texto = ['Hola Diego, soy ' + v('nombre') + '.', '- Necesito: ' + v('tipo'), '- Zona: ' + v('zona')]
+            .concat(v('telefono') ? ['- Teléfono: ' + v('telefono')] : []).concat(['', v('mensaje')]).join('\n');
+          asunto = v('tipo') + ' en ' + v('zona');
+        }
+        if (via === 'email') {
+          aviso.textContent = 'Abriendo tu correo con el mensaje listo. Si no se abre, escríbenos a ' + EMAIL + '.';
+          window.location.href = enlaceEmail(asunto, texto);
+        } else {
+          aviso.textContent = 'Abriendo WhatsApp con tu mensaje listo. Si no se abre, llámanos al ' + TELEFONO_VER + '.';
+          window.open(enlaceWA(texto), '_blank', 'noopener');
+        }
+      });
+    });
+  }
+
+  /* --------------------------------------------- cabecera y menú del móvil */
+  function navegacion() {
+    const cab = $('[data-cabecera]');
+    let pendiente = false;
+    const alDesplazar = () => {
+      pendiente = false;
+      if (cab) cab.classList.toggle('solida', window.scrollY > 40);
+    };
+    window.addEventListener('scroll', () => { if (!pendiente) { pendiente = true; window.requestAnimationFrame(alDesplazar); } }, { passive: true });
+    alDesplazar();
+
+    const abrir = $('[data-menu-abrir]'), menu = $('[data-menu]'), cerrar = $('[data-menu-cerrar]');
+    if (abrir && menu && cerrar) {
+      const enfocables = () => $$('a[href], button:not([disabled])', menu);
+      const cerrarMenu = (volverFoco) => {
+        menu.hidden = true;
+        abrir.setAttribute('aria-expanded', 'false');
+        html.classList.remove('menu-abierto');
+        if (volverFoco) abrir.focus();
+      };
+      abrir.addEventListener('click', () => {
+        menu.hidden = false;
+        abrir.setAttribute('aria-expanded', 'true');
+        html.classList.add('menu-abierto');
+        cerrar.focus();
+      });
+      cerrar.addEventListener('click', () => cerrarMenu(true));
+      menu.addEventListener('click', (e) => { if (e.target.closest('a[href^="#"]')) cerrarMenu(false); });
+      menu.addEventListener('keydown', (e) => {
+        if (e.key === 'Escape') { e.preventDefault(); cerrarMenu(true); return; }
+        if (e.key !== 'Tab') return;
+        const f = enfocables(), primero = f[0], ultimo = f[f.length - 1];
+        if (e.shiftKey && doc.activeElement === primero) { e.preventDefault(); ultimo.focus(); }
+        else if (!e.shiftKey && doc.activeElement === ultimo) { e.preventDefault(); primero.focus(); }
+      });
+      window.addEventListener('resize', () => { if (!menu.hidden && window.innerWidth >= 1200) cerrarMenu(false); });
+    }
+
+    if (!('IntersectionObserver' in window)) return;
+    // Sección actual en el menú de escritorio
+    const enlaces = $$('.nav a[href^="#"]');
+    const secciones = $$('main section[id]');
+    const io = new IntersectionObserver((entradas) => {
+      entradas.forEach((en) => {
+        if (!en.isIntersecting) return;
+        const id = en.target.id;
+        enlaces.forEach((a) => {
+          if (a.getAttribute('href') === '#' + id) a.setAttribute('aria-current', 'true');
+          else a.removeAttribute('aria-current');
+        });
+      });
+    }, { rootMargin: '-45% 0px -50% 0px' });
+    secciones.forEach((s) => io.observe(s));
+
+    // Mientras configuras la piscina en el móvil, la barra de contacto se aparta
+    const disena = $('#disena');
+    if (disena) {
+      new IntersectionObserver((en) => {
+        html.classList.toggle('cfg-activa', en[0].intersectionRatio >= 0.6);
+      }, { threshold: [0, 0.6, 1] }).observe(disena);
+    }
+  }
+
+  /* ------------------------------------------------------------ arranque */
+  preparar3D();
+  titulo();
+  precios();
+  configurador();
+  asistente();
+  galeria();
+  comparador();
+  zonas();
+  formularios();
+  navegacion();
+})();

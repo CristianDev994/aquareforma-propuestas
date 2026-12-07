@@ -1,0 +1,272 @@
+<!doctype html>
+<html lang="es">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<title>Aquareforma · Cinco propuestas de web</title>
+<meta name="description" content="Cinco propuestas de diseño web para Aquareforma, reformas de viviendas y piscinas en Málaga.">
+<meta name="robots" content="noindex, nofollow">
+<link rel="icon" href="assets/logo-aquareforma.svg" type="image/svg+xml">
+<link rel="preconnect" href="https://fonts.googleapis.com">
+<link rel="preconnect" href="https://fonts.gstatic.com" crossorigin>
+<link href="https://fonts.googleapis.com/css2?family=Hanken+Grotesk:ital,wght@0,400;0,500;0,700;0,800;1,400&display=swap" rel="stylesheet">
+<style>
+  :root {
+    --abismo: #05304A; --piscina: #0A6E9E; --turquesa: #1EB8C9; --espuma: #DDF6F7; --gresite: #F6FBFC; --junta: #C9D6DA;
+    --texto: #0B2536; --suave: #4A6474;
+    --wrap: min(1180px, 100% - 48px);
+  }
+  * { box-sizing: border-box; }
+  html { -webkit-text-size-adjust: 100%; }
+  body { margin: 0; font: 400 17px/1.6 "Hanken Grotesk", system-ui, sans-serif; color: var(--texto); background: var(--gresite); }
+  img { max-width: 100%; display: block; }
+  a { color: var(--piscina); }
+  :focus-visible { outline: 3px solid var(--turquesa); outline-offset: 3px; border-radius: 4px; }
+  .skip { position: absolute; left: 8px; top: -64px; background: #fff; padding: 8px 14px; z-index: 10; }
+  .skip:focus { top: 8px; }
+  .vh { position: absolute; width: 1px; height: 1px; overflow: hidden; clip: rect(0 0 0 0); white-space: nowrap; }
+  tbody th { font-weight: 600; text-align: left; color: var(--abismo); }
+
+  /* Cabecera */
+  .intro { background: var(--abismo); color: #fff; position: relative; overflow: hidden; }
+  .intro::before { /* teselas de gresite muy sutiles */
+    content: ""; position: absolute; inset: 0; opacity: .07;
+    background-image: linear-gradient(#fff 1px, transparent 1px), linear-gradient(90deg, #fff 1px, transparent 1px);
+    background-size: 22px 22px; mask-image: linear-gradient(180deg, #000 10%, transparent 90%);
+  }
+  .intro .in { width: var(--wrap); margin: 0 auto; padding: 56px 0 64px; position: relative; display: grid; gap: 28px; }
+  .brand { display: flex; align-items: center; gap: 14px; font-weight: 700; font-size: 19px; letter-spacing: .01em; }
+  .brand img { width: 40px; height: auto; }
+  .brand small { display: block; font-weight: 400; font-size: 14px; color: var(--espuma); opacity: .8; }
+  .intro h1 { margin: 0; font-weight: 800; font-size: clamp(40px, 6.4vw, 84px); line-height: .98; letter-spacing: -.025em; max-width: 13ch; }
+  .intro p.lead { margin: 0; max-width: 60ch; font-size: clamp(17px, 1.6vw, 20px); color: #d6ecf0; }
+  .intro .meta { margin: 0; font-size: 14px; color: #9cc3cf; }
+
+  main { width: var(--wrap); margin: 0 auto; }
+  h2 { font-weight: 800; font-size: clamp(28px, 3.4vw, 42px); line-height: 1.05; letter-spacing: -.02em; margin: 0 0 12px; }
+  .sec { padding: 72px 0 8px; }
+  .sec > p { max-width: 62ch; color: var(--suave); margin: 0 0 28px; }
+
+  /* Propuestas */
+  .prop { display: grid; grid-template-columns: minmax(0, 1.25fr) minmax(0, 1fr); gap: clamp(24px, 4vw, 56px); align-items: center; padding: 40px 0; border-top: 1px solid var(--junta); }
+  .prop:nth-of-type(even) .shots { order: 2; }
+  .shots { position: relative; display: block; border-radius: 14px; background: var(--espuma); aspect-ratio: 16 / 10.5; text-decoration: none; }
+  .shots .desk { width: 100%; height: 100%; object-fit: cover; object-position: top; border-radius: 14px; box-shadow: 0 1px 0 rgba(5,48,74,.06), 0 18px 40px -18px rgba(5,48,74,.45); background: var(--espuma); }
+  .shots .mob { position: absolute; right: -14px; bottom: -22px; width: 23%; height: auto; aspect-ratio: 390 / 844; object-fit: cover; object-position: top; border-radius: 16px; border: 5px solid var(--abismo); box-shadow: 0 14px 30px -12px rgba(5,48,74,.55); background: var(--espuma); }
+  .prop:nth-of-type(even) .shots .mob { right: auto; left: -14px; }
+  .num { font-weight: 800; font-size: 15px; color: var(--piscina); margin: 0 0 6px; font-variant-numeric: tabular-nums; }
+  .prop h3 { margin: 0 0 10px; font-weight: 800; font-size: clamp(28px, 3vw, 38px); line-height: 1.05; letter-spacing: -.02em; color: var(--abismo); }
+  .idea { margin: 0 0 14px; font-size: 18px; }
+  .feat { margin: 0 0 16px; padding: 0; list-style: none; display: grid; gap: 6px; }
+  .feat li { padding-left: 22px; position: relative; color: var(--texto); }
+  .feat li::before { content: ""; position: absolute; left: 2px; top: .62em; width: 9px; height: 9px; border-radius: 50% 50% 50% 0; transform: rotate(-45deg); background: var(--turquesa); }
+  .origen { margin: 0 0 20px; font-size: 15px; color: var(--suave); }
+  .btn { display: inline-flex; align-items: center; justify-content: center; min-height: 48px; padding: 0 22px; border-radius: 999px; background: var(--abismo); color: #fff; font-weight: 700; text-decoration: none; transition: background .2s; }
+  .btn:hover { background: var(--piscina); }
+
+  /* Tabla */
+  .tabla-wrap { overflow-x: auto; border: 1px solid var(--junta); border-radius: 14px; background: #fff; }
+  table { border-collapse: collapse; width: 100%; min-width: 720px; font-size: 15px; }
+  th, td { padding: 12px 14px; text-align: center; border-bottom: 1px solid #e4ecee; }
+  th:first-child, td:first-child { text-align: left; }
+  thead th { font-weight: 700; color: var(--abismo); background: var(--espuma); }
+  tbody tr:last-child td { border-bottom: 0; }
+  td.si { color: var(--piscina); font-weight: 800; }
+  td.no { color: #a9bac0; }
+
+  /* Lista de pendientes */
+  .pend { display: grid; grid-template-columns: repeat(auto-fit, minmax(300px, 1fr)); gap: 14px 40px; margin: 0; padding: 0; list-style: none; counter-reset: p; }
+  .pend li { padding: 16px 0 16px 0; border-top: 1px solid var(--junta); }
+  .pend strong { display: block; color: var(--abismo); }
+  .pend span { color: var(--suave); font-size: 15.5px; }
+
+  .pasos { margin: 0; padding: 0 0 0 1.2em; display: grid; gap: 8px; max-width: 70ch; }
+  .pasos li::marker { color: var(--piscina); font-weight: 800; }
+
+  footer { width: var(--wrap); margin: 72px auto 0; padding: 28px 0 48px; border-top: 1px solid var(--junta); font-size: 14px; color: var(--suave); }
+
+  @media (max-width: 860px) {
+    .prop { grid-template-columns: 1fr; padding: 32px 0 40px; }
+    .prop:nth-of-type(even) .shots { order: 0; }
+    .shots .mob { right: 8px; bottom: -18px; width: 26%; }
+    .prop:nth-of-type(even) .shots .mob { left: auto; right: 8px; }
+    .txt { padding-top: 12px; }
+  }
+  @media (prefers-reduced-motion: reduce) { * { transition: none !important; } }
+</style>
+</head>
+<body>
+<a class="skip" href="#contenido">Saltar al contenido</a>
+
+<header class="intro">
+  <div class="in">
+    <div class="brand">
+      <!-- LOGO PROVISIONAL: sustituir por el archivo original de Diego -->
+      <img src="assets/logo-aquareforma.svg" alt="" width="40" height="50">
+      <div>Aquareforma <small>Reformas de viviendas y piscinas</small></div>
+    </div>
+    <h1>Cinco webs para Aquareforma</h1>
+    <p class="lead">Cinco formas distintas de contar lo mismo: que haces reformas y piscinas en toda la provincia de Málaga, que entregas a tiempo y que das la cara. Todas salen de tus respuestas al cuestionario. Ábrelas en el ordenador y en el móvil, tócalas y dinos cuál te representa, o qué mezclarías.</p>
+    <p class="meta">Diciembre de 2026. Las fotos son de ejemplo hasta que tengamos las tuyas.</p>
+  </div>
+</header>
+
+<main id="contenido">
+  <section class="sec" aria-labelledby="t-prop">
+    <h2 id="t-prop">Las propuestas</h2>
+    <p>Cada una tiene una idea fuerte y el mismo contenido de fondo: tus servicios, tus zonas, tu método de 12 pasos, tu garantía y todas las formas de contactarte.</p>
+
+    <article class="prop" id="p1" aria-labelledby="h-p1">
+      <a class="shots" href="01-bajo-el-agua/index.html" tabindex="-1" aria-hidden="true">
+        <img class="desk" src="assets/capturas/01-escritorio.jpg" alt="" width="1440" height="900" loading="lazy" decoding="async">
+        <img class="mob" src="assets/capturas/01-movil.jpg" alt="" width="390" height="844" loading="lazy" decoding="async">
+      </a>
+      <div class="txt">
+        <p class="num">Propuesta 1</p>
+        <h3 id="h-p1">Bajo el agua</h3>
+        <p class="idea">La web es una inmersión: empiezas mirando el fondo de una piscina con la luz del sol moviéndose sobre el gresite y, al bajar, sales a la superficie y aparece la casa.</p>
+        <ul class="feat">
+          <li>Fondo de piscina animado en tiempo real, con tu logo dibujado en las teselas; el agua hace ondas al pasar el dedo o el ratón.</li>
+          <li>La línea del agua separa piscinas y reformas, como en tu logo.</li>
+          <li>Un medidor de profundidad, como las marcas del borde de una piscina, que te sitúa mientras bajas.</li>
+        </ul>
+        <p class="origen">Sale del estilo A, Fondo de piscina, que te encantó, y de sus colores.</p>
+        <a class="btn" href="01-bajo-el-agua/index.html">Abrir la propuesta 1</a>
+      </div>
+    </article>
+
+    <article class="prop" id="p2" aria-labelledby="h-p2">
+      <a class="shots" href="02-antes-y-despues/index.html" tabindex="-1" aria-hidden="true">
+        <img class="desk" src="assets/capturas/02-escritorio.jpg" alt="" width="1440" height="900" loading="lazy" decoding="async">
+        <img class="mob" src="assets/capturas/02-movil.jpg" alt="" width="390" height="844" loading="lazy" decoding="async">
+      </a>
+      <div class="txt">
+        <p class="num">Propuesta 2</p>
+        <h3 id="h-p2">Antes y después</h3>
+        <p class="idea">Todo gira alrededor de un gesto: arrastrar y ver el cambio. Tus obras son la prueba de que trabajas bien.</p>
+        <ul class="feat">
+          <li>Portada con un comparador antes y después que se arrastra con la gota de tu logo; cada letra del titular cambia al pasar la línea.</li>
+          <li>Una obra paso a paso: al bajar ves avanzar un baño de principio a fin.</li>
+          <li>Galería de obras con filtros por tipo de trabajo.</li>
+          <li>"El antes y el después de hacer una reforma": lo que otros hacen mal y tú haces bien.</li>
+        </ul>
+        <p class="origen">Sale del estilo D, Antes y después, que te encantó, y de tu objetivo número uno: enseñar tus obras.</p>
+        <a class="btn" href="02-antes-y-despues/index.html">Abrir la propuesta 2</a>
+      </div>
+    </article>
+
+    <article class="prop" id="p3" aria-labelledby="h-p3">
+      <a class="shots" href="03-del-plano-a-tu-casa/index.html" tabindex="-1" aria-hidden="true">
+        <img class="desk" src="assets/capturas/03-escritorio.jpg" alt="" width="1440" height="900" loading="lazy" decoding="async">
+        <img class="mob" src="assets/capturas/03-movil.jpg" alt="" width="390" height="844" loading="lazy" decoding="async">
+      </a>
+      <div class="txt">
+        <p class="num">Propuesta 3</p>
+        <h3 id="h-p3">Del plano a tu casa</h3>
+        <p class="idea">Una casa con piscina en 3D que empieza siendo un plano y acaba construida. Transmite que contigo todo está medido, calculado y por escrito.</p>
+        <ul class="feat">
+          <li>Maqueta 3D que se dibuja como un plano y se construye al bajar, con 9 fichas técnicas: cocina, baño, piscina, fachada…</li>
+          <li>Simulador de presupuesto con rangos orientativos que se envía por WhatsApp.</li>
+          <li>Tu método de 12 pasos convertido en calendario de obra.</li>
+        </ul>
+        <p class="origen">Sale de tu tono "muy técnico", del estilo C (Obra sólida), del 3D y del simulador que pusiste como web soñada.</p>
+        <a class="btn" href="03-del-plano-a-tu-casa/index.html">Abrir la propuesta 3</a>
+      </div>
+    </article>
+
+    <article class="prop" id="p4" aria-labelledby="h-p4">
+      <a class="shots" href="04-costa-del-sol/index.html" tabindex="-1" aria-hidden="true">
+        <img class="desk" src="assets/capturas/04-escritorio.jpg" alt="" width="1440" height="900" loading="lazy" decoding="async">
+        <img class="mob" src="assets/capturas/04-movil.jpg" alt="" width="390" height="844" loading="lazy" decoding="async">
+      </a>
+      <div class="txt">
+        <p class="num">Propuesta 4</p>
+        <h3 id="h-p4">Costa del Sol</h3>
+        <p class="idea">Luz mediterránea y una web muy práctica: dónde trabajas, qué haces para cada tipo de cliente y cómo escribirte ahora mismo.</p>
+        <ul class="feat">
+          <li>Mapa de tus 19 zonas: el cliente elige su pueblo y te escribe por WhatsApp con la zona ya puesta.</li>
+          <li>Versión en inglés para los extranjeros residentes (se puede quitar).</li>
+          <li>Caminos para particulares, extranjeros, comunidades, empresas y constructoras.</li>
+          <li>Barra fija en el móvil para llamar o escribir.</li>
+        </ul>
+        <p class="origen">Sale de tus objetivos de conseguir llamadas y clientes extranjeros, y del estilo B, Costa luminosa.</p>
+        <a class="btn" href="04-costa-del-sol/index.html">Abrir la propuesta 4</a>
+      </div>
+    </article>
+
+    <article class="prop" id="p5" aria-labelledby="h-p5">
+      <a class="shots" href="05-tu-primer-chapuzon/index.html" tabindex="-1" aria-hidden="true">
+        <img class="desk" src="assets/capturas/05-escritorio.jpg" alt="" width="1440" height="900" loading="lazy" decoding="async">
+        <img class="mob" src="assets/capturas/05-movil.jpg" alt="" width="390" height="844" loading="lazy" decoding="async">
+      </a>
+      <div class="txt">
+        <p class="num">Propuesta 5</p>
+        <h3 id="h-p5">Tu primer chapuzón</h3>
+        <p class="idea">Una web para usarla: el cliente diseña su piscina en 3D y ve el precio orientativo al momento; para las reformas le guía un asistente, como si hablara contigo por WhatsApp.</p>
+        <ul class="feat">
+          <li>Configurador 3D de piscina: tipo, medidas, color del gresite, extras y modo noche con luces.</li>
+          <li>La piscina se construye en 8 fases mientras bajas: de la excavación al primer chapuzón.</li>
+          <li>Asistente de reformas paso a paso que termina en un WhatsApp con todos los datos.</li>
+        </ul>
+        <p class="origen">Sale de tu frase "Tu primer chapuzón", de la piscina familiar de toda la vida, del simulador y del 3D.</p>
+        <a class="btn" href="05-tu-primer-chapuzon/index.html">Abrir la propuesta 5</a>
+      </div>
+    </article>
+  </section>
+
+  <section class="sec" aria-labelledby="t-comp">
+    <h2 id="t-comp">Qué trae cada una</h2>
+    <p>Todas incluyen servicios, piscinas, galería de obras, antes y después, método, zonas, equipo, preguntas frecuentes, trabaja con nosotros y contacto por WhatsApp.</p>
+    <div class="tabla-wrap" id="tabla" role="region" aria-labelledby="t-comp" tabindex="0">
+      <table>
+        <thead>
+          <tr><th scope="col"><span class="vh">Característica</span></th><th scope="col">1 · Bajo el agua</th><th scope="col">2 · Antes y después</th><th scope="col">3 · Del plano a tu casa</th><th scope="col">4 · Costa del Sol</th><th scope="col">5 · Tu primer chapuzón</th></tr>
+        </thead>
+        <tbody>
+          <tr><th scope="row">Sensación</th><td>Inmersiva</td><td>Editorial, fotográfica</td><td>Técnica, precisa</td><td>Luminosa, práctica</td><td>Cercana, para jugar</td></tr>
+          <tr><th scope="row">Lo que más llama la atención</th><td>Agua en 3D en la portada</td><td>Comparador a pantalla completa</td><td>Maqueta 3D de plano a casa</td><td>Mapa de tus zonas</td><td>Configurador 3D de piscina</td></tr>
+          <tr><th scope="row">Gráficos animados en tiempo real</th><td class="si">Sí, el agua</td><td class="no">No</td><td class="si">Sí, la casa en 3D</td><td class="no">No</td><td class="si">Sí, la piscina en 3D</td></tr>
+          <tr><th scope="row">Simulador de presupuesto</th><td class="no">No</td><td class="no">No</td><td class="si">Sí</td><td class="no">No</td><td class="si">Sí</td></tr>
+          <tr><th scope="row">Mapa interactivo de zonas</th><td class="no">No</td><td class="no">No</td><td class="no">No</td><td class="si">Sí</td><td class="no">No</td></tr>
+          <tr><th scope="row">Versión en inglés</th><td class="no">No</td><td class="no">No</td><td class="no">No</td><td class="si">Sí</td><td class="no">No</td></tr>
+          <tr><th scope="row">Obra contada paso a paso</th><td class="no">No</td><td class="si">Sí</td><td class="si">Sí, en calendario</td><td class="no">No</td><td class="si">Sí, en 3D</td></tr>
+          <tr><th scope="row">Peso en el móvil</th><td>Medio</td><td>Ligero</td><td>Alto</td><td>Ligero</td><td>Alto</td></tr>
+        </tbody>
+      </table>
+    </div>
+  </section>
+
+  <section class="sec" aria-labelledby="t-pend">
+    <h2 id="t-pend">Lo que necesitamos de ti</h2>
+    <p>Para pasar de propuesta a web publicada.</p>
+    <ul class="pend">
+      <li><strong>El logo original</strong><span>El archivo que nos ibas a mandar (mejor en SVG o PDF). En las propuestas hay una versión provisional.</span></li>
+      <li><strong>Tus fotos y vídeos</strong><span>Obras terminadas, piscinas, y tú y el equipo con la ropa de la empresa. Para el antes y después, haz las dos fotos desde el mismo sitio y a la misma altura.</span></li>
+      <li><strong>Los colores de tu tarjeta</strong><span>Una foto de la tarjeta basta para afinar los tonos.</span></li>
+      <li><strong>Precios orientativos</strong><span>Los rangos de las propuestas son provisionales. Revísalos o danos los tuyos antes de publicar.</span></li>
+      <li><strong>Plazo del presupuesto</strong><span>En el cuestionario pusiste "24 o 48 horas" y también "en 4 días". Hemos usado 24–48 h: dinos cuál es el real.</span></li>
+      <li><strong>¿Web también en inglés?</strong><span>Marcaste solo español, pero quieres clientes extranjeros. La propuesta 4 trae una versión en inglés que se puede activar o quitar.</span></li>
+      <li><strong>Plan de mantenimiento de piscinas</strong><span>Aparece como "próximamente". Si lo lanzas, lo convertimos en una sección con precio.</span></li>
+      <li><strong>Opiniones de clientes</strong><span>Reseñas de Google o vídeos cortos de clientes. No hemos puesto ninguna inventada.</span></li>
+      <li><strong>Datos legales</strong><span>Nombre fiscal y NIF para el aviso legal y la política de privacidad.</span></li>
+      <li><strong>Dominio y correo</strong><span>Por ejemplo aquareforma.es y un correo tipo info@aquareforma.es, que da más confianza que una cuenta de Hotmail.</span></li>
+    </ul>
+  </section>
+
+  <section class="sec" aria-labelledby="t-sig">
+    <h2 id="t-sig">Cómo seguimos</h2>
+    <ol class="pasos">
+      <li>Eliges una propuesta, o nos dices qué partes te gustan de cada una.</li>
+      <li>Nos mandas logo, fotos y lo que falta de la lista de arriba.</li>
+      <li>Ajustamos textos, precios y fotos, y preparamos las páginas legales.</li>
+      <li>Publicamos en tu dominio y la damos de alta en Google para tu zona.</li>
+    </ol>
+  </section>
+</main>
+
+<footer>
+  Propuestas de diseño web para Aquareforma. Imágenes de ejemplo de Unsplash. Documento interno, no indexado en buscadores.
+</footer>
+
+</body>
+</html>
