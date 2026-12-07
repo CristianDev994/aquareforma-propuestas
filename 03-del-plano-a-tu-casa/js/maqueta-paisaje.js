@@ -612,17 +612,42 @@ function materialCorteza(T, comun, { frente = false, color = '#d6d0c6' } = {}) {
 
 /** Núcleo de copa (y de la buganvilla): al interior apenas le llega sol directo (lo tapan las hojas de fuera),
     así se lee como follaje en sombra y no como una bola; con AQF_FRENTE crece con el frente del mundo. */
-function materialNucleo(color, uRev, frente = false) {
-  const m = new THREE.MeshStandardMaterial({ color, roughness: 0.95, metalness: 0, vertexColors: true });
+function materialNucleo(color, uRev, frente = false, hojas = null) {
+  // Con hojas (la textura de las tarjetas del olivo), el núcleo deja de ser una bola lisa: se le proyecta el
+  // racimo de hojas en tres planos (dos muestras giradas por plano, la más opaca) y se recorta por el alfa,
+  // así se ve como follaje espeso con huecos por los que asoma la cara de atrás.
+  const m = new THREE.MeshStandardMaterial({ color, roughness: 0.95, metalness: 0, vertexColors: true, side: hojas ? THREE.DoubleSide : THREE.FrontSide });
   if (frente) m.defines.AQF_FRENTE = '';
+  if (hojas) m.defines.AQF_HOJAS = '';
   m.onBeforeCompile = (sh) => {
-    Object.assign(sh.uniforms, { uRev });
-    sh.vertexShader = 'uniform float uRev;\n' + GLSL_SD + sh.vertexShader.replace('#include <begin_vertex>', `#include <begin_vertex>
+    Object.assign(sh.uniforms, { uRev }, hojas ? { uHojas: hojas } : {});
+    sh.vertexShader = 'uniform float uRev;\nvarying vec3 vAqfO, vAqfON;\n' + GLSL_SD + sh.vertexShader.replace('#include <begin_vertex>', `#include <begin_vertex>
+  vAqfO = position / 0.55; vAqfON = normal;
   #ifdef AQF_FRENTE
   { float aqfK = clamp((uRev - aqfSdP(instanceMatrix[3].xz)) / 6.0, 0.0, 1.0); transformed *= 1.0 - (1.0 - aqfK) * (1.0 - aqfK) * (1.0 - aqfK); }
   #endif`);
-    sh.fragmentShader = sh.fragmentShader.replace('#include <lights_fragment_end>', `#include <lights_fragment_end>
-  reflectedLight.directDiffuse *= 0.22; reflectedLight.directSpecular *= 0.0;`);
+    sh.fragmentShader = `varying vec3 vAqfO, vAqfON;
+#ifdef AQF_HOJAS
+uniform sampler2D uHojas;
+vec4 aqfMuestra(vec2 u) {
+  vec2 v = mat2(0.8, -0.6, 0.6, 0.8) * u * 1.31 + 0.37;
+  vec4 a = textureGrad(uHojas, fract(u), dFdx(u), dFdy(u)), b = textureGrad(uHojas, fract(v), dFdx(v), dFdy(v));
+  return a.a >= b.a ? a : b;
+}
+#endif
+` + sh.fragmentShader.replace('#include <map_fragment>', `#include <map_fragment>
+  #ifdef AQF_HOJAS
+  { vec3 aqfW = pow(abs(normalize(vAqfON)), vec3(3.0)); aqfW /= aqfW.x + aqfW.y + aqfW.z;
+    vec4 aqfT = aqfW.x * aqfMuestra(vAqfO.zy) + aqfW.y * aqfMuestra(vAqfO.xz) + aqfW.z * aqfMuestra(vAqfO.xy);
+    if (aqfT.a < 0.5) discard;
+    diffuseColor.rgb *= aqfT.rgb; }
+  #endif`).replace('#include <lights_fragment_end>', `#include <lights_fragment_end>
+  #ifdef AQF_HOJAS
+  reflectedLight.directDiffuse *= 0.42;
+  #else
+  reflectedLight.directDiffuse *= 0.22;
+  #endif
+  reflectedLight.directSpecular *= 0.0;`);
   };
   m.customProgramCacheKey = () => 'aqfNucleo';
   return m;
@@ -721,8 +746,9 @@ export function crearPaisaje({ U, uRev, nivel, movil, conPost, arboles, renderer
   };
   mats.piedra = conFrente(new THREE.MeshStandardMaterial({ color: '#c4bbad', roughness: 0.9, metalness: 0 }), 'aqfPiedra');
   // núcleo de copa del olivo: verde gris en sombra (más claro arriba, por el color de vértice)
-  mats.copa = materialNucleo('#56634a', uRev);
-  mats.copaFuera = materialNucleo('#5f6b52', uRev, true);
+  const uHojasN = { value: TX.olivo };
+  mats.copa = materialNucleo('#b8bdaf', uRev, false, uHojasN);
+  mats.copaFuera = materialNucleo('#bcc1b3', uRev, true, uHojasN);
 
   /* Árboles de la parcela (los de TREES, en su orden): uno distinto cada uno */
   const grupos = arboles.map(([x, z, r, tipo], i) => {
@@ -867,7 +893,7 @@ export function crearPaisaje({ U, uRev, nivel, movil, conPost, arboles, renderer
     const pon = (ranuraTx, cv) => { const t = texturaFollaje(cv, aniso); renderer.initTexture(t); return t; };
     const nuevas = { olivo: pon(TX.olivo, lienzoOlivo(aOl)), cipres: pon(TX.cipres, lienzoCipres(aCi)), bug: pon(TX.bug, lienzoBuganvilla(aBu)),
       lavanda: pon(TX.lavanda, lienzoLavanda()), matas: pon(TX.matas, lienzoMatas(aBr)) };
-    mats.olivo.map = mats.olivar.map = nuevas.olivo; mats.cipres.map = nuevas.cipres; mats.bug.map = nuevas.bug;
+    mats.olivo.map = mats.olivar.map = uHojasN.value = nuevas.olivo; mats.cipres.map = nuevas.cipres; mats.bug.map = nuevas.bug;
     mats.lavanda.map = nuevas.lavanda; mats.matas.map = nuevas.matas;
     const carga = new THREE.TextureLoader();
     const tex = (ruta, srgb) => new Promise((ok) => carga.load(N.rutaRecurso(ruta), (t) => {

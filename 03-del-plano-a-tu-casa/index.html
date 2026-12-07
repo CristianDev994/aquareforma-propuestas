@@ -151,7 +151,7 @@
   <div class="stage__sticky">
     <div class="stage__bg" aria-hidden="true"></div>
 
-    <!-- Alternativa sin WebGL: alzado dibujado + foto de ejemplo para "Terminado" -->
+    <!-- Alternativa sin WebGL: alzado dibujado + imagen de la maqueta terminada (ilustrativa) para "Terminado" -->
     <figure class="stage__fallback" aria-hidden="true">
       <svg class="alzado" viewBox="0 0 1100 520" focusable="false">
         <g class="alz-fino">
@@ -195,10 +195,15 @@
           <text x="82" y="455">Alzado sur, sección por la piscina</text>
         </g>
       </svg>
-      <!-- FOTO DE EJEMPLO: sustituir por una obra terminada de Aquareforma -->
-      <!-- Solo se descarga si no hay WebGL (la carga el script de la maqueta) -->
-      <img class="stage__photo" src="data:image/gif;base64,R0lGODlhAQABAAAAACH5BAEKAAEALAAAAAABAAEAAAICTAEAOw==" data-src="https://images.unsplash.com/photo-1600596542815-ffad4c1539a9?w=1600&q=80&auto=format&fit=crop" data-srcset="https://images.unsplash.com/photo-1600596542815-ffad4c1539a9?w=800&q=80&auto=format&fit=crop 800w, https://images.unsplash.com/photo-1600596542815-ffad4c1539a9?w=1600&q=80&auto=format&fit=crop 1600w" sizes="100vw" width="1600" height="1061" alt="" loading="lazy" decoding="async">
-      <span class="tag-ejemplo stage__tag">Foto de ejemplo</span>
+      <!-- Imagen de la maqueta 3D terminada (render del propio motor, ilustrativo: no es una obra de Aquareforma).
+           Solo se descarga si no hay WebGL: el script de la maqueta pasa data-srcset/data-src a srcset/src. -->
+      <picture>
+        <source media="(max-aspect-ratio: 3/4)" type="image/webp" data-srcset="img/respaldo-movil.webp 780w" sizes="100vw">
+        <source media="(max-aspect-ratio: 3/4)" data-srcset="img/respaldo-movil.jpg 780w" sizes="100vw">
+        <source type="image/webp" data-srcset="img/respaldo-800.webp 800w, img/respaldo-1600.webp 1600w" sizes="100vw">
+        <img class="stage__photo" src="data:image/gif;base64,R0lGODlhAQABAAAAACH5BAEKAAEALAAAAAABAAEAAAICTAEAOw==" data-src="img/respaldo-1600.jpg" data-srcset="img/respaldo-800.jpg 800w, img/respaldo-1600.jpg 1600w" sizes="100vw" width="1600" height="900" alt="" loading="lazy" decoding="async">
+      </picture>
+      <span class="tag-ejemplo stage__tag">Maqueta ilustrativa</span>
     </figure>
 
     <canvas class="stage__canvas" id="maqueta" role="img" aria-label="Maqueta 3D ilustrativa: casa mediterránea de dos plantas con porche, terraza, escalera exterior, jardín y piscina de 8 por 4 metros. Al bajar pasa del plano a la obra terminada."></canvas>

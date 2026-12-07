@@ -175,7 +175,7 @@ function ranuras(r = 200, g = r, b = r) {
    datos: { clip, pisc: { PX0, PX1, PZ0, PZ1, D0, D1 }, salas: [{ min, max }], muebles: [{ min, max, color }],
             vanos: [{ eje, c, a0, a1, y0, y1 }], solado: { x0, z0 }, hilada } */
 export function crearMateriales(datos) {
-  const { clip, pisc } = datos;
+  const { clip, pisc, pelo = 0 } = datos;
   const ruido = N.glsl('fbm', 'ruidoValor');
   const RUIDO_OK = '\n' + ruido + '\n';
   // Uniformes compartidos: luz (los pone maqueta.js cuando llega el HDR) y avance de cada trabajo (la línea
@@ -378,8 +378,16 @@ export function crearMateriales(datos) {
 
   /* Césped artificial (Grass005 regradado): dos escalas mezcladas con ruido para que no se vea la
      repetición, color más uniforme que el natural. Antes, tierra (brown_mud_dry). Cada tira (caja) se
-     desenrolla a lo largo de su lado largo; aOrden escalona las tiras. */
+     desenrolla a lo largo de su lado largo; aOrden escalona las tiras.
+     De cerca (escritorio, nivel 2 o más), el pelo: el rayo de vista baja por la capa de fibras (2,6 cm) en
+     «pelo» pasos y se queda con la primera fibra que toca. Cada celda de 8 mm es una fibra con su altura,
+     su caída y su tono (hash lowbias32 del núcleo); se afina hacia la punta. Abajo, el fieltro pardo del
+     césped artificial y la sombra entre fibras; la normal sale del lado de la fibra que se ve. Es un
+     relieve por paralaje en un solo pase (idea de Kaneko et al. 2001 y Tatarchuk 2006, aplicada a un
+     volumen de fibras); código propio. Solo donde cada fibra ocupa 2 o 3 píxeles o más (si no, la rejilla
+     de celdas hace moaré): de lejos se queda la textura. */
   mats.cesped = std({ color: '#ffffff', roughness: 0.95 });
+  if (pelo) mats.cesped.defines = Object.assign(mats.cesped.defines || {}, { AQF_PELO: pelo });
   mats.cesped.onBeforeCompile = (sh) => {
     Object.assign(sh.uniforms, { uTCol: T.cesped.col, uTNor: T.cesped.nor, uTTie: T.tierra.col, uCesped: U.uCesped });
     conMundo(sh, { caja: true });
@@ -396,8 +404,41 @@ export function crearMateriales(datos) {
   float aqfS = aqfDm.x >= aqfDm.z ? (vAqfP.x - vAqfMin.x) / aqfDm.x : (vAqfP.z - vAqfMin.z) / aqfDm.z;
   float aqfK = clamp(uCesped * 1.5 - vAqfOrd * 0.5, 0.0, 1.0);
   float aqfC = 1.0 - smoothstep(aqfK - 0.002, aqfK + 0.002, aqfS);
+  vec3 aqfNP = vec3(0.0, 1.0, 0.0); float aqfKP = 0.0;
+  #ifdef AQF_PELO
+  float aqfPx = length(fwidth(vAqfP.xz)) / 0.008;   // celdas por píxel: el pelo solo donde la fibra ocupa 2-3 px o más (sin moaré)
+  if (aqfN.y > 0.9 && aqfC > 0.5) {
+    aqfKP = 1.0 - smoothstep(0.3, 0.5, aqfPx);
+    if (aqfKP > 0.0) {
+      vec3 aqfV = normalize(vAqfP - cameraPosition);
+      vec2 aqfPaso = aqfV.xz / max(-aqfV.y, 0.25) * (0.026 / float(AQF_PELO)) / 0.008;   // en celdas de 8 mm
+      vec2 aqfQ0 = vAqfP.xz / 0.008;
+      float aqfH = -1.0; uint aqfHc = 0u; vec2 aqfF = vec2(0.0);
+      for (int i = 0; i < AQF_PELO; i++) {
+        float h = 1.0 - (float(i) + 0.5) / float(AQF_PELO);
+        vec2 q = aqfQ0 + aqfPaso * (float(i) + 0.5);
+        uint c = aqfHash(uvec2(ivec2(floor(q))));
+        float alt = 0.55 + 0.45 * aqfU01(c);
+        vec2 caida = vec2(aqfU01(aqfHash(c ^ 0x68e31da4u)), aqfU01(aqfHash(c ^ 0xb5297a4du))) - 0.5;
+        vec2 f = fract(q) - 0.5 - caida * (0.5 + 0.3 * h * h);   // pie desplazado en la celda (sin rejilla a la vista) y caída
+        float r = 0.4 * (1.0 - 0.8 * h / alt);
+        if (h < alt && dot(f, f) < r * r) { aqfH = h; aqfHc = c; aqfF = f / r; break; }
+      }
+      vec3 aqfFieltro = vec3(0.16, 0.13, 0.07);
+      vec3 aqfPC;
+      if (aqfH < 0.0) aqfPC = mix(aqfG * 0.3, aqfFieltro, 0.5);
+      else {
+        float t = aqfU01(aqfHash(aqfHc ^ 0x2c1b3c6du));
+        vec3 aqfFib = aqfG * mix(vec3(0.9, 1.0, 0.82), vec3(1.12, 1.04, 0.86), t);   // dos verdes de fibra
+        aqfPC = mix(aqfFieltro, aqfFib, smoothstep(0.08, 0.3, aqfH)) * mix(0.5, 1.34, aqfH);
+        aqfNP = normalize(vec3(aqfF.x, 0.75, aqfF.y));
+      }
+      aqfG = mix(aqfG, aqfPC, aqfKP);
+    }
+  }
+  #endif
   diffuseColor.rgb = mix(aqfTi, aqfG * 1.12, aqfC);`);
-    DESPUES(sh, '#include <normal_fragment_maps>', '  normal = normalize((viewMatrix * vec4(conRelieve(texture(uTNor, aqfUv / 1.1).xyz, aqfT, aqfB, aqfN, 0.6 * aqfC), 0.0)).xyz);');
+    DESPUES(sh, '#include <normal_fragment_maps>', `  normal = normalize((viewMatrix * vec4(normalize(mix(conRelieve(texture(uTNor, aqfUv / 1.1).xyz, aqfT, aqfB, aqfN, 0.6 * aqfC), aqfNP, aqfKP)), 0.0)).xyz);`);
   };
 
   /* Aluminio lacado antracita (dieléctrico con algo de metal: brillo de carpintería). Cada perfil se coloca

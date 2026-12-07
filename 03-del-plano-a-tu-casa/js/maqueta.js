@@ -55,6 +55,7 @@
     const fin = () => { if (!avisado) { avisado = true; avisar({ respaldo: true, motivo: motivo }); } };
     const img = stage.querySelector('.stage__photo[data-src]');
     if (img) {
+      for (const src of stage.querySelectorAll('.stage__fallback source[data-srcset]')) { src.srcset = src.dataset.srcset; src.removeAttribute('data-srcset'); }
       img.addEventListener('load', fin, { once: true });
       img.addEventListener('error', fin, { once: true });
       img.srcset = img.dataset.srcset; img.src = img.dataset.src; img.removeAttribute('data-src');
@@ -367,7 +368,8 @@
       clip, clipPisc, clipEstr, clipMuro, hilada: HILADA, pisc: { PX0, PX1, PZ0, PZ1, D0, D1 }, muebles: MUEBLES, vanos: VANOS,
       salas: [{ min: [-9 + T, 0.12, -7 + T], max: [3 - T, H1, 0.5 - T] }, { min: [-9 + T, L1, -7 + T], max: [-2 - T, L2, -1.2 - T] }],
       sombras: [{ min: [-9, H1, 0.5], max: [-2.5, L1, 3.0] }],   // el porche: tapa el sol a las ventanas de abajo
-      solado: { x0: CX0, z0: CZ0 }
+      solado: { x0: CX0, z0: CZ0 },
+      pelo: movil ? 0 : nivel >= 3 ? 10 : nivel >= 2 ? 6 : 0    // pasos del pelo del césped (0: sin pelo)
     });
     M.encimera = M.perfil;
     const stdC = (o) => new THREE.MeshStandardMaterial(Object.assign({ roughness: 0.85, metalness: 0, clippingPlanes: [clipMuro, clip], clipShadows: true }, o));
