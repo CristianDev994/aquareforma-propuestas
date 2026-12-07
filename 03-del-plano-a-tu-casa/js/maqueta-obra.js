@@ -19,6 +19,7 @@
 
    Todo el código es propio; texturas CC0 de assets/3d (ver CREDITOS.md). */
 import * as THREE from 'three';
+import { mergeGeometries } from 'three/addons/utils/BufferGeometryUtils.js';
 import { conMundo, DESPUES, VERTICE, GLSL_MARCO } from './maqueta-materiales.js';
 
 const V3 = THREE.Vector3;
@@ -409,6 +410,37 @@ export function crearObra(d) {
   plataformas.forEach((p, i) => andamioPlat.setMatrixAt(i, p.m));
   for (const im of [andamioTubos, andamioPlat]) { im.castShadow = true; im.receiveShadow = true; im.visible = false; grupo.add(im); ocultos.push(im); }
 
+  /* ───────── Acopio en el forjado: palés de ladrillo para la planta de arriba ─────────
+     Europalé (1,2 × 0,8 × 0,144 m: tablas, tacos y patines) con su pila de ladrillo cerámico. Bajan con la
+     grúa al final de la estructura, la pila se gasta hilada a hilada mientras suben los muros de arriba y los
+     palés vacíos se van al acabar los cerramientos. El ladrillo lleva la textura en coordenadas del palé (no
+     del mundo), para que no resbale mientras baja. */
+  const pales = d.pales || [];
+  const PALE_H = 0.144, LAD_HIL = 1.1 / 18, LAD_N = 14;   // hiladas de la pila (las del muro: 18 en 1,10 m)
+  const geoPale = (() => {
+    const b = (sx, sy, sz, x, y, z) => new THREE.BoxGeometry(sx, sy, sz).translate(x, y + sy / 2, z).toNonIndexed();
+    const P = [];
+    for (const z of [-0.35, 0, 0.35]) P.push(b(1.2, 0.022, 0.1, 0, 0, z));                          // patines
+    for (const x of [-0.5275, 0, 0.5275]) for (const z of [-0.35, 0, 0.35]) P.push(b(0.145, 0.078, 0.1, x, 0.022, z));   // tacos
+    for (const x of [-0.5275, 0, 0.5275]) P.push(b(0.145, 0.022, 0.8, x, 0.1, 0));                  // travesaños
+    for (const z of [-0.3275, -0.165, 0, 0.165, 0.3275]) P.push(b(1.2, 0.022, z === 0 || Math.abs(z) > 0.3 ? 0.145 : 0.1, 0, 0.122, z));   // tablas
+    return mergeGeometries(P);
+  })();
+  const palesIM = new THREE.InstancedMesh(geoPale, madera([clip], 1.3), Math.max(1, pales.length));
+  const matLad = std({ color: '#ffffff', roughness: 0.92 });
+  matLad.onBeforeCompile = (sh) => {
+    Object.assign(sh.uniforms, { uLCol: T.ladrillo.col, uLNor: T.ladrillo.nor });
+    conMundo(sh);
+    sh.vertexShader = 'varying vec3 vAqfL;\n' + sh.vertexShader;
+    VERTICE(sh, '  #ifdef USE_INSTANCING\n  vAqfL = mat3(instanceMatrix) * transformed;\n  #else\n  vAqfL = transformed;\n  #endif');
+    sh.fragmentShader = 'uniform sampler2D uLCol, uLNor;\nvarying vec3 vAqfL;\n' + GLSL_MARCO + sh.fragmentShader;
+    DESPUES(sh, '#include <map_fragment>', `vec3 aqfN = normalize(vAqfN); vec2 aqfUv; vec3 aqfT, aqfB; marcoEje(vAqfL / 1.1, aqfN, aqfUv, aqfT, aqfB);
+  diffuseColor.rgb *= texture(uLCol, aqfUv).rgb * vec3(1.06, 0.97, 0.9);`);
+    DESPUES(sh, '#include <normal_fragment_maps>', '  normal = normalize((viewMatrix * vec4(conRelieve(texture(uLNor, aqfUv).xyz, aqfT, aqfB, aqfN, 1.0), 0.0)).xyz);');
+  };
+  const pilas = new THREE.InstancedMesh(new THREE.BoxGeometry(1.16, 1, 0.78).translate(0, 0.5, 0), matLad, Math.max(1, pales.length));
+  for (const im of [palesIM, pilas]) { im.castShadow = true; im.receiveShadow = true; im.visible = false; grupo.add(im); ocultos.push(im); }
+
   /* ───────── Rollos de césped ───────── */
   const rollos = [];
   const matRollo = std({ color: '#ffffff', roughness: 0.95 });
@@ -559,6 +591,22 @@ export function crearObra(d) {
     // Andamios: suben con los muros y se desmontan de arriba abajo
     const onA = v.andamio > 0.001;
     vis(andamioTubos, onA); vis(andamioPlat, onA);
+    // Acopio: los palés bajan con la grúa, cada pila se gasta hilada a hilada con los muros de arriba y los
+    // palés vacíos vuelven a subir
+    const onP = (v.pales || 0) > 0.001 && pales.length > 0;
+    vis(pilas, onP);
+    if (vis(palesIM, onP)) {
+      const e = 1 - v.pales, sube = 2.6 * e * e;
+      pales.forEach((p, i) => {
+        _q.setFromAxisAngle(_y, p.giro || 0);
+        palesIM.setMatrixAt(i, _m.compose(_p.set(p.x, p.y + sube, p.z), _q, _s.set(1, 1, 1)));
+        const k = sat((niveles.muro - p.gasta[0]) / (p.gasta[1] - p.gasta[0]));
+        const hil = Math.ceil(LAD_N * (1 - k) - 1e-6);
+        pilas.setMatrixAt(i, hil > 0 ? _m.compose(_p.set(p.x, p.y + sube + PALE_H, p.z), _q, _s.set(1, hil * LAD_HIL, 1)) : cero);
+      });
+      palesIM.instanceMatrix.needsUpdate = true; pilas.instanceMatrix.needsUpdate = true;
+      cambio = true;
+    }
     // Rollos de césped
     for (const r of rollos) {
       const { s, i, n, largoX, ancho } = r.userData;
