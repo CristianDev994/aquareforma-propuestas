@@ -8,6 +8,7 @@ import * as THREE from 'three';
 import { C, GLSL_COMUN, GLSL_GRESITE, GLSL_PERFIL, aleatorio, variarSuelo } from './base.js';
 import { crearMatAgua } from './optica.js';
 import { RELLENO, crearPBR, inyectarPlanar } from './pbr.js';
+import { crearCesped } from './cesped.js';
 
 export function crearMateriales(S) {
   const { U, doc, renderer } = S;
@@ -23,15 +24,6 @@ export function crearMateriales(S) {
     if (repetir) { t.wrapS = t.wrapT = THREE.RepeatWrapping; }
     return t;
   }
-  var r0 = aleatorio(11);
-  var texCesped = lienzoTex(256, function (x, s) {
-    x.fillStyle = '#d6dccb'; x.fillRect(0, 0, s, s);
-    for (var i = 0; i < 5200; i++) {
-      var v = 175 + Math.floor(r0() * 80);
-      x.fillStyle = 'rgba(' + (v - 22) + ',' + v + ',' + (v - 40) + ',' + (0.18 + r0() * 0.3) + ')';
-      x.fillRect(r0() * s, r0() * s, 1 + r0() * 1.6, 2 + r0() * 3);
-    }
-  }, true);
   var texLosas = lienzoTex(512, function (x, s) {
     x.fillStyle = '#c9c3b8'; x.fillRect(0, 0, s, s);
     var r = aleatorio(5);
@@ -105,7 +97,7 @@ export function crearMateriales(S) {
   /* ------------------------------------------------------------ materiales */
   var std = function (o) { return new THREE.MeshStandardMaterial(o); };
   var mat = {
-    cesped: std({ color: '#9DB977', map: texCesped, roughness: 1 }),
+    cesped: std({ color: '#FFFFFF', roughness: 0.92 }),   // lo pinta cesped.js
     ladera: std({ color: '#9EA874', roughness: 1 }),
     suelo: std({ color: '#F2EEE4', map: texLosas, roughness: 0.92 }),
     coronacion: std({ color: '#EFE8DA', map: texLosas, roughness: 0.85 }),
@@ -152,35 +144,14 @@ export function crearMateriales(S) {
         ' diffuseColor.rgb *= 0.935 + 0.09 * c - 0.06 * (1.0 - smoothstep(-2.9, -1.2, vMundoR.y)); }');
   };
   mat.revoco.customProgramCacheKey = function () { return 'aqf-revoco'; };
-  variarSuelo(mat.cesped, true, 1);
   variarSuelo(mat.ladera, false, 0.05);
-  /* Pasos de piedra encajados en el césped: sombra de contacto (oclusión) alrededor de cada piedra.
-     jardin.js pone su sitio: centro, giro y radios de la elipse que pisa cada una. */
+  /* Pasos de piedra encajados en el césped: sombra de contacto (oclusión) alrededor de cada piedra
+     (cesped.js). jardin.js pone su sitio: centro, giro y radios de la elipse que pisa cada una. */
   const N_PASOS = 13;
   const uPasos = S.uPasos = {
     uPasosA: { value: Array.from({ length: N_PASOS }, () => new THREE.Vector4(0, -999, 1, 0)) },
     uPasosB: { value: Array.from({ length: N_PASOS }, () => new THREE.Vector2(0.3, 0.3)) }
   };
-  (function () {
-    const previo = mat.cesped.onBeforeCompile, clavePrevia = mat.cesped.customProgramCacheKey;
-    mat.cesped.onBeforeCompile = function (sh, r) {
-      previo.call(this, sh, r);
-      Object.assign(sh.uniforms, uPasos);
-      sh.fragmentShader = sh.fragmentShader
-        .replace('#include <common>', '#include <common>\nuniform vec4 uPasosA[' + N_PASOS + ']; uniform vec2 uPasosB[' + N_PASOS + '];')
-        .replace('#include <map_fragment>', ['#include <map_fragment>',
-          '{ float aoP = 1.0;',
-          '  for (int i = 0; i < ' + N_PASOS + '; i++) {',
-          '    vec4 a = uPasosA[i]; vec2 d = vMundoS.xz - a.xy;',
-          '    if (dot(d, d) > 0.64) continue;',
-          '    vec2 l = vec2(dot(d, vec2(a.z, -a.w)), dot(d, vec2(a.w, a.z))) / uPasosB[i];',
-          '    float dm = (length(l) - 1.0) * min(uPasosB[i].x, uPasosB[i].y);',
-          '    aoP *= mix(0.7, 1.0, smoothstep(-0.01, 0.08, dm));',
-          '  }',
-          '  diffuseColor.rgb *= aoP; }'].join('\n'));
-    };
-    mat.cesped.customProgramCacheKey = function () { return clavePrevia.call(this) + '|pasos'; };
-  })();
   /* Ferralla: barras de acero corrugado con óxido (textura CC0 por pbr.js) que desaparecen bajo la gunita
      a medida que se proyecta: la misma frontera (uHorm, uSpan y el mismo ruido) con la que el vaso pinta
      el hormigón. También en su sombra (customDepthMaterial). */
@@ -224,17 +195,14 @@ export function crearMateriales(S) {
     tierra: inyectarPlanar(mat.tierra, { clave: 'tierra', tam: 1.3, rug: [0.85, 1.0], normal: 1.2 }),
     lona: inyectarPlanar(mat.vertices, { clave: 'lona', tam: 0.4, rug: [0.72, 0.95], normal: 0.8 }),
     ferralla: inyectarPlanar(mat.ferralla, { clave: 'ferralla', tam: 0.5, contraste: 0.9, rug: [0.55, 1.0], normal: 0.6 }),
-    // césped: la textura CC0 pone la brizna de cerca; el tono a gran escala y las franjas de corte siguen
-    // siendo las de variarSuelo (rompen la repetición de lejos)
-    cesped: inyectarPlanar(mat.cesped, { clave: 'cesped', tam: 1.4, contraste: 1.15, rug: [0.9, 1.0], normal: 1.0 }),
     piedra: inyectarPlanar(mat.piedraCamino, { clave: 'piedra', tam: 0.9, contraste: 1.3, rug: [0.55, 0.95], normal: 1.2, porPieza: 1 })
   };
   S.conTexturas = !!window.AQF3D_RECURSOS;
   if (S.conTexturas) {
     mat.coronacion.map = null; mat.suelo.map = null; mat.madera.map = null; mat.tierra.map = null;
-    // el lienzo del césped oscurecía su color (media ≈ 0,6 en lineal): sin él, el mismo verde de antes
-    mat.cesped.map = null; mat.cesped.color.set('#7E9C57');
   }
+  /* Césped (cesped.js): después de inyectar la tierra, que clona para el borde irregular de la obra */
+  crearCesped(S, mat);
   /* Coronación y pavimento según el acabado elegido: piedra (travertino y caliza) o madera (tarima) */
   let juegoCoronacion = null;
   S.texturasCoronacion = function (madera) {
@@ -261,7 +229,9 @@ export function crearMateriales(S) {
       pbr.cargar('revoco-blanco', '512').then((m) => { pbr.asignar(pbrU.revoco, m); pbr.asignar(pbrU.revocoSombra, m); }),
       pbr.cargar('lona-tecnica', '512').then((m) => pbr.asignar(pbrU.lona, m)),
       pbr.cargar('madera-tecnica', '512').then((m) => pbr.asignar(pbrU.madera, m)),
-      pbr.cargar('cesped', '512').then((m) => pbr.asignar(pbrU.cesped, m)),
+      S.texturasCesped(),
+      S.texturasPalmera && S.texturasPalmera(),
+      S.texturasArboles && S.texturasArboles(),
       pbr.cargar('travertino', '512').then((m) => pbr.asignar(pbrU.piedra, m)),
       S.texturasCoronacion(S.coronacionMadera)
     ]);
@@ -279,7 +249,7 @@ export function crearMateriales(S) {
           uV.uTierraCol.value = t.map || RELLENO.col; uV.uTierraNor.value = t.normalMap || RELLENO.nor; uV.uTierraMedia.value = t.media;
           uV.uObraUsa.value = 1;
         }
-        pbr.asignar(pbrU.tierra, ti);
+        pbr.asignar(pbrU.tierra, ti); S.texturaTierraCesped(ti);
         S.despertar && S.despertar();
       }));
   };

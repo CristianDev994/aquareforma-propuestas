@@ -242,11 +242,17 @@ export function crearCamara(S) {
     camObj.pos.set(r.tx + Math.sin(r.az) * cosE * r.dist, r.ty + Math.sin(r.el) * r.dist, r.tz - Math.cos(r.az) * cosE * r.dist);
     camObj.fov = r.fov; camObj.sx = r.sx; camObj.sy = r.sy;
   }
+  /* Solo para QA (capturas de detalle): ?camara=px,py,pz,tx,ty,tz[,fov] fija la cámara */
+  var CAM_QA = (function () {
+    var v = (new URLSearchParams(location.search).get('camara') || '').split(',').map(Number);
+    return v.length >= 6 && v.every(Number.isFinite) ? v : null;
+  })();
   function actualizarCamara(dt, instantaneo) {
     var k = instantaneo ? 1 : 1 - Math.exp(-dt * 7);
     cam.pos.lerp(camObj.pos, k); cam.tgt.lerp(camObj.tgt, k);
     cam.fov = lerp(cam.fov, camObj.fov, k); cam.sx = lerp(cam.sx, camObj.sx, k); cam.sy = lerp(cam.sy, camObj.sy, k);
     if (cam.pos.y < (S.camMinY ?? 0.12)) cam.pos.y = S.camMinY ?? 0.12;
+    if (CAM_QA) { cam.pos.set(CAM_QA[0], CAM_QA[1], CAM_QA[2]); cam.tgt.set(CAM_QA[3], CAM_QA[4], CAM_QA[5]); cam.fov = CAM_QA[6] || 40; cam.sx = cam.sy = 0; }
     camera.position.copy(cam.pos);
     camera.fov = cam.fov;
     camera.lookAt(cam.tgt);

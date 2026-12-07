@@ -10,6 +10,9 @@ import { abollar, aleatorio, clamp, easeOutBack, lerp, profundidad, suave } from
 export function crearObra(S) {
   const { MAX_PIEZAS, Z_BORDE, actual, actualizarMarco, actualizarRect, actualizarVaso, agua, aguaCanal, bombaCalor, canal, caseta, cesped, colocarJardin, desborde, faroles, focos, grupoCascada, halo, listaPiezas, lucesJardin, luzPiscina, mat, matAgua, matCascada, matDesborde, matHalo, matVaso, mobiliario, muroCen, muroDer, muroIzq, palmera1, palmera2, parcheCesped, pavimento, peldanos, piezas, pretilDer, pretilIzq, scene, sombrilla, tierraObra, trazo, tumbona1, tumbona2, vaso } = S;
   Object.assign(S, { disponer });
+  // la tierra de la obra desborda el hueco del césped con un borde irregular (cesped.js)
+  tierraObra.material = mat.tierraSuelo;
+  S.uCesped.uZBorde.value = Z_BORDE;
   /* Obra: montón de tierra y ferralla */
   var monton = new THREE.Mesh(abollar(new THREE.SphereGeometry(1, 20, 12, 0, Math.PI * 2, 0, Math.PI / 2), 0.18, 77), mat.tierra);
   monton.castShadow = true; monton.receiveShadow = true; scene.add(monton);
@@ -77,7 +80,15 @@ export function crearObra(S) {
     parcheCesped.visible = fase < 1;
     if (fase < 1) actualizarRect(parcheCesped.geometry, obraRect, -0.015, 4);
     tierraObra.visible = fase >= 1 && fase < 6;
-    if (tierraObra.visible) actualizarMarco(tierraObra.geometry, huecoCesped, piscinaRect, -0.008, 3);
+    // césped (cesped.js): el pavimento para su canto y las matas; alrededor del hueco de la obra, hierba
+    // pisada y manchas de tierra que se van al rehacer el jardín; la tierra desborda el hueco hasta 0,55 m
+    var uC = S.uCesped;
+    uC.uPavT.value = fase >= 5 ? 1 : 0;
+    uC.uPav.value.set(pavRect[0], pavRect[1], pavRect[2], pavRect[3]);
+    uC.uHueco.value.set(huecoCesped[0], huecoCesped[1], huecoCesped[2], huecoCesped[3]);
+    uC.uHuecoT.value = fase >= 1 ? suave(0, 0.4, f(1)) * (1 - suave(0.2, 0.9, f(6))) : 0;
+    var borde = S.bordeTierra.value = 0.55 * suave(0, 0.3, f(1)) * (1 - cierre);
+    if (tierraObra.visible) actualizarMarco(tierraObra.geometry, [huecoCesped[0] - borde, huecoCesped[1] - borde, huecoCesped[2] + borde, Math.min(huecoCesped[3] + borde, Z_BORDE)], piscinaRect, -0.008, 3);
     pavimento.visible = fase >= 5;
     if (pavimento.visible) actualizarMarco(pavimento.geometry, pavRect, piscinaRect, 0, S.escalaSuelo);
     colocarJardin(pavFinal, obraRect, x1, fase);
