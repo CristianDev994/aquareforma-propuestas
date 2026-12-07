@@ -86,3 +86,11 @@ Pasadas por fotograma (además del pintado de la escena, unas 150 mallas, y la l
 ## Peticiones al coordinador
 
 - Ninguna por ahora.
+
+**Nota del coordinador (revisión de las capturas de la etapa 1):** el cielo, el mar y la luz ya se leen reales (el
+mar con el reflejo del HDR es lo mejor del cuadro). Lo que más delata «juego de bajo coste» ahora, por orden de cuánto
+se ve en portada y configurador: el césped verde liso (ocupa un tercio de la pantalla: brizna o textura CC0 con
+variación de tono, algo de rugosidad y transición a la tierra), las piedras del camino como discos blancos planos
+(piedra con textura, encajadas en el césped y con su sombra de contacto), el seto de lavanda hecho de esferas y
+las tumbonas de cajas. Hay recursos CC0 en el registro para casi todo (atlas de briznas y follaje, gazanias,
+macetas, mesa y sillas): úsalos en las etapas 2-4 antes de inventar geometría.
