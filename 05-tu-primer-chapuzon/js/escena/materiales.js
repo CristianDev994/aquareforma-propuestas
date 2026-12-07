@@ -104,7 +104,7 @@ export function crearMateriales(S) {
     tierra: std({ color: '#A37E57', map: texTierra, roughness: 1 }),
     revoco: std({ color: '#F5F3EE', roughness: 0.96 }),
     revocoSombra: std({ color: '#ECE9E2', roughness: 0.96 }),
-    cristal: std({ color: '#2B4A59', roughness: 0.12, metalness: 0.1, emissive: C('#FFD39A'), emissiveIntensity: 0 }),
+    cristal: std({ color: '#22343C', roughness: 0.05, metalness: 0.3, emissive: C('#FFD39A'), emissiveIntensity: 0 }),
     madera: std({ color: '#9C7556', map: texTarima, roughness: 0.82 }),
     tronco: std({ color: '#7E705E', roughness: 1, flatShading: true }),
     olivo: std({ color: '#8E9D6E', roughness: 0.95 }),

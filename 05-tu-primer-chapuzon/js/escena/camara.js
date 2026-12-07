@@ -267,7 +267,7 @@ export function crearCamara(S) {
     jardin: { az: 0, el: 0, dist: 1, ty: 0, tz: 0, agua: 0 },
     arriba: { az: 0.62, el: 0.92, dist: 1.05, ty: 0.3, tz: 0, agua: 0 },
     agua: { az: 1.92, el: -0.3, dist: 1, ty: 0, tz: 0, agua: 1 }, // dentro del vaso, mirando al solárium y al mar
-    mar: { az: 3.3, el: -0.2, dist: 1.0, ty: -0.45, tz: 1.0, agua: 0 } // desde el mar: se ve el desborde y la casa al fondo
+    mar: { az: 3.3, el: -0.19, dist: 1.0, ty: 0.9, tz: 1.0, agua: 0 } // desde el mar: el muro abajo, la piscina, el jardín y la casa al fondo
   };
   var DOS_PI = Math.PI * 2;
   doc.addEventListener('aqf:vista', function (e) {

@@ -3,7 +3,7 @@
    Terraza (muros y pretil), ladera hacia la costa con pinos, mar, sierras y casa encalada.
    ========================================================================== */
 import * as THREE from 'three';
-import { C, abollar, aleatorio, clamp, lerp, ruido2, suave } from './base.js';
+import { C, GLSL_COMUN, abollar, aleatorio, clamp, lerp, ruido2, suave } from './base.js';
 
 export function crearPaisaje(S) {
   const { Z_BORDE, mat, scene, std } = S;
@@ -58,6 +58,21 @@ export function crearPaisaje(S) {
   scene.add(mar);
   /* Sierras y cabos: siluetas de cresta con ruido; la niebla las aclara con la distancia */
   var matSierra = new THREE.MeshBasicMaterial({ vertexColors: true, fog: true, side: THREE.DoubleSide });
+  // relieve pintado: barrancos (vetas verticales), manchas de monte y crestas más claras; sin luz (están a
+  // kilómetros: la niebla y el tinte de la hora ya las aclaran)
+  matSierra.onBeforeCompile = function (sh) {
+    sh.vertexShader = sh.vertexShader
+      .replace('#include <common>', '#include <common>\nvarying vec3 vMundoQ;')
+      .replace('#include <begin_vertex>', '#include <begin_vertex>\nvMundoQ = (modelMatrix * vec4(transformed, 1.0)).xyz;');
+    sh.fragmentShader = sh.fragmentShader
+      .replace('#include <common>', '#include <common>\nvarying vec3 vMundoQ;\n' + GLSL_COMUN)
+      .replace('#include <color_fragment>', ['#include <color_fragment>',
+        '{ vec2 q = vMundoQ.xy;',
+        '  float barranco = ruido(vec2(q.x / 38.0, q.y / 210.0)) * 0.55 + ruido(vec2(q.x / 15.0, q.y / 90.0)) * 0.45;',
+        '  float monte = ruido(q / 60.0 + 3.7) * 0.6 + ruido(q / 22.0 + 1.1) * 0.4;',
+        '  diffuseColor.rgb *= (0.84 + 0.26 * barranco) * mix(1.0, 0.86, smoothstep(0.55, 0.8, monte)); }'].join('\n'));
+  };
+  matSierra.customProgramCacheKey = function () { return 'aqf-sierra'; };
   function crearSierra(x0, x1, z, base, alto, semilla, colCresta, colPie, perfil) {
     var r = aleatorio(semilla), N = 48, v = [], i;
     for (i = 0; i <= N + 1; i++) v.push(r());
@@ -81,33 +96,119 @@ export function crearPaisaje(S) {
   // la costa sigue hacia levante: un cabo largo que baja al mar
   crearSierra(700, 3900, 2500, -42, 340, 5, '#7F989A', '#A9C2C6', function (t) { return suave(0, 0.3, t) * (0.55 + 0.45 * t); });
   crearSierra(-3900, -1100, 2900, -42, 260, 8, '#86A0A3', '#AFC6CA', function (t) { return suave(1, 0.6, t) * (0.6 + 0.4 * (1 - t)); });
-  /* Tierra adentro (se ve desde el mar): campo y dos capas de sierra */
-  var campo = new THREE.Mesh(new THREE.PlaneGeometry(6000, 3000), mat.ladera);
-  campo.rotation.x = -Math.PI / 2; campo.position.set(0, -0.05, -1660);
+  /* Tierra adentro (se ve desde el mar): lomas que suben hacia las sierras con su mosaico de cultivos
+     (secano, olivares en marco de 7 m, tierra arada, regadío) y monte bajo en las laderas empinadas;
+     cortijos y casas encaladas sueltos. Antes, un plano verde liso hasta la sierra. */
+  function alturaCampo(x, z) {
+    var d = Math.max(0, -z - 170);
+    var n = ruido2(x / 520 + 3.1, z / 520) * 0.6 + ruido2(x / 210 + 7.7, z / 210 + 1.3) * 0.3 + ruido2(x / 90, z / 90 + 5) * 0.1;
+    return -0.05 + suave(0, 1500, d) * (20 + 170 * n) + suave(0, 400, d) * 5 * (ruido2(x / 60, z / 60) - 0.5);
+  }
+  var geoCampo = new THREE.PlaneGeometry(6000, 3000, 240, 120);
+  geoCampo.rotateX(-Math.PI / 2); geoCampo.translate(0, 0, -1660);
+  (function () {
+    var p = geoCampo.attributes.position;
+    for (var i = 0; i < p.count; i++) p.setY(i, alturaCampo(p.getX(i), p.getZ(i)));
+    geoCampo.computeVertexNormals();
+  })();
+  var matCampo = std({ color: '#FFFFFF', roughness: 1 });
+  matCampo.onBeforeCompile = function (sh) {
+    sh.vertexShader = sh.vertexShader
+      .replace('#include <common>', '#include <common>\nvarying vec3 vMundoK; varying vec3 vNorK;')
+      .replace('#include <begin_vertex>', '#include <begin_vertex>\nvMundoK = (modelMatrix * vec4(transformed, 1.0)).xyz; vNorK = normal;');
+    sh.fragmentShader = sh.fragmentShader
+      .replace('#include <common>', '#include <common>\nvarying vec3 vMundoK; varying vec3 vNorK;\n' + GLSL_COMUN)
+      .replace('#include <map_fragment>', ['#include <map_fragment>',
+        '{ vec2 pK = vMundoK.xz; float pxK = max(length(fwidth(pK)), 1e-3);',
+        '  vec2 qK = pK + 70.0 * vec2(ruido(pK / 420.0), ruido(pK / 420.0 + 7.3)) - 35.0;',
+        '  vec2 tamK = vec2(190.0, 130.0); ivec2 celda = ivec2(floor(qK / tamK)); float tipo = azarCelda(celda);',
+        '  vec3 SECANO = vec3(0.42, 0.36, 0.17), TIERRA = vec3(0.36, 0.25, 0.14), OLIVO = vec3(0.12, 0.15, 0.08), ARADO = vec3(0.3, 0.19, 0.1), VERDE = vec3(0.13, 0.19, 0.07), MONTE = vec3(0.09, 0.12, 0.06);',
+        '  vec3 cK;',
+        '  if (tipo < 0.3) cK = SECANO * (0.9 + 0.2 * azarCelda(celda + ivec2(7, 3)));',
+        '  else if (tipo < 0.64) {',
+        // olivar: copas en marco de 7 m; a lo lejos (copas de menos de 2 píxeles), su color medio
+        '    vec2 g = pK / 7.0, gi = floor(g), gf = fract(g) - 0.5 - (azar2(gi) - 0.5) * 0.3;',
+        '    float copa = 1.0 - smoothstep(0.2, 0.33, length(gf)), vis = 1.0 - smoothstep(1.2, 3.0, pxK / 7.0 * 6.0);',
+        '    cK = mix(mix(TIERRA, OLIVO, 0.32), mix(TIERRA, OLIVO, copa), vis);',
+        '  } else if (tipo < 0.8) cK = ARADO * (0.9 + 0.2 * azarCelda(celda + ivec2(1, 9)));',
+        '  else cK = VERDE;',
+        // monte bajo en las pendientes, más arriba y lejos; lindes algo más oscuras
+        '  float pend = 1.0 - normalize(vNorK).y;',
+        '  cK = mix(cK, MONTE, clamp(smoothstep(0.08, 0.22, pend) + smoothstep(1400.0, 2600.0, -pK.y) * 0.5, 0.0, 0.85));',
+        '  vec2 fq = fract(qK / tamK); float borde = min(min(fq.x, 1.0 - fq.x) * tamK.x, min(fq.y, 1.0 - fq.y) * tamK.y);',
+        '  cK *= mix(0.78, 1.0, smoothstep(0.0, 3.0 + pxK, borde));',
+        '  cK *= 0.88 + 0.24 * ruido(pK / 33.0);',
+        // junto a la finca, el prado seco del jardín (sin costura con el césped)
+        '  cK = mix(cK, vec3(0.2, 0.19, 0.075), 1.0 - smoothstep(-260.0, -190.0, pK.y));',
+        '  diffuseColor.rgb = cK; }'].join('\n'));
+  };
+  matCampo.customProgramCacheKey = function () { return 'aqf-campo'; };
+  var campo = new THREE.Mesh(geoCampo, matCampo);
+  campo.receiveShadow = false; campo.frustumCulled = false;
   scene.add(campo);
+  /* Casas encaladas y cortijos sueltos por las lomas (instancias: paredes y tejados de teja) */
+  (function () {
+    var N = 70, r = aleatorio(97);
+    var cuerpo = new THREE.BoxGeometry(1, 1, 1).translate(0, 0.5, 0);
+    var tejado = new THREE.ConeGeometry(0.74, 0.38, 4, 1).rotateY(Math.PI / 4).translate(0, 1.19, 0);
+    var mP = new THREE.InstancedMesh(cuerpo, std({ color: '#EDE8DF', roughness: 0.9 }), N);
+    var mT = new THREE.InstancedMesh(tejado, std({ color: '#A85E45', roughness: 0.85 }), N);
+    var m = new THREE.Matrix4(), q = new THREE.Quaternion(), sc = new THREE.Vector3(), pp = new THREE.Vector3(), ey = new THREE.Vector3(0, 1, 0);
+    var n = 0;
+    for (var i = 0; i < 400 && n < N; i++) {
+      var x = (r() - 0.5) * 3200, z = -230 - Math.pow(r(), 1.4) * 1500;
+      if (Math.abs(x) < 160 && z > -330) continue;
+      var y = alturaCampo(x, z), w = 8 + r() * 7, d = 7 + r() * 5, h = r() < 0.4 ? 6 : 3.6;
+      q.setFromAxisAngle(ey, r() * 6.28); sc.set(w, h, d); pp.set(x, y - 0.3, z);
+      m.compose(pp, q, sc); mP.setMatrixAt(n, m); mT.setMatrixAt(n, m); n++;
+    }
+    mP.count = mT.count = n;
+    [mP, mT].forEach(function (o) { o.frustumCulled = false; scene.add(o); });
+  })();
   crearSierra(-3200, 3200, -980, 0, 240, 13, '#738F72', '#93A889');
   crearSierra(-4200, 4200, -1950, -10, 640, 21, '#8DA3AE', '#A9BDC4');
 
-  /* Casa encalada con pérgola */
+  /* Casa encalada con pérgola. Las fachadas al mar son losas con los huecos recortados (la ventana queda
+     metida 17 cm, con su sombra), vidrio oscuro que refleja el cielo y carpintería de aluminio con montantes;
+     pérgola de madera de vigas finas. Coordenadas locales (la casa se gira y se coloca abajo). */
   var casa = new THREE.Group(); scene.add(casa);
   (function () {
-    var vol = new THREE.Mesh(new THREE.BoxGeometry(11, 3.4, 8.5), mat.revoco); vol.position.set(15.5, 1.7, -11.5);
-    var alto = new THREE.Mesh(new THREE.BoxGeometry(6.5, 3.1, 5.5), mat.revoco); alto.position.set(17.5, 4.95, -12.5);
-    var vent = new THREE.Mesh(new THREE.BoxGeometry(0.08, 2.4, 5.8), mat.cristal); vent.position.set(9.97, 1.3, -11.2);
-    var vent2 = new THREE.Mesh(new THREE.BoxGeometry(0.08, 1.7, 3.2), mat.cristal); vent2.position.set(14.22, 5.0, -12.3);
-    var cornisa = new THREE.Mesh(new THREE.BoxGeometry(11.3, 0.18, 8.8), mat.revocoSombra); cornisa.position.set(15.5, 3.45, -11.5);
-    [vol, alto, cornisa].forEach(function (m) { m.castShadow = true; m.receiveShadow = true; });
-    casa.add(vol, alto, vent, vent2, cornisa);
-    for (var i = 0; i < 6; i++) {
-      var viga = new THREE.Mesh(new THREE.BoxGeometry(3.4, 0.12, 0.12), mat.madera);
-      viga.position.set(8.4, 2.95, -14.6 + i * 1.25); viga.castShadow = true; casa.add(viga);
+    var matCarp = std({ color: '#3B4044', roughness: 0.45, metalness: 0.6 });
+    function caja(w, h, d, m, x, y, z) { var o = new THREE.Mesh(new THREE.BoxGeometry(w, h, d), m); o.position.set(x, y, z); o.castShadow = true; o.receiveShadow = true; casa.add(o); return o; }
+    // fachada en el plano x = x0 (mira a −x) de ancho z0..z1 y alto y0..y1 con huecos [z0, z1, y0, y1]
+    function fachada(x0, z0, z1, y0, y1, huecos, grosor) {
+      var sh = new THREE.Shape();
+      sh.moveTo(z0, y0); sh.lineTo(z1, y0); sh.lineTo(z1, y1); sh.lineTo(z0, y1); sh.lineTo(z0, y0);
+      huecos.forEach(function (h) {
+        var p = new THREE.Path(); p.moveTo(h[0], h[2]); p.lineTo(h[0], h[3]); p.lineTo(h[1], h[3]); p.lineTo(h[1], h[2]); p.lineTo(h[0], h[2]);
+        sh.holes.push(p);
+      });
+      var g = new THREE.ExtrudeGeometry(sh, { depth: grosor, bevelEnabled: false });
+      g.rotateY(-Math.PI / 2); g.translate(x0 + grosor, 0, 0);
+      var o = new THREE.Mesh(g, mat.revoco); o.castShadow = true; o.receiveShadow = true; casa.add(o);
+      // en cada hueco: vidrio metido y carpintería (marco y montantes cada ~1,45 m)
+      huecos.forEach(function (h) {
+        var ancho = h[1] - h[0], alto = h[3] - h[2], xc = x0 + 0.17, zc = (h[0] + h[1]) / 2, yc = (h[2] + h[3]) / 2;
+        var vid = new THREE.Mesh(new THREE.PlaneGeometry(ancho, alto), mat.cristal); vid.rotation.y = -Math.PI / 2; vid.position.set(xc + 0.01, yc, zc); casa.add(vid);
+        caja(0.07, 0.06, ancho, matCarp, xc, h[3] - 0.03, zc); caja(0.07, 0.06, ancho, matCarp, xc, h[2] + 0.03, zc);
+        caja(0.07, alto, 0.06, matCarp, xc, yc, h[0] + 0.03); caja(0.07, alto, 0.06, matCarp, xc, yc, h[1] - 0.03);
+        var paneles = Math.max(1, Math.round(ancho / 1.45));
+        for (var k = 1; k < paneles; k++) caja(0.09, alto, 0.05, matCarp, xc - 0.01, yc, h[0] + ancho * k / paneles);
+        caja(grosor - 0.17 + 0.05, 0.04, ancho + 0.06, mat.revocoSombra, x0 + (grosor - 0.17) / 2 - 0.02, h[2] - 0.02, zc);   // alféizar
+      });
     }
-    [[6.8, -14.6], [6.8, -8.35]].forEach(function (p) {
-      var poste = new THREE.Mesh(new THREE.BoxGeometry(0.14, 2.95, 0.14), mat.madera);
-      poste.position.set(p[0], 1.475, p[1]); poste.castShadow = true; casa.add(poste);
-    });
-    var largu = new THREE.Mesh(new THREE.BoxGeometry(0.14, 0.16, 6.5), mat.madera);
-    largu.position.set(6.8, 3.0, -11.5); casa.add(largu);
+    // planta baja: volumen de 11 × 3,4 × 8,5 con la fachada al mar recortada (ventanal corredizo de 5,8 m)
+    caja(10.75, 3.4, 8.5, mat.revoco, 15.625, 1.7, -11.5);
+    fachada(9.97, -15.75, -7.25, 0, 3.4, [[-14.1, -8.3, 0.06, 2.5]], 0.28);
+    // planta alta retranqueada con su ventana apaisada
+    caja(6.25, 3.1, 5.5, mat.revoco, 17.625, 4.95, -12.5);
+    fachada(14.22, -15.25, -9.75, 3.4, 6.5, [[-13.9, -10.7, 4.25, 5.85]], 0.28);
+    caja(11.3, 0.18, 8.8, mat.revocoSombra, 15.5, 3.45, -11.5);     // cornisa
+    caja(6.6, 0.14, 5.8, mat.revocoSombra, 17.55, 6.55, -12.5);     // remate de la planta alta
+    // pérgola de madera: dos pilares, jácena y once vigas finas sobre el ventanal
+    [[6.8, -14.6], [6.8, -8.35]].forEach(function (p) { caja(0.15, 2.95, 0.15, mat.madera, p[0], 1.475, p[1]); });
+    caja(0.16, 0.2, 6.6, mat.madera, 6.8, 3.02, -11.5);
+    for (var i = 0; i < 11; i++) caja(3.45, 0.18, 0.08, mat.madera, 8.4, 3.12, -14.65 + i * 0.63);
   })();
   /* La casa queda al fondo del jardín, de cara al mar: solo se ve al mirar desde el mar */
   casa.rotation.y = Math.PI / 2;
