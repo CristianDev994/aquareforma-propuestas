@@ -2,9 +2,10 @@
    Aquareforma · Propuesta 5 · escena 3D · finca.js
    Lo que cierra la finca y la ata al paisaje (se ve sobre todo desde el mar y desde arriba; desde el
    jardín queda a la espalda de la cámara):
-   - fila de cipreses en la linde de atrás, tras la casa, y en la de poniente; pinos piñoneros y olivos
-     sueltos por el césped;
-   - monte bajo (lentisco, coscoja y romero) al pie del muro y ladera abajo, sobre el que pinta paisaje.js;
+   - alineación de cipreses en la linde de atrás, tras la casa; pinos piñoneros y olivos sueltos por el
+     césped;
+   - monte bajo (lentisco y romero) al pie del muro y ladera abajo; más allá, las matas que pinta el
+     sombreador de la ladera (paisaje.js);
    - buganvillas: dos que se asoman por fuera del muro a los lados de la piscina (con su mata dentro) y
      una que trepa por un pilar de la pérgola de la casa y la cubre en parte.
    Copas y matas con el follaje de geometría de follaje.js; lo repetido va instanciado (una llamada de
