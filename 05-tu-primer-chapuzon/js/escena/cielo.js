@@ -29,7 +29,7 @@ const TAM = 256, MAX_LOD = Math.log2(TAM) - 3;   // como PMREMGenerator de three
    para el primer fotograma y para la noche. sierra: tinte de las siluetas lejanas. */
 export const HORAS = {
   mediodia: {
-    hdri: 'kloofendal_48d_partly_cloudy_puresky', azimut: 115, clave: 0.95, solMin: 0, exposicion: 0.42, noche: 0, radio: 2,
+    hdri: 'kloofendal_48d_partly_cloudy_puresky', azimut: 150, clave: 0.95, solMin: 0, exposicion: 0.42, noche: 0, radio: 2,
     proc: { cenit: '#4F86C6', horizonte: '#D6E5EE', suelo: '#8FA3B3', brillo: '#FFF6E2', dir: null, ancho: 24, fuerza: 0.5 },
     sierra: '#FFFFFF', niebla: '#DCE8EE', fondoInt: 1
   },
@@ -54,6 +54,9 @@ export const HORAS = {
 export const NOMBRES_HORA = Object.keys(HORAS);
 
 const linealDe = (hex) => new THREE.Color(hex);   // three convierte los hex de sRGB a lineal
+/* ?azimut=grados cambia el azimut del sol de todas las horas de día (para probar encuadres y sombras) */
+const AZ_URL = parseFloat(new URLSearchParams(location.search).get('azimut'));
+const azimutDe = (H) => (Number.isFinite(AZ_URL) && H.hdri ? AZ_URL : H.azimut);
 const dirDe = (azimut, elevacion) => new THREE.Vector3(Math.cos(elevacion * G) * Math.cos(azimut * G), Math.sin(elevacion * G),
   Math.cos(elevacion * G) * Math.sin(azimut * G));
 
@@ -278,7 +281,7 @@ export function crearCielo(S) {
   const fuentes = {}, cargas = {}, fallidas = new Set();
   function fuenteProvisional(nombre) {
     const H = HORAS[nombre], noche = nombre === 'noche';
-    const dir = noche ? U.uLuna.value.clone() : dirDe(H.azimut, nombre === 'mediodia' ? 48 : nombre === 'dorada' ? 7.6 : 2);
+    const dir = noche ? U.uLuna.value.clone() : dirDe(azimutDe(H), nombre === 'mediodia' ? 48 : nombre === 'dorada' ? 7.6 : 2);
     const exp = H.exposicion;
     return {
       nombre, completa: noche, entorno: null, fondo: null, giro: 0, fondoInt: H.fondoInt,
@@ -300,7 +303,7 @@ export function crearCielo(S) {
       // se carga sin girar: el giro (que deja el sol en su azimut) es solo un número para fondo y entorno
       const c0 = await N.cargarCielo(renderer, H.hdri, { ...opciones, rotacionY: 0 });
       const az0 = Math.atan2(c0.sol.direccion.z, c0.sol.direccion.x) / G;
-      const giroR = (az0 - H.azimut) * G;
+      const giroR = (az0 - azimutDe(H)) * G;
       const dir = c0.sol.direccion.clone().applyAxisAngle(new THREE.Vector3(0, 1, 0), giroR);
       const eCielo = irradianciaCielo(c0.equirect);
       const solInt = Math.max(c0.sol.intensidad, H.solMin);

@@ -5,7 +5,7 @@ Memoria entre etapas (4 etapas: 1 base, cielo, IBL y posproceso · 2 materiales 
 ## Estado y siguiente paso
 
 - **Etapa 1 terminada** (base, cielo con horas, IBL y posproceso). Módulos ES con three 0.187 por el mapa común, arranque diferido, niveles 0-3 con gobernador, cielo HDR por horas con mezclador de entorno, sol medido con sombras, materiales del vaso, agua y mar con la luz nueva, posproceso del núcleo, parámetros deterministas y rótulo «Recreación 3D ilustrativa». QA a 1440 y 390, con movimiento reducido y con `file://`: consola limpia.
-- **Siguiente paso: etapa 2 (materiales y agua).** Empezar por lo anotado en «Pendiente»: color del agua de la piscina vista de lejos (algo apagado frente al turquesa de antes), relieve del encalado y del pavimento con texturas CC0 del registro, y el muro encalado de «Desde el mar».
+- **Siguiente paso: etapa 2 (materiales y agua).** Empezar por lo anotado en «Pendiente»: lámina de agua con refracción y profundidad (hoy es una película de color sobre el fondo), relieve del encalado y del pavimento con texturas CC0 del registro, césped y agua que cae.
 
 ## Hecho por etapa
 
@@ -30,7 +30,7 @@ Memoria entre etapas (4 etapas: 1 base, cielo, IBL y posproceso · 2 materiales 
 
 ## Decisiones
 
-- Azimut del sol (grados de `atan2(z, x)`; +z es el mar y la cámara de portada mira hacia 61°): mediodía 115° (contraluz de tres cuartos por la derecha, sobre el mar, como en la Costa del Sol: las sombras vienen hacia la cámara y se ven), dorada 80° y azul 75° (delante, sobre el mar), luna 51° y 8,6° de altura (su camino en el mar se ve desde el configurador). Con el sol detrás de la cámara (lo que había) las sombras se escondían detrás de los objetos y la casa quedaba a contraluz en «Desde el mar».
+- Azimut del sol (grados de `atan2(z, x)`; +z es el mar y la cámara de portada mira hacia 61°): mediodía **150°** (sol de tarde por la derecha y algo sobre el mar, el del suroeste en la Costa del Sol), dorada 80° y azul 75° (delante, sobre el mar), luna 51° y 8,6° de altura (su camino en el mar se ve desde el configurador). Probados con `?azimut=` en portada, jardín y «Desde el mar»: con el sol detrás de la cámara (lo que había, 241°) las sombras se esconden detrás de los objetos; a 115° (contraluz) el fondo del vaso queda en sombra y el agua se ve oscura y el muro encalado de «Desde el mar» satura; a 200° vuelve a no haber sombras. A 150° el agua se ve turquesa con cáusticas, la sombra de la palmera, las tumbonas y la sombrilla se leen y el muro no quema.
 - La hora dorada y la azul tienen el sol velado (el núcleo no encuentra disco que quitar): luz direccional mínima (`solMin`) para conservar sombras largas.
 - La noche sigue la lógica de antes (LED encendido, fuera de la obra, salvo «Ver de día»); `?hora=` la fija para capturas. La coreografía de horas por fase es de la etapa 3.
 - Tono: neutro de Khronos por defecto (respeta el color del gresite); `?tono=agx` para comparar.
@@ -47,6 +47,7 @@ Siempre con `?calidad=alta` y el reloj fijo (`?t=5`), y `--eval-file=tools/nube/
 - Configurador: `&vista=jardin|arriba|agua|mar` (desplaza la página a «Diseña tu piscina» y pulsa la vista). Diseño: `&tipo=clasica|desbordante|cascada|playa&largo=8&ancho=4&prof=1.6&gresite=blanco|azul|turquesa|arena|grafito&coronacion=piedra-clara|piedra-arena|madera&extras=led,escalera,cascada,bombaCalor`
 - Obra: `&fase=0..8` (decimales: `&fase=4.5`; desplaza la página a esa fase)
 - Hora: `&hora=mediodia|dorada|azul|noche`; `&noche` = noche con el LED encendido
+- Sol: `&azimut=grados` (todas las horas de día; para probar encuadres y sombras)
 - Nivel: `&calidad=baja|media|alta` o `&nivel=1|2|3` (sin el parámetro, el que detecta el núcleo: con SwiftShader, 1)
 - Otros: `&tono=agx` (comparación; se descartó), `&debug` (deja el contexto en `window.AQF_P5`), `&seccion=disena|obra`, `&sin3d` (respaldo)
 - Con `?hora=` no se precarga ninguna otra hora. Estados de referencia de esta etapa: portada; `&vista=jardin` con cada `&hora=`; `&vista=jardin&noche`; `&vista=arriba`; `&vista=mar`; `&fase=1`, `&fase=1.3`, `&fase=4.5` y `&fase=7`.
@@ -70,7 +71,7 @@ Pasadas por fotograma (además del pintado de la escena, unas 150 mallas, y la l
 
 ## Pendiente
 
-- Etapa 2 (materiales y agua): agua de la piscina vista de lejos algo apagada (de cerca y desde arriba está bien, con cáusticas); encalado plano (el muro de la terraza en «Desde el mar» satura a pleno sol y no tiene relieve) y pavimento: texturas CC0 del registro (relieve de la caliza y el travertino); césped sin brizna; agua que cae y desbordante.
+- Etapa 2 (materiales y agua): la lámina es una película de color (alfa 0,34-0,93) sobre el fondo: refracción, profundidad según el ángulo de vista y espuma; encalado plano (el muro de la terraza ocupa mucho cuadro en «Desde el mar») y pavimento: texturas CC0 del registro (relieve de la caliza y el travertino); césped sin brizna; agua que cae y desbordante.
 - Etapa 3 (coreografía): qué hora acompaña a cada momento (portada, configurador, fases de obra) y precargar solo esas; encuadre de «Desde el mar» (el muro ocupa un cuarto del cuadro).
 - Medir en GPU real (PC del usuario y móvil): fps por nivel y si el gobernador baja escalones sin motivo.
 
