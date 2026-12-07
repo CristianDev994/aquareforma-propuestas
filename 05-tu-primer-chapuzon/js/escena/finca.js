@@ -95,15 +95,16 @@ export function crearFinca(S) {
     });
     return F.geometria();
   }
-  const geoLentisco = mata(41, 560, '#4D6833', '#2E4122', 0.085, 0.048), geoRomero = mata(43, 520, '#7E9070', '#4A5940', 0.1, 0.024);
-  const rm = aleatorio(61), lentiscos = [], romeros = [], N_MATAS = completo ? 96 : 52;
+  const geoLentisco = mata(41, 340, '#4D6833', '#2E4122', 0.1, 0.056), geoRomero = mata(43, 320, '#7E9070', '#4A5940', 0.12, 0.03);
+  const rm = aleatorio(61), lentiscos = [], romeros = [], N_MATAS = completo ? 72 : 44;
   for (let i = 0; i < N_MATAS; i++) {
     const x = (rm() - 0.5) * 84, zr = 0.35 + 8.5 * Math.pow(rm(), 1.7), e = 0.75 + rm() * 0.75;
     const d = { x: x, y: S.alturaLadera(x, zr) - 0.12 * e, z: Z_BORDE + 0.28 + zr, rot: rm() * 6.3, sx: e * (1 + rm() * 0.4), sy: e * (0.8 + rm() * 0.4), sz: e };
     (ruido2(x * 0.21 + 3, zr * 0.3) > 0.42 ? lentiscos : romeros).push(d);
   }
-  instanciar(geoLentisco, matMatorral, lentiscos, false);
-  instanciar(geoRomero, matMatorral, romeros, false);
+  // fuera del reflejo plano (capa 1, escena.js): están bajo la terraza y nunca se reflejan en la lámina
+  const matorral = [instanciar(geoLentisco, matMatorral, lentiscos, false), instanciar(geoRomero, matMatorral, romeros, false)];
+  matorral.forEach(function (m) { m.layers.set(1); });
 
   /* 5. Buganvillas que se asoman al muro. La cascada: hojas y brácteas que pasan sobre la albardilla y
      cuelgan pegadas a la cara del mar, más largas en el centro y cada tramo distinto. Coordenadas locales:
@@ -148,6 +149,14 @@ export function crearFinca(S) {
   })();
 
   S.finca = {
+    /* El monte bajo solo se ve con la cámara fuera de la terraza (desde el mar) o mirando muy de arriba
+       (por encima del pretil, la visual baja más deprisa que la ladera): en la portada, el jardín y casi
+       toda la obra queda tapado por el muro y no se pinta. Cada fotograma (bucle.js), sin recompilar. */
+    mirar: function (cam) {
+      const p = cam.position, dz = Z_BORDE + 0.3 - p.z;
+      const ver = dz < 0.2 || (p.y - 0.56) / dz > 0.8;
+      matorral[0].visible = matorral[1].visible = ver;
+    },
     /* Las buganvillas del muro, a los lados del pavimento (fuera del hueco del desbordante); durante la
        obra no están (el jardín se replanta al final, como la lavanda) */
     disponer: function (fase, pav) {

@@ -274,6 +274,7 @@ export function crearBucle(S) {
         S.dof.efecto.bokehScale = (S.nivel >= 3 ? 2.2 : 1.7) * dof;
       }
     }
+    if (S.finca) S.finca.mirar(camera);
     if (S.post) S.post.render(dt); else renderer.render(S.scene, camera);
     if (S.gobernador && !primerFrame) S.gobernador.registrar(reloj.dtMs, ahora);
 

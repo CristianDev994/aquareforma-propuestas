@@ -233,6 +233,7 @@ export function crearPaisaje(S) {
     }
     mP.count = mT.count = n; mA.count = na;
     [mP, mT, mA].forEach(function (o) { o.frustumCulled = false; scene.add(o); });
+    mA.layers.set(1);   // fuera del reflejo plano (a cientos de metros no se verían)
   })();
   crearSierra(-3200, 3200, -980, 0, 240, 13, '#738F72', '#93A889');
   crearSierra(-4200, 4200, -1950, -10, 640, 21, '#8DA3AE', '#A9BDC4');

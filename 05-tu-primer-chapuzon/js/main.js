@@ -158,7 +158,8 @@
     doc.addEventListener('aqf:3d-listo', () => clearTimeout(espera), { once: true });
     // La escena (módulos ES: js/escena/) se carga después de la página: no retrasa el primer pintado
     import(URL_ESCENA)
-      .then((m) => m.iniciar())
+      // aqf:escena-lista (contrato de la v1): el código de la escena ha llegado y arranca
+      .then((m) => { doc.dispatchEvent(new Event('aqf:escena-lista')); return m.iniciar(); })
       .catch((err) => {
         clearTimeout(espera);
         if (window.console) console.warn('[P5] escena 3D:', err);
