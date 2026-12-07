@@ -438,7 +438,7 @@ export function crearObra(d) {
   diffuseColor.rgb *= texture(uLCol, aqfUv).rgb * vec3(1.06, 0.97, 0.9);`);
     DESPUES(sh, '#include <normal_fragment_maps>', '  normal = normalize((viewMatrix * vec4(conRelieve(texture(uLNor, aqfUv).xyz, aqfT, aqfB, aqfN, 1.0), 0.0)).xyz);');
   };
-  let clavePales = '';
+  let clavePales = '', claveMonton = '';   // solo se tocan (y se rehace la sombra) si cambian
   const pilas = new THREE.InstancedMesh(new THREE.BoxGeometry(1.16, 1, 0.78).translate(0, 0.5, 0), matLad, Math.max(1, pales.length));
   for (const im of [palesIM, pilas]) { im.castShadow = true; im.receiveShadow = true; im.visible = false; grupo.add(im); ocultos.push(im); }
 
@@ -533,7 +533,10 @@ export function crearObra(d) {
     vis(falda, v.parcela > 0.999 && v.mundo < 0.999);
     vaso.userData.u.uExcav.value = v.excav * 2.35;
     vis(vaso, v.excav > 0.001);
-    if (vis(monton, v.monton > 0.001)) { const k = v.monton; monton.scale.set(2.7 * Math.sqrt(k), 1.55 * k, 2.3 * Math.sqrt(k)); cambio = true; }
+    if (vis(monton, v.monton > 0.001) && v.monton.toFixed(4) !== claveMonton) {   // en reposo no rehace la sombra cada fotograma
+      const k = v.monton; claveMonton = k.toFixed(4);
+      monton.scale.set(2.7 * Math.sqrt(k), 1.55 * k, 2.3 * Math.sqrt(k)); cambio = true;
+    }
     // Ferralla
     ferralla.userData.u.uFerr.value = v.ferralla * 1.06;
     ferralla.userData.u.uPxMundo.value = 2 * Math.tan(THREE.MathUtils.degToRad(camara.fov / 2)) / Math.max(1, alto);

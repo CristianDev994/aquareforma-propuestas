@@ -243,13 +243,15 @@ html.menu-abierto [data-propuesta-nav] { display: none; }
 .hotspot--arriba .hotspot__txt { bottom: calc(100% - 4px); }
 .hotspot:hover .hotspot__dot::before, .hotspot:focus-visible .hotspot__dot::before, .hotspot.is-activo .hotspot__dot::before { transform: scale(1.2); background: var(--traza); }
 .hotspot:focus-visible { outline: none; }
-.hotspot:focus-visible .hotspot__txt { outline: 3px solid var(--rotulador); outline-offset: 2px; }
+/* Anillo de foco de los puntos: amarillo entre dos azules (el rótulo por dentro y una banda por fuera), para que
+   se lea igual sobre el cielo claro, la fachada blanca, el césped o el agua de la maqueta */
+.hotspot:focus-visible .hotspot__txt { outline: 3px solid var(--rotulador); outline-offset: 0; box-shadow: 0 0 0 6px var(--abismo), 0 6px 18px -8px rgba(5, 48, 74, .7); }
 .hotspot.is-behind { opacity: .55; }
 /* Con una ficha abierta la maqueta hace su plano de cámara: los demás puntos se apartan */
 .stage.is-ficha .hotspot { opacity: 0; }
 .stage.is-ficha .hotspot:not(.is-activo) .hotspot__txt { display: none; }
 .hotspot.is-behind .hotspot__txt { display: none; }
-.hotspot:focus-visible .hotspot__dot { outline: 3px solid var(--rotulador); outline-offset: -5px; border-radius: 50%; }
+.hotspot:focus-visible .hotspot__dot { outline: 3px solid var(--rotulador); outline-offset: -5px; border-radius: 50%; box-shadow: inset 0 0 0 2px var(--abismo); }
 .stage .hotspots .hotspot:focus-visible { opacity: 1; }
 .stage .hotspots .hotspot:focus-visible .hotspot__txt { display: block; }
 
@@ -364,6 +366,16 @@ html.menu-abierto [data-propuesta-nav] { display: none; }
   .stage.is-static.is-terminado:not(.no-webgl) .hero__copy::before {
     opacity: 1; inset: -14% -22% -26% -40%;   /* más abajo: los datos y la pista quedan dentro de la meseta */
     background: radial-gradient(closest-side, rgba(246, 251, 252, .88) 0%, rgba(246, 251, 252, .8) 55%, rgba(246, 251, 252, .52) 80%, rgba(246, 251, 252, 0) 100%);
+  }
+}
+/* En móvil el texto va encima de la maqueta y solo la franja de datos cae sobre el olivar: la calima de arriba
+   baja un poco más, detrás de las cifras, y se desvanece antes del tejado (medido: la letra pequeña quedaba a
+   2,8:1 junto a una copa) */
+@media (max-width: 767px) {
+  .stage.is-static.is-terminado:not(.no-webgl) .hero__copy::before {
+    content: ""; position: absolute; z-index: -1; pointer-events: none;
+    left: calc(-1 * var(--gut)); right: calc(-1 * var(--gut)); top: 0; bottom: -30px;
+    background: linear-gradient(to top, rgba(246, 251, 252, 0) 0, rgba(246, 251, 252, .84) 30px, rgba(246, 251, 252, .84) 110px, rgba(246, 251, 252, 0) 210px);
   }
 }
 .stage.is-static.is-terminado:not(.no-webgl) .hero__title,
