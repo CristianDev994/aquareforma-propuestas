@@ -171,7 +171,7 @@ export function crearMateriales(datos) {
   marcoEje(vAqfP / 1.4, aqfN, aqfUv, aqfT, aqfB);
   vec4 aqfArm = texture(uTArm, aqfUv);
   float aqfVar = 1.0 + 0.55 * (lumi(texture(uTCol, aqfUv).rgb) / 0.658 - 1.0);
-  aqfVar *= 1.0 + 0.03 * fbm(vAqfP * 0.33, 3);
+  aqfVar *= 1.0 + 0.05 * (ruidoValor(vAqfP * 0.45) - 0.5);
   aqfVar *= 1.0 - 0.07 * (1.0 - smoothstep(0.03, 0.5, vAqfP.y)) * (1.0 - abs(aqfN.y));
   diffuseColor.rgb *= aqfVar;`);
     DESPUES(sh, '#include <roughnessmap_fragment>', '  roughnessFactor = mix(0.8, 0.97, smoothstep(0.67, 0.9, aqfArm.g));');
@@ -204,8 +204,7 @@ export function crearMateriales(datos) {
   diffuseColor.rgb *= mix(aqfTono, vec3(0.55), aqfJ);`);
     DESPUES(sh, '#include <roughnessmap_fragment>', '  roughnessFactor = mix(0.5 + 0.12 * aqfAz.y, 0.9, aqfJ);');
     DESPUES(sh, '#include <normal_fragment_maps>', `
-  { vec2 aqfUv2; vec3 aqfT, aqfB; marcoEje(vec3(aqfUvT.x, 0.0, -aqfUvT.y), aqfN, aqfUv2, aqfT, aqfB);
-    normal = normalize((viewMatrix * vec4(conRelieve(texture(uTNor, aqfUvT).xyz, aqfT, aqfB, aqfN, 0.35), 0.0)).xyz); }`);
+  if (aqfN.y > 0.5) normal = normalize((viewMatrix * vec4(conRelieve(texture(uTNor, aqfUvT).xyz, vec3(1.0, 0.0, 0.0), vec3(0.0, 0.0, 1.0), aqfN, 0.35), 0.0)).xyz);`);
   };
 
   /* Coronación de travertino apomazado: piezas de 50 cm a lo largo de cada lado, con la veta a lo largo de
@@ -230,8 +229,8 @@ export function crearMateriales(datos) {
   diffuseColor.rgb *= mix(aqfTono, vec3(0.5), aqfJ);`);
     DESPUES(sh, '#include <roughnessmap_fragment>', '  roughnessFactor = mix(0.58, 0.9, aqfJ);');
     DESPUES(sh, '#include <normal_fragment_maps>', `
-  { vec2 aqfUv2; vec3 aqfT, aqfB; marcoEje(vAqfP, aqfN, aqfUv2, aqfT, aqfB);
-    normal = normalize((viewMatrix * vec4(conRelieve(texture(uTNor, aqfUvT).xyz, aqfT, aqfB, aqfN, 0.5), 0.0)).xyz); }`);
+  if (aqfN.y > 0.5) normal = normalize((viewMatrix * vec4(conRelieve(texture(uTNor, aqfUvT).xyz,
+    aqfLargo ? vec3(1.0, 0.0, 0.0) : vec3(0.0, 0.0, 1.0), aqfLargo ? vec3(0.0, 0.0, 1.0) : vec3(1.0, 0.0, 0.0), aqfN, 0.5), 0.0)).xyz);`);
   };
 
   /* Gresite (Tiles132A: placa de 30 cm con teselas de 2,5 cm), proyectado igual que en el trazado del agua
@@ -258,9 +257,11 @@ export function crearMateriales(datos) {
     conMundo(sh);
     sh.fragmentShader = 'varying vec3 vAqfP;\nvarying vec3 vAqfN;\nuniform sampler2D uTCol, uTNor;\n' + GLSL_MARCO + sh.fragmentShader;
     DESPUES(sh, '#include <map_fragment>', `
-  vec3 aqfN = normalize(vAqfN); vec2 aqfUv; vec3 aqfT, aqfB;
-  marcoEje(vAqfP.zyx * vec3(1.0, 1.0, -1.0) / 1.5, aqfN.zyx * vec3(1.0, 1.0, -1.0), aqfUv, aqfT, aqfB);
-  aqfT = aqfT.zyx * vec3(-1.0, 1.0, 1.0); aqfB = aqfB.zyx * vec3(-1.0, 1.0, 1.0);
+  vec3 aqfN = normalize(vAqfN), aqfA = abs(aqfN); vec2 aqfUv; vec3 aqfT, aqfB;
+  if (aqfA.y >= aqfA.x && aqfA.y >= aqfA.z) { aqfUv = vAqfP.zx; aqfT = vec3(0.0, 0.0, 1.0); aqfB = vec3(1.0, 0.0, 0.0); }
+  else if (aqfA.x >= aqfA.z) { aqfUv = vAqfP.zy; aqfT = vec3(0.0, 0.0, 1.0); aqfB = vec3(0.0, 1.0, 0.0); }
+  else { aqfUv = vAqfP.xy; aqfT = vec3(1.0, 0.0, 0.0); aqfB = vec3(0.0, 1.0, 0.0); }
+  aqfUv /= 1.5;
   diffuseColor.rgb *= texture(uTCol, aqfUv).rgb * 1.6;`);
     DESPUES(sh, '#include <normal_fragment_maps>', '  normal = normalize((viewMatrix * vec4(conRelieve(texture(uTNor, aqfUv).xyz, aqfT, aqfB, aqfN, 0.8), 0.0)).xyz);');
   };
@@ -448,9 +449,9 @@ function crearCorte(clip) {
         vec4 q = projectionMatrix * viewMatrix * vec4(c, 1.0);
         gl_FragDepth = clamp(q.z / q.w * 0.5 + 0.5, 0.0, 1.0);
         // Trama a 45° cada 12 cm (1,2 px de trazo) y contorno de la pieza (1,5 px)
-        float s = (c.x + c.z) / 0.12, ws = fwidth(s);
-        float trama = 1.0 - smoothstep(0.5 * 1.2 * ws, 0.5 * 1.2 * ws + ws, abs(fract(s) - 0.5) * 1.0) ;
-        trama = 1.0 - smoothstep(0.0, ws * 1.2, abs(fract(s) - 0.5) - 0.5 + ws * 0.6);
+        float s = (c.x + c.z) / 0.12, ws = max(fwidth(s), 1e-4);
+        float dl = 0.5 - abs(fract(s) - 0.5);                      // distancia a la raya más cercana (en s)
+        float trama = 1.0 - smoothstep(0.6 * ws - 0.5 * ws, 0.6 * ws + 0.5 * ws, dl);
         float borde = 1.0 - smoothstep(aa * 1.0, aa * 2.0, min(e.x, e.y));
         vec3 col = mix(uRelleno, uTrama, trama * 0.85);
         col = mix(col, uBorde, borde);
