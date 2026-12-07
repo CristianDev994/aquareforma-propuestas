@@ -392,13 +392,18 @@ void main() {
   vec3 bajo = colP * tv + uHondo * mix(0.32, 1.0, uLuz) * (1.0 - tv);
 
   // 7. Superficie: reflejo del cielo (Fresnel) y destellos del sol. Las ondas capilares (de 1-2 cm) no se
-  // resuelven: cada celda de 4 px de agua es una faceta con su inclinación, que gira con el tiempo
+  // resuelven: cada celda de 5 px de agua es una faceta con su inclinación, que gira con el tiempo
   // (centelleo). Con la rugosidad baja, solo unas pocas facetas devuelven el sol: purpurina, no manchas.
-  vec2 cf = floor(vec2(pv.x, pv.y + uScroll) * 0.25);
+  // El destello es un punto redondo (gaussiana de 0,8 px) en un sitio al azar de la celda, no la celda
+  // entera: un cuadrado se leería como un píxel roto. El bloom le pone el halo.
+  vec2 qf = vec2(pv.x, pv.y + uScroll) * 0.2;
+  vec2 cf = floor(qf);
   uint hf = aqfHash(uvec2(ivec2(cf) + ivec2(40000)));
+  vec2 pf = (fract(qf) - 0.35 - 0.3 * vec2(aqfU01(aqfHash(hf ^ 0x2c1b3c6du)), aqfU01(aqfHash(hf ^ 0x297a2d39u)))) * 5.0;
+  float punto = exp(-0.78 * dot(pf, pf));
   float giro = 6.2831853 * (aqfU01(hf) + uT * (0.4 + 0.5 * aqfU01(aqfHash(hf))));
   vec3 Nf = normalize(N + vec3(0.05 * vec2(cos(giro), sin(giro)) * aqfU01(aqfHash(hf ^ 0x68e31da4u)), 0.0));
-  vec3 brillo = min(especularGGX(Nf, -v, uSolDir, 0.035, vec3(0.02)) * uSolRad, vec3(7.0));
+  vec3 brillo = punto > 0.01 ? min(especularGGX(Nf, -v, uSolDir, 0.035, vec3(0.02)) * uSolRad, vec3(7.0)) * 3.0 * punto : vec3(0.0);
   vec3 col = mix(bajo, cielo(R, 0.05), F) + brillo * uLuz;
 
   // 8. Línea de agua del DOM: brillo del menisco bajo la superficie
