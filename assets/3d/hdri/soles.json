@@ -1,0 +1,75 @@
+{
+  "_nota": "Dirección del sol en el convenio equirectangular de three.js (EquirectangularReflectionMapping, sin rotar el fondo): u = atan(z,x)/2π + 0.5, v = asin(y)/π + 0.5. Calculado con el centroide de los píxeles más brillantes del HDR de 1k. irradiancia_*: valores relativos para equilibrar una DirectionalLight frente al IBL.",
+  "kloofendal_48d_partly_cloudy_puresky": {
+    "uso": "Día con nubes: luz y cielo de mediodía",
+    "sol_dir": [
+      0.5544,
+      0.7417,
+      0.3776
+    ],
+    "elevacion_grados": 47.9,
+    "azimut_grados": 34.3,
+    "sol_color": [
+      0.984,
+      1.0,
+      0.908
+    ],
+    "irradiancia_sol": 4.2,
+    "irradiancia_cielo_horizontal": 4.79,
+    "pix_sol": 6
+  },
+  "kloppenheim_06_puresky": {
+    "uso": "Hora dorada: atardecer cálido con nubes",
+    "sol_dir": [
+      0.8358,
+      0.2848,
+      0.4694
+    ],
+    "elevacion_grados": 16.5,
+    "azimut_grados": 29.3,
+    "sol_color": [
+      1.0,
+      0.674,
+      0.353
+    ],
+    "irradiancia_sol": 0.0,
+    "irradiancia_cielo_horizontal": 2.55,
+    "pix_sol": 158
+  },
+  "qwantani_dusk_2_puresky": {
+    "uso": "Hora azul: anochecer rosado",
+    "sol_dir": [
+      0.7924,
+      0.197,
+      0.5774
+    ],
+    "elevacion_grados": 11.4,
+    "azimut_grados": 36.1,
+    "sol_color": [
+      1.0,
+      0.457,
+      0.359
+    ],
+    "irradiancia_sol": 0.0,
+    "irradiancia_cielo_horizontal": 3.54,
+    "pix_sol": 158
+  },
+  "qwantani_moon_noon_puresky": {
+    "uso": "Base para la noche (oscurecer en la escena)",
+    "sol_dir": [
+      0.3953,
+      0.8722,
+      0.2883
+    ],
+    "elevacion_grados": 60.7,
+    "azimut_grados": 36.1,
+    "sol_color": [
+      1.0,
+      0.912,
+      0.888
+    ],
+    "irradiancia_sol": 4.8,
+    "irradiancia_cielo_horizontal": 4.98,
+    "pix_sol": 8
+  }
+}

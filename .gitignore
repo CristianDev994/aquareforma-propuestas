@@ -5,3 +5,5 @@ _brief/
 Thumbs.db
 desktop.ini
 .DS_Store
+_prueba/
+__pycache__/

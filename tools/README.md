@@ -56,3 +56,25 @@ Falsos positivos conocidos: los `preconnect` a fonts.googleapis.com y fonts.gsta
 ## `nube-comprobar.mjs`
 
 La lanza el hook `SessionStart` de `.claude/settings.json` al abrir una sesión en la nube (en local no hace nada). Dice si la red del entorno deja llegar a los dominios que hacen falta (jsDelivr, Unsplash, Poly Haven…).
+
+## `vendor.mjs`: librerías 3D con versión fija
+
+Las propuestas 1, 3 y 5 cargan three.js y sus librerías desde `vendor/` (minificadas, con su licencia) a través de `assets/3d/importmap.js`, que elige `vendor/` por http(s) y jsDelivr (mismas versiones) con doble clic. Para regenerar `vendor/` o añadir un addon de three:
+
+```bash
+mkdir -p /tmp/vendor-npm && cd /tmp/vendor-npm && npm init -y
+npm install three@0.187.0 postprocessing@6.39.6 n8ao@2.1.1 esbuild@0.25.10
+cd - && node tools/vendor.mjs /tmp/vendor-npm/node_modules [objects/Otro.js ...]
+```
+
+Si cambias versiones, cámbialas también en `assets/3d/importmap.js`. Licencias: three (MIT), postprocessing (Zlib), n8ao (ISC/CC0): todas permiten uso comercial.
+
+## `recursos3d.py`: HDRI y texturas CC0
+
+Descarga de Poly Haven y ambientCG (catálogos 100 % CC0) los cielos HDR y las texturas PBR de `assets/3d/`, los reduce a tamaños web (1k y 512 px) y escribe `assets/3d/CREDITOS.md`. Necesita Python 3 con numpy y Pillow:
+
+```bash
+python3 tools/recursos3d.py
+```
+
+`assets/3d/hdri/soles.json` tiene la dirección y el color del sol de cada HDRI (convenio de three.js), para alinear la luz direccional y las sombras con el cielo.
