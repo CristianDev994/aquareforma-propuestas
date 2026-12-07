@@ -837,6 +837,7 @@
       const el = document.createElement('span'); el.className = 'lbl lbl--nota lbl--ficha' + (e.capa !== undefined ? ' lbl--capa' : '');
       el.textContent = e.texto; lblWrap.appendChild(el); e.el = el;
     }
+    const juntos = [];   // rótulos de ficha visibles en el fotograma (para separarlos si se pisan)
 
     /* ───────── Árboles (olivos y cipreses), aparecen al final (la etapa 2 los rehace) ───────── */
     const treeGroups = [];
@@ -1433,13 +1434,27 @@
         const nx = Math.min((tmp.x * 0.5 + 0.5) * W + 10, W - (nivLbl._w || 0) - 8);
         nivLbl.style.transform = `translate(${nx.toFixed(1)}px, ${((-tmp.y * 0.5 + 0.5) * H).toFixed(1)}px) translate(0, -50%)`;
       } else nivLbl.style.opacity = '0';
+      // Rótulos de ficha; si dos se pisarían (en móvil, «Termo» y «Agua y desagües»), el de abajo baja lo justo
+      juntos.length = 0;
       for (const e of FI.etiquetas) {
         const a = FI.alfaEtiqueta(e, kF);
         if (a <= 0.01) { if (e.vis) { e.el.style.opacity = '0'; e.vis = false; } continue; }
         tmp.copy(e.pos).project(camera);
         e.el.style.opacity = a.toFixed(3); e.vis = true;
-        e.el.style.transform = `translate(${((tmp.x * 0.5 + 0.5) * W).toFixed(1)}px, ${((-tmp.y * 0.5 + 0.5) * H).toFixed(1)}px) ` + (e.capa !== undefined ? 'translate(8px, -50%)' : 'translate(-50%, -50%)');
+        e.x = (tmp.x * 0.5 + 0.5) * W; e.y = (-tmp.y * 0.5 + 0.5) * H;
+        if (e.capa !== undefined) { e.el.style.transform = `translate(${e.x.toFixed(1)}px, ${e.y.toFixed(1)}px) translate(8px, -50%)`; continue; }
+        if (!e.w) { e.w = e.el.offsetWidth; e.h = e.el.offsetHeight; }
+        juntos.push(e);
       }
+      juntos.sort((p, q) => p.y - q.y);
+      for (let i = 1; i < juntos.length; i++) {
+        const q = juntos[i];
+        for (let j = 0; j < i; j++) {
+          const p = juntos[j], sep = (p.h + q.h) / 2 + 2;
+          if (Math.abs(p.x - q.x) < (p.w + q.w) / 2 + 4 && q.y - p.y < sep) q.y = p.y + sep;
+        }
+      }
+      for (const e of juntos) e.el.style.transform = `translate(${e.x.toFixed(1)}px, ${e.y.toFixed(1)}px) translate(-50%, -50%)`;
 
       // Puntos interactivos (posición + oclusión)
       if (hotWrap.classList.contains('is-on')) {

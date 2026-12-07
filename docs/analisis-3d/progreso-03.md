@@ -84,7 +84,7 @@ Memoria entre etapas de la mejora 3D (rama `mejora-3d`; 4 etapas: 1 base, cielo,
   - **Piscina**: el giro y la elevación salen del sol de la tarde (la cámara mira hacia él a su misma altura, +1,5°), así que el destello cae en el agua.
   - **Transición**: la cámara viaja en coordenadas esféricas (giro por el camino corto, distancia en escala logarítmica, 1,6 s) y a mitad de camino se eleva y se separa en proporción al salto; nunca queda dentro de la caja de la casa. Respeta el `setViewOffset` del panel (480 px a la derecha) y de la hoja inferior en móvil. Entre fichas (Anterior/Siguiente) viaja de un plano a otro sin volver a la vista general; al cerrar, vuelve al plano de la fase.
   - Calima más cercana en las fichas (fondo suave, como una foto con poco fondo de campo): lo de fuera de la parcela no compite con el detalle.
-  - Rótulos HTML de las fichas (`.lbl--ficha`; los de capa, con su guía); los puntos se apartan mientras la ficha está abierta.
+  - Rótulos HTML de las fichas (`.lbl--ficha`; los de capa, con su guía); si dos se pisarían (en móvil, «Termo» y «Agua y desagües»), el de abajo baja lo justo. Los puntos se apartan mientras la ficha está abierta.
 
 ## Decisiones
 
@@ -193,7 +193,7 @@ Medido con `?debug` en la casa terminada (nivel 3): escena 3943 triángulos en 2
   - Atrezo: tumbonas, sombrilla, macetas (siguen siendo cajas); carpinterías sin bisel.
   - Fotograma de lujo en reposo (más muestras de sombra y AO cuando la cámara para), sol con time-lapse, profundidad de campo para el aire de «maqueta fotografiada» (encaja con la calima de las fichas).
   - La casa terminada vista de lejos queda algo plana con la luz de tarde y la calima: probar más contraste de sol o un cielo con más luz rasante cuando esté la vegetación.
-  - Detalles vistos en la QA de la etapa 3: a 390 px, en la ficha Instalaciones, los rótulos «Termo» y «Agua» casi se tocan (repartirlos en pantalla si se acercan); en la ficha Piscina, arriba a la izquierda, aún se intuye la explanada tras la calima (se va con la vegetación del alrededor); el chorro del llenado y las salpicaduras se leen bien de cerca, pero desde la cámara de la fase son discretos (se pueden engordar algo cuando esté el fotograma de lujo).
+  - Detalles vistos en la QA de la etapa 3: en la ficha Piscina a 1440, en el borde izquierdo asoma una franja del terreno de fuera de la parcela (a la altura del vaso el encuadre abarca ±5,2 m y el lindero sur está a 4,5 m del objetivo) y, por encima, la calima: un seto o un murete con vegetación en el lindero sur lo taparía; el chorro del llenado y las salpicaduras se leen bien de cerca, pero desde la cámara de la fase son discretos (se pueden engordar algo cuando esté el fotograma de lujo).
 - **De la etapa 2 quedan:** tumbonas y atrezo de cajas (arriba). Resueltos en la etapa 3: el exterior de las ventanas traseras y el destello del sol en el agua (ficha Piscina y llenado).
 - La fluidez real (60 fps escritorio, ≥ 30 móvil) solo se puede medir con GPU: aquí WebGL va por software. Que el usuario lo mire en su PC y en el móvil, o una sesión local con `--gpu`. Lo más caro de la etapa 3 está acotado en el tiempo: el chorro de gunita (solo durante el gunitado) y el del llenado; con una ficha abierta, las transiciones y la punta de luz de los rayos X.
 
