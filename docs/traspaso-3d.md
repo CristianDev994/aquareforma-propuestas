@@ -468,3 +468,8 @@ Detalle completo (archivos y líneas, fallos con capturas, mejoras con coste y p
 Apunta aquí, con fecha, lo hecho, lo decidido y lo pendiente, para que otra sesión pueda seguir si esta se corta.
 
 - 2026-12-07 · Traspaso preparado (CLAUDE.md, docs/, tools/). Nada del 3D tocado todavía.
+- 2026-12-07 · Sesión en la nube (rama `mejora-3d`, red completa):
+  - **Base hecha:** three 0.187.0, postprocessing 6.39.6 y n8ao 2.1.1 en `vendor/` (`tools/vendor.mjs`); importmap compartido `assets/3d/importmap.js` (vendor/ por http, jsDelivr con doble clic); recursos CC0 en `assets/3d/` con `CREDITOS.md` y `hdri/soles.json` (`tools/recursos3d.py`).
+  - **Licencias (auditoría):** la cáustica «Tileable Water Caustic» (Shadertoy, CC BY-NC-SA, no comercial) está en las propuestas 1, 3 **y** 5, y el hash `fract(p*vec2(..)); p+=dot(p,p+..)` (tutoriales con licencia no comercial) en 1 y 5: se sustituyen por código propio. Descartados por licencia: GSAP (licencia propia no libre; se usan curvas propias) y EZ-Tree (texturas de hojas de origen no documentado). Propuestas 2 y 4: nada que prohíba el uso comercial (Google Fonts OFL, Leaflet BSD, fotos de ejemplo de Unsplash); para producción conviene un proveedor de teselas con condiciones comerciales en vez de los servidores de OpenStreetMap (P4).
+  - **Plan:** cada propuesta en 4 etapas (base y luz → materiales y agua → coreografía → acabado), una revisión adversarial y una corrección. Diario de cada propuesta en `docs/analisis-3d/progreso-0N.md`.
+  - Capturas de partida (`v1-entregada`) hechas para el PR.
