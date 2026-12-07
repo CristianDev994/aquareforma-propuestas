@@ -60,7 +60,7 @@ export function crearFichas(d) {
      oeste, la que da el sol de la tarde). La primera capa es la de abajo (o la de dentro). La muestra entera se
      levanta (o sale) y las capas se abren. */
   const DESPIECES = {
-    suelos: { o: [-6.0, 0, -1.4], lado: 1.2, eje: 'y', base: 0, capas: [['Solera', 'hormigon', 0.15], ['Nivelación', 'mortero', 0.05], ['Solado', 'suelo', 0.025]] },
+    suelos: { o: [-5.6, 0, -1.4], lado: 1.2, eje: 'y', base: 0, capas: [['Solera', 'hormigon', 0.15], ['Nivelación', 'mortero', 0.05], ['Solado', 'suelo', 0.025]] },
     terraza: { o: [0.6, 0, -0.45], lado: 1.2, eje: 'y', base: L1, capas: [['Pendiente', 'mortero', 0.07, true], ['Lámina', 'lamina', 0.02], ['Solado', 'solado', 0.025]] },
     fachada: { o: [-9.0, 5.0, -5.9], lado: 1.2, eje: 'x', sentido: -1, base: -9.0, capas: [['Cerramiento', 'ladrillo', 0.12], ['Enfoscado', 'mortero', 0.025], ['Revoco', 'revoco', 0.02]] },
     jardin: { o: [7.2, 0, 4.6], lado: 1.2, eje: 'y', base: -0.16, capas: [['Nivelación', 'tierra', 0.08], ['Base', 'grava', 0.05], ['Césped artificial', 'cesped', 0.035]] }
@@ -234,11 +234,11 @@ export function crearFichas(d) {
 export const SHOTS = {
   cocina: { th: -40, ph: 56, R: 4.5, tgt: [-0.3, 0.6, -4.0], fov: 30, corte: 2.4 },
   bano: { th: 62, ph: 58, R: 2.3, tgt: [-3.1, 3.9, -5.3], fov: 30, corte: 4.95 },
-  suelos: { th: -22, ph: 50, R: 1.9, tgt: [-6.0, 0.55, -1.4], fov: 30, corte: 2.4 },
+  suelos: { th: -22, ph: 42, R: 1.9, tgt: [-5.6, 0.6, -1.4], fov: 30, corte: 1.1 },   // corte de planta (1,1 m): la estancia al sol
   fachada: { th: -40, ph: 12, R: 1.9, tgt: [-9.55, 5.0, -5.9], fov: 30 },
   terraza: { th: 30, ph: 30, R: 2.1, tgt: [0.6, 4.05, -0.45], fov: 30 },
   instalaciones: { th: 30, ph: 23, R: 6.8, tgt: [-2.6, 3.0, -3.4], fov: 30, rayos: true },
   pladur: { th: -40, ph: 36, R: 2.1, tgt: [-4.3, 4.75, -5.5], fov: 30, corte: 5.9 },
-  piscina: { th: 103, ph: 21, R: 3.9, tgt: [-1.9, -0.2, 5.9], fov: 38, sol: true, dth: 0, dph: 1.5 },
+  piscina: { th: 103, ph: 21, R: 3.9, tgt: [-1.9, -0.2, 5.2], fov: 30, sol: true, dth: -5, dph: 1.5 },
   jardin: { th: -24, ph: 26, R: 2.2, tgt: [7.2, 0.5, 4.6], fov: 30 }
 };

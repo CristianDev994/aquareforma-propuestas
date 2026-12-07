@@ -250,8 +250,8 @@
     tabique('pladur', 0.7, H2 - 2.1, 0.1, -2.6, L1 + 2.1, -3.9);                // dintel de la puerta
     for (const x of [-3.9, -3.45, -2.98]) box('montante', 0.05, H2, 0.07, x, L1, -3.9, { edges: false, proxy: false });
     const PLACA = { min: [-4.0, L1, -6.75], max: [-3.985, L2, -5.55] };      // la placa que se aparta en la ficha de pladur
-    mueble('plato', '#5d6163', 1.55, 0.008, 0.9, -3.1, L1 + 0.012, -6.27);  // plato de ducha a ras de suelo
-    box('cristal', 0.9, 2.0, 0.01, -3.45, L1, -5.82, { edges: false, proxy: false, orden: 0.95 });   // mampara
+    mueble('sanitario', '#f2f1ee', 1.55, 0.008, 0.9, -3.1, L1 + 0.012, -6.27);  // plato de ducha a ras de suelo
+    box('mampara', 0.9, 2.0, 0.01, -3.45, L1, -5.82, { edges: false, proxy: false, orden: 0.95 });   // mampara
     mueble('lacado', '#8a735c', 0.48, 0.45, 0.8, -2.51, L1 + 0.4, -5.0);     // mueble de lavabo
     mueble('sanitario', '#f2f1ee', 0.5, 0.05, 0.82, -2.5, L1 + 0.85, -5.0); //   lavabo
     mueble('sanitario', '#f2f1ee', 0.38, 0.42, 0.56, -3.56, L1, -4.23);     // inodoro
@@ -320,13 +320,15 @@
     const stdC = (o) => new THREE.MeshStandardMaterial(Object.assign({ roughness: 0.85, metalness: 0, clippingPlanes: [clipMuro, clip], clipShadows: true }, o));
     Object.assign(M, { lacado: stdC({ color: '#ecebe7', roughness: 0.35 }), sanitario: stdC({ color: '#f4f3f0', roughness: 0.18, clippingPlanes: [clip] }),
       plato: stdC({ color: '#5d6163', roughness: 0.55, clippingPlanes: [clip] }), pladur: stdC({ color: '#efeeea', roughness: 0.9 }),
-      montante: stdC({ color: '#cfd3d6', roughness: 0.4, metalness: 0.6 }), suelo1: M.sueloInterior([clipEstr, clip]),
+      montante: stdC({ color: '#99a1a7', roughness: 0.3, metalness: 0.85 }),
+      // mampara: vidrio claro sin interior trazado (el de las ventanas «ve» una sala detrás)
+      mampara: stdC({ color: '#f2fafa', roughness: 0.04, transparent: true, opacity: 0.14, depthWrite: false }), suelo1: M.sueloInterior([clipEstr, clip]),
       alicatado: M.crearAlicatado([clipMuro, clip], L1), vitro: stdC({ color: '#0e1012', roughness: 0.06 }) });
     for (const k of ['ventana', 'perfil', 'cristal', 'interior']) M[k].clippingPlanes = [clipMuro, clip];
 
     // Biseles de 1-1,5 cm solo en las aristas exteriores (ver maqueta-materiales.js)
     const RADIO = { muro: 0.015, estr: 0.015, coronacion: 0.012, base: 0.008, madera: 0.012, interior: 0.01, clima: 0.012 };
-    const bloqueadores = CAJAS.filter((c) => !['ventana', 'cristal', 'perfil', 'encimera'].includes(c.k));
+    const bloqueadores = CAJAS.filter((c) => !['ventana', 'cristal', 'perfil', 'encimera', 'mampara'].includes(c.k));
     const enTerreno = (p) => p[1] < 0 && !(p[0] > PX0 && p[0] < PX1 && p[2] > PZ0 && p[2] < PZ1);
     for (const c of CAJAS) {
       const r = RADIO[c.k] || 0;
@@ -339,9 +341,9 @@
     const solids = [], mallas = {};
     for (const k in GEO) {
       const m = new THREE.Mesh(BGU.mergeGeometries(GEO[k], false), M[k]);
-      m.castShadow = !['ventana', 'cristal', 'base', 'cesped', 'suelo', 'perfil', 'coronacion'].includes(k);
-      m.receiveShadow = k !== 'cristal';
-      if (k !== 'cristal' && k !== 'ventana') m.layers.enable(2);
+      m.castShadow = !['ventana', 'cristal', 'mampara', 'base', 'cesped', 'suelo', 'perfil', 'coronacion'].includes(k);
+      m.receiveShadow = k !== 'cristal' && k !== 'mampara';
+      if (k !== 'cristal' && k !== 'ventana' && k !== 'mampara') m.layers.enable(2);
       casa.add(m); mallas[k] = m;
       if (k === 'muro' || k === 'estr') solids.push(m);
     }
@@ -1253,8 +1255,11 @@
       M.U.uPisc.value.set(nPisc, v.gresite, 0, 0);
       M.U.uCarp.value = v.carp; M.U.uCoron.value = v.coron; M.U.uSolado.value = v.solado; M.U.uCesped.value = v.cesped;
       vis(mallas.gresite, v.gunita > 0); vis(mallas.estr, v.estr > 0); vis(mallas.muro, v.muro > 0);
-      for (const k of ['ventana', 'perfil', 'cristal']) vis(mallas[k], v.carp > 0);
-      for (const k of ['interior', 'encimera', 'lacado', 'sanitario', 'plato', 'pladur', 'montante', 'alicatado', 'vitro']) vis(mallas[k], t >= F.carpinteria.t);
+      // Con un corte de ficha el vidrio de las ventanas sobra: «traza» una sala o un exterior y lo de verdad ya se
+      // ve por el corte (quedan los perfiles, como en un plano de sección)
+      let kCorte = 0; for (const id in kF) if (SHOTS[id].corte) kCorte = Math.max(kCorte, kF[id]);
+      vis(mallas.ventana, v.carp > 0 && kCorte < 0.35); vis(mallas.perfil, v.carp > 0); vis(mallas.cristal, v.carp > 0);
+      for (const k of ['interior', 'encimera', 'lacado', 'sanitario', 'plato', 'pladur', 'montante', 'alicatado', 'vitro', 'mampara']) vis(mallas[k], t >= F.carpinteria.t);
       vis(mallas.suelo, t >= F.revoco.t); vis(mallas.suelo1, t >= F.revoco.t); vis(mallas.clima, t >= F.carpinteria.t);
       vis(placa, t >= F.carpinteria.t);
       vis(mallas.base, v.base > 0.5); vis(mallas.cesped, v.base > 0.5); vis(mallas.coronacion, v.coron > 0);
@@ -1421,9 +1426,12 @@
       }
       if (band > 0.01) {
         tmp.set(rect[1], bandY, rect[3]).project(camera);
-        nivLbl.textContent = 'Nivel de obra ' + fmtNivel(bandY) + ' m';
+        const txt = 'Nivel de obra ' + fmtNivel(bandY) + ' m';
+        if (nivLbl.textContent !== txt) { nivLbl.textContent = txt; if (txt.length !== nivLbl._n) { nivLbl._n = txt.length; nivLbl._w = nivLbl.offsetWidth; } }
         nivLbl.style.opacity = band.toFixed(3);
-        nivLbl.style.transform = `translate(${((tmp.x * 0.5 + 0.5) * W + 10).toFixed(1)}px, ${((-tmp.y * 0.5 + 0.5) * H).toFixed(1)}px) translate(0, -50%)`;
+        // a la derecha de la esquina del nivel, sin salirse de la pantalla (en móvil la esquina queda al borde)
+        const nx = Math.min((tmp.x * 0.5 + 0.5) * W + 10, W - (nivLbl._w || 0) - 8);
+        nivLbl.style.transform = `translate(${nx.toFixed(1)}px, ${((-tmp.y * 0.5 + 0.5) * H).toFixed(1)}px) translate(0, -50%)`;
       } else nivLbl.style.opacity = '0';
       for (const e of FI.etiquetas) {
         const a = FI.alfaEtiqueta(e, kF);

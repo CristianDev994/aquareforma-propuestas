@@ -6,7 +6,7 @@ Memoria entre etapas de la mejora 3D (rama `mejora-3d`; 4 etapas: 1 base, cielo,
 
 - **Etapa 1 de 4 (infraestructura, cielo, IBL, sombras y posproceso): terminada.**
 - **Etapa 2 de 4 (materiales PBR, tapas de sección y agua): terminada.** Casa terminada de día y de tarde, de cerca y de lejos, con revoco, porcelánico con juntas, coronación de travertino con vuelo, gresite con barniz, aluminio, vidrio con las estancias trazadas detrás y agua trazada (refracción, vaso, cáusticas, absorción, reflejo de la casa en escritorio); la obra a medias enseña tapas de sección azules con trama. Consola limpia en los niveles 1, 2 y 3, a 1440 y 390, con movimiento reducido y en `file://`.
-- **Etapa 3 de 4 (coreografía): en curso.** Hecho y guardado: tabla única `AQF.FASES` (main.js) que mueve el HUD, el conmutador, los puntos y la obra 3D; plano ploteado con plumilla y cenital que se inclina; secuencia de obra completa (replanteo → excavación → ferralla → gunitado → estructura con encofrados → hiladas con andamio → enfoscado y revoco en barrido → carpintería con destello → solado en ola, coronación pieza a pieza, césped que se desenrolla y árboles → llenado con chorro y espuma → tarde); planos de cámara de las 9 fichas (`js/maqueta-fichas.js`: cortes con cocina, baño y pladur, rayos X de instalaciones, despieces de capas, destello en la piscina; commit d3020ed). Falta: ajuste fino de los planos con las capturas, QA a 390 y con movimiento reducido y el detalle de esta etapa en este diario.
+- **Etapa 3 de 4 (coreografía): en la QA final** (todo lo de abajo está hecho y guardado; falta cerrar las capturas a 390, con movimiento reducido y en `file://`). Tabla única `AQF.FASES` (main.js) que mueve el HUD, el conmutador, los puntos y la obra 3D; plano ploteado con plumilla y cotas que se dibujan, cenital casi ortográfico que se inclina con *dolly-zoom* mientras se levantan los muros; secuencia de obra completa con la `Linea` del núcleo (replanteo con camillas y cordeles → excavación con talud → ferralla → gunitado con lanza y chorro → pilares y forjados con encofrados y puntales → hiladas con andamio → enfoscado y revoco en barrido → carpintería con destello → solado en ola, coronación, césped que se desenrolla y árboles → llenado con chorro, salpicaduras y espuma → luz de tarde), con su plano de cámara por fase; las 9 fichas con su plano (`js/maqueta-fichas.js`: cortes con cocina, baño y pladur, rayos X de instalaciones, despieces de capas, destello del sol en la piscina). **Siguiente: etapa 4 (acabado)**, empezando por la vegetación y el alrededor (ver «Pendiente»).
 
 ## Hecho por etapa
 
@@ -57,6 +57,35 @@ Memoria entre etapas de la mejora 3D (rama `mejora-3d`; 4 etapas: 1 base, cielo,
 - **Texturas por fases**: placeholders neutros de 1 × 1 (sin recompilar al llegar las de verdad) y carga de los seis materiales justo después del primer fotograma; el aviso de «listo» espera a las texturas.
 - **`?vista=x,y,z,ox,oy,oz`**: cámara fija para revisar detalles en capturas.
 
+### Etapa 3 · Coreografía: plano ploteado, secuencia de obra y cámaras de ficha
+
+- **Una sola tabla de fases**, `AQF.FASES` en `js/main.js` (id, t de inicio, texto del HUD y marcas `terminado`, `cielo`, `puntos`). De ella salen el texto de `#fase-txt`, el `aria-pressed` de Plano/Terminado, desde cuándo hay puntos (`T_PUNTOS`), el `--sky` del CSS (`AQF.cielo(t)`) y toda la obra 3D: `js/maqueta.js` reparte cada tramo por fracciones de su fase (`en(id, f)`), así que mover una fase en la tabla mueve a la vez su HUD, sus puntos, su cámara y su obra. Sin días ni semanas.
+- **Plano ploteado.** Al cargar, una plumilla dibuja el plano en el orden de la obra (cimientos y muros, forjados, cubierta, escalera, vaso, solado, jardín) a velocidad constante: cada arista tiene su ventana de avance (`iOrd`), se traza de A a B y lleva en la punta un punto blanco con halo cian (`uPluma`; el cuadrilátero se ensancha para el halo). Las cotas se dibujan solas y su rótulo aparece cuando la plumilla acaba la suya. Líneas de ≈ 1,5 px CSS con el antialias propio de la etapa 1.
+- **Del cenital a la perspectiva.** La cámara empieza cenital y casi ortográfica (fov 9°; en vertical, el plano girado 90°) con el dibujo y sus cotas encajados; al acabar el ploteo se inclina con un *dolly-zoom* (la distancia se ajusta para que el encuadre se mantenga mientras el fov se abre a 28°) y, a la vez, los muros se extruyen desde el plano. Si se llega a media obra (`?etapa`, recarga a mitad de página) no hay intro; con movimiento reducido tampoco.
+- **Secuencia de obra** (`js/maqueta-obra.js`, nuevo; `Linea` del núcleo gobernada por el avance suavizado `tCur`, el mismo que mueve la obra):
+  - Replanteo: la parcela de tierra aparece desde el centro, líneas de yeso que se trazan solas, camillas (estacas con travesaño) en las esquinas y cordeles tensos de camilla a camilla.
+  - Excavación: el hueco del vaso baja por capas con talud y tierra húmeda en el fondo; el montón de tierra crece junto a la parcela, que tiene «falda» para que no se vea el hueco desde fuera.
+  - Ferralla: las barras del vaso crecen tramo a tramo (instanciadas), con el brillo del acero.
+  - Gunitado: la lanza con su manguera da la vuelta al vaso proyectando un chorro de partículas y el hormigón sube por las paredes (recorte por nivel) con su tapa de sección azul y el nivel de obra amarillo con su cota.
+  - Pilares y forjados: encofrados de tablero rojizo y puntales que van por delante del hormigón y se retiran después.
+  - Cerramientos: hiladas de ladrillo una a una (en cada paño, la hilada a medio poner) y andamio que sube con los muros.
+  - Enfoscado y revoco: dos barridos (mortero gris y revoco blanco) con su frente; el andamio se desmonta de arriba abajo.
+  - Carpintería: ventana a ventana aparece el vidrio y lo cruza un destello; aparecen interiores y máquinas de clima.
+  - Solado y jardín: coronación pieza a pieza, solado en ola (cada baldosa cae a su sitio), rollos de césped que se desenrollan, árboles que se plantan uno tras otro y el mundo alrededor; el montón de tierra se va.
+  - Llenado: manguera desde la esquina de la parcela, chorro curvo con salpicaduras, agua que sube con turbulencia y espuma donde cae.
+  - Terminado: luz de tarde (durante el llenado el sol baja a 21°, gira 30° y se calienta: sombras largas y destello en el agua); tumbonas.
+- **Cámara por fase**: tabla `PLANOS` (giro, elevación, radio que se encaja en pantalla, objetivo y fov) con dos claves por fase (al 32 % y al 68 %, con un leve giro y acercamiento mientras dura) e interpolación cúbica monótona (Fritsch y Carlson): pasa por cada plano sin pasarse de largo. El llenado se ve desde el sur con la casa detrás y el chorro de perfil; solado y jardín, algo más cerca.
+- **Exterior de las ventanas traseras** (nota 1 del coordinador): por el vano del fondo el vidrio traza ahora la tapia de la parcela con el sol que le da, el césped junto a ella, el suelo, una banda de setos y copas por encima de la tapia y el cielo con calima, con la luz de la escena; ya no hay rectángulos planos.
+- **Fichas** (`js/maqueta-fichas.js`, nuevo): cada ficha tiene su plano en `SHOTS` (giro, elevación, radio que se encaja en el hueco libre, objetivo, fov y, si lo hay, la altura del corte). Con una ficha abierta la maqueta enseña la casa terminada (aunque se abra con `?ficha` arriba del todo) y:
+  - **Cortes con estancias** (cocina, baño, suelos, pladur): el plano de corte baja desde la cubierta hasta su altura mientras viaja la cámara, con las tapas de sección azules. Estancias nuevas: cocina (muebles bajos con encimera, fregadero y placa, muebles altos), baño (tabiques de pladur con montantes cada 60 cm, alicatado de 60 × 30, plato de ducha extraplano a ras de suelo, mampara, lavabo con mueble e inodoro) y suelo porcelánico 60 × 60 en las dos plantas.
+  - **Pladur**: una placa del tabique del baño se separa, se corre a un lado y deja ver la estructura metálica.
+  - **Rayos X** (instalaciones): muros y estructura se desconstruyen de arriba abajo hasta quedar en planta (tapas de sección a 22 cm) y lo quitado sigue dibujado como plano (líneas blancas, las ocultas a trazos); dentro se dibujan las instalaciones con una punta de luz del color de cada una: agua fría y caliente, desagües, electricidad y clima, con termo, cuadro eléctrico, splits y sanitarios.
+  - **Despieces** (suelos, terraza, fachada, jardín): una muestra de 1,2 m se levanta y sus capas se abren, cada una con el nombre que le da la ficha («Solera / Nivelación / Solado», «Pendiente / Lámina / Solado», «Cerramiento / Enfoscado / Revoco», «Nivelación / Base / Césped artificial»). Sin grosores ni cifras.
+  - **Piscina**: el giro y la elevación salen del sol de la tarde (la cámara mira hacia él a su misma altura, +1,5°), así que el destello cae en el agua.
+  - **Transición**: la cámara viaja en coordenadas esféricas (giro por el camino corto, distancia en escala logarítmica, 1,6 s) y a mitad de camino se eleva y se separa en proporción al salto; nunca queda dentro de la caja de la casa. Respeta el `setViewOffset` del panel (480 px a la derecha) y de la hoja inferior en móvil. Entre fichas (Anterior/Siguiente) viaja de un plano a otro sin volver a la vista general; al cerrar, vuelve al plano de la fase.
+  - Calima más cercana en las fichas (fondo suave, como una foto con poco fondo de campo): lo de fuera de la parcela no compite con el detalle.
+  - Rótulos HTML de las fichas (`.lbl--ficha`; los de capa, con su guía); los puntos se apartan mientras la ficha está abierta.
+
 ## Decisiones
 
 - **Neutral y no AgX.** Comparadas en terminado y en obra (`?tono=agx`, exposición 0,62): AgX lava el turquesa del agua (62, 162, 178 → 133, 180, 188 en sRGB), el césped y el contraste de las fachadas; el resultado es lechoso. Neutral conserva el color del gresite y de la marca. AgX queda disponible por URL.
@@ -76,6 +105,17 @@ Etapa 2:
 - **Agua opaca y trazada** en vez de transparente sobre el gresite: un solo programa, sin ordenar transparencias, con refracción y cáusticas coherentes con la forma del vaso; el gresite de las paredes (geometría) y el del trazado usan la misma proyección y casan en la línea de agua.
 - **Reflector solo en escritorio de nivel 3 y bajo demanda.** Es un render más de toda la escena; en móvil y nivel 2 el agua refleja el cielo del IBL, que desde la altura de la maqueta es casi todo lo que se ve. Sin MSAA (con DPR 2 el búfer con MSAA ×4 pasaba de 60 MB).
 - **Tapas en azul de plano**, no en gris de hormigón: es la marca de la propuesta (el plano que se convierte en casa) y en la obra gris se leen al momento.
+
+Etapa 3:
+
+- **Líneas propias y no `LineSegments2`/`Line2` de los addons.** El sistema de la etapa 1 (cuadriláteros instanciados con antialias analítico, grosor en px CSS × DPR, ocultas a trazos con el proxy de profundidad) ya daba el trazo de 1,5 px; el ploteo solo pedía dos atributos por arista (ventana de avance y sentido) y la punta de la plumilla. `LineSegments2` habría obligado a parchear su sombreador para las ocultas, el orden de dibujo y la plumilla, y a mantener dos sistemas de líneas. Siguen siendo una llamada de dibujo para ≈ 1600 trazos.
+- **El plano «fantasma» solo con rayos X.** Con los cortes (cocina, baño, pladur, suelos) dibujar en líneas lo que el corte quita llenaba el cuadro de rayas por encima de la estancia; con rayos X, en cambio, es lo que explica la casa que ya no está.
+- **La casa terminada mientras hay una ficha abierta**, esté donde esté el scroll: las fichas hablan de acabados (cocina, baño, pladur, piscina…) y abrirlas desde la obra a medias enseñaba muros sin revocar o un vaso vacío. Al cerrar, vuelve a la fase del scroll. `AQF.stage` no cambia.
+- **Los puntos se apartan con la ficha abierta** (antes quedaban a media opacidad): tapaban los rótulos de la ficha y no se pueden pulsar con el diálogo abierto.
+- **Calima cercana en las fichas** en vez de vegetación de relleno: la explanada no puede salir vacía en ningún plano de ficha (nota 2) y la vegetación es de la etapa 4; la calima corta el fondo a pocos metros del detalle, como un teleobjetivo con poco fondo de campo, y los encuadres se han elegido para que lo que llene el cuadro sea casa, agua o jardín.
+- **Muestras de despiece al sol.** Con la luz de tarde la terraza del porche y la fachada sur quedan en sombra: las muestras de terraza y fachada se movieron a los paños soleados (terraza al borde sur, fachada en el alzado oeste de la planta alta) y la de suelos al interior, con el corte bajo. Las capas usan materiales que ya había (hormigón encofrado, mortero, lámina, ladrillo, tierra, grava, césped) y solo los nombres de la ficha: ni grosores ni cifras.
+- **Piscina con la cámara calculada desde el sol** y no con un ángulo fijo: si cambia la hora (`?hora=`) el destello sigue cayendo en el agua.
+- **Vegetación para la etapa 4.** Los árboles de la secuencia (se plantan uno a uno en «Solado y jardín») son grupos con `userData.i` (orden de plantado) y escala animada; la etapa 4 puede sustituir su contenido (olivos, cipreses, matorral) sin tocar la secuencia.
 
 ## Cómo capturar cada estado
 
@@ -98,6 +138,26 @@ tools/nube/captura.sh "http://127.0.0.1:8000/03-del-plano-a-tu-casa/?limpio&cali
 - Llenado de la piscina a medias: `etapa=0.72` (nivel, turbulencia y espuma provisionales).
 - El aviso de «listo» espera también a las texturas de los materiales.
 
+Etapa 3 (con `t=8` y `etapa=` dentro de cada fase; las fases empiezan en la t de `AQF.FASES`):
+
+| Fase | Empieza | Captura |
+|---|---|---|
+| Plano (ploteo e inclinación) | 0 | `etapa=0&t=1.4` (plumilla a medias), `etapa=0&t=3` (inclinándose), `etapa=0&t=8` (acabado) |
+| Replanteo | 0,035 | `etapa=0.07` |
+| Excavación | 0,1 | `etapa=0.13` |
+| Ferralla | 0,165 | `etapa=0.2` |
+| Gunitado | 0,235 | `etapa=0.27` (la lanza y su chorro no salen con movimiento reducido) |
+| Pilares y forjados | 0,3 | `etapa=0.355` |
+| Cerramientos | 0,41 | `etapa=0.465` |
+| Enfoscado y revoco | 0,52 | `etapa=0.56` |
+| Carpintería | 0,6 | `etapa=0.63` |
+| Solado y jardín | 0,66 | `etapa=0.72` |
+| Llenado | 0,78 | `etapa=0.84` |
+| Terminado (tarde) | 0,9 | `etapa=1` |
+
+- Fichas: `etapa=1&ficha=<id>` (cocina, bano, suelos, fachada, terraza, instalaciones, pladur, piscina, jardin). Con `?t` el reloj queda fijo y todo salta a su sitio: la cámara en su plano, el corte bajado y las capas abiertas.
+- La intro del plano solo corre si se llega arriba del todo; `?etapa` > 0,035 la salta.
+
 ## Coste y peso por nivel
 
 Peso descargado del 3D (gzip para JS; los HDR y JPG van tal cual). La versión 1 cargaba three 0.170 de jsDelivr (≈ 170 KB gzip) y nada más.
@@ -118,12 +178,22 @@ Medido con `?debug` en la casa terminada (nivel 3): escena 3943 triángulos en 2
 - Escena: 12,4 k triángulos en 30 mallas (biseles: 9,7 k del revoco y los demás estándar); tapas 960 (solo en obra); 52 programas. Un fotograma completo de nivel 3 con reflejo: 86 llamadas de dibujo y 24 k triángulos entre todas las pasadas.
 - Por píxel: el agua (nueve ondas dos veces, trazado del vaso, una textura; turbulencia y espuma solo durante el llenado) y el vidrio (dos salas, seis muebles, doce vanos) son los sombreadores caros, pero ocupan poco de la pantalla. El reflejo cuesta un render de la escena a 0,5× (≈ 15 MB de GPU con DPR 2), solo cuando cambia la cámara o la obra. Texturas en GPU ≈ 24 MB (18 mapas de 512² con mipmaps).
 
+**Etapa 3** (medido igual, nivel 3):
+
+- JS (gzip): `maqueta.js` 38,9 KB (antes 28,1), `maqueta-materiales.js` 15,9 (10,9), `maqueta-obra.js` 10,9 (nuevo), `maqueta-fichas.js` 6,3 (nuevo), `main.js` 22,3 (21,5) y `maqueta-agua.js` igual: **+34 KB** en todos los niveles con 3D. CSS +0,2 KB.
+- Texturas de la obra (CC0 de `assets/3d/texturas/`, 512 px, después del primer fotograma con las demás): en escritorio color, normal y ARM de ladrillo, hormigón encofrado, hormigón proyectado y talud y el color de las tablas, **≈ 0,79 MB**; en móvil solo el color, **≈ 0,19 MB**. Totales aproximados del 3D: nivel 1 ≈ 2,7 MB, nivel 2 (móvil) ≈ 2,3 MB, nivel 3 ≈ 4,2 MB (dentro de lo pedido: ≈ 3 MB móvil, 8-10 MB escritorio).
+- Geometría: TRIANGULOS_E3
+- Por fotograma: lo nuevo es poco y acotado en el tiempo. La obra son mallas instanciadas (camillas, ferralla, encofrados, puntales, andamio y baldosas del solado) que solo se dibujan en su fase, y lo demás es recorte o mezcla en el sombreador de lo que ya había (hiladas, enfoscado y revoco, coronación, vaso); el chorro de gunita (puntos aditivos) y el del llenado (un tubo y puntos) solo en su fase y sin movimiento reducido; los despieces son tres cajas por ficha y las instalaciones cinco tubos y una nube de puntas de luz, solo con su ficha. Render bajo demanda como antes: además del agua y el vaivén del plano, solo se anima en reposo el gunitado (el chorro).
+
 ## Pendiente
 
-- **Etapa 3 · Coreografía:** fases en una tabla única (`AQF.FASES`) para main.js y la maqueta; secuencia constructiva por scroll; cámara por ficha con cortes y rayos X; paso de cenital a perspectiva; vegetación mediterránea (olivos, matorral, setos) en lugar de los árboles de juguete, y algo de piedra y grava suelta fuera de la parcela (nota del coordinador). El llenado de la piscina con chorro de verdad (geometría o partículas) usando los uniformes que ya tiene el agua.
-- **De la etapa 2 quedan:** tumbonas y atrezo siguen siendo cajas (atrezo de la etapa 4 o GLB CC0); carpinterías sin bisel (son de 6-10 cm); por otra ventana se ve un exterior de dos tonos, no el jardín; en la tarde el sol queda detrás de la cámara y no se ve el destello del agua (se verá al orbitar o con la luz de tarde de la etapa 3).
-- **Etapa 4 · Acabado:** fotograma de lujo en reposo (más muestras de sombra y AO cuando la cámara para), sol con time-lapse, atrezo y escala, profundidad de campo si se quiere el aire de «maqueta fotografiada».
-- La fluidez real (60 fps escritorio, ≥ 30 móvil) solo se puede medir con GPU: aquí WebGL va por software. Que el usuario lo mire en su PC y en el móvil, o una sesión local con `--gpu`.
+- **Etapa 4 · Acabado** (lo que la etapa 3 deja a propósito):
+  - **Vegetación y alrededor.** Los árboles siguen siendo poliedros y fuera de la parcela sigue la explanada con calima (nota 2 del coordinador). Olivos, algarrobos o palmeras, matorral y setos con los atlas de follaje CC0 que ya hay en `assets/3d/`, sustituyendo el contenido de los grupos de árbol de `maqueta-obra.js` (cada uno con `userData.i`, su orden de plantado, y la escala que anima la secuencia); piedra y grava suelta y algo de relieve fuera de la parcela. Con eso se puede alejar la calima de las fichas.
+  - Atrezo: tumbonas, sombrilla, macetas (siguen siendo cajas); carpinterías sin bisel.
+  - Fotograma de lujo en reposo (más muestras de sombra y AO cuando la cámara para), sol con time-lapse, profundidad de campo para el aire de «maqueta fotografiada» (encaja con la calima de las fichas).
+  - La casa terminada vista de lejos queda algo plana con la luz de tarde y la calima: probar más contraste de sol o un cielo con más luz rasante cuando esté la vegetación.
+- **De la etapa 2 quedan:** tumbonas y atrezo de cajas (arriba). Resueltos en la etapa 3: el exterior de las ventanas traseras y el destello del sol en el agua (ficha Piscina y llenado).
+- La fluidez real (60 fps escritorio, ≥ 30 móvil) solo se puede medir con GPU: aquí WebGL va por software. Que el usuario lo mire en su PC y en el móvil, o una sesión local con `--gpu`. Lo más caro de la etapa 3 está acotado en el tiempo: el chorro de gunita (solo durante el gunitado) y el del llenado; con una ficha abierta, las transiciones y la punta de luz de los rayos X.
 
 ## Créditos de código
 
@@ -140,9 +210,16 @@ Medido con `?debug` en la casa terminada (nivel 3): escena 3943 triángulos en 2
   - Tono Neutral (Khronos PBR Neutral) y AgX tal como los implementa three.js r187 (MIT), portados a JavaScript para invertir el tono de la niebla.
   - Radiancia de un suelo lambertiano L = ρ · E / π (fórmula de libro).
 - Hash lowbias32 de Chris Wellons (dominio público) a través del núcleo.
+- Etapa 3 (código propio en `js/maqueta-obra.js`, `js/maqueta-fichas.js` y lo nuevo de `js/maqueta.js`):
+  - Interpolación cúbica monótona de Fritsch y Carlson (1980) para las claves de cámara de `PLANOS`.
+  - Curva «back» de Robert Penner (BSD; aquí solo la fórmula, reescrita) para las baldosas que se asientan.
+  - `Linea`, curvas de suavizado y ruido del núcleo `aqf3d`; tubos de las instalaciones con `TubeGeometry` y `CatmullRomCurve3` (centrípeta) de three.js r187 (MIT).
+  - Coordenadas esféricas con distancia en escala logarítmica para el viaje entre planos (técnica de libro).
+  - Ningún recurso nuevo: la obra usa cinco texturas CC0 que ya estaban en `assets/3d/texturas/` (ladrillo-ceramico, hormigon-encofrado, hormigon-proyectado, tierra-talud y encofrado-tablas; autores en `assets/3d/CREDITOS.md`) y los despieces y estancias reutilizan los materiales de la etapa 2.
 
 ## Peticiones al coordinador
 
+- Etapa 3: ninguna petición nueva (no se ha tocado nada compartido). Para la etapa 4: si el núcleo va a tener un sistema común de vegetación con los atlas de follaje CC0 (olivo, ciprés…), P3 lo usaría dentro de sus grupos de árbol (`userData.i` + escala) en vez de hacer uno propio; si no, lo hará en `js/`.
 - Etapa 2: ninguna petición nueva. Ya se usa `entorno: false`. Aviso por si afecta a otras propuestas: un PMREM hecho a mano desde `cielo.equirect` con una `DataTexture` nueva necesita `flipY: true` (el HDRLoader lo pone); sin él el entorno queda del revés, que es lo que le pasaba a P3 en la etapa 1.
 
 - `cargarCielo` del núcleo construye siempre su PMREM del HDR; P3 hace el suyo (con el suelo lambertiano) y el del núcleo se queda sin usar (≈ 6 MB de GPU y un PMREM de más al arrancar). Pido una opción `entorno: false` (o `sueloLambert: { albedo }` dentro del núcleo) para no generarlo.

@@ -444,7 +444,8 @@ export function crearObra(d) {
     uniforms: uJ, transparent: true, depthWrite: false, clipping: true, clippingPlanes: [clipAgua, clip], fog: false,
     vertexShader: `#include <clipping_planes_pars_vertex>
       varying vec2 vUv; varying vec3 vN; varying vec3 vV;
-      void main() { vUv = uv; vec4 mv = modelViewMatrix * vec4(position, 1.0); vN = normalize(normalMatrix * normal); vV = -mv.xyz; gl_Position = projectionMatrix * mv;
+      void main() { vUv = uv; vec4 mvPosition = modelViewMatrix * vec4(position, 1.0); vN = normalize(normalMatrix * normal); vV = -mvPosition.xyz;
+        gl_Position = projectionMatrix * mvPosition;
         #include <clipping_planes_vertex>
       }`,
     fragmentShader: `#include <clipping_planes_pars_fragment>
