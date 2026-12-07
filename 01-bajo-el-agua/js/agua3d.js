@@ -24,7 +24,8 @@
      Heitz 2014) y Beer-Lambert: fragmentos GLSL del núcleo (assets/3d/nucleo3d.js).
    - Azar: hash entero «lowbias32» de Chris Wellons (dominio público), en el núcleo y aquí en JS.
    Parámetros de prueba: ?calidad=alta|media|baja o ?nivel=0-3 (fuerzan el nivel), ?t=7.3 (congela
-   el tiempo), ?debug (panel con el estado), ?tono=agx|neutral, ?expo=0.45.
+   el tiempo), ?debug (panel con el estado), ?tono=agx|neutral|aces, ?expo=1.25 (exposición) y
+   ?vista=0.42 (peso de las ondas finas en la vista).
    ============================================================================= */
 (function () {
   'use strict';
@@ -639,12 +640,16 @@ void main() {
 
     /* ----- Fotograma ----- */
     var fotogramas = 0, ultimoMs = 0, fundiendo = false, oleaje = 0, ultimoSy = null, vivo = true;
+    var tAnterior = null, tDesfase = 0;   // Agua.ahora() da la vuelta cada hora: las ondas no deben saltar
     var frameViejo = Agua.frame;
     var TAU = 2 * Math.PI;
     function frame(e) {
       if (!vivo) return;
       if (tamSucio) redimensionar();
       var t = e.t != null ? e.t : Agua.ahora();
+      if (!congelado && tAnterior !== null && t < tAnterior - 1) tDesfase += tAnterior - t;
+      tAnterior = t;
+      var tc = t + tDesfase;   // tiempo continuo para las fases (en doble precisión, en la CPU)
       var sy = e.scrollY || 0;
       var sinParalaje = e.scrollFondo != null;      // movimiento reducido: fotograma fijo, sin paralaje
       ultimoScroll = sy;
@@ -661,11 +666,11 @@ void main() {
       var ag = 1 + 1.6 * oleaje, ol = u.uOlas.value, fi = u.uOndas.value, i, o, j;
       for (i = 0; i < 3; i++) {
         o = olas[i]; j = i * 4;
-        ol[j] = o.kx; ol[j + 1] = o.ky; ol[j + 2] = o.a * ag; ol[j + 3] = (o.f - o.w * t + o.ky * sy) % TAU;
+        ol[j] = o.kx; ol[j + 1] = o.ky; ol[j + 2] = o.a * ag; ol[j + 3] = (o.f - o.w * tc + o.ky * sy) % TAU;
       }
       for (i = 0; i < 10; i++) {
         o = finas[i]; j = i * 4;
-        fi[j] = o.kx; fi[j + 1] = o.ky; fi[j + 2] = o.a; fi[j + 3] = (o.f - o.w * t + o.ky * sy) % TAU;
+        fi[j] = o.kx; fi[j + 1] = o.ky; fi[j + 2] = o.a; fi[j + 3] = (o.f - o.w * tc + o.ky * sy) % TAU;
       }
       // Gotas vivas, en coordenadas de la ventana y con su edad
       var ug = u.uGotas.value, n = 0;
