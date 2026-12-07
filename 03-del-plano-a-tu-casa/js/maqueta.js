@@ -73,11 +73,11 @@
   if ('requestIdleCallback' in window) requestIdleCallback(arrancar, { timeout: 900 }); else setTimeout(arrancar, 120);
 
   async function iniciar() {
-    const [THREE, N, BGU, MAT, AGUA, OBRA, FICH, PAI] = await Promise.all([
+    const [THREE, N, BGU, MAT, AGUA, OBRA, FICH, PAI, ATR] = await Promise.all([
       import('three'), import('aqf3d'), import('three/addons/utils/BufferGeometryUtils.js'),
       import(new URL('maqueta-materiales.js', BASE).href), import(new URL('maqueta-agua.js', BASE).href),
       import(new URL('maqueta-obra.js', BASE).href), import(new URL('maqueta-fichas.js', BASE).href),
-      import(new URL('maqueta-paisaje.js', BASE).href)
+      import(new URL('maqueta-paisaje.js', BASE).href), import(new URL('maqueta-atrezo.js', BASE).href)
     ]);
     const cal = N.detectarCalidad();
     if (cal.nivel === 0) { respaldo('nivel 0'); return; }
@@ -139,15 +139,18 @@
         // shadowRadius trae K: texels de penumbra por unidad de profundidad (orientarLuz). Profundidad del
         // receptor corregida con el plano del receptor (Isidoro, «Shadow Mapping: GPU-based Tips and
         // Techniques», GDC 2006): las derivadas se toman antes de cualquier rama. Muestras en disco de Vogel
-        // (espiral de ángulo áureo, Vogel 1979) giradas con ruido de gradiente entrelazado (Jimenez, SIGGRAPH
-        // 2014). Código propio.
+        // (espiral de ángulo áureo, Vogel 1979) giradas por píxel con el hash lowbias32 (C. Wellons, dominio
+        // público), el mismo del núcleo. Código propio.
         THREE.ShaderChunk.shadowmap_pars_fragment = chunk.replace(BASICA, `vec3 aqfDx = dFdx( shadowCoord.xyz ), aqfDy = dFdy( shadowCoord.xyz );
 			float aqfDet = aqfDx.x * aqfDy.y - aqfDx.y * aqfDy.x;
 			vec2 aqfG = abs( aqfDet ) > 1e-14 ? vec2( aqfDy.y * aqfDx.z - aqfDx.y * aqfDy.z, aqfDx.x * aqfDy.z - aqfDy.x * aqfDx.z ) / aqfDet : vec2( 0.0 );
 			vec2 aqfTx = 1.0 / shadowMapSize;
 			aqfG = clamp( aqfG * aqfTx, vec2( -4e-4 ), vec2( 4e-4 ) ) / aqfTx;
 			if ( frustumTest ) {
-				float aqfPhi = fract( 52.9829189 * fract( dot( gl_FragCoord.xy, vec2( 0.06711056, 0.00583715 ) ) ) ) * 6.2831853;
+				uvec2 aqfPx = uvec2( gl_FragCoord.xy );
+				uint aqfH = aqfPx.x * 0x9e3779b9u + aqfPx.y * 0x85ebca6bu;
+				aqfH ^= aqfH >> 16u; aqfH *= 0x7feb352du; aqfH ^= aqfH >> 15u; aqfH *= 0x846ca68bu; aqfH ^= aqfH >> 16u;
+				float aqfPhi = float( aqfH >> 8u ) * ( 6.2831853 / 16777216.0 );
 				float zb = 0.0, nb = 0.0;
 				for ( int i = 0; i < 16; i ++ ) {
 					float a = float( i ) * 2.39996323 + aqfPhi;
@@ -189,7 +192,7 @@
     function box(k, sx, sy, sz, x, y, z, o = {}) {
       const g = new THREE.BoxGeometry(sx, sy, sz);
       g.translate(x, y + sy / 2, z);
-      const c = { k, min: [x - sx / 2, y, z - sz / 2], max: [x + sx / 2, y + sy, z + sz / 2], vano: o.vano, orden: o.orden || 0 };
+      const c = { k, min: [x - sx / 2, y, z - sz / 2], max: [x + sx / 2, y + sy, z + sz / 2], vano: o.vano, orden: o.orden || 0, solido: o.solido !== false };
       CAJAS.push(c);
       if (o.edges !== false) EDGES.push({ g: new THREE.EdgesGeometry(g, 25), k, c });
       if (o.proxy !== false) PROXY.push(g);
@@ -337,8 +340,10 @@
     box('base', DX1 - DX0, 0.15, DZ1 - CZ1, (DX0 + DX1) / 2, -0.15, (CZ1 + DZ1) / 2);
     box('base', CX0 - DX0, 0.15, CZ1 - CZ0, (DX0 + CX0) / 2, -0.15, PCZ);
     box('base', DX1 - CX1, 0.15, CZ1 - CZ0, (CX1 + DX1) / 2, -0.15, PCZ);
-    // Tumbonas
-    for (const z of [4.4, 6.0]) { box('madera', 0.7, 0.32, 1.9, 4.25, 0.02, z + 0.4, { proxy: false }); }
+    // Tumbonas y mesita: las piezas las hace maqueta-atrezo.js; aquí, solo su huella para el plano
+    const TUMBONAS = [[3.62, 5.75], [4.88, 5.75]], MESITA = [4.25, 5.02];
+    for (const [x, z] of TUMBONAS) box('madera', ATR.TUMBONA.ancho, ATR.TUMBONA.alto, ATR.TUMBONA.largo, x, 0.02, z, { proxy: false, solido: false });
+    box('madera', ATR.MESITA.lado, ATR.MESITA.alto, ATR.MESITA.lado, MESITA[0], 0.02, MESITA[1], { proxy: false, solido: false });
     // Jardín (césped artificial) y muro de cerramiento
     const TIRAS = [
       box('cesped', 7.2, 0.04, 11, 9.4, 0, 3.5, { proxy: false, orden: 0 }), box('cesped', 8.4, 0.04, 5.4, 8.8, 0, -4.7, { proxy: false, orden: 1 / 3 }),
@@ -375,10 +380,11 @@
     for (const k of ['ventana', 'perfil', 'cristal', 'interior']) M[k].clippingPlanes = [clipMuro, clip];
 
     // Biseles de 1-1,5 cm solo en las aristas exteriores (ver maqueta-materiales.js)
-    const RADIO = { muro: 0.015, estr: 0.015, coronacion: 0.012, base: 0.008, madera: 0.012, interior: 0.01, clima: 0.012 };
-    const bloqueadores = CAJAS.filter((c) => !['ventana', 'cristal', 'perfil', 'encimera', 'mampara'].includes(c.k));
+    const RADIO = { muro: 0.015, estr: 0.015, coronacion: 0.012, base: 0.008, interior: 0.01, clima: 0.012 };
+    const bloqueadores = CAJAS.filter((c) => c.solido && !['ventana', 'cristal', 'perfil', 'encimera', 'mampara'].includes(c.k));
     const enTerreno = (p) => p[1] < 0 && !(p[0] > PX0 && p[0] < PX1 && p[2] > PZ0 && p[2] < PZ1);
     for (const c of CAJAS) {
+      if (!c.solido) continue;
       const r = RADIO[c.k] || 0;
       add(c.k, MAT.conAtributosCaja(MAT.cajaBiselada(c, r, r ? MAT.aristasExteriores(c, bloqueadores, { r, suelo: enTerreno }) : null), c, c.orden));
     }
@@ -395,6 +401,8 @@
       casa.add(m); mallas[k] = m;
       if (k === 'muro' || k === 'estr') solids.push(m);
     }
+    const atrezo = ATR.crearAtrezo({ material: M.madera, tumbonas: TUMBONAS, mesita: MESITA });
+    atrezo.layers.enable(2); casa.add(atrezo);
     const proxy = new THREE.Mesh(BGU.mergeGeometries(PROXY, false), new THREE.MeshBasicMaterial());
     proxy.layers.set(1); casa.add(proxy);
 
@@ -1337,7 +1345,7 @@
       vis(mallas.suelo, t >= F.revoco.t); vis(mallas.suelo1, t >= F.revoco.t); vis(mallas.clima, t >= F.carpinteria.t);
       vis(placa, t >= F.carpinteria.t);
       vis(mallas.base, v.base > 0.5); vis(mallas.cesped, v.base > 0.5); vis(mallas.coronacion, v.coron > 0);
-      vis(solado, v.solado > 0); vis(mallas.madera, v.tumbonas > 0.5);
+      vis(solado, v.solado > 0); vis(atrezo, v.tumbonas > 0.5);
 
       // Tapas de sección: donde el nivel de su grupo (o el corte de la ficha) atraviesa una pieza
       const cMuro = Math.min(nMuro, corteY, nivRX), cEstr = Math.min(nEstr, corteY, nivRX), cPisc = Math.min(nPisc, corteY);
