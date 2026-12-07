@@ -331,8 +331,12 @@ export function crearObra(d) {
     pts.frustumCulled = false; pts.visible = false; pts.userData.u = u;
     return pts;
   };
-  const chorroG = crearChorro(NG, new THREE.Color('#8d8a82'));
+  const chorroG = crearChorro(NG, new THREE.Color('#a7a39a'));
   grupo.add(chorroG); ocultos.push(chorroG);
+  // rebote: el hormigón que no se queda en la pared salta y cae al pie (como en una obra de verdad)
+  const reboteG = crearChorro(d.movil ? 90 : 180, new THREE.Color('#9d998f'));
+  reboteG.userData.u.uSalpica.value = 1; reboteG.userData.u.uVel.value = 2.4;
+  grupo.add(reboteG); ocultos.push(reboteG);
   const matLanza = std({ color: '#3a3d40', roughness: 0.5, metalness: 0.5 });
   const matManguera = std({ color: '#22272b', roughness: 0.6 });
   const lanza = new THREE.Mesh(new THREE.CylinderGeometry(0.025, 0.03, 1, 8, 1).translate(0, 0.5, 0), matLanza);
@@ -440,7 +444,7 @@ export function crearObra(d) {
     return new THREE.CatmullRomCurve3(pts);
   })();
   const uJ = { uT: { value: 0 }, uLuz: { value: new THREE.Color(1, 1, 1) }, uOn: { value: 0 } };
-  const chorroL = new THREE.Mesh(new THREE.TubeGeometry(curvaChorro, 64, 0.028, 8), new THREE.ShaderMaterial({
+  const chorroL = new THREE.Mesh(new THREE.TubeGeometry(curvaChorro, 64, 0.04, 10), new THREE.ShaderMaterial({
     uniforms: uJ, transparent: true, depthWrite: false, clipping: true, clippingPlanes: [clipAgua, clip], fog: false,
     vertexShader: `#include <clipping_planes_pars_vertex>
       varying vec2 vUv; varying vec3 vN; varying vec3 vV;
@@ -463,7 +467,7 @@ export function crearObra(d) {
   }));
   chorroL.visible = false; chorroL.frustumCulled = false;
   grupo.add(chorroL); ocultos.push(chorroL);
-  const salpica = crearChorro(d.movil ? 90 : 200, new THREE.Color('#e9f6f8'));
+  const salpica = crearChorro(d.movil ? 120 : 260, new THREE.Color('#e9f6f8'));
   salpica.userData.u.uSalpica.value = 1; salpica.userData.u.uVel.value = 1.7;
   grupo.add(salpica); ocultos.push(salpica);
   // Punto de caída del chorro a la altura y de la lámina
@@ -512,7 +516,10 @@ export function crearObra(d) {
       const B = new V3(x, Math.max(y - 0.05, fondo(x) + 0.05), z), A = new V3(x + nx * 0.85, B.y + 0.38, z + nz * 0.85);
       const u = chorroG.userData.u;
       u.uA.value.copy(A); u.uB.value.copy(B); u.uT.value = tiempo; u.uOn.value = onG;
-      u.uLuz.value.copy(luz).multiply(chorroG.material.userData.color); u.uTam.value = alto * 0.05;
+      u.uLuz.value.copy(luz).multiply(chorroG.material.userData.color); u.uTam.value = alto * 0.085;
+      const r = reboteG.userData.u;
+      r.uA.value.copy(A); r.uB.value.copy(B); r.uT.value = tiempo; r.uOn.value = onG * 0.85; r.uTam.value = alto * 0.06;
+      r.uLuz.value.copy(luz).multiply(reboteG.material.userData.color); vis(reboteG, true);
       // lanza: de A hacia atrás y arriba; manguera: de la lanza al borde y por el suelo hasta fuera
       const C = new V3(A.x + nx * 0.9, A.y + 0.55, A.z + nz * 0.9);
       _a.copy(A).sub(C); lanza.position.copy(C); lanza.quaternion.setFromUnitVectors(_y, _a.clone().normalize()); lanza.scale.set(1, _a.length(), 1);
@@ -524,7 +531,7 @@ export function crearObra(d) {
       mangueraG = new THREE.TubeGeometry(curva, 40, 0.035, 6);
       manguera.geometry = mangueraG; vis(manguera, true);
       cambio = true;
-    } else { vis(lanza, false); vis(manguera, false); }
+    } else { vis(lanza, false); vis(manguera, false); vis(reboteG, false); }
     // Estructura: encofrado de pilares (con el pilar a medio hacer) y de forjados con sus puntales
     const ne = niveles.estr;
     let alguno = false;
@@ -578,7 +585,7 @@ export function crearObra(d) {
     const P = caida(niveles.agua);
     if (vis(salpica, onJ > 0.01 && !rm)) {
       const u = salpica.userData.u;
-      u.uA.value.copy(P); u.uB.value.copy(P); u.uT.value = tiempo; u.uOn.value = onJ; u.uTam.value = alto * 0.03;
+      u.uA.value.copy(P); u.uB.value.copy(P); u.uT.value = tiempo; u.uOn.value = onJ; u.uTam.value = alto * 0.05;
       u.uLuz.value.copy(luz).multiplyScalar(0.8);
     }
     return { cambio, caida: P };

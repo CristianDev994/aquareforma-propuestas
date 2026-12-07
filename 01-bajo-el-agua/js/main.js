@@ -270,7 +270,11 @@
   const FLOTANTES = [
     ['.agua-sec .foto', 0.85, 0], ['.plan', 0.62, 0], ['.plazos', 0.62, 0], ['.agua-sec .corchera', 0.8, 1],
     ['.agua-sec .panel-claro', 0.9, 0], ['.hero__titulo', 0.32, 0],
-    ['.hero__titulo', 0.22, 2], ['.hero__entradilla', 0.2, 2], ['.agua-sec .cabeza-sec', 0.2, 2]
+    ['.hero__titulo', 0.22, 2], ['.hero__entradilla', 0.2, 2], ['.agua-sec .cabeza-sec', 0.2, 2],
+    ['.agua-sec .calle__texto', 0.1, 2],
+    // Solo «aquí hay texto» (sin oscurecer): el 3D no pinta rayos detrás
+    ['.hero__flota', 0, 2], ['.agua-sec .pasos', 0, 2], ['.agua-sec .zonas__calle', 0, 2], ['.agua-sec .zonas__resto', 0, 2],
+    ['.agua-sec .faq', 0, 2], ['.agua-sec .preguntas__cabeza', 0, 2], ['.agua-sec .piscinas__extras', 0, 2]
   ];
   let flotantes = [];
   function medirFlotantes(sy) {
@@ -295,7 +299,7 @@
         const r = f.el.getBoundingClientRect();
         x = r.left + r.width / 2; y = r.top + r.height / 2; w = r.width / 2; h = r.height / 2;
       }
-      if (y + h < -520 || y - h > M.vh + 60) continue;
+      if (y + h < (f.tipo === 2 ? -60 : -520) || y - h > M.vh + 60) continue;   // los textos, solo en la ventana
       lista.push([x, y, w, h, f.radio, f.opacidad, f.tipo]);
       if (lista.length >= 16) break;
     }

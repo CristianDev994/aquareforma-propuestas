@@ -36,6 +36,7 @@ import { VERT_TRI, GLSL_ONDAS, GLSL_SIM, GLSL_PAREDES, GLSL_INTRO, FRAG_PISCINA,
 import { crearSimulacion } from './sim.js';
 import { crearCausticas } from './causticas.js';
 import { crearCampoLogo } from './logo.js';
+import { crearParticulas } from './particulas.js';
 
 const qs = new URLSearchParams(location.search);
 const num = (n, def) => { const v = parseFloat(qs.get(n)); return Number.isFinite(v) ? v : def; };
@@ -58,6 +59,9 @@ const VEL_FINAS = 0.25;             // fracción de la velocidad física (calma 
 const VISTA_FINAS = num('vista', 0.42);
 const CIELO = 'kloofendal_48d_partly_cloudy_puresky';
 const MAX_GOTAS = 16, SUAVES = 10;
+const RAYOS_F = Math.max(0, Math.min(2, num('rayos', 0.12)));  // dispersión del sol en el agua (1/m, con la fase; 0: sin rayos)
+const RAYOS_BORROSO = 0.08;
+const PARTICULAS = num('particulas', 1) > 0;   // ?particulas=0: sin motas, burbujas ni gotas         // px de borrosidad de los haces por px de altura sobre el fondo
 const GRANO = num('grano', 0.035);  // grano fino: ±1,75 % de la luz, distinto en cada fotograma
 const ESCALA_URL = num('escala', 0);
 const SIM_VISTA = num('simvista', 1);   // peso de la simulación en la refracción de la vista
@@ -113,13 +117,14 @@ export async function crearMotor({ Agua, cal, avisarListo, quedarseEnNivel1, not
   viejo.parentNode.appendChild(lienzo);
 
   let renderer = null, post = null, cielo = null, material = null, matNitidez = null, geo = null;
-  let sim = null, caus = null, campo = null, rtEscena = null, pantalla = null, fisico = false;
+  let sim = null, caus = null, campo = null, rtEscena = null, pantalla = null, fisico = false, part = null;
   let errorSombreador = null;
   const escena = new Scene(), escenaRT = new Scene(), camara = new OrthographicCamera(-1, 1, 1, -1, 0, 1);
   const limpiar = () => {
-    const pasos = [() => post && post.liberar(), () => sim && sim.liberar(), () => caus && caus.liberar(),
+    const pasos = [() => post && post.liberar(), () => sim && sim.liberar(), () => caus && caus.liberar(), () => part && part.liberar(),
       () => campo && campo.liberar(), () => rtEscena && rtEscena.dispose(), () => material && material.dispose(),
       () => matNitidez && matNitidez.dispose(), () => geo && geo.dispose(), () => cielo && cielo.liberar(),
+      () => u.uRuidoAzul.value && u.uRuidoAzul.value.dispose(),
       () => { if (renderer) { renderer.dispose(); renderer.forceContextLoss(); } }];
     for (const f of pasos) { try { f(); } catch (e) { /* nada */ } }
     lienzo.remove();
@@ -147,7 +152,8 @@ export async function crearMotor({ Agua, cal, avisarListo, quedarseEnNivel1, not
     uBorde: { value: 0 }, uParedes: { value: new Float32Array(16) }, uOleaje: { value: 0 }, uSolHz: { value: V2() },
     uEspuma: { value: V4() }, uOjosZ: { value: new Float32Array(4) },
     uSombras: { value: new Float32Array(64) }, uSombrasF: { value: new Float32Array(64) }, uNumSombras: { value: 0 },
-    uIntro: { value: V4() }, uIntroOla: { value: V2() }, uIntroAnillo: { value: V4() }
+    uIntro: { value: V4() }, uIntroOla: { value: V2() }, uIntroAnillo: { value: V4() },
+    uRuidoAzul: { value: null }, uRayos: { value: V4() }
   };
   const un = { uEntrada: { value: null }, uTamEntrada: { value: V2(1, 1) }, uTamSalida: { value: V2(1, 1) }, uNitidez: { value: 0.65 } };
   const conSmaa = !cal.movil && cal.nivel >= 3;
@@ -175,6 +181,11 @@ export async function crearMotor({ Agua, cal, avisarListo, quedarseEnNivel1, not
       u.envMap.value = tex;
     }
     if (fisico) { defines.SIM = 1; defines.CAUS_RT = 1; if (qs.has('vercaus')) defines.VER_CAUS = 1; }
+    // Rayos (in-scattering con la textura de cáusticas): muestras por píxel según el equipo
+    if (fisico && RAYOS_F > 0) {
+      try { u.uRuidoAzul.value = await N.cargarRuidoAzul(renderer); } catch (e) { u.uRuidoAzul.value = null; }
+      if (u.uRuidoAzul.value) defines.RAYOS = cal.movil ? 6 : cal.nivel >= 3 ? 12 : 8;
+    }
     if (campo) {
       defines.LOGO_SDF = 1;
       u.uLogoSdf.value = campo.textura;
@@ -188,7 +199,7 @@ export async function crearMotor({ Agua, cal, avisarListo, quedarseEnNivel1, not
 
     material = new ShaderMaterial({
       name: 'piscinaAQF', defines, uniforms: u, vertexShader: VERT_TRI,
-      fragmentShader: N.glsl('hash', 'fresnel', 'ggx', 'celular', 'fbm') + '\n' + GLSL_ONDAS + GLSL_SIM + GLSL_PAREDES + GLSL_INTRO + FRAG_PISCINA,
+      fragmentShader: N.glsl('hash', 'fresnel', 'ggx', 'celular', 'fbm', 'ruidoAzul') + '\n' + GLSL_ONDAS + GLSL_SIM + GLSL_PAREDES + GLSL_INTRO + FRAG_PISCINA,
       depthTest: false, depthWrite: false, toneMapped: false
     });
     matNitidez = new ShaderMaterial({ name: 'nitidezAQF', uniforms: un, vertexShader: VERT_TRI, fragmentShader: FRAG_NITIDEZ,
@@ -219,6 +230,18 @@ export async function crearMotor({ Agua, cal, avisarListo, quedarseEnNivel1, not
           uSombras: u.uSombras, uSombrasF: u.uSombrasF, uNumSombras: u.uNumSombras, uIntro: u.uIntro, uIntroOla: u.uIntroOla }
       });
       u.uCausTex.value = caus.textura;
+    }
+
+    // Partículas (motas, burbujas, gotas): encima de la piscina, a la resolución de la salida
+    if (PARTICULAS) {
+      part = crearParticulas({
+        movil: cal.movil, conCausticas: !!caus,
+        uniformes: { uT: u.uT, uOleaje: u.uOleaje, uParedes: u.uParedes, uScroll: u.uScroll, uOjo: u.uOjo, uOjosY: u.uOjosY,
+          uOjosZ: u.uOjosZ, uTramos: u.uTramos, uNumTramos: u.uNumTramos, uBorde: u.uBorde, uRes: u.uRes, uPx: u.uPx,
+          uSolDir: u.uSolDir, uSolRad: u.uSolRad, uSolAgua: u.uSolAgua, uSolDesv: u.uSolDesv, uAbs: u.uAbs, uLuz: u.uLuz,
+          uIntro: u.uIntro, uIntroOla: u.uIntroOla, uCausTex: u.uCausTex, uCausDom: u.uCausDom }
+      });
+      escena.add(part.malla);
     }
 
     post = await N.crearPosproceso(renderer, escena, camara, {
@@ -291,6 +314,7 @@ export async function crearMotor({ Agua, cal, avisarListo, quedarseEnNivel1, not
     H = 2.2 * S;                                        // el ojo, a 2,2 m del agua
     ponerEscala();
     u.uS.value = S;
+    if (part) part.escala(S);
     u.uBorde.value = BORDE_M * S;
     Object.assign(ojoAgua, { x: cssW / 2, y: cssH / 2, k: (H + u.uBorde.value) / H });
     u.uTesela.value = TESELA_M * S;
@@ -374,13 +398,14 @@ export async function crearMotor({ Agua, cal, avisarListo, quedarseEnNivel1, not
 
   /* ----- Gobernador: primero lo que menos se nota (dispersión, bloom), luego la resolución ----- */
   const recortado = {};
-  const escalones = [].concat(conDisp ? ['dispersion'] : [], ['bloom', 'res85'], conSmaa ? ['smaa'] : [], ['res70', 'res55']);
+  const escalones = [].concat(conDisp ? ['dispersion'] : [], u.uRuidoAzul.value ? ['rayos'] : [], ['bloom', 'res85'], conSmaa ? ['smaa'] : [], ['res70', 'res55']);
   const gob = new N.Gobernador({
     escalones, presupuestoMs: cal.movil ? 1000 / 30 : 1000 / 60,
     alCambiar(ev) {
       recortado[ev.nombre] = ev.recortado;
       if (ev.nombre === 'dispersion') caus.ponerDispersion(!ev.recortado);
       else if (ev.nombre === 'bloom' || ev.nombre === 'smaa') post.activar(ev.nombre, !ev.recortado);
+      else if (ev.nombre === 'rayos') { /* uRayos.x se pone en cada fotograma */ }
       else {
         escala = recortado.res55 ? 0.55 : recortado.res70 ? 0.7 : recortado.res85 ? 0.85 : 1;
         if (fisico) escalaSucia = true; else tamSucio = true;
@@ -420,6 +445,16 @@ export async function crearMotor({ Agua, cal, avisarListo, quedarseEnNivel1, not
     chap.espuma = Math.min(1, b);
     return chap;
   }
+  // El agua golpea la pared hacia la que se amontona (la de abajo si f > 0) y salpica a lo largo de la orilla
+  function salpicar(f, t0, sy) {
+    if (!part) return;
+    for (const tr of mundo.tramos) {
+      const abajo = f > 0, y = abajo ? tr.yB : tr.yT;
+      if (y < sy - 40 || y > sy + cssH + 40) continue;
+      part.pared({ yPared: y, semilla: abajo ? tr.semB : tr.semT, haciaDentro: abajo ? -1 : 1, fuerza: f, t0,
+        x0: -40, x1: cssW + 40, oleaje: u.uOleaje.value });
+    }
+  }
   function chapotear(sy, ms, tc) {
     if (syC === null || !msC || ms - msC > 250) { syC = sy; msC = ms; velS = 0; velChap = 0; return; }
     const dt = Math.max(0.004, (ms - msC) / 1000);
@@ -431,6 +466,7 @@ export async function crearMotor({ Agua, cal, avisarListo, quedarseEnNivel1, not
     const f = Math.max(-1, Math.min(1, dv / 3000));
     velChap = velS; msChap = ms;
     tiron(tc, f);
+    salpicar(f, tc - tDesfase, sy);
     for (const tr of mundo.tramos) {
       if (tr.yB > sy - 80 && tr.yB < sy + cssH + 300) sim.impulso({ tipo: 'linea', x0: -80, y0: tr.yB - 12, x1: cssW + 80, y1: tr.yB - 12, fuerza: f, t0: tc });
       if (tr.yT > sy - 300 && tr.yT < sy + cssH + 80) sim.impulso({ tipo: 'linea', x0: -80, y0: tr.yT + 12, x1: cssW + 80, y1: tr.yT + 12, fuerza: -f, t0: tc });
@@ -487,6 +523,7 @@ export async function crearMotor({ Agua, cal, avisarListo, quedarseEnNivel1, not
         // ?chapoteo=edad[,fuerza]: el scroll dio un tirón hace «edad» s
         for (const [edad, f = 0.6] of chapoteoUrl) {
           tiron(tc - edad, f);
+          salpicar(f, t - edad, sy);
           for (const tr of mundo.tramos) {
             if (tr.yB > sy && tr.yB < sy + cssH + 300) sim.impulso({ tipo: 'linea', x0: -80, y0: tr.yB - 12, x1: cssW + 80, y1: tr.yB - 12, fuerza: f, t0: tc - edad });
             if (tr.yT > sy - 300 && tr.yT < sy + cssH) sim.impulso({ tipo: 'linea', x0: -80, y0: tr.yT + 12, x1: cssW + 80, y1: tr.yT + 12, fuerza: -f, t0: tc - edad });
@@ -608,8 +645,10 @@ export async function crearMotor({ Agua, cal, avisarListo, quedarseEnNivel1, not
         u.uCausLod.value.set(caus.pxTexel, CAUS_BASE, CAUS_HONDO, CAUS_HALO);
       }
     }
+    if (part) part.actualizar({ s: S, cssW, cssH, pxSalida: bufW / cssW, visible: !sinParalaje });
     // Grano: otro en cada fotograma; fijo en las capturas y con movimiento reducido
     u.uGrano.value.set(GRANO, congelado || !e.medir ? 7 : fotogramas % 509);
+    u.uRayos.value.set(recortado.rayos ? 0 : RAYOS_F, congelado || !e.medir ? 3 : fotogramas % 64, RAYOS_BORROSO, 0);
 
     if (rtEscena) {   // resolución reducida: la piscina en su textura y el pase de nitidez al lienzo
       const previo = renderer.getRenderTarget();
@@ -710,6 +749,7 @@ export async function crearMotor({ Agua, cal, avisarListo, quedarseEnNivel1, not
       else { ranura = gotaSig; gotaSig = (gotaSig + 1) % SUAVES; }
       const i = ranura * 4, yp = y + ultimoScroll;
       gotas[i] = x; gotas[i + 1] = yp; gotas[i + 2] = tg; gotas[i + 3] = fuerza;
+      if (part && fuerza >= 0.5) part.impacto(x, yp, fuerza, tg);   // corona, chorro y burbujas (no los roces)
       if (sim) {
         const tcg = tg + tDesfase;
         sim.impulso({ tipo: 'gota', x0: x, y0: yp, x1: x, y1: yp, fuerza, t0: tcg });
@@ -745,7 +785,7 @@ export async function crearMotor({ Agua, cal, avisarListo, quedarseEnNivel1, not
     logo(cx, cyPagina, alto, opacidad) { logoDom = [cx, cyPagina, alto, opacidad]; },
     /** Lo que flota (main.js, en cada fotograma): [[cx, cy, semiancho, semialto, radio, opacidad, tipo], …] en
         px de la ventana (el plano de la página). Tipo 0: tapa el sol (sombra en el fondo); 1: corchera (a
-        puntos); 2: solo oscurece un poco el agua detrás (máscara de legibilidad del texto). */
+        puntos); 2: hay texto (oscurece un poco el agua detrás, la máscara de legibilidad, y no deja rayos). */
     sombras(lista) {
       const a = u.uSombras.value, b = u.uSombrasF.value, n = Math.min(16, (lista || []).length);
       for (let i = 0; i < n; i++) {
@@ -797,7 +837,7 @@ export async function crearMotor({ Agua, cal, avisarListo, quedarseEnNivel1, not
         info: () => ({ fotogramas, scroll: ultimoScroll, S, H, vasos: mundo.tramos.slice(), modo: fisico ? 'fisico' : 'analitico',
           dpr: cal.dpr, escala: rtEscena ? +(u.uRes.value.x / bufW).toFixed(3) : 1, smaa: conSmaa, dispersion: conDisp,
           logo: campo ? 'svg' : 'a mano', sim: sim ? sim.info() : null, causticas: caus ? caus.info() : null,
-          uLogo: u.uLogo.value.toArray().map((v) => +v.toFixed(1)), sombras: u.uNumSombras.value }),
+          uLogo: u.uLogo.value.toArray().map((v) => +v.toFixed(1)), sombras: u.uNumSombras.value, particulas: part ? part.info() : null }),
         simEstadistica: () => (sim && depurar ? sim.estadistica() : null)
       };
       gob.ignorar();

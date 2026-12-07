@@ -344,6 +344,34 @@ vec3 causticaRT(vec2 x0, float d, float sombraP) {
   c = mix(c, halo, uCausLod.w);
   return mix(vec3(sombraP), c, smoothstep(0.0, 0.012, borde));   // fuera de la textura: agua quieta
 }
+#ifdef RAYOS
+// ----- Rayos: el sol que el agua dispersa hacia el ojo a lo largo del rayo de vista (in-scattering) -----
+// En un agua alumbrada por igual ya está en uHondo; aquí va la diferencia: el rayo cruza los haces que
+// enfocan las ondas (suman) y la sombra de la coronación y de lo que flota (restan). RAYOS muestras entre la
+// superficie (W) y el fondo (W + tH·T); cada una lee la textura de cáusticas por donde entró la luz que la
+// alumbra, más borrosa cuanto más lejos del fondo (allí la luz aún no se ha enfocado), con lo que se absorbe
+// a la ida y a la vuelta, y desfasadas con el ruido azul del núcleo (otro en cada fotograma). Devuelve
+// ∫ (luz del sol − 1)·transmitancia a lo largo del rayo (px).
+uniform sampler2D uRuidoAzul;
+uniform vec4 uRayos;         // dispersión (1/m, con la fase), fotograma del ruido, borrosidad por px sobre el fondo, -
+vec3 rayosSol(vec3 W, vec3 T, float tH, float d) {
+  float j = ruidoAzul(uRuidoAzul, gl_FragCoord.xy, uRayos.y).x;
+  vec2 paso = tH * (T.xy + T.z * uSolDesv);   // de la entrada de la luz que alumbra la superficie a la del fondo
+  float lod0 = log2(max(length(paso) / (float(RAYOS) * uCausLod.x), 1.0));
+  float lz = max(-uSolAgua.z, 0.2);
+  vec3 suma = vec3(0.0);
+  for (int i = 0; i < RAYOS; i++) {
+    float s = (float(i) + j) / float(RAYOS);
+    float z = -s * tH * T.z;                   // profundidad de la muestra
+    vec2 uv = (W.xy + s * paso - uCausDom.xy) * uCausDom.zw;
+    float lod = max(lod0, log2(max((uCausLod.y + uCausLod.z * d + uRayos.z * max(d - z, 0.0)) / uCausLod.x, 1.0)));
+    vec3 c = textureLod(uCausTex, uv, lod).rgb;
+    float fuera = step(min(min(uv.x, uv.y), min(1.0 - uv.x, 1.0 - uv.y)), 0.0);
+    suma += (mix(c, vec3(1.0), fuera) - 1.0) * exp(-uAbs * (s * tH + z / lz));
+  }
+  return suma * (tH / float(RAYOS));
+}
+#endif
 #else
 // ----- Cáusticas analíticas: F(x) = x + d·o + A·∇h(x); intensidad = 1/|det(I + A·H)| -----
 vec3 causticaSol(vec2 p, float d, vec4 tr, out float sombra) {
@@ -630,9 +658,29 @@ void main() {
   vec3 colJ = vec3(0.40, 0.52, 0.57) / PI * (Esol * max(dot(nGeo, Ls), 0.0) * 0.8 + Ecielo) * 0.62;
   vec3 colP = mix(colT, colJ, gr.junta);
 
+  // Detrás de los textos (tipo 2 de main.js): el agua se oscurece algo (legible, al final) y no hay rayos
+  // (texto), sin bordes
+  float legible = 0.0, texto = 0.0;
+  for (int i = 0; i < 16; i++) {
+    if (i >= uNumSombras) break;
+    vec4 r = uSombras[i], f = uSombrasF[i];
+    if (f.z < 1.5) continue;
+    vec2 qm = abs(pv - r.xy) - r.zw;
+    float m = 1.0 - smoothstep(-24.0, 64.0, length(max(qm, 0.0)) + min(max(qm.x, qm.y), 0.0));
+    legible = max(legible, f.y * m);
+    texto = max(texto, m);
+  }
+
   // 7. Camino de vuelta por el agua: absorción por canal y luz dispersada
   vec3 tv = exp(-uAbs * tH);
-  vec3 bajo = colP * tv + uHondo * mix(0.32, 1.0, uLuz) * (1.0 - tv);
+  vec3 dispersa = uHondo * mix(0.32, 1.0, uLuz) * (1.0 - tv);
+#if defined(CAUS_RT) && defined(RAYOS)
+  if (uRayos.x > 0.0 && texto < 0.999) {   // los haces y las sombras en el agua (más suaves al bajar: uContraste)
+    vec3 haz = uSolRad * uSolT * uLuz * uGrado * uContraste * (1.0 - texto) * (uRayos.x / uS) * rayosSol(W, T, tH, d);
+    dispersa = max(dispersa + haz, 0.4 * dispersa);
+  }
+#endif
+  vec3 bajo = colP * tv + dispersa;
 
   // 8. Superficie: reflejo del cielo (Fresnel) y destellos del sol. Las ondas capilares (de 1-2 cm) no
   // se resuelven: cada celda de 5 px de agua es una faceta con su inclinación, que gira con el tiempo
@@ -714,17 +762,7 @@ void main() {
   col *= 1.0 - 0.22 * menO;
   col = mix(col, cMen, men * 0.6);
 
-  // Máscara de legibilidad: detrás de los textos (tipo 2 de main.js), el agua se oscurece algo, sin bordes
-  float legible = 0.0;
-  for (int i = 0; i < 16; i++) {
-    if (i >= uNumSombras) break;
-    vec4 r = uSombras[i], f = uSombrasF[i];
-    if (f.z < 1.5) continue;
-    vec2 qm = abs(pv - r.xy) - r.zw;
-    float sd = length(max(qm, 0.0)) + min(max(qm.x, qm.y), 0.0);
-    legible = max(legible, f.y * (1.0 - smoothstep(-24.0, 64.0, sd)));
-  }
-  col *= 1.0 - legible;
+  col *= 1.0 - legible;   // máscara de legibilidad (arriba)
 
   col *= uExpo;
   vec2 vq = (pv / res - 0.5) * vec2(0.85, 1.15);
@@ -734,4 +772,158 @@ void main() {
   float gn = aqfU01(aqfHash(uvec3(uvec2(gl_FragCoord.xy), uint(uGrano.y))));
   col *= 1.0 + uGrano.x * (gn - 0.5);
   gl_FragColor = vec4(col, 1.0);
+}`;
+
+/* ─────────── Partículas (agua3d/particulas.js): motas, burbujas y gotas ───────────
+   Cada instancia es un cuadrado que el vértice coloca: la posición sale del nacimiento, la velocidad y el
+   tiempo (sin estado en la CPU); la proyección es la de la vista (el ojo ojoZ px sobre la página, el agua
+   uBorde por debajo, bajo el agua la profundidad aparente). Con GLSL_PAREDES y GLSL_INTRO delante. */
+export const VERT_PARTICULA = `
+attribute vec4 aNace;        // x, y (px; la y, de la página), z (px sobre el agua; < 0 debajo), t0 (s). Motas: x, y en fracciones, z = fracción de la profundidad
+attribute vec4 aVel;         // vx, vy, vz (px/s), vida (s). Motas: amplitud de la deriva (px) en x e y, pulsación, -
+attribute vec4 aTipo;        // tipo (0 gota, 1 burbuja, 2 mota), radio (px a la escala del agua), semilla (0..1), brillo
+uniform float uScroll;
+uniform vec3  uOjo;
+uniform float uOjosY[4];
+uniform float uOjosZ[4];
+uniform vec4  uTramos[4];
+uniform int   uNumTramos;
+uniform float uBorde;
+uniform vec2  uRes;
+uniform float uPx;
+uniform vec3  uSolDir;
+uniform vec3  uSolRad;
+uniform vec3  uSolAgua;
+uniform vec2  uSolDesv;
+uniform vec3  uAbs;
+uniform float uLuz;
+uniform vec4  uParticulas;   // brillo, gravedad (px/s²), alto del mosaico de las motas (px), 1: se ven
+uniform vec4  uPartVista;    // ancho de la ventana (px), px del dispositivo por px (salida), -, -
+uniform vec3  uPartCielo;    // lo que reflejan el borde de las gotas y las burbujas
+#ifdef CAUS_RT
+uniform sampler2D uCausTex;
+uniform vec4  uCausDom;
+#endif
+varying vec2 vUv;            // en radios: x a lo largo del movimiento, y de través
+varying vec4 vColor;         // cuerpo (premultiplicado) y cobertura
+varying vec4 vForma;         // tipo, medio largo de la estela (radios), destello (en radios, en el marco de la estela)
+varying float vDestello;
+
+void main() {
+  float tipo = aTipo.x;
+  vColor = vec4(0.0); vDestello = 0.0; vUv = vec2(0.0); vForma = vec4(0.0);
+  gl_Position = vec4(2.0, 2.0, 2.0, 1.0);   // fuera (las que no se ven)
+  if (uParticulas.w < 0.5) return;
+
+  vec3 Wp, vel = vec3(0.0);
+  float alfa = 1.0, tau = uT - aNace.w;
+  if (tipo > 1.5) {
+    // Mota: en un mosaico que cubre la ventana (y lo que se ve del agua más allá), con una deriva lenta
+    float alto = uParticulas.z;
+    float y = mod(aNace.y * alto - uScroll, alto) - 0.3 * alto / 1.6;
+    float x = aNace.x * uPartVista.x;
+    x += aVel.x * sin(uT * aVel.z + 6.2831853 * aTipo.z);
+    y += aVel.y * sin(uT * aVel.z * 0.77 + 4.0 * aTipo.z);
+    Wp = vec3(x, y, 0.0);
+  } else {
+    if (tau < 0.0 || tau > aVel.w) return;
+    if (tipo < 0.5) {   // gota: balística
+      Wp = aNace.xyz + aVel.xyz * tau;
+      Wp.z -= 0.5 * uParticulas.y * tau * tau;
+      vel = aVel.xyz - vec3(0.0, 0.0, uParticulas.y * tau);
+      alfa = smoothstep(0.0, 0.025, tau) * smoothstep(-1.0, 3.0, Wp.z);
+    } else {            // burbuja: sube con un vaivén y revienta arriba
+      float w = 8.0 + 6.0 * aTipo.z;
+      Wp = aNace.xyz + aVel.xyz * tau;
+      Wp.x += 1.8 * aTipo.y * sin(w * tau + 6.2831853 * aTipo.z);
+      vel = aVel.xyz + vec3(1.8 * aTipo.y * w * cos(w * tau + 6.2831853 * aTipo.z), 0.0, 0.0);
+      alfa = smoothstep(0.0, 0.06, tau) * (1.0 - smoothstep(-5.0, -0.5, Wp.z));
+    }
+    Wp.y -= uScroll;
+  }
+  // El vaso bajo la partícula: su ojo; bajo el agua, fuera de los vasos no hay nada
+  float ojoY = uOjo.y, ojoZ = uOjo.z, dentro = 0.0;
+  vec4 tr = vec4(0.0);
+  for (int i = 0; i < 4; i++) {
+    if (i >= uNumTramos) break;
+    vec4 q = uTramos[i], w4 = uParedes[i];
+    if (Wp.y >= lineaPared(Wp.x, q.x, w4.x) && Wp.y < lineaPared(Wp.x, q.y, w4.y)) { tr = q; ojoY = uOjosY[i]; ojoZ = uOjosZ[i]; dentro = 1.0; }
+  }
+  if (dentro < 0.5 && tipo > 0.5) return;
+  if (tipo > 1.5) {
+    float D = tr.z + (tr.w - tr.z) * (Wp.y - tr.x) / max(tr.y - tr.x, 1.0);   // profundidad del fondo
+    Wp.z = -mix(0.06, 0.94, aNace.z) * D;
+  }
+  // Proyección (la de la vista) y velocidad en la pantalla (para la estela de 1/90 s)
+  vec2 E = vec2(uOjo.x, ojoY);
+  float Hw = ojoZ + uBorde;
+  float bajo = step(Wp.z, 0.0);
+  float zAp = Wp.z * mix(1.0, 1.0 / 1.333, bajo);
+  float den = max(Hw - zAp, 0.08 * Hw);
+  float k = ojoZ / den;
+  vec2 pv = E + (Wp.xy - E) * k;
+  vec2 vp = k * vel.xy + (Wp.xy - E) * k * (vel.z * mix(1.0, 1.0 / 1.333, bajo)) / den;
+  float r = aTipo.y * k;
+  float rMin = 0.7 / uPartVista.y;              // sin bajar de 0,7 px del dispositivo: lo que falta, en transparencia
+  alfa *= min(1.0, (r * r) / (rMin * rMin));
+  r = max(r, rMin);
+  float L = length(vp) / 60.0;
+  vec2 a = L > 0.05 ? vp / length(vp) : vec2(1.0, 0.0);
+  vec2 b = vec2(-a.y, a.x);
+  float semi = 0.5 * L / r;
+  alfa /= 1.0 + semi;                           // la misma luz repartida por la estela
+  vec2 c = pv - a * (0.5 * L);
+  vec2 pos = c + a * (position.x * (r + 0.5 * L)) + b * (position.y * r);
+  vUv = vec2(position.x * (1.0 + semi), position.y);
+  // Destello del sol en una esfera vista desde arriba: donde la normal es la bisectriz (en radios)
+  vec3 hS = normalize(uSolDir + vec3(0.0, 0.0, 1.0));
+  vForma = vec4(tipo, semi, dot(hS.xy, a), dot(hS.xy, b));
+  float luzP = max(uLuz, trasFrente(Wp.xy));   // en la entrada, el sol sale tras el frente
+  float sol = max(max(uSolRad.r, uSolRad.g), uSolRad.b) * luzP;
+  if (tipo < 0.5) {          // gota en el aire: casi transparente, el cielo en el borde y el destello
+    vColor = vec4(uPartCielo * 0.35 * mix(0.4, 1.0, luzP), 0.35) * alfa;
+    vDestello = alfa * sol * 0.9;
+  } else if (tipo < 1.5) {   // burbuja: plateada (reflexión total en su pared), vista a través del agua
+    vec3 at = exp(-uAbs * (-Wp.z) * 1.6);
+    vColor = vec4(uPartCielo * 0.75 * at, 0.45) * alfa;
+    vDestello = alfa * sol * 0.35 * at.g;
+  } else {                   // mota: solo la luz que le llega (aditiva); brilla dentro de un haz
+    float d = -Wp.z;
+    float cs = 1.0;
+#ifdef CAUS_RT
+    vec2 uv = (Wp.xy - d * uSolDesv - uCausDom.xy) * uCausDom.zw;
+    if (min(min(uv.x, uv.y), min(1.0 - uv.x, 1.0 - uv.y)) > 0.0) cs = textureLod(uCausTex, uv, 1.0).g;
+#endif
+    vec3 luz = uSolRad * luzP * exp(-uAbs * (d / max(-uSolAgua.z, 0.2) + d)) * cs;
+    vColor = vec4(luz * 0.05 * aTipo.w * alfa, 0.0);
+  }
+  vColor.rgb *= uParticulas.x;
+  vDestello *= uParticulas.x;
+  vec2 css = uRes / uPx;
+  gl_Position = vec4(pos.x / css.x * 2.0 - 1.0, 1.0 - pos.y / css.y * 2.0, 0.0, 1.0);
+}`;
+
+export const FRAG_PARTICULA = `
+varying vec2 vUv;
+varying vec4 vColor;
+varying vec4 vForma;
+varying float vDestello;
+void main() {
+  float semi = vForma.y;
+  vec2 q = vec2(vUv.x - clamp(vUv.x, -semi, semi), vUv.y);   // de la estela (cápsula) al círculo
+  float r = length(q);
+  if (r >= 1.0) discard;
+  float disco = 1.0 - smoothstep(0.55, 1.0, r);
+  vec2 g = q - vForma.zw;
+  if (vForma.x < 0.5) {
+    float borde = smoothstep(0.3, 0.85, r) * disco;
+    float dest = exp(-dot(g, g) / 0.09);
+    gl_FragColor = vec4(vColor.rgb * (0.3 * disco + 0.7 * borde) + vDestello * dest, vColor.a * (0.25 * disco + 0.75 * borde));
+  } else if (vForma.x < 1.5) {
+    float anillo = exp(-(r - 0.74) * (r - 0.74) / 0.03);
+    float dest = exp(-dot(g, g) / 0.03);
+    gl_FragColor = vec4(vColor.rgb * (0.2 * disco + anillo) + vDestello * dest, vColor.a * (0.1 * disco + 0.85 * anillo));
+  } else {
+    gl_FragColor = vec4(vColor.rgb * exp(-3.0 * r * r), 0.0);
+  }
 }`;

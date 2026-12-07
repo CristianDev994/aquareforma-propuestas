@@ -230,15 +230,16 @@ export function crearFichas(d) {
 
 /* Planos de cámara de las fichas: th (giro, grados, convenio de maqueta.js: la cámara en
    (sin th · cos ph, sin ph, cos th · cos ph) desde el objetivo), ph (elevación), R (radio encajado), objetivo,
-   fov y, si la hay, la altura del corte (m). La piscina toma th y ph del sol en maqueta.js. */
+   fov, si la hay, la altura del corte (m) y, si hace falta, dónde se cierra la calima (niebla: m más allá del
+   objetivo; 28 si no se dice). La piscina toma th y ph del sol en maqueta.js. */
 export const SHOTS = {
   cocina: { th: -40, ph: 56, R: 4.5, tgt: [-0.3, 0.6, -4.0], fov: 30, corte: 2.4 },
-  bano: { th: 62, ph: 58, R: 2.3, tgt: [-3.1, 3.9, -5.3], fov: 30, corte: 4.95 },
+  bano: { th: 62, ph: 58, R: 2.3, tgt: [-3.1, 3.9, -5.3], fov: 30, corte: 4.95, niebla: 18 },
   suelos: { th: -22, ph: 42, R: 1.9, tgt: [-5.6, 0.6, -1.4], fov: 30, corte: 1.1 },   // corte de planta (1,1 m): la estancia al sol
   fachada: { th: -40, ph: 12, R: 1.9, tgt: [-9.55, 5.0, -5.9], fov: 30 },
   terraza: { th: 30, ph: 30, R: 2.1, tgt: [0.6, 4.05, -0.45], fov: 30 },
   instalaciones: { th: 30, ph: 23, R: 6.8, tgt: [-2.6, 3.0, -3.4], fov: 30, rayos: true },
-  pladur: { th: -40, ph: 36, R: 2.1, tgt: [-4.3, 4.75, -5.5], fov: 30, corte: 5.9 },
-  piscina: { th: 103, ph: 21, R: 3.9, tgt: [-1.9, -0.2, 5.2], fov: 30, sol: true, dth: -5, dph: 1.5 },
+  pladur: { th: -40, ph: 36, R: 2.1, tgt: [-4.3, 4.75, -5.5], fov: 30, corte: 5.9, niebla: 18 },
+  piscina: { th: 103, ph: 21, R: 3.9, tgt: [-1.9, -0.2, 4.6], fov: 30, sol: true, dth: -5, dph: 1.5, niebla: 20 },   // calima más cerca: el sur de la parcela queda abierto
   jardin: { th: -24, ph: 26, R: 2.2, tgt: [7.2, 0.5, 4.6], fov: 30 }
 };

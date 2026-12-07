@@ -1388,9 +1388,9 @@
       camera.updateMatrixWorld();
       // La parcela queda limpia; lo lejano, en calima. En las fichas la calima se acerca (fondo suave, como una
       // foto con poco fondo de campo): lo que hay fuera de la parcela no compite con el detalle
-      let kFi = 0; for (const id in kF) kFi = Math.max(kFi, kF[id]);
+      let kFi = 0, lejos = 28; for (const id in kF) if (kF[id] > kFi) { kFi = kF[id]; lejos = SHOTS[id].niebla || 28; }
       kFi = easeIO(kFi);
-      scene.fog.near = dist + lerp(5, 2, kFi); scene.fog.far = dist + lerp(100, 28, kFi);
+      scene.fog.near = dist + lerp(5, 2, kFi); scene.fog.far = dist + lerp(100, lejos, kFi);
       colorNiebla(sky);
 
       // La obra (js/maqueta-obra.js), con la luz de la escena para sus partículas
