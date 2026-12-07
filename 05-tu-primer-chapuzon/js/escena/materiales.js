@@ -233,13 +233,15 @@ export function crearMateriales(S) {
       S.texturasPalmera && S.texturasPalmera(),
       S.texturasArboles && S.texturasArboles(),
       pbr.cargar('travertino', '512').then((m) => pbr.asignar(pbrU.piedra, m)),
-      S.texturasCoronacion(S.coronacionMadera)
+      S.texturasCoronacion(S.coronacionMadera),
+      S.cargarAtrezo && S.cargarAtrezo()
     ]);
   };
   /* La obra (tierra, gunita), solo al acercarse a su sección */
   let promesaObra = null;
   S.cargarObra = function () {
     if (!S.conTexturas) return Promise.resolve();
+    if (S.cargarAtrezoObra) S.cargarAtrezoObra();
     return (promesaObra ||= Promise.all([pbr.cargar('hormigon-proyectado', '512'), pbr.cargar('tierra-talud', '512'), pbr.cargar('tierra', '512'),
       pbr.cargar('acero-oxidado', '512')])
       .then(([h, t, ti, ac]) => {

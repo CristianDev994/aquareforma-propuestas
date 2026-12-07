@@ -195,6 +195,7 @@ export function crearObra(S) {
     faroles.forEach(function (fa, i) { fa.position.set(esqP[i][0], 0, esqP[i][1]); fa.visible = fase >= 5.6; });
     lucesJardin[0].position.set(esqP[0][0], 0.6, esqP[0][1]);
     lucesJardin[1].position.set(esqP[1][0], 0.6, esqP[1][1]);
+    if (S.atrezo) S.atrezo.disponer(fase, S.marco, pavFinal, vm);   // macetones, gazanias y herramientas (atrezo.js)
 
     // caseta, bomba de calor y focos
     S.montarCaseta(fase >= 6 ? 1 : fase >= 5 ? suave(0.2, 0.95, f(5)) : 0);
