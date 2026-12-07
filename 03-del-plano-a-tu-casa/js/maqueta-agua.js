@@ -42,7 +42,7 @@ function ondas() {
 
 /** datos: { pisc: { PX0, PX1, PZ0, PZ1, D0, D1 }, coronacionY, gresite (uniforme de textura), U (uniformes
     compartidos de maqueta-materiales: uSolDir, uSolCol, uIrrCielo) } */
-export function crearAgua({ pisc, coronacionY, vuelo = 0, gresite, U }) {
+export function crearAgua({ pisc, coronacionY, vuelo = 0, gresite, U, escalera = null }) {
   const { PX0, PX1, PZ0, PZ1, D0, D1 } = pisc;
   const PEND = (D1 - D0) / (PX1 - PX0);
   const O = ondas();
@@ -52,8 +52,44 @@ export function crearAgua({ pisc, coronacionY, vuelo = 0, gresite, U }) {
     uCaus: { value: 1 }, uOlaK: { value: 1 },
     uAbs: { value: new THREE.Vector3(0.32, 0.055, 0.022) },                   // absorción (1/m) del agua de piscina
     uReflejo: { value: null }, uReflejoMat: { value: new THREE.Matrix4() }, uReflejoA: { value: 0 },
-    uGresite: gresite, uSolDir: U.uSolDir, uSolCol: U.uSolCol, uIrrCielo: U.uIrrCielo
+    uGresite: gresite, uSolDir: U.uSolDir, uSolCol: U.uSolCol, uIrrCielo: U.uIrrCielo,
+    uEscalera: { value: 0 }   // 1: la escalera inoxidable está puesta (se trazan sus patas y peldaños)
   };
+  // Escalera (js/maqueta-atrezo.js, ESCALERA): patas verticales en (x ± ancho/2, zPared + dentro) desde el pie
+  // hasta la lámina y peldaños entre ellas (cajas). Si no hay, el trazado no la mira.
+  const E = escalera;
+  const GLSL_ESC = !E ? 'float trazarEscalera(vec3 o, vec3 d, inout float t, inout vec3 n) { return 0.0; }' : `
+  const vec2 ESC_PATA0 = vec2(${f3(E.x - E.ancho / 2)}, ${f3(E.zPared + E.dentro)}), ESC_PATA1 = vec2(${f3(E.x + E.ancho / 2)}, ${f3(E.zPared + E.dentro)});
+  const float ESC_R = ${f3(E.tubo)}, ESC_PIE = ${f3(E.pie - 0.05)};
+  const vec3 ESC_P0 = vec3(${f3(E.x - E.ancho / 2 + 0.006)}, 0.0, ${f3(E.zPared + E.dentro - 0.012)}), ESC_P1 = vec3(${f3(E.x + E.ancho / 2 - 0.006)}, 0.0, ${f3(E.zPared + E.dentro - 0.012 + E.huella)});
+  const float ESC_Y[3] = float[3](${E.peldanos.map(f3).join(', ')});
+  // Pata: cilindro vertical (choque por fuera); devuelve el recorrido o 1e5
+  float escPata(vec3 o, vec3 d, vec2 c, out vec3 n) {
+    vec2 oc = o.xz - c; float a = dot(d.xz, d.xz), b = dot(oc, d.xz), k = dot(oc, oc) - ESC_R * ESC_R, q = b * b - a * k;
+    n = vec3(0.0, 1.0, 0.0);
+    if (q < 0.0 || a < 1e-8) return 1e5;
+    float t = (-b - sqrt(q)) / a; vec3 p = o + d * t;
+    if (t <= 0.0 || p.y < ESC_PIE || p.y > uNivel) return 1e5;
+    n = vec3((p.xz - c).x, 0.0, (p.xz - c).y) / ESC_R;
+    return t;
+  }
+  // Peldaño: caja (método de las franjas, Kay y Kajiya 1986)
+  float escPeldano(vec3 o, vec3 d, float y, out vec3 n) {
+    vec3 lo = vec3(ESC_P0.x, y - 0.009, ESC_P0.z), hi = vec3(ESC_P1.x, y + 0.009, ESC_P1.z), id = 1.0 / d;
+    vec3 t0 = (lo - o) * id, t1 = (hi - o) * id, tn = min(t0, t1), tf = max(t0, t1);
+    float a = max(max(tn.x, tn.y), tn.z), b = min(min(tf.x, tf.y), tf.z);
+    n = a == tn.x ? vec3(-sign(d.x), 0.0, 0.0) : a == tn.y ? vec3(0.0, -sign(d.y), 0.0) : vec3(0.0, 0.0, -sign(d.z));
+    return (b >= a && a > 0.0) ? a : 1e5;
+  }
+  // Si la visual choca antes con la escalera, cambia t y n y devuelve 1
+  float trazarEscalera(vec3 o, vec3 d, inout float t, inout vec3 n) {
+    if (uEscalera < 0.5) return 0.0;
+    float hit = 0.0, s; vec3 m;
+    s = escPata(o, d, ESC_PATA0, m); if (s < t) { t = s; n = m; hit = 1.0; }
+    s = escPata(o, d, ESC_PATA1, m); if (s < t) { t = s; n = m; hit = 1.0; }
+    for (int i = 0; i < 3; i++) { if (ESC_Y[i] > uNivel) continue; s = escPeldano(o, d, ESC_Y[i], m); if (s < t) { t = s; n = m; hit = 1.0; } }
+    return hit;
+  }`;
   const GLSL = N.glsl('ruidoGradiente') + GLSL_MARCO + `
   uniform float uTiempo, uNivel, uTurb, uEspuma, uCaus, uOlaK, uReflejoA;
   uniform vec3 uSolDir, uSolCol, uIrrCielo, uAbs;
@@ -97,13 +133,16 @@ export function crearAgua({ pisc, coronacionY, vuelo = 0, gresite, U }) {
     n = t == tf ? normalize(vec3(PEND, 1.0, 0.0)) : t == tx ? vec3(-sign(d.x), 0.0, 0.0) : vec3(0.0, 0.0, -sign(d.z));
     return max(t, 0.0);
   }
+  ${GLSL_ESC}
   // Radiancia (dentro del agua) que llega a la lámina por la visual refractada
   vec3 bajoAgua(vec3 P, vec3 V, vec3 nW) {
     vec3 T = refract(-V, nW, 1.0 / 1.333), nH;
     float t = trazarVaso(P, T, nH);
+    float acero = trazarEscalera(P, T, t, nH);
     vec3 H = P + T * t;
     vec2 uv; vec3 Tg, Bg; marcoEje(H / 0.3, nH, uv, Tg, Bg);
-    vec3 alb = texture(uGresite, uv).rgb;
+    // (el acero bajo el agua: claro, con el azul del vaso que refleja)
+    vec3 alb = acero > 0.5 ? vec3(0.52, 0.64, 0.68) * (0.75 + 0.5 * max(nH.y, 0.0)) : texture(uGresite, uv).rgb;
     // Sol refractado: entra por S0; las paredes (dentro) y la coronación (fuera) lo tapan junto al borde
     vec3 Ts = refract(-uSolDir, vec3(0.0, 1.0, 0.0), 1.0 / 1.333);
     float ds = (uNivel - H.y) / max(-Ts.y, 0.05);

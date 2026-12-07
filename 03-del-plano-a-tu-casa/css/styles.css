@@ -355,8 +355,16 @@ html.menu-abierto [data-propuesta-nav] { display: none; }
 .stage.is-static.is-terminado:not(.no-webgl) .hero__datos dd { color: var(--plano); }
 .stage.is-static.is-terminado:not(.no-webgl) .hero__datos dt,
 .stage.is-static.is-terminado:not(.no-webgl) .hero__pista { color: var(--tinta); }
-.stage.is-static.is-terminado:not(.no-webgl) .hero .btn--ghost { color: var(--tinta); border-color: var(--tinta); }
-.stage.is-static.is-terminado:not(.no-webgl) .hero .btn--ghost:hover { background: rgba(5, 48, 74, .08); }
+.stage.is-static.is-terminado:not(.no-webgl) .hero .btn--ghost { color: var(--tinta); border-color: var(--tinta); background: rgba(246, 251, 252, .84); }
+.stage.is-static.is-terminado:not(.no-webgl) .hero .btn--ghost:hover { background: rgba(246, 251, 252, .96); }
+/* Con el olivar de la maqueta, detrás de las letras puede caer una copa o una mata: un halo de papel pegado a
+   cada letra (no un velo, que taparía la casa) devuelve el fondo claro justo alrededor del trazo */
+.stage.is-static.is-terminado:not(.no-webgl) .hero__title,
+.stage.is-static.is-terminado:not(.no-webgl) .hero__lead,
+.stage.is-static.is-terminado:not(.no-webgl) .hero__datos,
+.stage.is-static.is-terminado:not(.no-webgl) .hero__pista {
+  text-shadow: 0 0 1px rgba(246, 251, 252, .95), 0 0 4px rgba(246, 251, 252, .9), 0 0 10px rgba(246, 251, 252, .75), 0 0 22px rgba(246, 251, 252, .5);
+}
 
 /* =========================================================
    SECCIONES

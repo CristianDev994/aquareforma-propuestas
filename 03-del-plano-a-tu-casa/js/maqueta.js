@@ -405,6 +405,10 @@
     }
     const atrezo = ATR.crearAtrezo({ material: M.madera, tumbonas: TUMBONAS, mesita: MESITA });
     atrezo.layers.enable(2); casa.add(atrezo);
+    // Escalera inoxidable en la pared larga del norte, hacia el lado hondo (el agua la traza bajo la lámina)
+    const ESC_X = 1.45;
+    const escalera = ATR.crearEscalera({ x: ESC_X, zPared: PZ0, detalle: movil ? 8 : 12 });
+    escalera.visible = false; casa.add(escalera);
     const proxy = new THREE.Mesh(BGU.mergeGeometries(PROXY, false), new THREE.MeshBasicMaterial());
     proxy.layers.set(1); casa.add(proxy);
 
@@ -759,7 +763,8 @@
     scene.fog = new THREE.Fog(0xdde8ea, 60, 220);
 
     /* ───────── Agua de la piscina (js/maqueta-agua.js): traza el vaso, el gresite y las cáusticas ───────── */
-    const lamina = AGUA.crearAgua({ pisc: { PX0, PX1, PZ0, PZ1, D0, D1 }, coronacionY: 0.06, vuelo: VU, gresite: M.texturas.gresite.col, U: M.U });
+    const lamina = AGUA.crearAgua({ pisc: { PX0, PX1, PZ0, PZ1, D0, D1 }, coronacionY: 0.06, vuelo: VU, gresite: M.texturas.gresite.col, U: M.U,
+      escalera: Object.assign({ x: ESC_X, zPared: PZ0 }, ATR.ESCALERA) });
     const water = lamina.mesh;
     water.visible = false; water.layers.enable(2);
     casa.add(water);
@@ -1176,6 +1181,7 @@
     tr('chorro', 'llenado', 0.03, 0.08); tr('chorro', 'llenado', 0.9, 0.97, cu.suave, 1, 0);
     LT.tramo('tarde', en('llenado', 0.15), en('terminado', 0.6), cu.suave);
     tr('tumbonas', 'terminado', 0, 0.15);
+    tr('escalera', 'exteriores', 0.42, 0.54, cu.salidaCubica);   // se baja a su sitio cuando acaba la coronación
     const trapecio = (id, t, a = 0.06) => sm(F[id].t, en(id, a), t) * (1 - sm(en(id, 1 - a), F[id].hasta, t));
     const vT = {};
 
@@ -1348,6 +1354,8 @@
       vis(placa, t >= F.carpinteria.t);
       vis(mallas.base, v.base > 0.5); vis(mallas.cesped, v.base > 0.5); vis(mallas.coronacion, v.coron > 0);
       vis(solado, v.solado > 0); vis(atrezo, v.tumbonas > 0.5);
+      if (vis(escalera, v.escalera > 0.001)) escalera.position.y = 1.25 * (1 - v.escalera);
+      lamina.u.uEscalera.value = v.escalera >= 1 ? 1 : 0;
 
       // Tapas de sección: donde el nivel de su grupo (o el corte de la ficha) atraviesa una pieza
       const cMuro = Math.min(nMuro, corteY, nivRX), cEstr = Math.min(nEstr, corteY, nivRX), cPisc = Math.min(nPisc, corteY);
@@ -1475,7 +1483,7 @@
       camera.updateMatrixWorld();
       // La parcela queda limpia; lo lejano, en calima. En las fichas la calima se acerca (fondo suave, como una
       // foto con poco fondo de campo): lo que hay fuera de la parcela no compite con el detalle
-      let kFi = 0, lejos = 28; for (const id in kF) if (kF[id] > kFi) { kFi = kF[id]; lejos = SHOTS[id].niebla || 28; }
+      let kFi = 0, lejos = 62; for (const id in kF) if (kF[id] > kFi) { kFi = kF[id]; lejos = SHOTS[id].niebla || 62; }
       kFi = easeIO(kFi);
       scene.fog.near = dist + lerp(5, 2, kFi); scene.fog.far = dist + lerp(100, lejos, kFi);
       colorNiebla(sky);

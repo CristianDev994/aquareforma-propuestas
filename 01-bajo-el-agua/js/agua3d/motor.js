@@ -25,7 +25,7 @@
    cáusticas), ?vercaus (enseña la textura de cáusticas), ?debug, ?tono=agx|neutral|aces, ?expo=1.25,
    ?vista=0.42; ajustes finos: ?simgota, ?simestela, ?simlinea (fuerza de cada impulso, 1 = la de
    serie), ?simamort, ?simvisc, ?simvel, ?simvista, ?caushondo, ?caushalo; ?recortes=n (escalones del
-   gobernador ya recortados; 99: baja al nivel 1).
+   gobernador ya recortados; 99: baja al nivel 1); ?poster (para renderizar los respaldos).
    Niveles: el gobernador del núcleo recorta, por este orden, la dispersión de las cáusticas, los rayos,
    las partículas, el bloom, la simulación (malla de cáusticas a la mitad por eje y subpasos de 1/60 s),
    la resolución (85 %, SMAA, 70 %, 55 %) y, al final, devuelve el agua al nivel 1 (agua.js). En reposo
@@ -66,8 +66,11 @@ const CIELO = 'kloofendal_48d_partly_cloudy_puresky';
 const MAX_GOTAS = 16, SUAVES = 10;
 const RAYOS_F = Math.max(0, Math.min(2, num('rayos', 0.12)));  // dispersión del sol en el agua (1/m, con la fase; 0: sin rayos)
 const RAYOS_BORROSO = 0.08;        // px de borrosidad de los haces por px de altura sobre el fondo
-const PARTICULAS = num('particulas', 1) > 0;   // ?particulas=0: sin motas, burbujas ni gotas
-const GRANO = num('grano', 0.035);  // grano fino: ±1,75 % de la luz, distinto en cada fotograma
+// ?poster: para renderizar los respaldos (herramientas/respaldos.js): calidad de escritorio y la densidad
+// del dispositivo (hasta 3), sin partículas ni grano (una imagen fija no los necesita y comprime peor)
+const POSTER = qs.has('poster');
+const PARTICULAS = num('particulas', 1) > 0 && !POSTER;   // ?particulas=0: sin motas, burbujas ni gotas
+const GRANO = POSTER ? 0 : num('grano', 0.035);  // grano fino: ±1,75 % de la luz, distinto en cada fotograma
 const ESCALA_URL = num('escala', 0);
 const SIM_VISTA = num('simvista', 1);   // peso de la simulación en la refracción de la vista
 // ?recortes=n (pruebas): los n primeros escalones del gobernador ya recortados al tomar el relevo (con un
@@ -116,6 +119,7 @@ function mediaRenderizable(renderer) {
 
 /** Crea el motor y devuelve { relevar() }. Si algo falla antes del relevo, lanza y no deja nada. */
 export async function crearMotor({ Agua, cal, avisarListo, quedarseEnNivel1, nota = () => {}, depurar = false }) {
+  if (POSTER) cal = Object.assign({}, cal, { nivel: 3, movil: false, dpr: Math.min(devicePixelRatio || 1, 3) });
   const raiz = document.documentElement;
   const nivel1 = Agua._nivel1;
   const viejo = nivel1.lienzo;

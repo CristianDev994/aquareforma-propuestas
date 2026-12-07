@@ -5,6 +5,8 @@
    addons de three, MIT) y todas van en una sola malla con el material de madera de la maqueta (mapeo en
    mundo con la textura CC0 madera-tecnica). En planta siguen dibujándose como rectángulos: esas líneas
    las pone maqueta.js con sus cajas. Sin sombrilla: la sombra la da el porche (y la P5 ya lleva una).
+   Escalera de piscina de acero inoxidable (crearEscalera), con TubeGeometry de three (MIT) sobre un
+   recorrido propio de tramos rectos y arcos.
    Código propio. */
 import * as THREE from 'three';
 import { RoundedBoxGeometry } from 'three/addons/geometries/RoundedBoxGeometry.js';
@@ -62,6 +64,65 @@ function mesita() {
   const t = mergeGeometries(P, false);
   P.forEach((q) => q.dispose());
   return t;
+}
+
+/* ───────── Escalera de piscina de acero inoxidable ─────────
+   Dos pasamanos de tubo de 43 mm que salen del solado, pasan por encima de la coronación en un arco y bajan
+   al agua hasta tocar la pared con el pie, tres peldaños entre las patas y un embellecedor en cada anclaje:
+   las medidas de una escalera corriente de tres peldaños. Marco local: la cara de dentro de la pared es z = 0,
+   el vaso queda hacia +z y el solado hacia −z; x a lo ancho. maqueta-agua.js traza las patas y los peldaños
+   bajo la lámina con estas mismas medidas. */
+export const ESCALERA = { ancho: 0.5, tubo: 0.0215, ancla: 0.62, dentro: 0.14, codo: 0.55, pie: -0.95, peldanos: [-0.3, -0.58, -0.86], huella: 0.075 };
+
+// Recorrido de un pasamanos en (u, y), u hacia fuera del vaso: tramos rectos y arcos, por longitud de arco
+class Pasamanos extends THREE.Curve {
+  constructor(x) {
+    super();
+    const { ancla, dentro, codo, pie } = ESCALERA, R = (ancla + dentro) / 2, r = 0.1;
+    this.x = x;
+    this.tramos = [
+      { a: [ancla, -0.03], b: [ancla, codo] },                                   // sube desde el anclaje
+      { c: [ancla - R, codo], R, a0: 0, a1: Math.PI },                             // arco sobre la coronación
+      { a: [-dentro, codo], b: [-dentro, pie] },                                   // baja por el agua
+      { c: [-dentro + r, pie], R: r, a0: Math.PI, a1: Math.PI * 1.5 },            // codo hacia la pared
+      { a: [-dentro + r, pie - r], b: [-0.012, pie - r] }                          // pie contra la pared
+    ];
+    for (const s of this.tramos) s.L = s.c ? s.R * Math.abs(s.a1 - s.a0) : Math.hypot(s.b[0] - s.a[0], s.b[1] - s.a[1]);
+    this.L = this.tramos.reduce((t, s) => t + s.L, 0);
+  }
+  getPoint(t, destino = new THREE.Vector3()) {
+    let d = Math.min(Math.max(t, 0), 1) * this.L;
+    for (const s of this.tramos) {
+      if (d > s.L && s !== this.tramos[this.tramos.length - 1]) { d -= s.L; continue; }
+      const k = Math.min(d / s.L, 1);
+      let u, y;
+      if (s.c) { const a = s.a0 + (s.a1 - s.a0) * k; u = s.c[0] + s.R * Math.cos(a); y = s.c[1] + s.R * Math.sin(a); }
+      else { u = s.a[0] + (s.b[0] - s.a[0]) * k; y = s.a[1] + (s.b[1] - s.a[1]) * k; }
+      return destino.set(this.x, y, -u);
+    }
+    return destino;
+  }
+}
+
+/** Escalera inoxidable en la pared z = zPared del vaso (el vaso hacia +z), centrada en x. detalle: lados del tubo. */
+export function crearEscalera({ x, zPared, detalle = 12 }) {
+  const { ancho, tubo, ancla, dentro, peldanos, huella } = ESCALERA, P = [];
+  for (const s of [-1, 1]) {
+    const c = new Pasamanos(s * ancho / 2);
+    P.push(new THREE.TubeGeometry(c, Math.round(c.L * 34), tubo, detalle, false));
+    // embellecedor del anclaje, sobre el solado (cara de arriba a 2 cm)
+    P.push(new THREE.CylinderGeometry(0.034, 0.038, 0.012, 2 * detalle, 1).translate(s * ancho / 2, 0.026, -ancla));
+  }
+  // peldaños: chapa de huella antideslizante entre las patas, hacia el centro del vaso
+  for (const y of peldanos) P.push(pieza(ancho - 0.012, 0.018, huella, 0, y, dentro + huella / 2 - 0.012, 0.004));
+  const geo = mergeGeometries(P.map((g) => (g.index ? g.toNonIndexed() : g)), false);
+  P.forEach((q) => q.dispose());
+  geo.translate(x, 0, zPared);
+  geo.computeBoundingSphere();
+  const m = new THREE.Mesh(geo, new THREE.MeshStandardMaterial({ color: '#e2e6e8', metalness: 1, roughness: 0.17 }));
+  m.castShadow = true; m.receiveShadow = true;
+  m.name = 'escalera';
+  return m;
 }
 
 /** Malla del atrezo: tumbonas en los centros dados ([x, z] de la huella) y la mesita. */
