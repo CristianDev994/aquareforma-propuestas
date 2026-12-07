@@ -1,0 +1,11 @@
+[
+ {"name": "portada", "pre": "return await AQF_P5_ir({seccion:'portada'});"},
+ {"name": "f050", "pre": "return await AQF_P5_ir({fase:0.5});"},
+ {"name": "f150", "pre": "return await AQF_P5_ir({fase:1.5});"},
+ {"name": "f280", "pre": "return await AQF_P5_ir({fase:2.8});"},
+ {"name": "f375", "pre": "return await AQF_P5_ir({fase:3.75});"},
+ {"name": "f480", "pre": "return await AQF_P5_ir({fase:4.8});"},
+ {"name": "f630", "pre": "return await AQF_P5_ir({fase:6.3});"},
+ {"name": "c025", "pre": "return await AQF_P5_ir({fase:7.6, chapuzon:0.25});"},
+ {"name": "c090", "pre": "return await AQF_P5_ir({fase:7.6, chapuzon:0.9});"}
+]

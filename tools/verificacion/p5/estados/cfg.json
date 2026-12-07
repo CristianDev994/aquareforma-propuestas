@@ -1,0 +1,7 @@
+[
+ {"name":"portada","ir":{"seccion":"portada"}},
+ {"name":"cfg-jardin","ir":{"seccion":"disena","vista":"jardin"}},
+ {"name":"cfg-arriba","ir":{"vista":"arriba"}},
+ {"name":"cfg-agua","ir":{"vista":"agua"}},
+ {"name":"cfg-mar","ir":{"vista":"mar"}}
+]

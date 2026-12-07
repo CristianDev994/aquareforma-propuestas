@@ -1,0 +1,10 @@
+[
+ {"name": "cfg-noche", "pre": "await AQF_P5_ir({seccion:'disena'}); document.querySelector('input[name=\"extra\"][value=\"led\"]').click(); return await AQF_P5_ir({led:3});"},
+ {"name": "led020", "pre": "return await AQF_P5_ir({seccion:'disena', led: 0.2});"},
+ {"name": "led055", "pre": "return await AQF_P5_ir({led: 0.55});"},
+ {"name": "led300", "pre": "return await AQF_P5_ir({led: 3});"},
+ {"name": "led-agua", "pre": "return await AQF_P5_ir({vista:'agua'});"},
+ {"name": "desb-mar", "pre": "document.querySelector('input[name=\"tipo\"][value=\"desbordante\"]').click(); return await AQF_P5_ir({vista:'mar', rebose: 0.6});"},
+ {"name": "desb-jardin", "pre": "return await AQF_P5_ir({vista:'jardin', rebose: 0.6});"},
+ {"name": "desb-jardin-fin", "pre": "return await AQF_P5_ir({rebose: 30});"}
+]

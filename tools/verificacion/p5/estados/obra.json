@@ -1,0 +1,17 @@
+[
+ {"name":"intro-030","ir":{"seccion":"intro","intro":0.30}},
+ {"name":"intro-055","ir":{"seccion":"intro","intro":0.55}},
+ {"name":"intro-085","ir":{"seccion":"intro","intro":0.85}},
+ {"name":"fase-0.5","ir":{"fase":0.5}},
+ {"name":"fase-0.9","ir":{"fase":0.9}},
+ {"name":"fase-1.5","ir":{"fase":1.5}},
+ {"name":"fase-2.4","ir":{"fase":2.4}},
+ {"name":"fase-2.8","ir":{"fase":2.8}},
+ {"name":"fase-3.3","ir":{"fase":3.3}},
+ {"name":"fase-3.75","ir":{"fase":3.75}},
+ {"name":"fase-4.3","ir":{"fase":4.3}},
+ {"name":"fase-4.8","ir":{"fase":4.8}},
+ {"name":"fase-5.4","ir":{"fase":5.4}},
+ {"name":"fase-6.3","ir":{"fase":6.3}},
+ {"name":"fase-6.8","ir":{"fase":6.8}}
+]

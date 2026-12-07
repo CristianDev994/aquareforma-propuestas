@@ -1,0 +1,11 @@
+[
+ {"name":"fase-7.0","ir":{"fase":7.0,"chapuzon":0}},
+ {"name":"fase-7.3","ir":{"fase":7.3,"chapuzon":0}},
+ {"name":"chap-0.00","ir":{"fase":7.6,"chapuzon":0.001}},
+ {"name":"chap-0.12","ir":{"fase":7.6,"chapuzon":0.12}},
+ {"name":"chap-0.25","ir":{"fase":7.6,"chapuzon":0.25}},
+ {"name":"chap-0.45","ir":{"fase":7.6,"chapuzon":0.45}},
+ {"name":"chap-0.90","ir":{"fase":7.6,"chapuzon":0.9}},
+ {"name":"chap-2.00","ir":{"fase":7.6,"chapuzon":2.0}},
+ {"name":"fase-8-chap4","ir":{"fase":8,"chapuzon":4.0}}
+]
