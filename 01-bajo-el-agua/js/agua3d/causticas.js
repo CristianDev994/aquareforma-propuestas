@@ -1,0 +1,124 @@
+/* =============================================================================
+   agua3d/causticas.js — cáusticas físicas: la técnica de «WebGL Water» de Evan Wallace (2011,
+   licencia MIT), reescrita desde cero para esta piscina. Una malla de la superficie del agua se
+   refracta con la luz del sol, se proyecta sobre el fondo en pendiente y las paredes de cada vaso y
+   se dibuja con mezcla aditiva en una textura; la intensidad de cada triángulo es la razón entre su
+   área en la superficie y su área proyectada (sombreadores en agua3d/glsl.js: VERT_CAUSTICA y
+   FRAG_CAUSTICA). Así cada onda (oleaje, ondas finas, gotas, estela) enfoca la luz de verdad: los
+   toques crean anillos de luz que viajan por el fondo y suben por las paredes.
+   - Textura de media precisión con mipmaps: 1024² en escritorio y 512² en móvil (en número de
+     texels; la forma sigue la del dominio). La vista la lee más borrosa cuanto más hondo (el disco
+     del sol y la turbidez) y le suma un halo.
+   - Dispersión (solo nivel 3): tres pasadas con el índice del rojo, el verde y el azul, cada una en
+     su canal. Exagerada a ±0,012 para que se vea el filo de color de las cúspides.
+   - El dominio (en px de la ventana) se recalcula en cada fotograma para cubrir lo que se ve del
+     fondo de los vasos visibles; su origen va pegado a la página y su tamaño cambia a saltos, así
+     los vértices no «nadan» sobre las ondas al hacer scroll.
+   ============================================================================= */
+import {
+  BufferAttribute, BufferGeometry, CustomBlending, DoubleSide, HalfFloatType, LinearFilter,
+  LinearMipmapLinearFilter, Mesh, OneFactor, AddEquation, OrthographicCamera, RGBAFormat, Scene,
+  ShaderMaterial, Vector4, WebGLRenderTarget, Color
+} from 'three';
+import { GLSL_ONDAS, GLSL_SIM, VERT_CAUSTICA, FRAG_CAUSTICA } from './glsl.js';
+
+/** opciones: { texels (1024² o 512²), vertices (de la malla), aspecto (ancho / alto típico del dominio),
+    dispersion, sim (bool), uniformes: objeto con los uniformes compartidos con la vista
+    (uOlas, uOndas, uTramos, uNumTramos, uSolDir, uSolDesv, uSimTex, uSimDom, uSimPeso) } */
+export function crearCausticas(renderer, { texels, vertices, aspecto = 1, dispersion = false, sim = false, uniformes }) {
+  let rtW = Math.max(64, Math.round(Math.sqrt(texels * aspecto) / 16) * 16);
+  let rtH = Math.max(64, Math.round(texels / rtW / 16) * 16);
+  const rt = new WebGLRenderTarget(rtW, rtH, {
+    type: HalfFloatType, format: RGBAFormat, depthBuffer: false, stencilBuffer: false,
+    minFilter: LinearMipmapLinearFilter, magFilter: LinearFilter, generateMipmaps: true
+  });
+
+  // Malla: rejilla de mx × my vértices en [0, 1]²
+  const mx = Math.max(16, Math.round(Math.sqrt(vertices * aspecto)));
+  const my = Math.max(16, Math.round(vertices / mx));
+  const pos = new Float32Array(mx * my * 3);
+  for (let j = 0, k = 0; j < my; j++) for (let i = 0; i < mx; i++, k += 3) { pos[k] = i / (mx - 1); pos[k + 1] = j / (my - 1); }
+  const n = (mx - 1) * (my - 1) * 6;
+  const idx = mx * my > 65535 ? new Uint32Array(n) : new Uint16Array(n);
+  for (let j = 0, k = 0; j < my - 1; j++) for (let i = 0; i < mx - 1; i++) {
+    const a = j * mx + i, b = a + 1, c = a + mx, d = c + 1;
+    idx[k++] = a; idx[k++] = b; idx[k++] = d; idx[k++] = a; idx[k++] = d; idx[k++] = c;
+  }
+  const geo = new BufferGeometry();
+  geo.setAttribute('position', new BufferAttribute(pos, 3));
+  geo.setIndex(new BufferAttribute(idx, 1));
+
+  const propios = { uDomC: { value: new Vector4(0, 0, 1, 1) }, uAreaTexel: { value: 1 } };
+  const defines = sim ? { SIM: 1 } : {};
+  const canales = dispersion
+    ? [[1.321, [1, 0, 0, 0]], [1.333, [0, 1, 0, 0]], [1.345, [0, 0, 1, 0]]]
+    : [[1.333, [1, 1, 1, 0]]];
+  const escena = new Scene();
+  const materiales = canales.map(([ior, canal]) => {
+    const m = new ShaderMaterial({
+      name: 'causticaAQF', defines,
+      uniforms: Object.assign({}, uniformes, propios, { uIor: { value: ior }, uCanal: { value: new Vector4(...canal) } }),
+      vertexShader: GLSL_ONDAS + GLSL_SIM + VERT_CAUSTICA, fragmentShader: FRAG_CAUSTICA,
+      depthTest: false, depthWrite: false, side: DoubleSide, toneMapped: false,
+      blending: CustomBlending, blendEquation: AddEquation, blendSrc: OneFactor, blendDst: OneFactor,
+      blendEquationAlpha: AddEquation, blendSrcAlpha: OneFactor, blendDstAlpha: OneFactor
+    });
+    const malla = new Mesh(geo, m);
+    malla.frustumCulled = false;
+    escena.add(malla);
+    return m;
+  });
+  const cam = new OrthographicCamera(-1, 1, 1, -1, 0, 1);
+  const negro = new Color(0, 0, 0), guardado = new Color();
+  let dom = [0, 0, 1, 1], paso = 1;
+
+  /** Dominio que cubre lo que se ve del fondo de los vasos visibles. vasos: [{ yT, yB, dMax }] (px de
+      la ventana y profundidad máxima visible en px); tv: tangente del rayo de vista refractado más
+      abierto; desv: [dx, dy] de la luz media por px de profundidad. Devuelve [x0, y0, ancho, alto]. */
+  function ajustar(vasos, { cssW, cssH, sy, tv, desv }) {
+    if (!vasos.length) return null;
+    let x0 = Infinity, y0 = Infinity, x1 = -Infinity, y1 = -Infinity;
+    for (const v of vasos) {
+      // Lo que se ve del fondo: la parte visible del vaso abierta por la refracción de la vista (tv) y
+      // llevada al plano de referencia (ref = P − d·desv, d de 0 a D), sin salirse del vaso
+      const D = v.dMax, m = 18 + 0.03 * D;
+      const lx = -D * desv[0], ly = -D * desv[1];
+      x0 = Math.min(x0, -D * tv + Math.min(0, lx) - m);
+      x1 = Math.max(x1, cssW + D * tv + Math.max(0, lx) + m);
+      const a = Math.max(Math.max(v.yT, 0) - D * tv, v.yT), b = Math.min(Math.min(v.yB, cssH) + D * tv, v.yB);
+      y0 = Math.min(y0, a + Math.min(0, ly) - m);
+      y1 = Math.max(y1, b + Math.max(0, ly) + m);
+    }
+    // Paso de la malla a saltos (2^(1/8)) y origen pegado a la página: los vértices no se mueven sobre
+    // las ondas al hacer scroll (la red de cáusticas no parpadea)
+    paso = Math.pow(2, Math.ceil(8 * Math.log2(Math.max((x1 - x0) / (mx - 2), (y1 - y0) / (my - 2), 0.5))) / 8);
+    const ox = Math.floor(x0 / paso) * paso, oy = Math.floor((y0 + sy) / paso) * paso - sy;
+    dom = [ox, oy, paso * (mx - 1), paso * (my - 1)];
+    return dom;
+  }
+
+  function render() {
+    propios.uDomC.value.set(dom[0], dom[1], dom[2], dom[3]);
+    propios.uAreaTexel.value = (dom[2] / rtW) * (dom[3] / rtH);
+    const previo = renderer.getRenderTarget(), a = renderer.getClearAlpha(), auto = renderer.autoClear;
+    renderer.getClearColor(guardado);
+    renderer.setClearColor(negro, 0);
+    renderer.setRenderTarget(rt);
+    renderer.autoClear = false;
+    renderer.clear(true, false, false);
+    renderer.render(escena, cam);   // los mipmaps se rehacen al terminar (generateMipmaps)
+    renderer.autoClear = auto;
+    renderer.setClearColor(guardado, a);
+    renderer.setRenderTarget(previo);
+  }
+
+  return {
+    ajustar, render,
+    get textura() { return rt.texture; },
+    get dominio() { return dom; },
+    /** px de fondo por texel (media de los dos ejes) */
+    get pxTexel() { return Math.sqrt((dom[2] / rtW) * (dom[3] / rtH)); },
+    info() { return { rt: rtW + '×' + rtH, malla: mx + '×' + my, paso: +paso.toFixed(2), pasadas: materiales.length }; },
+    liberar() { rt.dispose(); geo.dispose(); materiales.forEach((m) => m.dispose()); }
+  };
+}

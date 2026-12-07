@@ -1,0 +1,196 @@
+/* =============================================================================
+   agua3d/logo.js — el logo del fondo de la piscina, como campo de distancias con signo.
+   Se genera al arrancar desde los <path> del SVG del logo de la cabecera (.marca__gota): el mosaico
+   del fondo SIEMPRE es el logo de la cabecera. LOGO PROVISIONAL: cuando llegue el definitivo de
+   Diego, basta con cambiar ese SVG (y assets/logo-aquareforma.svg); el mosaico se rehace solo.
+   Reglas para que el SVG se lea bien: la forma (lo que va relleno y no está recortado) es la silueta
+   del mosaico, con su degradado vertical o su color; los demás trazos o rellenos, agrupados por
+   color y opacidad en orden de pintado, son las capas de detalle (como mucho 3; las que sobren se
+   suman a la última). Se respetan clip-path, grosor, remates y uniones de los trazos.
+   Pasos: Path2D en un lienzo 2D (con antialias) → cobertura de cada capa → transformada de distancia
+   euclídea exacta con signo (Felzenszwalb y Huttenlocher, «Distance Transforms of Sampled
+   Functions», 2012), sembrada con la cobertura de los píxeles del borde para afinar por debajo del
+   píxel → textura RGBA de media precisión en unidades del SVG: R forma, G, B, A capas de detalle.
+   Código propio.
+   ============================================================================= */
+import { DataTexture, DataUtils, HalfFloatType, LinearFilter, RGBAFormat, ClampToEdgeWrapping } from 'three';
+
+const INF = 1e20;
+
+/* Transformada 1D de la distancia al cuadrado (envolvente inferior de parábolas) */
+function edt1d(f, d, v, z, n) {
+  let k = 0;
+  v[0] = 0; z[0] = -INF; z[1] = INF;
+  for (let q = 1; q < n; q++) {
+    let s = ((f[q] + q * q) - (f[v[k]] + v[k] * v[k])) / (2 * q - 2 * v[k]);
+    while (s <= z[k]) { k--; s = ((f[q] + q * q) - (f[v[k]] + v[k] * v[k])) / (2 * q - 2 * v[k]); }
+    k++; v[k] = q; z[k] = s; z[k + 1] = INF;
+  }
+  k = 0;
+  for (let q = 0; q < n; q++) {
+    while (z[k + 1] < q) k++;
+    const r = q - v[k];
+    d[q] = r * r + f[v[k]];
+  }
+}
+function edt2d(g, w, h) {
+  const n = Math.max(w, h), f = new Float64Array(n), d = new Float64Array(n), v = new Int32Array(n), z = new Float64Array(n + 1);
+  for (let x = 0; x < w; x++) {
+    for (let y = 0; y < h; y++) f[y] = g[y * w + x];
+    edt1d(f, d, v, z, h);
+    for (let y = 0; y < h; y++) g[y * w + x] = d[y];
+  }
+  for (let y = 0; y < h; y++) {
+    for (let x = 0; x < w; x++) f[x] = g[y * w + x];
+    edt1d(f, d, v, z, w);
+    for (let x = 0; x < w; x++) g[y * w + x] = d[x];
+  }
+}
+/** Distancia con signo (px; negativa dentro) a partir de la cobertura 0..1 de cada píxel */
+function distancias(cob, w, h) {
+  const n = w * h, fuera = new Float64Array(n), dentro = new Float64Array(n);
+  for (let i = 0; i < n; i++) {
+    const a = cob[i];
+    if (a >= 0.999) { fuera[i] = 0; dentro[i] = INF; }
+    else if (a <= 0.001) { fuera[i] = INF; dentro[i] = 0; }
+    else { const e = 0.5 - a; fuera[i] = e > 0 ? e * e : 0; dentro[i] = e < 0 ? e * e : 0; }
+  }
+  edt2d(fuera, w, h); edt2d(dentro, w, h);
+  const out = new Float32Array(n);
+  for (let i = 0; i < n; i++) out[i] = Math.sqrt(fuera[i]) - Math.sqrt(dentro[i]);
+  return out;
+}
+
+/* ───────────── Lectura del SVG ───────────── */
+function aLineal(c) { c /= 255; return c <= 0.04045 ? c / 12.92 : Math.pow((c + 0.055) / 1.055, 2.4); }
+function color(css) {   // 'rgb(…)' / 'rgba(…)' / '#rrggbb' → [r, g, b] lineal, o null
+  if (!css || css === 'none') return null;
+  let m = /rgba?\(\s*([\d.]+)[\s,]+([\d.]+)[\s,]+([\d.]+)/i.exec(css);
+  if (m) return [aLineal(+m[1]), aLineal(+m[2]), aLineal(+m[3])];
+  m = /^#([0-9a-f]{6})$/i.exec(css.trim());
+  if (m) { const v = parseInt(m[1], 16); return [aLineal(v >> 16), aLineal((v >> 8) & 255), aLineal(v & 255)]; }
+  return null;
+}
+function idUrl(css) { const m = /url\(\s*["']?#([^"')]+)["']?\s*\)/.exec(css || ''); return m ? m[1] : null; }
+function opacidad(el, svg) {
+  let o = 1;
+  for (let e = el; e && e !== svg.parentNode; e = e.parentNode) {
+    if (e.nodeType !== 1) continue;
+    const v = parseFloat(getComputedStyle(e).opacity);
+    if (Number.isFinite(v)) o *= v;
+  }
+  return o;
+}
+function recorte(el, svg) {   // d del clipPath (de la propia pieza o de un grupo que la contenga)
+  for (let e = el; e && e !== svg.parentNode; e = e.parentNode) {
+    if (e.nodeType !== 1) continue;
+    const id = idUrl(e.getAttribute('clip-path') || getComputedStyle(e).clipPath);
+    if (id) {
+      const cp = document.getElementById(id);
+      const ds = cp ? [...cp.querySelectorAll('path')].map((p) => p.getAttribute('d')).filter(Boolean) : [];
+      if (ds.length) return ds;
+    }
+  }
+  return null;
+}
+function degradado(id, pieza) {   // { arriba, abajo, y0, y1 } de un linearGradient (vertical)
+  const g = document.getElementById(id);
+  if (!g) return null;
+  const stops = [...g.querySelectorAll('stop')];
+  if (stops.length < 1) return null;
+  const col = (s) => color(getComputedStyle(s).stopColor || s.getAttribute('stop-color'));
+  const a = col(stops[0]) || [0.03, 0.5, 0.6], b = col(stops[stops.length - 1]) || a;
+  const num = (n, def) => { const v = g.getAttribute(n); if (v == null) return def; return v.trim().endsWith('%') ? parseFloat(v) / 100 : parseFloat(v); };
+  let y0 = num('y1', 0), y1 = num('y2', 0);
+  if (g.getAttribute('gradientUnits') !== 'userSpaceOnUse') {
+    let bb = { y: 0, height: 1 };
+    try { bb = pieza.getBBox(); } catch (e) { /* sin caja */ }
+    y0 = bb.y + y0 * bb.height; y1 = bb.y + y1 * bb.height;
+  }
+  if (Math.abs(y1 - y0) < 1e-3) y1 = y0 + 1;
+  return { arriba: a, abajo: b, y0, y1 };
+}
+
+/** svg: el elemento <svg> del logo (en el DOM). Devuelve null si no hay nada que dibujar. */
+export function crearCampoLogo(svg, { pxPorUnidad = 3, margen = 8, rango = 14 } = {}) {
+  if (!svg) return null;
+  const vbA = svg.viewBox && svg.viewBox.baseVal;
+  const vb = vbA && vbA.width ? { x: vbA.x, y: vbA.y, w: vbA.width, h: vbA.height } : { x: 0, y: 0, w: 100, h: 126 };
+  const piezas = [...svg.querySelectorAll('path, circle, ellipse, rect, polygon, polyline, line')]
+    .filter((p) => !p.closest('defs, clipPath, mask, symbol, pattern') && p.tagName.toLowerCase() === 'path' && p.getAttribute('d'));
+  if (!piezas.length) return null;
+
+  let forma = null;
+  const capas = [];
+  for (const p of piezas) {
+    const cs = getComputedStyle(p), op = opacidad(p, svg), clip = recorte(p, svg);
+    const relleno = cs.fill && cs.fill !== 'none' ? cs.fill : null;
+    const trazo = cs.stroke && cs.stroke !== 'none' && parseFloat(cs.strokeWidth) > 0 ? cs.stroke : null;
+    const dibujo = { d: p.getAttribute('d'), clip, relleno: !!relleno, trazo: !!trazo, grosor: parseFloat(cs.strokeWidth) || 1,
+      remate: cs.strokeLinecap || 'butt', union: cs.strokeLinejoin || 'miter' };
+    if (relleno && !clip && !forma) {
+      const id = idUrl(relleno);
+      const g = id ? degradado(id, p) : null;
+      const c = g ? null : color(relleno) || [0.03, 0.5, 0.6];
+      forma = { dibujos: [dibujo], col: g || { arriba: c, abajo: c, y0: vb.y, y1: vb.y + vb.h }, opacidad: op };
+      if (trazo) { const ct = color(trazo); if (ct) capas.push({ clave: trazo + '|' + op, color: ct, opacidad: op, dibujos: [Object.assign({}, dibujo, { relleno: false })] }); }
+      continue;
+    }
+    const cssCol = trazo || relleno, col = color(cssCol) || [1, 1, 1];
+    const clave = cssCol + '|' + op.toFixed(3);
+    let capa = capas.find((c) => c.clave === clave);
+    if (!capa) {
+      if (capas.length >= 3) capa = capas[capas.length - 1];
+      else { capa = { clave, color: col, opacidad: op, dibujos: [] }; capas.push(capa); }
+    }
+    capa.dibujos.push(dibujo);
+  }
+  if (!forma) return null;
+
+  // Rasterizado de cada capa (cobertura con antialias)
+  const ppu = pxPorUnidad, W = Math.ceil((vb.w + 2 * margen) * ppu), H = Math.ceil((vb.h + 2 * margen) * ppu);
+  const lienzo = document.createElement('canvas');
+  lienzo.width = W; lienzo.height = H;
+  const ctx = lienzo.getContext('2d', { willReadFrequently: true });
+  if (!ctx || typeof Path2D === 'undefined') return null;
+  const cobertura = (dibujos) => {
+    ctx.setTransform(1, 0, 0, 1, 0, 0);
+    ctx.clearRect(0, 0, W, H);
+    ctx.setTransform(ppu, 0, 0, ppu, (margen - vb.x) * ppu, (margen - vb.y) * ppu);
+    ctx.fillStyle = '#fff'; ctx.strokeStyle = '#fff';
+    for (const dib of dibujos) {
+      const camino = new Path2D(dib.d);
+      ctx.save();
+      if (dib.clip) { const c = new Path2D(); dib.clip.forEach((d) => c.addPath(new Path2D(d))); ctx.clip(c); }
+      if (dib.relleno) ctx.fill(camino);
+      if (dib.trazo) { ctx.lineWidth = dib.grosor; ctx.lineCap = dib.remate; ctx.lineJoin = dib.union; ctx.stroke(camino); }
+      ctx.restore();
+    }
+    const px = ctx.getImageData(0, 0, W, H).data, cob = new Float32Array(W * H);
+    for (let i = 0; i < W * H; i++) cob[i] = px[i * 4 + 3] / 255;
+    return cob;
+  };
+  const canales = [forma.dibujos.map((d) => Object.assign({}, d, { relleno: true, trazo: false }))].concat(capas.map((c) => c.dibujos));
+  const datos = new Uint16Array(W * H * 4);
+  const lejos = DataUtils.toHalfFloat(rango);
+  for (let i = 0; i < W * H * 4; i++) datos[i] = lejos;
+  canales.forEach((dibujos, k) => {
+    const sd = distancias(cobertura(dibujos), W, H);
+    for (let i = 0; i < W * H; i++) datos[i * 4 + k] = DataUtils.toHalfFloat(Math.max(-rango, Math.min(rango, sd[i] / ppu)));
+  });
+  lienzo.width = lienzo.height = 1;
+
+  const textura = new DataTexture(datos, W, H, RGBAFormat, HalfFloatType);
+  Object.assign(textura, { minFilter: LinearFilter, magFilter: LinearFilter, wrapS: ClampToEdgeWrapping, wrapT: ClampToEdgeWrapping,
+    generateMipmaps: false, flipY: false, needsUpdate: true });
+  // El esmalte se ve bajo el agua: los colores del SVG (pensados para la pantalla) se aclaran un poco
+  const esmalte = (c, k) => c.map((x) => Math.min(0.88, x * k + 0.01));
+  return {
+    textura,
+    caja: [vb.x - margen, vb.y - margen, W / ppu, H / ppu],
+    vb: [vb.x, vb.y, vb.w, vb.h],
+    arriba: esmalte(forma.col.arriba, 1.55), abajo: esmalte(forma.col.abajo, 1.55), y0: forma.col.y0, y1: forma.col.y1,
+    capas: capas.map((c) => ({ color: esmalte(c.color, 1), opacidad: c.opacidad })),
+    liberar() { textura.dispose(); }
+  };
+}
