@@ -74,8 +74,14 @@ Memoria entre etapas de la mejora 3D (rama `mejora-3d`). Lo escriben y lo leen l
      llega (más dentro de un haz) y no se ven detrás del texto. Misma proyección que la vista (bajo el
      agua, profundidad aparente z/1,333). Sin partículas con movimiento reducido ni en el nivel 1; el
      gobernador las quita después de los rayos.
-- **Siguiente: etapa 4 (acabado).** Respaldos (JPG/AVIF y versión vertical con logo) y capturas del índice
-  regenerados con el motor, 30 fps en reposo, gobernador hasta el nivel 1, y lo que diga la revisión.
+- **Etapa 4 de 4 (niveles, respaldos y revisión): en curso.** Por subtarea:
+  1. *Niveles: hecho* (commit b91e101). Gobernador con el orden del plan: dispersión → rayos → partículas →
+     bloom → **simulación** (malla de cáusticas a la mitad por eje, ¼ de triángulos, y subpasos de 1/60 s)
+     → 85 % → SMAA → 70 % → 55 % → **nivel 1** (el nivel 1 recupera su contexto con `restoreContext()`, sus
+     métodos vuelven al mismo `window.Agua`, el 3D se funde y se libera). **30 fps en reposo** (main.js:
+     3 s sin scroll, puntero ni toques y la entrada acabada; `e.reposo` y los motores no miden esos
+     fotogramas). `?recortes=n` deja n escalones recortados para capturarlos (99: nivel 1).
+  2. *Respaldos:* pendiente. 3. *Final LED en Contacto:* pendiente. 4. *Revisión completa:* pendiente.
 
 ## Hecho por etapa
 
