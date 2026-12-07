@@ -36,7 +36,8 @@ Cielos: cargarCielo() mide el sol en el propio HDR (hdri/soles.json se equivoca 
   intensidad 0: la luz para las sombras la pone la escena (3-10 con el sol a ras de horizonte). Solo
   kloofendal, kloppenheim y qwantani_dusk_2 traen fondo JPG (2k y 4k), ya revelado: crearFondo() lo pinta
   tal cual y el posproceso no le vuelve a aplicar el tono (fondoDirecto; tampoco a lo que esté delante del
-  cielo sin escribir profundidad). Para oscurecerlo con la exposición, su uniform intensidad.
+  cielo sin escribir profundidad). Para oscurecerlo con la exposición, su uniform intensidad. Quien
+  prefiltra su propio entorno a partir de cielo.equirect pide { entorno: false } y se ahorra el PMREM.
 Posproceso: RenderPass → N8AO → [bloom + tono (AgX, Neutral o ACES de three) con exposición] → SMAA (en
   sRGB) o MSAA. renderer.toneMapping queda en NoToneMapping: el tono lo pone el composer. ao, bloom y
   smaa: un objeto configura y decide el nivel (≥ 2, como si se omite); true o false fuerzan. N8AO no
@@ -314,16 +315,16 @@ function medirSol(tex, quitar) {
 const _cielos = new WeakMap(), _fondos = new Map();
 /** Cielo de assets/3d/hdri/: entorno (PMREM), equirect (HDR lineal, ya sin el sol si se quitó), fondo
     (JPG; fondo: '2k' | '4k' | false), rotacion (Euler para environmentRotation) y sol { direccion,
-    color, intensidad, difuso, elevacion, azimut } ya girado con rotacionY. liberar() suelta lo compartido. */
-export async function cargarCielo(renderer, id, { resolucion = '1k', fondo = false, rotacionY = 0, quitarSol = true } = {}) {
+    color, intensidad, difuso, elevacion, azimut } ya girado con rotacionY. liberar() suelta lo compartido.
+    entorno: false no genera el PMREM (entorno: null) para quien prefiltra el suyo a partir de equirect;
+    si otra llamada lo pide después para el mismo cielo, se genera entonces y se comparte. */
+export async function cargarCielo(renderer, id, { resolucion = '1k', fondo = false, rotacionY = 0, quitarSol = true, entorno = true } = {}) {
   if (!_cielos.has(renderer)) _cielos.set(renderer, new Map());
   const cache = _cielos.get(renderer), clave = `${id}|${resolucion}|${+quitarSol}`;
   if (!cache.has(clave)) {
     const p = new HDRLoader().setDataType(HalfFloatType).loadAsync(rutaRecurso(`hdri/${id}_${resolucion}.hdr`)).then((hdr) => {
       hdr.mapping = EquirectangularReflectionMapping;
-      const sol = medirSol(hdr, quitarSol), pmrem = new PMREMGenerator(renderer), rt = pmrem.fromEquirectangular(hdr);
-      pmrem.dispose();
-      return { hdr, rt, sol, usos: 0 };
+      return { hdr, rt: null, sol: medirSol(hdr, quitarSol), usos: 0 };
     });
     cache.set(clave, p); p.catch(() => cache.delete(clave));
   }
@@ -334,16 +335,17 @@ export async function cargarCielo(renderer, id, { resolucion = '1k', fondo = fal
     f = _fondos.get(urlFondo); f.usos++;
   }
   const [b, tf] = await Promise.all([cache.get(clave), f?.p]);
+  if (entorno && !b.rt) { const pmrem = new PMREMGenerator(renderer); b.rt = pmrem.fromEquirectangular(b.hdr); pmrem.dispose(); }
   b.usos++;
   const direccion = b.sol.direccion.clone().applyAxisAngle(new Vector3(0, 1, 0), rotacionY), g = 180 / Math.PI;
   let libre = false;
   return {
-    id, entorno: b.rt.texture, equirect: b.hdr, fondo: tf || null, rotacion: new Euler(0, rotacionY, 0),
+    id, entorno: entorno ? b.rt.texture : null, equirect: b.hdr, fondo: tf || null, rotacion: new Euler(0, rotacionY, 0),
     sol: { direccion, color: b.sol.color.clone(), intensidad: b.sol.intensidad, difuso: b.sol.difuso,
       elevacion: Math.asin(direccion.y) * g, azimut: Math.atan2(direccion.z, direccion.x) * g },
     liberar() {
       if (libre) return; libre = true;
-      if (--b.usos <= 0) { b.hdr.dispose(); b.rt.dispose(); cache.delete(clave); }
+      if (--b.usos <= 0) { b.hdr.dispose(); b.rt?.dispose(); cache.delete(clave); }
       if (f && --f.usos <= 0) { tf?.dispose(); _fondos.delete(urlFondo); _tex.delete(urlFondo); }
     }
   };

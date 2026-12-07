@@ -107,3 +107,5 @@ Qué sale (rutas dentro de `assets/3d/`):
 
 - `tools/nube/guardar.sh "mensaje" ruta…` — commit solo de esas rutas y push de la rama actual, con un cerrojo para que dos agentes no choquen. Se niega a trabajar en `main`.
 - `tools/nube/captura.sh <url> <salida> [opciones]` — `qa-shot.mjs` por turnos (un Chrome cada vez) y arranca el servidor del puerto 8000 si no está.
+- `tools/nube/esperar-3d.js` — para `--eval-file`: espera a que la escena 3D avise de que está lista (`senalarListo` del núcleo), a las fuentes y a que acaben las transiciones CSS; la captura sale en `<ancho>-eval.jpg`.
+- `tools/nube/ir.js` — igual, pero antes baja a una sección: añade `?ir=1200`, `?ir=piscinas` o `?ir=piscinas:-150` a la URL y usa `--wait=3000` o más. Espera dos fotogramas nuevos del 3D (o seis cuadros del navegador) antes de capturar.
