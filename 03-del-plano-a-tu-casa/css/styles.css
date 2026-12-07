@@ -69,7 +69,9 @@ mark { background: linear-gradient(transparent 55%, var(--rotulador) 55%, var(--
 :focus-visible { outline: 3px solid var(--piscina); outline-offset: 3px; }
 .stage :focus-visible, .sec--plano :focus-visible, .hdr :focus-visible, .menu :focus-visible, .pie :focus-visible, .barra-movil :focus-visible { outline-color: var(--rotulador); }
 /* Contraste del anillo de foco: turquesa oscuro sobre fondos claros, amarillo sobre fondos oscuros */
-.stage .step__card :focus-visible, .stage.is-static.is-terminado:not(.no-webgl) .hero :focus-visible { outline-color: var(--piscina); }
+.stage .step__card :focus-visible { outline-color: var(--piscina); }
+/* Sobre la maqueta terminada (calima y tierra) el turquesa no llega a 3:1: tinta */
+.stage.is-static.is-terminado:not(.no-webgl) .hero :focus-visible { outline-color: var(--tinta); }
 .sim__res :focus-visible { outline-color: var(--rotulador); }
 /* El navegador entre propuestas no tapa el menú móvil abierto */
 html.menu-abierto [data-propuesta-nav] { display: none; }
@@ -340,12 +342,13 @@ html.menu-abierto [data-propuesta-nav] { display: none; }
 .stage.is-static .step:nth-child(2) { padding-left: var(--gut); }
 .stage.is-static .step:last-child { padding-right: var(--gut); }
 .stage.is-static .step__card { position: relative; top: auto; width: 100%; margin-top: 40px; }
-/* Estático + Terminado con maqueta 3D: el cielo es claro, el texto del inicio pasa a tinta */
+/* Estático + Terminado con maqueta 3D: detrás hay calima y tierra clara (luminancia ≈ 0,4-0,6), así que
+   todo el texto del inicio pasa a tinta y las cifras al azul del plano (AA: ≥ 5,7:1 el texto, ≥ 4,8:1 las cifras) */
 .stage.is-static.is-terminado:not(.no-webgl) .hero__title,
 .stage.is-static.is-terminado:not(.no-webgl) .hero__lead { color: var(--tinta); }
-.stage.is-static.is-terminado:not(.no-webgl) .hero__datos dd { color: var(--piscina); }
+.stage.is-static.is-terminado:not(.no-webgl) .hero__datos dd { color: var(--plano); }
 .stage.is-static.is-terminado:not(.no-webgl) .hero__datos dt,
-.stage.is-static.is-terminado:not(.no-webgl) .hero__pista { color: var(--tinta-2); }
+.stage.is-static.is-terminado:not(.no-webgl) .hero__pista { color: var(--tinta); }
 .stage.is-static.is-terminado:not(.no-webgl) .hero .btn--ghost { color: var(--tinta); border-color: var(--tinta); }
 .stage.is-static.is-terminado:not(.no-webgl) .hero .btn--ghost:hover { background: rgba(5, 48, 74, .08); }
 

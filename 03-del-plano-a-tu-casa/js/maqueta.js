@@ -98,8 +98,10 @@
     const TONOS_OK = ['neutral', 'agx'];
     const tono = TONOS_OK.includes(N.param('tono', '')) ? N.param('tono', '') : 'neutral';
     const exposicion = N.param('exposicion', tono === 'agx' ? 0.62 : 0.46);
-    const factorSol = N.param('sol', 2.1);
-    const factorIbl = N.param('ibl', 1);
+    // Sol y cielo: el HDR es un día limpio (sombra ≈ 1/5 de la luz); con calima el cielo rellena más
+    // (≈ 1/3), que es como se ven las fachadas blancas de la costa en verano
+    const factorSol = N.param('sol', 1.9);
+    const factorIbl = N.param('ibl', 1.5);
     const conPost = nivel >= 2;
 
     /* ───────── Renderer, escena, cámara ───────── */
@@ -419,6 +421,16 @@
           : e < 20.0 ? mix(vec3(230.0, 244.0, 244.0), vec3(185.0, 226.0, 236.0), (e - 6.0) / 14.0)
           : mix(vec3(185.0, 226.0, 236.0), vec3(124.0, 196.0, 223.0), clamp((e - 20.0) / 25.0, 0.0, 1.0));
         return eotf(c / 255.0);
+      }
+      // Cielo a +3,5° en el acimut de «d» (la fila que lee leerHorizonte para la niebla)
+      vec3 cieloHz(vec3 d) {
+        vec3 hz = normalize(vec3(d.x, 0.061, d.z));
+        return uHayCielo > 0.5 ? texture2D(uCielo, uvCielo(hz, uGiro)).rgb * uIntens : cieloProc(hz);
+      }
+      // Calima: el horizonte del verano malagueño se aclara hacia un blanco cálido (misma fórmula en calimaDe())
+      vec3 calima(vec3 h) {
+        float Y = dot(h, vec3(0.2126, 0.7152, 0.0722));
+        return mix(h, vec3(1.0, 0.94, 0.82) * min(0.85, Y * 2.6), 0.75);
       }`;
     const uCielo = { uCielo: { value: null }, uHayCielo: { value: 0 }, uGiro: { value: 0 }, uIntens: { value: 1 } };
     const fondoMat = new THREE.ShaderMaterial({
@@ -455,9 +467,10 @@
           g = mix(g, L, 0.07 * uRejilla * cubre(css.x, 120.0, px));
           g = mix(g, L, 0.07 * uRejilla * cubre(css.y, 120.0, px));
           vec3 plano = eotf(g);
-          // Por debajo del horizonte el cielo es la calima del horizonte (allí acabará el terreno)
-          vec3 d = normalize(vDir); d = normalize(vec3(d.x, max(d.y, 0.02), d.z));
-          vec3 cielo = uHayCielo > 0.5 ? texture2D(uCielo, uvCielo(d, uGiro)).rgb * uIntens : cieloProc(d);
+          // Banda de calima sobre el horizonte; por debajo, la calima entera (el color de la niebla del terreno)
+          vec3 d = normalize(vDir), dc = normalize(vec3(d.x, max(d.y, 0.061), d.z));
+          vec3 cielo = uHayCielo > 0.5 ? texture2D(uCielo, uvCielo(dc, uGiro)).rgb * uIntens : cieloProc(dc);
+          cielo = mix(cielo, calima(cieloHz(d)), exp(-max(d.y - 0.061, 0.0) * 9.0));
           gl_FragColor = vec4(mix(plano, cielo, uSky), 1.0);
           #include <colorspace_fragment>
         }`
@@ -474,13 +487,16 @@
     const GLSL_TERRENO = N.glsl('fbm', 'ruidoValor') + `
       // Distancia con signo a un rectángulo centrado (fórmula clásica de distancias con signo)
       float sdCaja(vec2 p, vec2 b) { vec2 q = abs(p) - b; return length(max(q, 0.0)) + min(max(q.x, q.y), 0.0); }
-      vec3 albedoTerreno(vec2 p, float dParcela) {
-        float fino = 0.55 * ruidoValor(p * 2.3) + 0.45 * ruidoValor(p * 7.7);
-        float n1 = fbm(p * 0.045 + 3.1, 4), n2 = fbm(p * 0.21 + 11.7, 3);
-        vec3 tierraObra = vec3(0.40, 0.30, 0.21);
-        vec3 fuera = mix(vec3(0.36, 0.26, 0.16), vec3(0.33, 0.29, 0.15), smoothstep(-0.25, 0.3, n1));   // tierra → pasto seco
-        fuera = mix(fuera, vec3(0.12, 0.14, 0.07), smoothstep(0.25, 0.55, n2) * 0.7);                   // manchas de monte
-        return mix(tierraObra * (0.9 + 0.2 * fino), fuera * (0.86 + 0.28 * fino), smoothstep(0.0, 2.5, dParcela));
+      // Albedos de tierra seca de secano (0,2-0,35); «mpp»: metros por píxel, para apagar el grano fino
+      // cuando un píxel abarca más que él (sin centelleo a lo lejos ni al girar)
+      vec3 albedoTerreno(vec2 p, float dParcela, float mpp) {
+        float fino = mix(0.5, 0.55 * ruidoValor(p * 2.3) + 0.45 * ruidoValor(p * 7.7), 1.0 - smoothstep(0.03, 0.2, mpp));
+        float n1 = fbm(p * 0.03 + 3.1, 4), n2 = fbm(p * 0.11 + 11.7, 3);
+        vec3 tierraObra = vec3(0.29, 0.225, 0.18);                                                          // tierra removida
+        vec3 fuera = mix(vec3(0.36, 0.31, 0.25), vec3(0.38, 0.335, 0.24), smoothstep(-0.2, 0.35, n1));   // caliza → pasto seco
+        fuera = mix(fuera, vec3(0.34, 0.255, 0.19), smoothstep(0.3, 0.65, -n1) * 0.5);                      // vetas rojizas
+        fuera *= 0.9 + 0.12 * smoothstep(-0.4, 0.4, n2);                                                     // claros y sombras suaves
+        return mix(tierraObra * (0.88 + 0.24 * fino), fuera * (0.86 + 0.28 * fino), smoothstep(0.0, 2.5, dParcela));
       }`;
     const uTerr = { uRev: { value: -10 }, uRimA: { value: 0 }, uRim: { value: C('#1eb8c9').multiplyScalar(1.3 / exposicion) } };
     const matTerreno = new THREE.MeshStandardMaterial({ color: '#ffffff', roughness: 0.97, metalness: 0 });
@@ -489,9 +505,11 @@
       sh.vertexShader = 'varying vec3 vAqfP;\n' + sh.vertexShader.replace('#include <project_vertex>',
         '#include <project_vertex>\n  vAqfP = (modelMatrix * vec4(transformed, 1.0)).xyz;');
       sh.fragmentShader = 'varying vec3 vAqfP;\nuniform float uRev, uRimA;\nuniform vec3 uRim;\n' + GLSL_TERRENO + '\n' + sh.fragmentShader
-        .replace('#include <clipping_planes_fragment>', '#include <clipping_planes_fragment>\n  float aqfD = sdCaja(vAqfP.xz, vec2(13.0, 9.0));\n  if (aqfD > uRev) discard;')
-        .replace('#include <map_fragment>', '#include <map_fragment>\n  diffuseColor.rgb *= albedoTerreno(vAqfP.xz, aqfD);')
-        .replace('#include <emissivemap_fragment>', '#include <emissivemap_fragment>\n  totalEmissiveRadiance += uRim * uRimA * (1.0 - smoothstep(0.0, fwidth(aqfD) * 1.6 + 0.02, uRev - aqfD));');
+        // (las derivadas, antes del discard)
+        .replace('#include <clipping_planes_fragment>', '#include <clipping_planes_fragment>\n  float aqfD = sdCaja(vAqfP.xz, vec2(13.0, 9.0));\n'
+          + '  vec2 aqfFw = vec2(max(fwidth(vAqfP.x), fwidth(vAqfP.z)), fwidth(aqfD));\n  if (aqfD > uRev) discard;')
+        .replace('#include <map_fragment>', '#include <map_fragment>\n  diffuseColor.rgb *= albedoTerreno(vAqfP.xz, aqfD, aqfFw.x);')
+        .replace('#include <emissivemap_fragment>', '#include <emissivemap_fragment>\n  totalEmissiveRadiance += uRim * uRimA * (1.0 - smoothstep(0.0, aqfFw.y * 1.6 + 0.02, uRev - aqfD));');
     };
     const tShape = new THREE.Shape();
     tShape.moveTo(-2200, -2200); tShape.lineTo(2200, -2200); tShape.lineTo(2200, 2200); tShape.lineTo(-2200, 2200); tShape.closePath();
@@ -523,10 +541,8 @@
         fragmentShader: `uniform sampler2D uCielo; uniform float uHayCielo, uGiro, uIntens; uniform vec3 uTinte; varying vec3 vP;
           ${GLSL_CIELO}
           void main() {
-            vec3 d = normalize(vP - cameraPosition);
-            vec3 hz = normalize(vec3(d.x, 0.035, d.z));
-            vec3 h = uHayCielo > 0.5 ? texture2D(uCielo, uvCielo(hz, uGiro)).rgb * uIntens : cieloProc(hz);
-            gl_FragColor = vec4(mix(h, uTinte, 0.42 * smoothstep(-20.0, 45.0, vP.y)), 1.0);
+            vec3 h = calima(cieloHz(normalize(vP - cameraPosition)));
+            gl_FragColor = vec4(mix(h, uTinte, 0.3 * smoothstep(-20.0, 45.0, vP.y)), 1.0);
             #include <colorspace_fragment>
           }`
       }));
@@ -729,7 +745,7 @@
         const el = (0.5 - (y + 0.5) / h) * PI, dw = (2 * PI / w) * (PI / h) * Math.cos(el) * 4, k = Math.sin(el) * dw;
         for (let x = 0; x < w; x += 2) { const o = (y * w + x) * 4; E[0] += f(data[o]) * k; E[1] += f(data[o + 1]) * k; E[2] += f(data[o + 2]) * k; }
       }
-      const alb = [0.30, 0.26, 0.21], c = [colorSol.r, colorSol.g, colorSol.b];
+      const alb = [0.35, 0.3, 0.23], c = [colorSol.r, colorSol.g, colorSol.b];   // media de albedoTerreno()
       const Lg = alb.map((a, i) => (a * (E[i] + eSol * c[i])) / PI);
       const nuevo = new Uint16Array(data);
       for (let y = Math.floor(h / 2); y < h; y++) {
@@ -789,13 +805,13 @@
     }
     const lin = (c) => (c <= 0.04045 ? c / 12.92 : Math.pow((c + 0.055) / 1.055, 2.4));
     const PLANO_LIN = [10, 61, 92].map((x) => lin(x / 255));
-    let horizonte = null;   // 256 colores (lineales) del horizonte del JPG, a +1,5..+4°
+    let horizonte = null;   // 256 colores (lineales) del horizonte del JPG, a +2..+5° (cieloHz() del shader: +3,5°)
     function leerHorizonte(img) {
       try {
         const cv = document.createElement('canvas'); cv.width = 256; cv.height = 128;
         const g = cv.getContext('2d', { willReadFrequently: true });
         g.drawImage(img, 0, 0, 256, 128);
-        const d = g.getImageData(0, 61, 256, 3).data;
+        const d = g.getImageData(0, 60, 256, 3).data;
         horizonte = [];
         for (let x = 0; x < 256; x++) {
           const c = [0, 0, 0];
@@ -804,7 +820,12 @@
         }
       } catch (e) { horizonte = null; }
     }
-    const HOR_PROC = [238, 241, 236].map((x) => lin(x / 255));
+    const HOR_PROC = [233, 243, 241].map((x) => lin(x / 255));   // cieloProc() a +3,5°
+    // La misma calima que calima() en GLSL_CIELO: la tierra lejana acaba exactamente en el color del horizonte
+    function calimaDe(h) {
+      const Y = 0.2126 * h[0] + 0.7152 * h[1] + 0.0722 * h[2], k = Math.min(0.85, Y * 2.6);
+      return [1, 0.94, 0.82].map((w, i) => lerp(h[i], w * k, 0.75));
+    }
     let nieblaClave = '';
     function colorNiebla(sky) {
       // dirección de la vista en el plano horizontal, en el convenio del JPG (mismo giro que el fondo)
@@ -820,7 +841,8 @@
         h = [0, 0, 0];
         for (let k = -8; k <= 8; k++) { const p = horizonte[((Math.round(u * 256) + k) % 256 + 256) % 256]; for (let i = 0; i < 3; i++) h[i] += p[i] * uCielo.uIntens.value / 17; }
       }
-      const L = desrevelar(PLANO_LIN.map((p, i) => lerp(p, h[i], sky)));
+      const cal = calimaDe(h);
+      const L = desrevelar(PLANO_LIN.map((p, i) => lerp(p, cal[i], sky)));
       scene.fog.color.setRGB(L[0], L[1], L[2], THREE.LinearSRGBColorSpace);
     }
 
@@ -976,7 +998,7 @@
       camera.lookAt(tgt);
       camera.setViewOffset(W, H, -(vx - 0.5) * W, -(vy - 0.5) * H, W, H);
       camera.updateMatrixWorld();
-      scene.fog.near = dist + 16; scene.fog.far = dist + 175;
+      scene.fog.near = dist + 5; scene.fog.far = dist + 100;   // la parcela queda limpia; lo lejano, en calima
       colorNiebla(sky);
 
       const moviendo = Math.abs(target - tCur) > 0.0004 || intro < 1 || Math.abs(uThT - uTh) > 0.01 || Math.abs((fichaId ? 1 : 0) - focusK) > 0.002
