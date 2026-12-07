@@ -88,14 +88,21 @@ export function crearChapuzon(S) {
       void main() {
         float r = length(vQ);
         if (r > 1.0 || vA < 0.01) discard;
-        float borde = smoothstep(0.45, 0.95, r);
         vec3 cielo = cieloGota();
         vec3 sol = uSolCol * max(uSol.y, 0.0);
-        // cuerpo casi transparente con el turquesa del vaso, borde que refleja el cielo y punto de sol
-        vec3 col = uTinte * cielo * 1.0 + cielo * borde * 1.3 + sol * 0.4;
-        col += sol * 2.2 * (1.0 - smoothstep(0.0, 0.4, length(vQ - vec2(-0.25, 0.3)))) * (1.0 - 0.6 * vRapida);
-        float a = vA * (0.55 + 0.45 * borde) * (1.0 - smoothstep(0.8, 1.0, r)) * (1.0 - 0.35 * vRapida);
-        if (a < 0.12) discard;
+        // la gota es una lente llena, no una pompa: por el centro se ve el mundo invertido (arriba, el agua
+        // turquesa de abajo; abajo, el cielo), el canto oscuro (refracta el suelo y la sombra) y la
+        // reflexión del cielo crece hacia el borde (Fresnel de una esfera vista de frente); un punto de sol
+        // y un reflejo interno pequeño en el lado opuesto. Las rápidas (estela) se aclaran y difuminan.
+        float nz = sqrt(max(1.0 - r * r, 0.0));
+        vec3 refr = mix(uTinte * cielo * 1.1, cielo * 1.55, smoothstep(0.35, -0.45, vQ.y));
+        float canto = smoothstep(0.7, 0.98, r) * (1.0 - 0.65 * vRapida);
+        vec3 col = mix(refr, uTinte * cielo * 0.42, canto * 0.85);
+        col += cielo * pow(1.0 - nz, 4.0) * 0.5;
+        col += sol * 2.8 * (1.0 - smoothstep(0.0, 0.26, length(vQ - vec2(-0.32, 0.38)))) * (1.0 - 0.55 * vRapida);
+        col += sol * 0.45 * (1.0 - smoothstep(0.0, 0.18, length(vQ - vec2(0.3, -0.42)))) * (1.0 - vRapida);
+        float a = vA * mix(0.72, 0.52, vRapida) * (1.0 - smoothstep(0.88, 1.0, r));
+        if (a < 0.1) discard;
         gl_FragColor = vec4(col * 0.31830989, a);
         #include <tonemapping_fragment>
         #include <colorspace_fragment>
