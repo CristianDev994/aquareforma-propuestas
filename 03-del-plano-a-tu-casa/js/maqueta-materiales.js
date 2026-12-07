@@ -4,16 +4,26 @@
      entre piezas coplanarias (peldaños, machones junto a una ventana, esquinas de muros) no salgan como
      ranuras. Las aristas del plano y el proxy de profundidad siguen saliendo de la caja recta.
    - Materiales PBR con las texturas CC0 de assets/3d/texturas, proyectadas en coordenadas de mundo por
-     el eje dominante de la normal (las caras son de cajas alineadas con los ejes): revoco, porcelánico con
-     juntas, coronación de travertino, gresite con capa de barniz (clearcoat), madera, césped.
+     el eje dominante de la normal (las caras son de cajas alineadas con los ejes): revoco, ladrillo,
+     hormigón, gunita, porcelánico con juntas, coronación de travertino, gresite con barniz, madera, césped.
+   - La obra está en los propios materiales (uniformes de U que mueve la línea de tiempo de maqueta.js):
+     muros de ladrillo que suben por hiladas (la de arriba, a medias) → enfoscado → revoco, con la banda
+     húmeda del mortero fresco; hormigón de forjados y pilares; vaso de gunita que se alicata de gresite;
+     coronación pieza a pieza; carpinterías que se colocan ventana a ventana con un destello en el vidrio;
+     césped que se desenrolla tira a tira.
    - Vidrio de ventana con interiores trazados («interior mapping»): las estancias reales de la casa (cajas
-     de cada planta, tabique y muebles) con su luz, rincones y manchas de sol que entran por los vanos.
-   - Tapas de sección: donde el plano de obra corta un muro, la cara de corte en el lenguaje del plano
-     (relleno azul, trama a 45° y contorno), a la profundidad real del corte.
+     de cada planta, tabique y muebles) con su luz, rincones y manchas de sol que entran por los vanos; por
+     otra ventana se ve el exterior trazado (suelo, césped, la tapia de la parcela, setos y cielo).
+   - Tapas de sección: donde el nivel de obra (o el corte de una ficha) corta un muro, la cara de corte en el
+     lenguaje del plano (relleno azul, trama a 45° y contorno), a la profundidad real del corte.
+
+   Cada caja lleva sus extremos (aMin, aMax) y su orden (aOrden) como atributos: con ellos se sabe dónde va
+   la hilada a medias, qué ventana se coloca antes o por dónde se desenrolla cada tira de césped.
 
    Todo el código es propio. Técnicas publicadas que se reimplementan (citadas junto al código): interior
    mapping (Joost van Dongen, 2008), tapas de sección por caras traseras (técnica clásica de recorte con
-   planos), intersección rayo-caja por franjas («slab method», Kay y Kajiya, 1986). */
+   planos), intersección rayo-caja por franjas («slab method», Kay y Kajiya, 1986) y curva «back» de Robert
+   Penner (salida con retroceso, BSD). */
 import * as THREE from 'three';
 import * as N from 'aqf3d';
 
@@ -100,6 +110,17 @@ export function cajaBiselada(caja, r = 0, redondas = null) {
   return g;
 }
 
+/** Atributos de caja en todos los vértices: extremos (aMin, aMax) y orden (aOrden, 0..1). */
+export function conAtributosCaja(g, caja, orden = 0) {
+  const n = g.attributes.position.count;
+  const a = new Float32Array(n * 3), b = new Float32Array(n * 3), o = new Float32Array(n).fill(orden);
+  for (let i = 0; i < n; i++) { a.set(caja.min, i * 3); b.set(caja.max, i * 3); }
+  g.setAttribute('aMin', new THREE.BufferAttribute(a, 3));
+  g.setAttribute('aMax', new THREE.BufferAttribute(b, 3));
+  g.setAttribute('aOrden', new THREE.BufferAttribute(o, 1));
+  return g;
+}
+
 /* ───────────────────────── GLSL común ───────────────────────── */
 // Proyección por el eje dominante de la normal, con un marco tangente diestro (T × B = N) en cada cara,
 // para que el relieve de los mapas de normales (OpenGL, Y+) salga del lado correcto en todas.
@@ -114,14 +135,29 @@ void marcoEje(vec3 p, vec3 n, out vec2 uv, out vec3 T, out vec3 B) {
 vec3 conRelieve(vec3 tn, vec3 T, vec3 B, vec3 n, float k) { tn = tn * 2.0 - 1.0; tn.xy *= k; return normalize(T * tn.x + B * tn.y + n * tn.z); }
 float lumi(vec3 c) { return dot(c, vec3(0.2126, 0.7152, 0.0722)); }
 `;
+// Salida con retroceso (curva «back» de Robert Penner, BSD): la pieza se pasa un poco y se asienta
+export const GLSL_ATRAS = `
+float salidaAtras(float x) { x = clamp(x, 0.0, 1.0) - 1.0; return 1.0 + 2.70158 * x * x * x + 1.70158 * x * x; }
+`;
 
-// Inyección común en MeshStandard/PhysicalMaterial: posición y normal de mundo para el fragmento
-function conMundo(sh) {
-  sh.vertexShader = 'varying vec3 vAqfP;\nvarying vec3 vAqfN;\n' + sh.vertexShader.replace('#include <project_vertex>',
-    '#include <project_vertex>\n  vAqfP = (modelMatrix * vec4(transformed, 1.0)).xyz;\n  vAqfN = normalize(mat3(modelMatrix) * objectNormal);');
+/** Inyección común en MeshStandard/PhysicalMaterial: posición y normal de mundo (también con instancias)
+    y, con caja, los extremos y el orden de la caja de cada vértice. */
+export function conMundo(sh, { caja = false } = {}) {
+  const decl = 'varying vec3 vAqfP;\nvarying vec3 vAqfN;\n' + (caja ? 'varying vec3 vAqfMin, vAqfMax;\nvarying float vAqfOrd;\n' : '');
+  sh.vertexShader = decl + (caja ? 'attribute vec3 aMin, aMax;\nattribute float aOrden;\n' : '') + sh.vertexShader.replace('#include <project_vertex>', `#include <project_vertex>
+  #ifdef USE_INSTANCING
+    vAqfP = (modelMatrix * instanceMatrix * vec4(transformed, 1.0)).xyz;
+    vAqfN = normalize(mat3(modelMatrix) * mat3(instanceMatrix) * objectNormal);
+  #else
+    vAqfP = (modelMatrix * vec4(transformed, 1.0)).xyz;
+    vAqfN = normalize(mat3(modelMatrix) * objectNormal);
+  #endif
+  ${caja ? 'vAqfMin = aMin; vAqfMax = aMax; vAqfOrd = aOrden;' : ''}`);
+  sh.fragmentShader = decl + sh.fragmentShader;
 }
-const ANTES = (sh, trozo, codigo) => { sh.fragmentShader = sh.fragmentShader.replace(trozo, codigo + '\n' + trozo); };
-const DESPUES = (sh, trozo, codigo) => { sh.fragmentShader = sh.fragmentShader.replace(trozo, trozo + '\n' + codigo); };
+export const ANTES = (sh, trozo, codigo) => { sh.fragmentShader = sh.fragmentShader.replace(trozo, codigo + '\n' + trozo); };
+export const DESPUES = (sh, trozo, codigo) => { sh.fragmentShader = sh.fragmentShader.replace(trozo, trozo + '\n' + codigo); };
+export const VERTICE = (sh, codigo) => { sh.vertexShader = sh.vertexShader.replace('#include <begin_vertex>', '#include <begin_vertex>\n' + codigo); };
 
 /* ───────────────────────── Texturas (se cargan por fases; mientras, neutras) ───────────────────────── */
 function neutra(r, g, b, a = 255) {
@@ -130,62 +166,118 @@ function neutra(r, g, b, a = 255) {
   return t;
 }
 /** Uniformes de textura de un material CC0 (col, nor, arm), neutros hasta que carguen. */
-function ranuras(lumColor = 200) {
-  const col = neutra(lumColor, lumColor, lumColor); col.colorSpace = THREE.SRGBColorSpace;
+function ranuras(r = 200, g = r, b = r) {
+  const col = neutra(r, g, b); col.colorSpace = THREE.SRGBColorSpace;
   return { col: { value: col }, nor: { value: neutra(128, 128, 255) }, arm: { value: neutra(255, 200, 0) } };
 }
 
 /* ───────────────────────── Fábrica de materiales ─────────────────────────
    datos: { clip, pisc: { PX0, PX1, PZ0, PZ1, D0, D1 }, salas: [{ min, max }], muebles: [{ min, max, color }],
-            vanos: [{ eje, c, a0, a1, y0, y1 }], solado: { x0, z0 } } */
+            vanos: [{ eje, c, a0, a1, y0, y1 }], solado: { x0, z0 }, hilada } */
 export function crearMateriales(datos) {
   const { clip, pisc } = datos;
   const ruido = N.glsl('fbm', 'ruidoValor');
   const RUIDO_OK = '\n' + ruido + '\n';
-  // Uniformes compartidos (sol y cielo los pone maqueta.js cuando llega el HDR)
+  // Uniformes compartidos: luz (los pone maqueta.js cuando llega el HDR) y avance de cada trabajo (la línea
+  // de tiempo de la obra)
   const U = {
     uSolDir: { value: new THREE.Vector3(-0.45, 0.72, 0.53).normalize() },
     uSolCol: { value: new THREE.Vector3(9, 8.6, 8) },
     uIrrCielo: { value: new THREE.Vector3(2.6, 2.9, 3.2) },     // irradiancia del cielo sobre un plano horizontal
-    uExterior: { value: new THREE.Vector3(0.9, 0.9, 0.86) },    // radiancia del exterior visto por otra ventana
-    uObra: { value: 1 },                                         // 0 obra gris · 1 acabado
-    uCesped: { value: 1 }                                        // 0 tierra · 1 césped
+    uExterior: { value: new THREE.Vector3(0.9, 0.9, 0.86) },    // radiancia del suelo de fuera
+    uCesped: { value: 1 },                                       // 0 tierra · 1 césped (desenrollado)
+    uMuro: { value: new THREE.Vector4(99, 0.0611, 1, 0) },       // (hiladas completas hasta, alto de hilada, avance de la de arriba, -)
+    uAcab: { value: new THREE.Vector4(1, 1, 0, 0) },             // (enfoscado, revoco): frente de la cuadrilla, 0..1
+    uPisc: { value: new THREE.Vector4(99, 1, 0, 0) },            // (nivel del gunitado, avance del gresite, -, -)
+    uCarp: { value: 1 },                                         // carpintería: 0..1, ventana a ventana
+    uCoron: { value: 1 },                                        // coronación: 0..1, pieza a pieza
+    uSolado: { value: 1 }                                        // solado: 0..1, en ola desde el porche
   };
   const T = {
     revoco: ranuras(215), travertino: ranuras(220), gresite: ranuras(180), madera: ranuras(120),
-    cesped: ranuras(110), tierra: ranuras(100)   // 100: la luminancia media de la textura de tierra (0,127 lineal)
+    cesped: ranuras(110), tierra: ranuras(100),   // 100: la luminancia media de la textura de tierra (0,127 lineal)
+    ladrillo: ranuras(168, 96, 70), hormigon: ranuras(150), proyectado: ranuras(140), talud: ranuras(110, 92, 76),
+    tablas: ranuras(150, 128, 100)
   };
   const std = (o) => new THREE.MeshStandardMaterial(Object.assign({ roughness: 0.9, metalness: 0, clippingPlanes: [clip], clipShadows: true }, o));
   const phy = (o) => new THREE.MeshPhysicalMaterial(Object.assign({ roughness: 0.9, metalness: 0, clippingPlanes: [clip], clipShadows: true }, o));
   const mats = {};
+  const hc = datos.hilada || 0.0611;
 
-  /* Revoco blanco (Plaster001): moteado de la textura al 55 % (pintura sobre revoco), manchas grandes muy
-     suaves y el zócalo un poco más sucio. El color del material (gris de obra → blanco) lo mueve maqueta.js. */
-  mats.blanco = std({ color: '#9aa1a3', roughness: 0.9 });
-  mats.blanco.onBeforeCompile = (sh) => {
-    Object.assign(sh.uniforms, { uTCol: T.revoco.col, uTNor: T.revoco.nor, uTArm: T.revoco.arm });
-    conMundo(sh);
-    sh.fragmentShader = 'varying vec3 vAqfP;\nvarying vec3 vAqfN;\nuniform sampler2D uTCol, uTNor, uTArm;\n' + RUIDO_OK + GLSL_MARCO + sh.fragmentShader;
-    DESPUES(sh, '#include <map_fragment>', `
-  vec3 aqfN = normalize(vAqfN); vec2 aqfUv; vec3 aqfT, aqfB;
+  /* Obra que acaba en revoco blanco: ladrillo (muros) u hormigón (forjados, pilares, escalera) → enfoscado
+     gris → revoco (Plaster001: moteado al 55 %, manchas grandes muy suaves y el zócalo algo más sucio). La
+     cuadrilla avanza de arriba abajo y a lo largo de la casa (frente con el borde irregular de la llana) y
+     deja detrás una banda de mortero húmedo, más oscura y brillante. Los muros suben por hiladas: la de
+     arriba, a medias, a lo largo de cada paño. */
+  function obraBlanca(base, escala, esMuro, planos) {
+    const m = std({ color: '#e6e6e2', roughness: 0.9, clippingPlanes: planos });
+    m.onBeforeCompile = (sh) => {
+      Object.assign(sh.uniforms, { uTCol: T.revoco.col, uTNor: T.revoco.nor, uTArm: T.revoco.arm, uBCol: base.col, uBNor: base.nor, uMuro: U.uMuro, uAcab: U.uAcab });
+      conMundo(sh, { caja: true });
+      sh.fragmentShader = 'uniform sampler2D uTCol, uTNor, uTArm, uBCol, uBNor;\nuniform vec4 uMuro, uAcab;\n' + RUIDO_OK + GLSL_MARCO + sh.fragmentShader;
+      if (esMuro) DESPUES(sh, '#include <clipping_planes_fragment>', `
+  if (vAqfP.y > uMuro.x && uMuro.z < 1.0) {   // hilada a medias: hasta dónde ha llegado en este paño
+    vec3 aqfDm = vAqfMax - vAqfMin;
+    float aqfS = aqfDm.x >= aqfDm.z ? (vAqfP.x - vAqfMin.x) / max(aqfDm.x, 1e-3) : (vAqfP.z - vAqfMin.z) / max(aqfDm.z, 1e-3);
+    if (aqfS > uMuro.z) discard;
+  }`);
+      DESPUES(sh, '#include <map_fragment>', `
+  vec3 aqfN = normalize(vAqfN); vec2 aqfUv, aqfUvB; vec3 aqfT, aqfB, aqfTB, aqfBB;
   marcoEje(vAqfP / 1.4, aqfN, aqfUv, aqfT, aqfB);
+  marcoEje(vAqfP / ${escala.toFixed(3)}, aqfN, aqfUvB, aqfTB, aqfBB);
   vec4 aqfArm = texture(uTArm, aqfUv);
   float aqfVar = 1.0 + 0.55 * (lumi(texture(uTCol, aqfUv).rgb) / 0.658 - 1.0);
   aqfVar *= 1.0 + 0.05 * (ruidoValor(vAqfP * 0.45) - 0.5);
   aqfVar *= 1.0 - 0.07 * (1.0 - smoothstep(0.03, 0.5, vAqfP.y)) * (1.0 - abs(aqfN.y));
-  diffuseColor.rgb *= aqfVar;`);
-    DESPUES(sh, '#include <roughnessmap_fragment>', '  roughnessFactor = mix(0.8, 0.97, smoothstep(0.67, 0.9, aqfArm.g));');
-    DESPUES(sh, '#include <normal_fragment_maps>', '  normal = normalize((viewMatrix * vec4(conRelieve(texture(uTNor, aqfUv).xyz, aqfT, aqfB, aqfN, 0.7), 0.0)).xyz);');
+  float aqfF = 0.6 * (1.0 - clamp(vAqfP.y / 7.2, 0.0, 1.0)) + 0.4 * clamp((vAqfP.x - 0.45 * vAqfP.z + 12.0) / 19.0, 0.0, 1.0)
+    + 0.035 * fbm(vAqfP * 1.7, 3);
+  float aqfE = smoothstep(aqfF - 0.006, aqfF + 0.006, uAcab.x);
+  float aqfR = smoothstep(aqfF - 0.006, aqfF + 0.006, uAcab.y);
+  float aqfHum = clamp(aqfE * (1.0 - smoothstep(0.0, 0.08, uAcab.x - aqfF)) * (1.0 - aqfR)
+    + aqfR * (1.0 - smoothstep(0.0, 0.08, uAcab.y - aqfF)), 0.0, 1.0);
+  vec3 aqfBase = texture(uBCol, aqfUvB).rgb${esMuro ? ' * vec3(1.06, 0.97, 0.9)' : ' * 1.08'};
+  vec3 aqfEnf = vec3(0.37, 0.36, 0.34) * (0.8 + 0.4 * lumi(texture(uTCol, aqfUv * 1.9).rgb));
+  vec3 aqfCol = mix(mix(aqfBase, aqfEnf, aqfE), diffuseColor.rgb * aqfVar, aqfR);
+  diffuseColor.rgb = aqfCol * (1.0 - 0.3 * aqfHum);`);
+      DESPUES(sh, '#include <roughnessmap_fragment>', `  roughnessFactor = mix(mix(0.9, 0.97, aqfE), mix(0.8, 0.97, smoothstep(0.67, 0.9, aqfArm.g)), aqfR);
+  roughnessFactor = mix(roughnessFactor, 0.4, aqfHum);`);
+      DESPUES(sh, '#include <normal_fragment_maps>', `
+  vec3 aqfNb = conRelieve(texture(uBNor, aqfUvB).xyz, aqfTB, aqfBB, aqfN, ${esMuro ? '1.0' : '0.8'});
+  vec3 aqfNr = conRelieve(texture(uTNor, aqfUv).xyz, aqfT, aqfB, aqfN, mix(1.4, 0.7, aqfR));
+  normal = normalize((viewMatrix * vec4(normalize(mix(aqfNb, aqfNr, aqfE)), 0.0)).xyz);`);
+    };
+    return m;
+  }
+  mats.muro = obraBlanca(T.ladrillo, 1.1, true, [datos.clipMuro, clip]);
+  mats.estr = obraBlanca(T.hormigon, 2.71, false, [datos.clipEstr, clip]);
+  mats.blanco = mats.muro;   // compatibilidad (fichas, depuración)
+
+  /* Solera bajo el solado: hormigón gris (se ve mientras se colocan las piezas) */
+  mats.base = std({ color: '#8d8c88', roughness: 0.95 });
+  mats.base.onBeforeCompile = (sh) => {
+    Object.assign(sh.uniforms, { uBCol: T.hormigon.col });
+    conMundo(sh);
+    sh.fragmentShader = 'uniform sampler2D uBCol;\n' + GLSL_MARCO + sh.fragmentShader;
+    DESPUES(sh, '#include <map_fragment>', `
+  { vec2 aqfUv; vec3 aqfT, aqfB; marcoEje(vAqfP / 2.71, normalize(vAqfN), aqfUv, aqfT, aqfB);
+    diffuseColor.rgb *= 0.55 + 0.9 * lumi(texture(uBCol, aqfUv).rgb); }`);
   };
 
   /* Porcelánico de exterior 60 × 60 con juntas de 4 mm, alineado con la casa: cada pieza toma un trozo del
-     travertino con poco contraste (porcelánico imitación piedra), un tono algo distinto y su rugosidad. */
+     travertino con poco contraste (porcelánico imitación piedra), un tono algo distinto y su rugosidad.
+     Son instancias (una por pieza): cada una baja a su sitio cuando le llega la ola (aOrdenT). */
   const SX = datos.solado.x0.toFixed(3), SZ = datos.solado.z0.toFixed(3);
-  mats.solado = std({ color: '#9ea4a5', roughness: 0.55 });
+  mats.solado = std({ color: '#d4d0c8', roughness: 0.55 });
   mats.solado.onBeforeCompile = (sh) => {
-    Object.assign(sh.uniforms, { uTCol: T.travertino.col, uTNor: T.travertino.nor });
+    Object.assign(sh.uniforms, { uTCol: T.travertino.col, uTNor: T.travertino.nor, uSolado: U.uSolado });
     conMundo(sh);
-    sh.fragmentShader = 'varying vec3 vAqfP;\nvarying vec3 vAqfN;\nuniform sampler2D uTCol, uTNor;\n' + RUIDO_OK + GLSL_MARCO + sh.fragmentShader;
+    sh.vertexShader = 'uniform float uSolado;\n#ifdef USE_INSTANCING\nattribute float aOrdenT;\n#endif\n' + sh.vertexShader;
+    VERTICE(sh, `#ifdef USE_INSTANCING
+  { float aqfK = clamp((uSolado - aOrdenT) * 14.0, 0.0, 1.0);
+    transformed.y += 0.07 * (1.0 - aqfK) * (1.0 - aqfK);
+    transformed *= step(0.001, aqfK); }
+  #endif`);
+    sh.fragmentShader = 'uniform sampler2D uTCol, uTNor;\n' + RUIDO_OK + GLSL_MARCO + sh.fragmentShader;
     DESPUES(sh, '#include <map_fragment>', `
   vec3 aqfN = normalize(vAqfN);
   vec2 aqfQ = (vAqfP.xz - vec2(${SX}, ${SZ})) / 0.6;
@@ -208,13 +300,21 @@ export function crearMateriales(datos) {
   };
 
   /* Coronación de travertino apomazado: piezas de 50 cm a lo largo de cada lado, con la veta a lo largo de
-     la pieza, juntas finas y la arista del vaso redondeada (bisel de la caja). */
+     la pieza, juntas finas y la arista del vaso redondeada (bisel de la caja). Se coloca lado a lado y pieza
+     a pieza: la caja se acorta hasta la última pieza puesta (aOrden: el lado, 0..3 / 4). */
   const { PX0, PX1, PZ0, PZ1 } = pisc;
-  mats.coronacion = std({ color: '#9ea4a5', roughness: 0.6 });
+  mats.coronacion = std({ color: '#e2dccf', roughness: 0.6 });
   mats.coronacion.onBeforeCompile = (sh) => {
-    Object.assign(sh.uniforms, { uTCol: T.travertino.col, uTNor: T.travertino.nor });
-    conMundo(sh);
-    sh.fragmentShader = 'varying vec3 vAqfP;\nvarying vec3 vAqfN;\nuniform sampler2D uTCol, uTNor;\n' + RUIDO_OK + GLSL_MARCO + sh.fragmentShader;
+    Object.assign(sh.uniforms, { uTCol: T.travertino.col, uTNor: T.travertino.nor, uCoron: U.uCoron });
+    conMundo(sh, { caja: true });
+    sh.vertexShader = 'uniform float uCoron;\n' + sh.vertexShader;
+    VERTICE(sh, `{ vec3 aqfDm = aMax - aMin; bool aqfX = aqfDm.x >= aqfDm.z;
+    float aqfLen = aqfX ? aqfDm.x : aqfDm.z;
+    float aqfK = clamp(uCoron * 4.0 - aOrden * 4.0, 0.0, 1.0);
+    float aqfFin = min(aqfLen, ceil(aqfK * aqfLen / 0.5 - 0.001) * 0.5);
+    if (aqfX) transformed.x = min(transformed.x, aMin.x + aqfFin); else transformed.z = min(transformed.z, aMin.z + aqfFin);
+    transformed *= step(0.001, aqfFin); }`);
+    sh.fragmentShader = 'uniform sampler2D uTCol, uTNor;\n' + RUIDO_OK + GLSL_MARCO + sh.fragmentShader;
     DESPUES(sh, '#include <map_fragment>', `
   vec3 aqfN = normalize(vAqfN);
   // ¿lado largo (corre en x) o corto (corre en z)?
@@ -233,21 +333,30 @@ export function crearMateriales(datos) {
     aqfLargo ? vec3(1.0, 0.0, 0.0) : vec3(0.0, 0.0, 1.0), aqfLargo ? vec3(0.0, 0.0, 1.0) : vec3(1.0, 0.0, 0.0), aqfN, 0.5), 0.0)).xyz);`);
   };
 
-  /* Gresite (Tiles132A: placa de 30 cm con teselas de 2,5 cm), proyectado igual que en el trazado del agua
-     (maqueta-agua.js) para que las paredes casen en la línea de agua. Capa de barniz: tesela de vidrio. */
-  mats.gresite = phy({ color: '#ffffff', roughness: 0.3, clearcoat: 1, clearcoatRoughness: 0.06 });
+  /* Vaso: gunita (hormigón proyectado, rough_concrete) que sube con el nivel del gunitado, con la banda
+     recién proyectada más oscura y húmeda; después el gresite (Tiles132A: placa de 30 cm con teselas de
+     2,5 cm, proyectado igual que en el trazado del agua para que casen en la línea de agua) se coloca en
+     barrido de la parte somera a la honda. Capa de barniz: tesela de vidrio. */
+  mats.gresite = phy({ color: '#ffffff', roughness: 0.3, clearcoat: 1, clearcoatRoughness: 0.06, clippingPlanes: [datos.clipPisc, clip] });
   mats.gresite.onBeforeCompile = (sh) => {
-    Object.assign(sh.uniforms, { uTCol: T.gresite.col, uTNor: T.gresite.nor, uTArm: T.gresite.arm, uObra: U.uObra });
+    Object.assign(sh.uniforms, { uTCol: T.gresite.col, uTNor: T.gresite.nor, uTArm: T.gresite.arm, uGCol: T.proyectado.col, uGNor: T.proyectado.nor, uPisc: U.uPisc });
     conMundo(sh);
-    sh.fragmentShader = 'varying vec3 vAqfP;\nvarying vec3 vAqfN;\nuniform sampler2D uTCol, uTNor, uTArm;\nuniform float uObra;\n' + GLSL_MARCO + sh.fragmentShader;
+    sh.fragmentShader = 'uniform sampler2D uTCol, uTNor, uTArm, uGCol, uGNor;\nuniform vec4 uPisc;\n' + RUIDO_OK + GLSL_MARCO + sh.fragmentShader;
     DESPUES(sh, '#include <map_fragment>', `
-  vec3 aqfN = normalize(vAqfN); vec2 aqfUv; vec3 aqfT, aqfB;
+  vec3 aqfN = normalize(vAqfN); vec2 aqfUv, aqfUvG; vec3 aqfT, aqfB, aqfTG, aqfBG;
   marcoEje(vAqfP / 0.3, aqfN, aqfUv, aqfT, aqfB);
+  marcoEje(vAqfP / 1.23, aqfN, aqfUvG, aqfTG, aqfBG);
   vec4 aqfArm = texture(uTArm, aqfUv);
-  diffuseColor.rgb = mix(diffuse, texture(uTCol, aqfUv).rgb, uObra);`);
-    DESPUES(sh, '#include <roughnessmap_fragment>', '  roughnessFactor = mix(0.85, mix(0.12, 0.8, aqfArm.g), uObra);');
-    DESPUES(sh, '#include <normal_fragment_maps>', '  normal = normalize((viewMatrix * vec4(conRelieve(texture(uTNor, aqfUv).xyz, aqfT, aqfB, aqfN, uObra), 0.0)).xyz);');
-    DESPUES(sh, '#include <lights_physical_fragment>', '  material.clearcoat *= uObra;');
+  float aqfF = clamp((vAqfP.x - ${(PX0 - 0.2).toFixed(3)}) / 8.4, 0.0, 1.0) * 0.92 + 0.04 + 0.04 * fbm(vAqfP.xz * 1.6 + vAqfP.y, 2);
+  float aqfK = smoothstep(aqfF - 0.006, aqfF + 0.006, uPisc.y);
+  float aqfHum = (1.0 - smoothstep(0.0, 0.4, uPisc.x - vAqfP.y)) * (1.0 - aqfK);
+  vec3 aqfGun = texture(uGCol, aqfUvG).rgb * 1.05 * (1.0 - 0.35 * aqfHum);
+  diffuseColor.rgb = mix(aqfGun, texture(uTCol, aqfUv).rgb, aqfK);`);
+    DESPUES(sh, '#include <roughnessmap_fragment>', '  roughnessFactor = mix(mix(0.93, 0.38, aqfHum), mix(0.12, 0.8, aqfArm.g), aqfK);');
+    DESPUES(sh, '#include <normal_fragment_maps>', `
+  normal = normalize((viewMatrix * vec4(normalize(mix(conRelieve(texture(uGNor, aqfUvG).xyz, aqfTG, aqfBG, aqfN, 1.0),
+    conRelieve(texture(uTNor, aqfUv).xyz, aqfT, aqfB, aqfN, 1.0), aqfK)), 0.0)).xyz);`);
+    DESPUES(sh, '#include <lights_physical_fragment>', '  material.clearcoat *= aqfK;');
   };
 
   /* Madera de las tumbonas (listones a lo largo de la pieza) */
@@ -255,7 +364,7 @@ export function crearMateriales(datos) {
   mats.madera.onBeforeCompile = (sh) => {
     Object.assign(sh.uniforms, { uTCol: T.madera.col, uTNor: T.madera.nor });
     conMundo(sh);
-    sh.fragmentShader = 'varying vec3 vAqfP;\nvarying vec3 vAqfN;\nuniform sampler2D uTCol, uTNor;\n' + GLSL_MARCO + sh.fragmentShader;
+    sh.fragmentShader = 'uniform sampler2D uTCol, uTNor;\n' + GLSL_MARCO + sh.fragmentShader;
     DESPUES(sh, '#include <map_fragment>', `
   vec3 aqfN = normalize(vAqfN), aqfA = abs(aqfN); vec2 aqfUv; vec3 aqfT, aqfB;
   if (aqfA.y >= aqfA.x && aqfA.y >= aqfA.z) { aqfUv = vAqfP.zx; aqfT = vec3(0.0, 0.0, 1.0); aqfB = vec3(1.0, 0.0, 0.0); }
@@ -267,12 +376,13 @@ export function crearMateriales(datos) {
   };
 
   /* Césped artificial (Grass005 regradado): dos escalas mezcladas con ruido para que no se vea la
-     repetición, color más uniforme que el natural; durante la obra, tierra (brown_mud_dry). */
+     repetición, color más uniforme que el natural. Antes, tierra (brown_mud_dry). Cada tira (caja) se
+     desenrolla a lo largo de su lado largo; aOrden escalona las tiras. */
   mats.cesped = std({ color: '#ffffff', roughness: 0.95 });
   mats.cesped.onBeforeCompile = (sh) => {
     Object.assign(sh.uniforms, { uTCol: T.cesped.col, uTNor: T.cesped.nor, uTTie: T.tierra.col, uCesped: U.uCesped });
-    conMundo(sh);
-    sh.fragmentShader = 'varying vec3 vAqfP;\nvarying vec3 vAqfN;\nuniform sampler2D uTCol, uTNor, uTTie;\nuniform float uCesped;\n' + RUIDO_OK + GLSL_MARCO + sh.fragmentShader;
+    conMundo(sh, { caja: true });
+    sh.fragmentShader = 'uniform sampler2D uTCol, uTNor, uTTie;\nuniform float uCesped;\n' + RUIDO_OK + GLSL_MARCO + sh.fragmentShader;
     DESPUES(sh, '#include <map_fragment>', `
   vec3 aqfN = normalize(vAqfN); vec2 aqfUv; vec3 aqfT, aqfB;
   marcoEje(vAqfP, aqfN, aqfUv, aqfT, aqfB);
@@ -281,28 +391,58 @@ export function crearMateriales(datos) {
   aqfG = mix(vec3(lumi(aqfG)), aqfG, 0.75) * vec3(0.95, 1.08, 1.25) * (0.93 + 0.12 * fbm(vAqfP.xz * 0.07 + 5.0, 2));
   vec3 aqfTi = texture(uTTie, aqfUv / 1.3).rgb;
   aqfTi = mix(vec3(lumi(aqfTi)), aqfTi, 0.55) * 1.45;           // tierra de obra, menos rojiza que la del recurso
-  diffuseColor.rgb = mix(aqfTi, aqfG * 1.12, uCesped);`);
-    DESPUES(sh, '#include <normal_fragment_maps>', '  normal = normalize((viewMatrix * vec4(conRelieve(texture(uTNor, aqfUv / 1.1).xyz, aqfT, aqfB, aqfN, 0.6), 0.0)).xyz);');
+  vec3 aqfDm = vAqfMax - vAqfMin;
+  float aqfS = aqfDm.x >= aqfDm.z ? (vAqfP.x - vAqfMin.x) / aqfDm.x : (vAqfP.z - vAqfMin.z) / aqfDm.z;
+  float aqfK = clamp(uCesped * 1.5 - vAqfOrd * 0.5, 0.0, 1.0);
+  float aqfC = 1.0 - smoothstep(aqfK - 0.002, aqfK + 0.002, aqfS);
+  diffuseColor.rgb = mix(aqfTi, aqfG * 1.12, aqfC);`);
+    DESPUES(sh, '#include <normal_fragment_maps>', '  normal = normalize((viewMatrix * vec4(conRelieve(texture(uTNor, aqfUv / 1.1).xyz, aqfT, aqfB, aqfN, 0.6 * aqfC), 0.0)).xyz);');
   };
 
-  /* Aluminio lacado antracita (dieléctrico con algo de metal: brillo de carpintería) */
+  /* Aluminio lacado antracita (dieléctrico con algo de metal: brillo de carpintería). Cada perfil se coloca
+     con su ventana: crece desde su centro con un pequeño rebote. */
   mats.perfil = std({ color: '#2b3034', roughness: 0.38, metalness: 0.35 });
+  mats.perfil.onBeforeCompile = (sh) => {
+    Object.assign(sh.uniforms, { uCarp: U.uCarp });
+    conMundo(sh, { caja: true });
+    sh.vertexShader = 'uniform float uCarp;\n' + GLSL_ATRAS + sh.vertexShader;
+    VERTICE(sh, `{ float aqfK = clamp((uCarp - aOrden * 0.7) / 0.1, 0.0, 1.0);
+    vec3 aqfC = 0.5 * (aMin + aMax);
+    transformed = aqfC + (transformed - aqfC) * (aqfK <= 0.0 ? 0.0 : salidaAtras(aqfK)); }`);
+  };
   mats.interior = std({ color: '#cbc4b8', roughness: 0.8 });
   mats.mueble = std({ color: '#d8d3ca', roughness: 0.5 });
   mats.suelo = std({ color: '#b9ad9c', roughness: 0.45 });
+  mats.clima = std({ color: '#dcddd9', roughness: 0.42, metalness: 0.1 });
+
+  // Colocación ventana a ventana: aparece el vidrio y lo cruza un destello en diagonal (HDR: lo recoge el bloom)
+  const GLSL_CARP = `
+  float aqfDestello(vec3 p) {
+    float g = (uCarp - (vAqfOrd * 0.7 + 0.1)) / 0.22;
+    if (g <= 0.0 || g >= 1.0) return 0.0;
+    vec3 c = 0.5 * (vAqfMin + vAqfMax), h = max(0.5 * (vAqfMax - vAqfMin), vec3(0.02));
+    float a = h.x >= h.z ? (p.x - c.x) / h.x : (p.z - c.z) / h.z;
+    float s = 0.5 * (a + (p.y - c.y) / h.y);
+    float e = (s - mix(-1.4, 1.4, g)) / 0.08;
+    return exp(-e * e) * sin(3.14159 * g);
+  }`;
 
   /* Barandillas de vidrio: el reflejo entero y lo de detrás un poco atenuado (mezcla premultiplicada) */
-  mats.cristal = std({ color: '#cfe0dc', roughness: 0.04, transparent: true, opacity: 0, depthWrite: false, premultipliedAlpha: true, envMapIntensity: 1 });
+  mats.cristal = std({ color: '#cfe0dc', roughness: 0.04, transparent: true, opacity: 1, depthWrite: false, premultipliedAlpha: true, envMapIntensity: 1 });
   mats.cristal.onBeforeCompile = (sh) => {
+    Object.assign(sh.uniforms, { uCarp: U.uCarp });
+    conMundo(sh, { caja: true });
+    sh.fragmentShader = sh.fragmentShader.replace('void main() {', 'uniform float uCarp;\n' + GLSL_CARP + '\nvoid main() {');
+    DESPUES(sh, '#include <clipping_planes_fragment>', '  float aqfKv = smoothstep(vAqfOrd * 0.7 + 0.08, vAqfOrd * 0.7 + 0.2, uCarp);\n  if (aqfKv < 0.01) discard;');
     ANTES(sh, '#include <opaque_fragment>', `
   float aqfF = pow(1.0 - saturate(dot(normal, geometryViewDir)), 5.0);
-  diffuseColor.a = opacity * (0.1 + 0.9 * aqfF) + opacity * 0.05;
-  outgoingLight = totalDiffuse * diffuseColor.a + totalSpecular * opacity;`);
+  diffuseColor.a = aqfKv * (opacity * (0.1 + 0.9 * aqfF) + opacity * 0.05);
+  outgoingLight = totalDiffuse * diffuseColor.a + totalSpecular * opacity * aqfKv + vec3(1.0, 0.97, 0.9) * 7.0 * aqfDestello(vAqfP);`);
     sh.fragmentShader = sh.fragmentShader.replace('#include <premultiplied_alpha_fragment>', '');
   };
 
-  mats.ventana = crearVentana(datos, U, clip);
-  mats.corte = crearCorte(clip);
+  mats.ventana = crearVentana(datos, U, clip, GLSL_CARP);
+  mats.corte = crearCorte(clip, U);
   mats.texturas = T;
   mats.U = U;
   return mats;
@@ -313,11 +453,14 @@ export function crearMateriales(datos) {
    buildings», 2008), implementación propia: en vez de estancias falsas de tamaño fijo se traza la caja
    real de cada planta (con el tabique y los muebles de la maqueta) desde el punto del vidrio. Luz: la del
    cielo que entra, más débil hacia el fondo y en los rincones, y el sol que entra por los vanos (se mira por
-   qué vano sale hacia el sol el rayo desde cada punto). Intersección rayo-caja por franjas (Kay y Kajiya). */
-function crearVentana(datos, U, clip) {
+   qué vano sale hacia el sol el rayo desde cada punto). Intersección rayo-caja por franjas (Kay y Kajiya).
+   Por otra ventana se ve el exterior trazado: la tapia de la parcela, el césped junto a ella, el suelo, una
+   banda de setos y árboles y el cielo (del horizonte al cénit), con la luz de la escena. */
+function crearVentana(datos, U, clip, GLSL_CARP) {
   const v3 = (a) => `vec3(${a.map((x) => x.toFixed(3)).join(', ')})`;
   const lin = (hex) => { const c = new THREE.Color(hex); return [c.r, c.g, c.b]; };   // Color ya en lineal
   const S = datos.salas, M = datos.muebles, V = datos.vanos, SO = datos.sombras || [];
+  const P = datos.parcela || { x: 13.1, z0: -9.1, z1: 9.1, alto: 1.4 };
   const glslMuebles = M.length ? `
   const int NMU = ${M.length};
   const vec3 MU0[NMU] = vec3[NMU](${M.map((m) => v3(m.min)).join(', ')});
@@ -334,6 +477,7 @@ function crearVentana(datos, U, clip) {
   const vec3 SO1[NSO] = vec3[NSO](${SO.map((m) => v3(m.max)).join(', ')});` : '';
   const GLSL = `
   uniform vec3 uSolDir, uSolCol, uIrrCielo, uExterior;
+  uniform float uCarp;
   ${glslSombras}
   const vec3 SA0 = ${v3(S[0].min)}, SA1 = ${v3(S[0].max)}, SB0 = ${v3(S[1].min)}, SB1 = ${v3(S[1].max)};
   const vec3 ALB_SUELO = ${v3(lin('#b9ad9c'))}, ALB_PARED = ${v3(lin('#e4e0d8'))}, ALB_TECHO = ${v3(lin('#eeeeec'))};
@@ -365,14 +509,35 @@ function crearVentana(datos, U, clip) {
     }
     return false;
   }
+  // Exterior visto por otra ventana: tapia de la parcela (blanca, con el sol que le dé), césped junto a ella,
+  // suelo, una banda de setos y copas por encima de la tapia y el cielo, del horizonte con calima al cénit
+  vec3 exteriorVentana(vec3 h, vec3 d) {
+    vec3 E = uIrrCielo, Ls = uSolCol * max(uSolDir.y, 0.0);
+    vec3 cielo = mix(E * vec3(0.36, 0.35, 0.33), E * vec3(0.17, 0.22, 0.31), smoothstep(0.0, 0.6, d.y));
+    // tapia: planos x = ±${P.x.toFixed(2)} y z = ${P.z0.toFixed(2)} / ${P.z1.toFixed(2)} (la que se cruce antes)
+    float tx = d.x > 0.0 ? (${P.x.toFixed(2)} - h.x) / d.x : (-${P.x.toFixed(2)} - h.x) / min(d.x, -1e-4);
+    float tz = d.z > 0.0 ? (${P.z1.toFixed(2)} - h.z) / d.z : (${P.z0.toFixed(2)} - h.z) / min(d.z, -1e-4);
+    float tw = min(tx, tz);
+    vec3 nw = tx < tz ? vec3(-sign(d.x), 0.0, 0.0) : vec3(0.0, 0.0, -sign(d.z));
+    float yw = h.y + d.y * tw;
+    float tg = d.y < -1e-4 ? -h.y / d.y : 1e9;
+    if (tg < tw) {   // suelo antes que la tapia: césped cerca de ella, tierra y solado en el resto
+      vec3 g = h + d * tg;
+      float junto = 1.0 - smoothstep(1.4, 1.8, min(${P.x.toFixed(2)} - abs(g.x), min(g.z - ${P.z0.toFixed(2)}, ${P.z1.toFixed(2)} - g.z)));
+      return mix(uExterior, uExterior * vec3(0.55, 0.85, 0.5), junto);
+    }
+    if (yw < ${P.alto.toFixed(2)}) return vec3(0.75 / 3.14159) * (E * 0.6 + uSolCol * max(dot(nw, uSolDir), 0.0));
+    // por encima de la tapia: setos y copas (verde oscuro, a manchas) hasta unos metros; luego cielo
+    float copa = 1.0 - smoothstep(2.4, 4.2 + 1.6 * sin(dot(h + d * tw, vec3(1.7, 0.0, 1.3))), yw);
+    return mix(cielo, E * vec3(0.03, 0.045, 0.025) + Ls * vec3(0.012, 0.018, 0.009), copa);
+  }
   vec3 interiorVentana(vec3 o, vec3 d, vec3 nVid) {
     vec3 inv = 1.0 / (sign(d) * max(abs(d), vec3(1e-5)));
     bool alta = o.y > ${(S[1].min[1] - 0.15).toFixed(3)};
     vec3 b0 = alta ? SB0 : SA0, b1 = alta ? SB1 : SA1, n;
     float t = salidaCaja(o, inv, b0, b1, n);
     vec3 h = o + d * t;
-    // Por otra ventana se ve el exterior: suelo y jardín hacia abajo, cielo hacia arriba
-    if (enVano(h, n)) return mix(uExterior, uIrrCielo * 0.42, smoothstep(-0.05, 0.35, d.y));
+    if (enVano(h, n)) return exteriorVentana(h, d);
     vec3 alb = n.y > 0.5 ? ALB_SUELO : n.y < -0.5 ? ALB_TECHO : ALB_PARED;
     ${M.length ? `for (int i = 0; i < NMU; i++) {
       vec3 nm; float tm = entradaCaja(o, inv, MU0[i], MU1[i], nm);
@@ -403,19 +568,22 @@ function crearVentana(datos, U, clip) {
     }
     return alb / 3.14159265 * E;
   }`;
-  const m = new THREE.MeshStandardMaterial({ color: '#000000', roughness: 0.035, metalness: 0, transparent: true, opacity: 0,
+  const m = new THREE.MeshStandardMaterial({ color: '#000000', roughness: 0.035, metalness: 0, transparent: true, opacity: 1,
     depthWrite: true, clippingPlanes: [clip], clipShadows: true });
   m.onBeforeCompile = (sh) => {
-    Object.assign(sh.uniforms, { uSolDir: U.uSolDir, uSolCol: U.uSolCol, uIrrCielo: U.uIrrCielo, uExterior: U.uExterior });
-    conMundo(sh);
-    sh.fragmentShader = 'varying vec3 vAqfP;\nvarying vec3 vAqfN;\n' + GLSL + '\n' + sh.fragmentShader;
+    Object.assign(sh.uniforms, { uSolDir: U.uSolDir, uSolCol: U.uSolCol, uIrrCielo: U.uIrrCielo, uExterior: U.uExterior, uCarp: U.uCarp });
+    conMundo(sh, { caja: true });
+    sh.fragmentShader = sh.fragmentShader.replace('void main() {', GLSL + '\n' + GLSL_CARP + '\nvoid main() {');
+    DESPUES(sh, '#include <clipping_planes_fragment>', '  float aqfKv = smoothstep(vAqfOrd * 0.7 + 0.08, vAqfOrd * 0.7 + 0.2, uCarp);\n  if (aqfKv < 0.01) discard;');
+    DESPUES(sh, '#include <map_fragment>', '  diffuseColor.a *= aqfKv;');
     // El interior entra por el vidrio (transmisión ≈ 0,88 con un tinte verdoso muy leve) y lo que se
     // refleja (Fresnel, f0 = 0,04) lo pone la luz de three con el reflejo del cielo y el brillo del sol
     DESPUES(sh, '#include <emissivemap_fragment>', `
   { vec3 aqfV = normalize(vAqfP - cameraPosition), aqfNv = normalize(vAqfN);
     vec3 aqfNVid = dot(aqfNv, aqfV) < 0.0 ? aqfNv : -aqfNv;           // normal del vidrio hacia fuera
     float aqfF = 0.04 + 0.96 * pow(1.0 - saturate(dot(-aqfV, aqfNVid)), 5.0);
-    totalEmissiveRadiance += interiorVentana(vAqfP, aqfV, aqfNVid) * vec3(0.86, 0.9, 0.88) * (1.0 - aqfF); }`);
+    totalEmissiveRadiance += interiorVentana(vAqfP, aqfV, aqfNVid) * vec3(0.86, 0.9, 0.88) * (1.0 - aqfF);
+    totalEmissiveRadiance += vec3(1.0, 0.97, 0.9) * 9.0 * aqfDestello(vAqfP); }`);
   };
   return m;
 }
@@ -426,21 +594,23 @@ function crearVentana(datos, U, clip) {
    (el de su visual), comprueba que cae dentro de la planta de su caja (aCaja) y que la caja está cortada
    (aAltura) y escribe la profundidad de ese punto: así tapa bien, recibe AO plano y la trama queda pegada
    al plano. Relleno azul de plano, trama a 45° y contorno, en colores «des-revelados» por maqueta.js para
-   que salgan exactos después del tono. */
-function crearCorte(clip) {
+   que salgan exactos después del tono. Cada grupo (aGrupo: muros, estructura, vaso) tiene su nivel
+   (uCortes); en los muros, la hilada de arriba va a medias (uMuro) y la tapa baja una hilada donde aún no
+   ha llegado. */
+function crearCorte(clip, U) {
   return new THREE.ShaderMaterial({
     name: 'corteP3', side: THREE.BackSide, clipping: true, clippingPlanes: [clip], fog: false,
     uniforms: {
-      uCorte: { value: 0 }, uRelleno: { value: new THREE.Color(0.02, 0.1, 0.18) },
+      uCortes: { value: new THREE.Vector3(99, 99, 99) }, uMuro: U.uMuro, uRelleno: { value: new THREE.Color(0.02, 0.1, 0.18) },
       uTrama: { value: new THREE.Color(0.1, 0.6, 0.7) }, uBorde: { value: new THREE.Color(0.8, 0.95, 0.95) }
     },
     vertexShader: `
       #include <common>
       #include <clipping_planes_pars_vertex>
-      attribute vec4 aCaja, aLadoA, aLadoB; attribute vec2 aAltura;
-      varying vec4 vCaja, vLadoA, vLadoB; varying vec2 vAltura; varying vec3 vP;
+      attribute vec4 aCaja, aLadoA, aLadoB; attribute vec2 aAltura; attribute float aGrupo;
+      varying vec4 vCaja, vLadoA, vLadoB; varying vec2 vAltura; varying vec3 vP; varying float vGrupo;
       void main() {
-        vCaja = aCaja; vAltura = aAltura; vLadoA = aLadoA; vLadoB = aLadoB;
+        vCaja = aCaja; vAltura = aAltura; vLadoA = aLadoA; vLadoB = aLadoB; vGrupo = aGrupo;
         vec4 w = modelMatrix * vec4(position, 1.0); vP = w.xyz;
         vec4 mvPosition = viewMatrix * w;
         gl_Position = projectionMatrix * mvPosition;
@@ -450,15 +620,22 @@ function crearCorte(clip) {
       #include <common>
       #include <clipping_planes_pars_fragment>
       uniform mat4 projectionMatrix;
-      uniform float uCorte; uniform vec3 uRelleno, uTrama, uBorde;
-      varying vec4 vCaja, vLadoA, vLadoB; varying vec2 vAltura; varying vec3 vP;
+      uniform vec3 uCortes, uRelleno, uTrama, uBorde; uniform vec4 uMuro;
+      varying vec4 vCaja, vLadoA, vLadoB; varying vec2 vAltura; varying vec3 vP; varying float vGrupo;
       void main() {
         #include <clipping_planes_fragment>
+        float uCorte = vGrupo < 0.5 ? uCortes.x : vGrupo < 1.5 ? uCortes.y : uCortes.z;
+        if (vP.y > uCorte + 0.001) discard;                                          // recorte del grupo
         if (uCorte <= vAltura.x + 0.002 || uCorte >= vAltura.y - 0.002) discard;   // caja sin cortar
         if (cameraPosition.y <= uCorte) discard;                                     // desde abajo no se ve
         vec3 d = vP - cameraPosition;
         if (abs(d.y) < 1e-5) discard;
         vec3 c = cameraPosition + d * ((uCorte - cameraPosition.y) / d.y);
+        // Hilada a medias: donde el paño aún no ha llegado, la tapa es la de la hilada de abajo
+        if (vGrupo < 0.5 && uMuro.z < 1.0 && abs(uCorte - (uMuro.x + uMuro.y)) < 0.002) {
+          float s = vCaja.z >= vCaja.w ? (c.x - vCaja.x + vCaja.z) / (2.0 * vCaja.z) : (c.z - vCaja.y + vCaja.w) / (2.0 * vCaja.w);
+          if (s > uMuro.z) { uCorte = uMuro.x; c = cameraPosition + d * ((uCorte - cameraPosition.y) / d.y); }
+        }
         // Metros por píxel de c.x y c.z en pantalla (el plano se ve en escorzo: cada eje, el suyo)
         float mx = length(vec2(dFdx(c.x), dFdy(c.x))), mz = length(vec2(dFdx(c.z), dFdy(c.z)));
         vec2 e = vCaja.zw - abs(c.xz - vCaja.xy);                 // distancia a los lados de la planta
@@ -491,13 +668,29 @@ function crearCorte(clip) {
 
 /* ───────────────────────── Carga de texturas por fases ─────────────────────────
    512 px en todos los niveles: a la distancia de la maqueta (≈ 1,7 cm por píxel) y en los planos de las
-   fichas (≈ 1 cm) ya sobra; 1k no se distingue y pesa cuatro veces más. */
-export async function cargarTexturas(mats, renderer) {
+   fichas (≈ 1 cm) ya sobra; 1k no se distingue y pesa cuatro veces más. En móvil, las de la obra sin
+   mapa de normales ni ARM (solo el color): ≈ 0,2 MB en vez de 0,9 MB. */
+const _cargador = new THREE.TextureLoader();
+function cargarImagen(ruta, espacio, aniso) {
+  return new Promise((ok) => _cargador.load(N.rutaRecurso(ruta), (t) => {
+    Object.assign(t, { colorSpace: espacio, wrapS: THREE.RepeatWrapping, wrapT: THREE.RepeatWrapping, anisotropy: aniso });
+    ok(t);
+  }, undefined, () => ok(null)));
+}
+export async function cargarMapas(nombre, { carpeta = 'texturas', soloColor = false, renderer = null } = {}) {
+  const aniso = Math.min(8, renderer ? renderer.capabilities.getMaxAnisotropy() : 4), r = `${carpeta}/${nombre}/`;
+  const [map, normalMap, armMap] = await Promise.all([cargarImagen(r + 'color_512.webp', THREE.SRGBColorSpace, aniso),
+    soloColor ? null : cargarImagen(r + 'normal_512.jpg', THREE.NoColorSpace, aniso), soloColor ? null : cargarImagen(r + 'arm_512.jpg', THREE.NoColorSpace, aniso)]);
+  return { map, normalMap, armMap };
+}
+export async function cargarTexturas(mats, renderer, { movil = false } = {}) {
   const T = mats.texturas;
   const lista = [['revoco-blanco', T.revoco], ['travertino', T.travertino], ['gresite-mosaico', T.gresite],
-    ['madera-tecnica', T.madera], ['cesped', T.cesped], ['tierra', T.tierra]];
-  await Promise.all(lista.map(async ([nombre, ranura]) => {
-    const m = await N.cargarMaterial(nombre, { resolucion: '512', renderer });
+    ['madera-tecnica', T.madera], ['cesped', T.cesped], ['tierra', T.tierra],
+    ['ladrillo-ceramico', T.ladrillo, movil], ['hormigon-encofrado', T.hormigon, movil], ['hormigon-proyectado', T.proyectado, movil],
+    ['tierra-talud', T.talud, movil], ['encofrado-tablas', T.tablas, true]];
+  await Promise.all(lista.map(async ([nombre, ranura, soloColor]) => {
+    const m = await cargarMapas(nombre, { soloColor, renderer });
     if (m.map) ranura.col.value = m.map;
     if (m.normalMap) ranura.nor.value = m.normalMap;
     if (m.armMap) ranura.arm.value = m.armMap;

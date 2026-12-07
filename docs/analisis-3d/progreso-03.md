@@ -6,7 +6,7 @@ Memoria entre etapas de la mejora 3D (rama `mejora-3d`; 4 etapas: 1 base, cielo,
 
 - **Etapa 1 de 4 (infraestructura, cielo, IBL, sombras y posproceso): terminada.**
 - **Etapa 2 de 4 (materiales PBR, tapas de sección y agua): terminada.** Casa terminada de día y de tarde, de cerca y de lejos, con revoco, porcelánico con juntas, coronación de travertino con vuelo, gresite con barniz, aluminio, vidrio con las estancias trazadas detrás y agua trazada (refracción, vaso, cáusticas, absorción, reflejo de la casa en escritorio); la obra a medias enseña tapas de sección azules con trama. Consola limpia en los niveles 1, 2 y 3, a 1440 y 390, con movimiento reducido y en `file://`.
-- Siguiente paso (etapa 3, coreografía): la secuencia de obra por scroll (excavación, ferralla, gunitado, encofrados, hiladas, revoco en barrido, carpintería, solado, llenado con chorro) sobre lo que ya hay: `M.U.uObra`, `M.U.uCesped`, opacidad de `M.ventana`/`M.cristal`, `lamina.u.{uNivel, uTurb, uEspuma, uChorro}` y las tapas (`corte`). Detalle en «Pendiente».
+- **Etapa 3 de 4 (coreografía): en curso.** Hecho y guardado: tabla única `AQF.FASES` (main.js) que mueve el HUD, el conmutador, los puntos y la obra 3D; plano ploteado con plumilla y cenital que se inclina; secuencia de obra completa (replanteo → excavación → ferralla → gunitado → estructura con encofrados → hiladas con andamio → enfoscado y revoco en barrido → carpintería con destello → solado en ola, coronación pieza a pieza, césped que se desenrolla y árboles → llenado con chorro y espuma → tarde). Falta: planos de cámara de las 9 fichas (cortes, rayos X, despieces), QA a 390 y con movimiento reducido, y el detalle de esta etapa en este diario.
 
 ## Hecho por etapa
 

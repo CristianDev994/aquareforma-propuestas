@@ -310,6 +310,8 @@ html.menu-abierto [data-propuesta-nav] { display: none; }
 
 .step { min-height: 100vh; min-height: 100svh; padding: 0 var(--gut) 24vh; display: flex; align-items: flex-start; }
 .step--fin { min-height: 125vh; min-height: 125svh; padding-bottom: 0; }
+/* Tramo de obra largo: once trabajos seguidos (de la excavación a la carpintería y el jardín), cada uno con su plano */
+.step--obra { min-height: 280vh; min-height: 280svh; }
 .step__card {
   position: sticky; top: 26vh; pointer-events: auto;
   width: min(440px, 100%); padding: 26px 28px 28px;
@@ -996,7 +998,7 @@ input[type="range"]:focus-visible { outline: 3px solid var(--piscina); outline-o
   .hud__btn { padding: 0 14px; }
   .step { min-height: 100svh; padding: 0 12px 30svh; }
   /* Tramo de obra más largo: la casa se termina a la vista antes de que entre la ficha final */
-  .step--obra { min-height: 190svh; }
+  .step--obra { min-height: 320svh; }
   .step--fin { min-height: 0; padding-bottom: 150svh; }
   .step--fin .step__card { position: relative; top: auto; }
   .step__card { top: calc(var(--hdr) + 10px); padding: 18px 18px 20px; }

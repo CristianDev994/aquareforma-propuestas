@@ -226,8 +226,36 @@
   const NOMBRE_EXTRA = { cascada: 'Cascada', playa: 'Playa o solárium', led: 'Iluminación LED', escalera: 'Escalera de obra', bombaCalor: 'Bomba de calor' };
   const NOMBRE_CALIDAD = { basica: 'básica', media: 'media', alta: 'alta' };
 
+  /* Fases de la obra: UNA sola tabla para el texto del HUD (#fase-txt), el conmutador Plano/Terminado
+     (aria-pressed y .is-terminado), los puntos de la maqueta (.is-on), el cielo (--sky), los tramos del scroll
+     y la coreografía 3D (js/maqueta.js la lee de AQF.FASES). t: dónde empieza cada fase en el recorrido de la
+     maqueta (0 plano, 1 casa terminada); cada una dura hasta la siguiente. paso: la tarjeta de la página que
+     la acompaña (1 plano, 2 obra, 3 final). Solo el orden de los trabajos: ni días ni semanas. */
+  const FASES = [
+    { id: 'plano', t: 0, paso: 1, hud: 'Fase: plano' },
+    { id: 'replanteo', t: 0.035, paso: 1, hud: 'Fase: replanteo' },
+    { id: 'excavacion', t: 0.1, paso: 2, hud: 'Fase: excavación' },
+    { id: 'ferralla', t: 0.165, paso: 2, hud: 'Fase: ferralla' },
+    { id: 'gunitado', t: 0.235, paso: 2, hud: 'Fase: gunitado' },
+    { id: 'estructura', t: 0.3, paso: 2, hud: 'Fase: pilares y forjados' },
+    { id: 'cerramientos', t: 0.41, paso: 2, hud: 'Fase: cerramientos' },
+    { id: 'revoco', t: 0.52, paso: 2, hud: 'Fase: enfoscado y revoco', terminado: true },
+    { id: 'carpinteria', t: 0.6, paso: 2, hud: 'Fase: carpintería' },
+    { id: 'exteriores', t: 0.66, paso: 2, hud: 'Fase: solado y jardín', cielo: true },
+    { id: 'llenado', t: 0.78, paso: 3, hud: 'Fase: llenado de la piscina' },
+    { id: 'terminado', t: 0.9, paso: 3, hud: 'Fase: terminado', puntos: true }
+  ];
+  FASES.forEach((f, i) => { f.hasta = i + 1 < FASES.length ? FASES[i + 1].t : 1; Object.freeze(f); });
+  const primeraFase = (k) => FASES.find(k);
+  const T_TERMINADO = primeraFase((f) => f.terminado).t;   // desde aquí, «Terminado» queda pulsado
+  const T_PUNTOS = primeraFase((f) => f.puntos).t;         // desde aquí, los puntos de la maqueta
+  const CIELO = [primeraFase((f) => f.cielo).t, primeraFase((f) => f.puntos).t];   // el plano se convierte en cielo
+  const tPaso = (n) => primeraFase((f) => f.paso === n).t;
+  const faseDe = (t) => { let r = FASES[0]; for (const f of FASES) if (t >= f.t) r = f; return r; };
+
   // Estado compartido con la maqueta 3D
-  const AQF = window.AQF = { stage: { t: 0, p: 0, estatico: false }, ficha: null, PRECIOS: PRECIOS, textoPrecio: textoPrecio };
+  const AQF = window.AQF = { stage: { t: 0, p: 0, estatico: false }, ficha: null, PRECIOS: PRECIOS, textoPrecio: textoPrecio,
+    FASES: Object.freeze(FASES), fase: faseDe, cielo: (t) => smooth(CIELO[0], CIELO[1], t), T_PUNTOS: T_PUNTOS };
   // Parámetros para capturas deterministas (no cambian nada sin ellos)
   const BUSCA = new URLSearchParams(location.search);
   const ETAPA_URL = (function () {
@@ -310,24 +338,26 @@
     const faseTxt = $('#fase-txt');
     const btnModo = $$('.hud__btn');
     const pasos = $$('.step', stage);
-    // Tramos de scroll (px desde el inicio del escenario) → fase de la maqueta.
-    // Fase 1 en pantalla: plano. Entra la fase 2: sube la obra. Entra la fase 3: acabados, agua y jardín.
+    // Tramos de scroll (px desde el inicio del escenario) → t de la maqueta, con los cortes de AQF.FASES:
+    // con la tarjeta 1 en pantalla, el plano y el replanteo; con la 2 (más alta: ver .step--obra), la obra
+    // a ritmo constante; mientras entra la 3, el llenado de la piscina y la luz de tarde.
     let PTS = [[0, 0], [1, 1]], yTerminado = 0, yVer = 0;
     function tramos() {
       const vh = innerHeight;
+      const s1 = pasos[0] ? pasos[0].offsetTop : vh;
       const s2 = pasos[1] ? pasos[1].offsetTop : vh * 2;
       const s3 = pasos[2] ? pasos[2].offsetTop : vh * 3;
       const card3 = pasos[2] && $('.step__card', pasos[2]);
       const topFijo = card3 ? parseFloat(getComputedStyle(card3).top) || 100 : 100;
       yTerminado = s3 - topFijo;
       yVer = yTerminado;
-      PTS = [[0, 0], [s2 - vh, 0], [s2 - vh * 0.35, 0.1], [s2 + vh * 0.2, 0.56], [s3 - vh * 0.4, 0.84], [yTerminado, 1], [yTerminado + 1, 1]];
+      PTS = [[0, 0], [s1 - vh * 0.3, 0], [s2 - vh * 0.3, tPaso(2)], [s3 - vh * 0.75, tPaso(3)], [yTerminado, 1], [yTerminado + 1, 1]];
       // Móvil: la ficha de la fase 3 no va fija y taparía la maqueta justo en el final (agua, césped, árboles).
       // La casa se termina mientras la ficha de la fase 2 sigue arriba y la maqueta se ve debajo;
       // la fase 3 entra con la casa ya acabada. (El paso de obra es más alto en móvil: ver .step--obra.)
       if (innerWidth < 768) {
-        const fin = s3 - vh * 0.95, acab = fin - vh * 0.25, sube = s2 + vh * 0.25;
-        if (acab > sube + 10) PTS = [[0, 0], [s2 - vh, 0], [s2 - vh * 0.4, 0.1], [sube, 0.56], [acab, 0.84], [fin, 1], [fin + 1, 1]];
+        const fin = s3 - vh * 0.95, acab = fin - vh * 0.45, sube = s2 - vh * 0.4;
+        if (acab > sube + 10) PTS = [[0, 0], [s1 - vh * 0.45, 0], [sube, tPaso(2)], [acab, tPaso(3)], [fin, 1], [fin + 1, 1]];
         // "Terminado" lleva a la vista final, con la ficha ya fuera y la maqueta centrada con sus puntos
         if (card3) yVer = yTerminado + card3.offsetHeight + 100;
       }
@@ -354,13 +384,13 @@
       if (Math.abs(t - tPrev) < 0.0005) return;
       tPrev = t;
       stage.style.setProperty('--t', t.toFixed(3));
-      stage.style.setProperty('--sky', smooth(0.55, 0.95, t).toFixed(3));
-      const fase = t < 0.08 ? 'Fase: plano' : t < 0.56 ? 'Fase: obra, estructura' : t < 0.86 ? 'Fase: obra, acabados' : 'Fase: terminado';
+      stage.style.setProperty('--sky', AQF.cielo(t).toFixed(3));
+      const fase = faseDe(t).hud;
       if (faseTxt && faseTxt.textContent !== fase) faseTxt.textContent = fase;
-      const term = t >= 0.5;
+      const term = t >= T_TERMINADO;
       btnModo.forEach((b) => b.setAttribute('aria-pressed', String((b.dataset.modo === 'terminado') === term)));
       stage.classList.toggle('is-terminado', term);
-      const on = t > 0.88 && stage.classList.contains('is-3d');
+      const on = t >= T_PUNTOS && stage.classList.contains('is-3d');
       if (on !== onPrev && hot) { onPrev = on; hot.classList.toggle('is-on', on); hot.inert = !on; }
       emit('aqf:stage');
     }
