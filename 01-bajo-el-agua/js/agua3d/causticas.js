@@ -20,7 +20,7 @@ import {
   LinearMipmapLinearFilter, Mesh, OneFactor, AddEquation, OrthographicCamera, RGBAFormat, Scene,
   ShaderMaterial, Vector4, WebGLRenderTarget, Color
 } from 'three';
-import { GLSL_ONDAS, GLSL_SIM, GLSL_PAREDES, VERT_CAUSTICA, FRAG_CAUSTICA } from './glsl.js';
+import { GLSL_ONDAS, GLSL_SIM, GLSL_PAREDES, GLSL_INTRO, VERT_CAUSTICA, FRAG_CAUSTICA } from './glsl.js';
 
 const IOR = 1.333;
 const DISP = 0.006;   // ±: el doble de la dispersión real del agua entre el rojo y el azul, para que se vea
@@ -29,7 +29,7 @@ const DISP = 0.006;   // ±: el doble de la dispersión real del agua entre el r
     dispersion, sim (bool), uniformes: objeto con los uniformes compartidos con la vista
     (uOlas, uOndas, uTramos, uNumTramos, uSolDir, uSolDesv, uSimTex, uSimDom, uSimPeso; las paredes
     onduladas: uT, uOleaje, uParedes; la coronación y lo que flota: uSolHz, uBorde, uSombras, uSombrasF,
-    uNumSombras) } */
+    uNumSombras; la entrada: uIntro, uIntroOla) } */
 export function crearCausticas(renderer, { texels, vertices, aspecto = 1, dispersion = false, sim = false, uniformes }) {
   let rtW = Math.max(64, Math.round(Math.sqrt(texels * aspecto) / 16) * 16);
   let rtH = Math.max(64, Math.round(texels / rtW / 16) * 16);
@@ -65,7 +65,7 @@ export function crearCausticas(renderer, { texels, vertices, aspecto = 1, disper
     const m = new ShaderMaterial({
       name: 'causticaAQF', defines,
       uniforms: Object.assign({}, uniformes, propios, { uIor: { value: ior }, uCanal: { value: new Vector4(...canal) } }),
-      vertexShader: GLSL_ONDAS + GLSL_SIM + GLSL_PAREDES + VERT_CAUSTICA, fragmentShader: FRAG_CAUSTICA,
+      vertexShader: GLSL_ONDAS + GLSL_SIM + GLSL_PAREDES + GLSL_INTRO + VERT_CAUSTICA, fragmentShader: FRAG_CAUSTICA,
       depthTest: false, depthWrite: false, side: DoubleSide, toneMapped: false,
       blending: CustomBlending, blendEquation: AddEquation, blendSrc: OneFactor, blendDst: OneFactor,
       blendEquationAlpha: AddEquation, blendSrcAlpha: OneFactor, blendDstAlpha: OneFactor

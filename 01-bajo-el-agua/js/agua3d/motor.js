@@ -32,7 +32,7 @@ import {
   RGBAFormat, Scene, ShaderMaterial, Vector2, Vector3, Vector4, WebGLRenderer, WebGLRenderTarget
 } from 'three';
 import * as N from 'aqf3d';
-import { VERT_TRI, GLSL_ONDAS, GLSL_SIM, GLSL_PAREDES, FRAG_PISCINA, FRAG_NITIDEZ } from './glsl.js';
+import { VERT_TRI, GLSL_ONDAS, GLSL_SIM, GLSL_PAREDES, GLSL_INTRO, FRAG_PISCINA, FRAG_NITIDEZ } from './glsl.js';
 import { crearSimulacion } from './sim.js';
 import { crearCausticas } from './causticas.js';
 import { crearCampoLogo } from './logo.js';
@@ -107,7 +107,7 @@ export async function crearMotor({ Agua, cal, avisarListo, quedarseEnNivel1, not
   const raiz = document.documentElement;
   const nivel1 = Agua._nivel1;
   const viejo = nivel1.lienzo;
-  const congelado = N.congelado;
+  const congelado = N.congelado || qs.has('intro');   // ?intro= (main.js) también congela el agua
   const lienzo = document.createElement('canvas');
   lienzo.id = 'agua-lienzo-3d';
   viejo.parentNode.appendChild(lienzo);
@@ -146,7 +146,8 @@ export async function crearMotor({ Agua, cal, avisarListo, quedarseEnNivel1, not
     uLogoArriba: { value: V4() }, uLogoAbajo: { value: V4() }, uLogoCapa: { value: [V4(), V4(), V4()] }, uLogoCapas: { value: 0 },
     uBorde: { value: 0 }, uParedes: { value: new Float32Array(16) }, uOleaje: { value: 0 }, uSolHz: { value: V2() },
     uEspuma: { value: V4() }, uOjosZ: { value: new Float32Array(4) },
-    uSombras: { value: new Float32Array(64) }, uSombrasF: { value: new Float32Array(64) }, uNumSombras: { value: 0 }
+    uSombras: { value: new Float32Array(64) }, uSombrasF: { value: new Float32Array(64) }, uNumSombras: { value: 0 },
+    uIntro: { value: V4() }, uIntroOla: { value: V2() }, uIntroAnillo: { value: V4() }
   };
   const un = { uEntrada: { value: null }, uTamEntrada: { value: V2(1, 1) }, uTamSalida: { value: V2(1, 1) }, uNitidez: { value: 0.65 } };
   const conSmaa = !cal.movil && cal.nivel >= 3;
@@ -187,7 +188,7 @@ export async function crearMotor({ Agua, cal, avisarListo, quedarseEnNivel1, not
 
     material = new ShaderMaterial({
       name: 'piscinaAQF', defines, uniforms: u, vertexShader: VERT_TRI,
-      fragmentShader: N.glsl('hash', 'fresnel', 'ggx', 'celular', 'fbm') + '\n' + GLSL_ONDAS + GLSL_SIM + GLSL_PAREDES + FRAG_PISCINA,
+      fragmentShader: N.glsl('hash', 'fresnel', 'ggx', 'celular', 'fbm') + '\n' + GLSL_ONDAS + GLSL_SIM + GLSL_PAREDES + GLSL_INTRO + FRAG_PISCINA,
       depthTest: false, depthWrite: false, toneMapped: false
     });
     matNitidez = new ShaderMaterial({ name: 'nitidezAQF', uniforms: un, vertexShader: VERT_TRI, fragmentShader: FRAG_NITIDEZ,
@@ -215,7 +216,7 @@ export async function crearMotor({ Agua, cal, avisarListo, quedarseEnNivel1, not
         uniformes: { uOlas: u.uOlas, uOndas: u.uOndas, uTramos: u.uTramos, uNumTramos: u.uNumTramos, uSolDir: u.uSolDir,
           uSolDesv: u.uSolDesv, uSimTex: u.uSimTex, uSimDom: u.uSimDom, uSimPeso: u.uSimPeso,
           uT: u.uT, uOleaje: u.uOleaje, uParedes: u.uParedes, uSolHz: u.uSolHz, uBorde: u.uBorde,
-          uSombras: u.uSombras, uSombrasF: u.uSombrasF, uNumSombras: u.uNumSombras }
+          uSombras: u.uSombras, uSombrasF: u.uSombrasF, uNumSombras: u.uNumSombras, uIntro: u.uIntro, uIntroOla: u.uIntroOla }
       });
       u.uCausTex.value = caus.textura;
     }
@@ -291,6 +292,7 @@ export async function crearMotor({ Agua, cal, avisarListo, quedarseEnNivel1, not
     ponerEscala();
     u.uS.value = S;
     u.uBorde.value = BORDE_M * S;
+    Object.assign(ojoAgua, { x: cssW / 2, y: cssH / 2, k: (H + u.uBorde.value) / H });
     u.uTesela.value = TESELA_M * S;
     u.uJunta.value = Math.max(1.1, JUNTA_M * S);
     u.uAbs.value.set(ABSORCION[0] / S, ABSORCION[1] / S, ABSORCION[2] / S);
@@ -555,6 +557,19 @@ export async function crearMotor({ Agua, cal, avisarListo, quedarseEnNivel1, not
     }
     u.uNumTramos.value = k;
     ojoAgua.x = cssW / 2; ojoAgua.y = cssH / 2; ojoAgua.k = (Hef + borde) / Hef;
+    // La entrada (main.js): el frente que enciende el sol, su ola y el anillo de espuma de la gota
+    const it = e.intro;
+    if (it && Number.isFinite(it.r)) {
+      const c = alAgua(it.x, it.y), R = Math.max(0, it.r * ojoAgua.k);
+      u.uIntro.value.set(c[0], c[1], R, 1);
+      // Una cresta de 2,8 mm y 4,5 cm de ancho que se aplana al abrirse (la energía se reparte)
+      u.uIntroOla.value.set(R > 1 ? 0.0055 * S * Math.sqrt(250 / (R + 250)) : 0, 0.03 * S);
+      const tg = it.t;
+      if (tg >= 0 && tg < 0.75 && Number.isFinite(it.xg)) {
+        const g = alAgua(it.xg, it.yg);
+        u.uIntroAnillo.value.set(g[0], g[1], (0.025 + 0.07 * tg) * S, 0.8 * suave(tg / 0.05) * (1 - suave((tg - 0.15) / 0.55)));
+      } else u.uIntroAnillo.value.w = 0;
+    } else { u.uIntro.value.w = 0; u.uIntroAnillo.value.w = 0; }
     // Logo en el fondo de la portada: con el scroll arriba del todo se ve en su hueco del DOM (subido d0,
     // igual que en el nivel 1, si el hueco está por debajo de la mitad de la ventana: en el móvil);
     // con movimiento reducido no hay paralaje y se ve en el hueco con cualquier scroll
@@ -756,6 +771,8 @@ export async function crearMotor({ Agua, cal, avisarListo, quedarseEnNivel1, not
         for (let i = 0; i < MAX_GOTAS; i++) {
           const j = i * 4, edad = t - gotas[j + 2];
           if (gotas[j + 3] <= 0 || edad < 0 || edad > 4) continue;
+          const w = alAgua(gotas[j], gotas[j + 1] - ultimoScroll);
+          gotas[j] = w[0]; gotas[j + 1] = w[1] + ultimoScroll;
           sim.impulso({ tipo: 'gota', x0: gotas[j], y0: gotas[j + 1], x1: gotas[j], y1: gotas[j + 1], fuerza: gotas[j + 3], t0: gotas[j + 2] });
           tMin = Math.min(tMin, gotas[j + 2]);
         }

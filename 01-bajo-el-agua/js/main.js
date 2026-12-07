@@ -332,10 +332,15 @@
      ========================================================================= */
   const T_FIJO = 7.3;            // instante elegido para el fotograma fijo (movimiento reducido)
   const PASO = 12;               // px entre puntos de la línea de agua
-  // Capturas deterministas: ?t=7.3 congela el tiempo del agua y de las orillas (?congelar, en T_FIJO)
+  // Capturas deterministas: ?t=7.3 congela el tiempo del agua y de las orillas (?congelar, en T_FIJO).
+  // ?intro=1.2 congela la entrada en ese instante (s desde que carga la página: la gota cae desde 0,3 s,
+  // toca el agua a 0,9 s y el titular acaba de emerger a 2,16 s), con el CSS; también congela el agua.
   const busqueda = new URLSearchParams(location.search);
   const tUrl = parseFloat(busqueda.get('t'));
-  const T_CONGELADO = Number.isFinite(tUrl) ? tUrl : (busqueda.has('congelar') ? T_FIJO : null);
+  const introUrl = parseFloat(busqueda.get('intro'));
+  const INTRO_FIJA = Number.isFinite(introUrl) ? Math.max(0, introUrl) : null;
+  const IMPACTO_S = 0.9;          // la gota toca el agua (fin de la animación «caer»: .3s + .6s)
+  const T_CONGELADO = Number.isFinite(tUrl) ? tUrl : (busqueda.has('congelar') || INTRO_FIJA !== null ? T_FIJO : null);
   let rafId = 0;
   let medidaPendiente = true;
   let aguaVisible = true;
@@ -343,7 +348,8 @@
   let ultimoSy = scrollActual();
   let ultimoMs = 0;
   let impactoMs = 0;
-  let intro = reducido.matches || T_CONGELADO !== null ? 'hecho' : 'espera';   // espera → luz → hecho
+  // espera → luz → hecho (o «fija», con ?intro=)
+  let intro = reducido.matches ? 'hecho' : INTRO_FIJA !== null ? 'fija' : T_CONGELADO !== null ? 'hecho' : 'espera';
 
   const ahora = () => (T_CONGELADO !== null ? T_CONGELADO
     : Agua.ok && Agua.ahora ? Agua.ahora() : (performance.now() / 1000) % 3600);
@@ -388,6 +394,10 @@
   function luz(ms) {
     if (intro === 'hecho') return 1;
     if (intro === 'espera') return 0;
+    if (intro === 'fija') {
+      const k = limitar((INTRO_FIJA - IMPACTO_S) / 1.7, 0, 1);
+      return k * k * (3 - 2 * k);
+    }
     const k = limitar((ms - impactoMs) / 1700, 0, 1);
     if (k >= 1) intro = 'hecho';
     return k * k * (3 - 2 * k);
@@ -442,6 +452,7 @@
         scrollFondo: vivo ? null : 0,
         prof: profAgua(ui.prof),
         luz: vivo ? luz(ms) : 1,
+        intro: vivo ? frenteIntro(sy) : null,
         orillas: lista,
         medir: vivo,
         ahoraMs: ms
@@ -503,8 +514,77 @@
   }
 
   /* ---------- La entrada: cae una gota, se enciende el sol y emerge el titular ---------- */
+  // Curva de Bézier cúbica del CSS (x1, y1, x2, y2): devuelve y para un x (Newton y bisección; código propio)
+  function bezier(x1, y1, x2, y2) {
+    const c = (a, b, t) => ((1 - 3 * b + 3 * a) * t + (3 * b - 6 * a)) * t * t + 3 * a * t;
+    const dc = (a, b, t) => 3 * (1 - 3 * b + 3 * a) * t * t + 2 * (3 * b - 6 * a) * t + 3 * a;
+    return (x) => {
+      if (x <= 0) return 0;
+      if (x >= 1) return 1;
+      let t = x;
+      for (let i = 0; i < 6; i++) {
+        const d = dc(x1, x2, t);
+        if (Math.abs(d) < 1e-6) break;
+        t -= (c(x1, x2, t) - x) / d;
+      }
+      if (!(t >= 0 && t <= 1) || Math.abs(c(x1, x2, t) - x) > 1e-4) {
+        let a = 0, b = 1;
+        for (let i = 0; i < 30; i++) { t = (a + b) / 2; if (c(x1, x2, t) < x) a = t; else b = t; }
+      }
+      return c(y1, y2, t);
+    };
+  }
+  const curvaAgua = bezier(0.2, 0.7, 0.2, 1);   // --ease-agua
+  const flota = $('.hero__flota');
+  let animEmerger = null;
+  let gotaIntro = null;                         // dónde tocó el agua la gota (px de página)
+  /* El frente de la entrada sigue al círculo con el que emerge el titular (la animación «emerger» del CSS:
+     clip-path circle(0% → 160% at 9% 26%)): mismo centro, mismo radio y misma curva, leídos de la propia
+     animación. Así el sol sale y el logo del fondo aparece a la vez que el texto. */
+  function frenteIntro(sy) {
+    if (intro === 'hecho' || !flota) return null;
+    if (!animEmerger) {
+      animEmerger = (flota.getAnimations ? flota.getAnimations() : []).find((a) => a.animationName === 'emerger') || null;
+      if (!animEmerger) return null;
+    }
+    const tm = animEmerger.effect && animEmerger.effect.getComputedTiming ? animEmerger.effect.getComputedTiming() : null;
+    const ct = animEmerger.currentTime;
+    if (!tm || ct == null || !tm.duration) return null;
+    const tau = (ct - tm.delay) / tm.duration;
+    if (tau >= 1) return null;
+    const r = flota.getBoundingClientRect();
+    const ref = Math.hypot(r.width, r.height) / Math.SQRT2;   // la caja de referencia de circle(%)
+    const x = r.left + 0.09 * r.width, y = r.top + 0.26 * r.height;
+    // El círculo del texto acaba en 160 %, que no siempre llega a las esquinas de la ventana: el frente
+    // sigue abriéndose (τ²) hasta pasar la más lejana
+    const lejos = Math.max(Math.hypot(x, y), Math.hypot(innerWidth - x, y), Math.hypot(x, innerHeight - y),
+      Math.hypot(innerWidth - x, innerHeight - y)) + 260;
+    const k = Math.max(0, lejos / (1.6 * ref) - 1), ta = Math.max(0, tau);
+    const f = {
+      t: ct / 1000 - IMPACTO_S,                               // s desde que la gota toca el agua
+      x, y, r: 1.6 * ref * curvaAgua(ta) * (1 + k * ta * ta)
+    };
+    if (gotaIntro) { f.xg = gotaIntro.x; f.yg = gotaIntro.y - sy; }
+    return f;
+  }
+  // ?intro=: la entrada congelada en ese instante (todas las animaciones CSS, en pausa en él) y la gota, que
+  // ya cayó si toca. La gota, donde acaba «caer» (se mide en ese instante y se vuelve al pedido).
+  if (INTRO_FIJA !== null && !reducido.matches && document.getAnimations) {
+    const gotaEl = $('.hero__gota-caida');
+    const anims = document.getAnimations();
+    anims.forEach((a) => { a.pause(); a.currentTime = IMPACTO_S * 1000 - 1; });
+    if (gotaEl) {
+      const r = gotaEl.getBoundingClientRect();
+      gotaIntro = { x: r.left + r.width / 2, y: r.top + r.height * 0.85 + scrollActual() };
+    }
+    anims.forEach((a) => { a.currentTime = INTRO_FIJA * 1000; });
+    if (gotaIntro && INTRO_FIJA >= IMPACTO_S && Agua.ok) {
+      Agua.gota(gotaIntro.x, gotaIntro.y - scrollActual(), 1.5, T_CONGELADO - (INTRO_FIJA - IMPACTO_S));
+    }
+  }
   (function prepararIntro() {
     const gota = $('.hero__gota-caida');
+    if (intro === 'fija') return;
     if (intro === 'hecho' || !gota) { intro = 'hecho'; return; }
     let hecho = false;
     const impacto = () => {
@@ -512,6 +592,7 @@
       hecho = true;
       const r = gota.getBoundingClientRect();
       if (Agua.ok && r.width) Agua.gota(r.left + r.width / 2, r.top + r.height * 0.85, 1.5);
+      if (r.width) gotaIntro = { x: r.left + r.width / 2, y: r.top + r.height * 0.85 + scrollActual() };
       impactoMs = performance.now();
       intro = 'luz';
       pedirCuadro();

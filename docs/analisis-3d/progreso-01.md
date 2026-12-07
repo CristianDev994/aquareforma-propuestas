@@ -30,10 +30,15 @@ Memoria entre etapas de la mejora 3D (rama `mejora-3d`). Lo escriben y lo leen l
      cuando su pared de arriba llega al 15 % de la ventana (ligado al scroll; sin él con movimiento
      reducido). El toque y la estela caen en el agua que se ve bajo el dedo (no en la de la página).
      Pendiente de esta parte: las salpicaduras (van con las partículas, subtarea 4).
-  2. *Intro (siguiente):* main.js lleva el reloj de la intro (impacto de la gota; `?intro=s` la congela,
-     CSS incluido) y pasa `e.intro = {t, x, y}`; el motor pinta el frente rápido (ola larga analítica que
-     enfoca la luz), el logo que aparece tras él, la corona de gotas, el anillo de espuma y las burbujas; el
-     nivel 1 hace la luz y el logo con el mismo frente.
+  2. *Intro: hecho (falta la corona de gotas, que va con las partículas).* main.js lee la animación
+     «emerger» del titular (círculo del clip-path desde la gota, curva `--ease-agua`) y pasa a `Agua.frame`
+     `e.intro = {t, x, y, r, xg, yg}`: el frente de luz tiene el mismo centro, radio y curva que el círculo
+     del texto (y sigue abriéndose hasta pasar la esquina más lejana). Tras el frente sale el sol (en el 3D,
+     la malla de cáusticas no deja entrar luz delante y la vista la enciende donde se mira, en el fondo; en
+     el nivel 1, igual con `uFrente`); el frente es una cresta de 5 mm que viaja con él y enfoca un anillo
+     de luz; las teselas del logo aparecen cuando las pasa, cada una con su retraso y un destello; en el
+     impacto, un anillo de espuma que se abre y se deshace en 0,7 s. `?intro=s` congela la entrada en ese
+     instante (CSS incluido) y el agua. Titular legible a 1,1-1,2 s (1440, 390 y nivel 1).
   3. *Sombras* de lo que flota (`Agua.sombras(rects)`) dentro de la malla de cáusticas (la luz no entra
      bajo una tarjeta; los uniformes ya están: `uSombras`, `uSombrasF`, `uNumSombras`) y máscara de
      legibilidad detrás del texto.

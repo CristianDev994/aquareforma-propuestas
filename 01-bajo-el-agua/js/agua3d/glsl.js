@@ -65,6 +65,23 @@ float lineaPared(float x, float y0, float semilla) {
   return semilla < 0.0 ? y0 : y0 + ola(x, uT, uOleaje, semilla);
 }`;
 
+/* La entrada (main.js lleva el reloj y la sincroniza con el titular, que emerge en un círculo desde la gota):
+   tras el frente ya ha salido el sol; delante, todavía no. El frente es una ola larga y rápida (una cresta
+   gaussiana) que enfoca la luz en un anillo. Lo comparten la vista y la malla de cáusticas. */
+export const GLSL_INTRO = `
+uniform vec4 uIntro;         // centro del frente (px de la ventana, en el agua), radio (px), activa (0/1)
+uniform vec2 uIntroOla;      // la ola del frente: altura y anchura (px)
+float trasFrente(vec2 p) {
+  if (uIntro.w < 0.5) return 1.0;
+  return 1.0 - smoothstep(uIntro.z + 15.0, uIntro.z + 75.0, length(p - uIntro.xy));
+}
+vec2 gradFrente(vec2 p) {
+  if (uIntro.w < 0.5 || uIntroOla.x <= 0.0) return vec2(0.0);
+  vec2 v = p - uIntro.xy;
+  float r = length(v) + 1e-3, x = (r - uIntro.z) / uIntroOla.y;
+  return uIntroOla.x * (-2.0 * x / uIntroOla.y) * exp(-x * x) * (v / r);
+}`;
+
 /* ─────────── Cáusticas: malla de la superficie proyectada (técnica de Evan Wallace) ───────────
    Cada vértice es un punto x de la superficie. Su normal (oleaje + simulación) refracta el sol; el
    rayo baja hasta el fondo en pendiente o una de las dos paredes de su vaso (P), y P se lleva al
@@ -121,7 +138,7 @@ void main() {
   if (luz > 0.5 && uNumSombras > 0) luz *= luzTrasFlotantes(xc);
   vec2 ref = x;
   if (agua > 0.5) {
-    vec2 g = gradOlas(x) + gradFinas(x);
+    vec2 g = gradOlas(x) + gradFinas(x) + gradFrente(x);
 #ifdef SIM
     g += gradSim(x);
 #endif
@@ -135,6 +152,7 @@ void main() {
     else if (L.y > 1e-6) tP = (lineaPared(x.x, tr.y, pa.y) - x.y) / L.y;
     vec3 P = vec3(x, 0.0) + max(min(tS, tP), 0.0) * L;
     ref = P.xy + P.z * uSolDesv;      // P.z = −d
+    luz *= trasFrente(P.xy);          // la entrada: el sol sale tras el frente, donde se mira (en el fondo)
   }
   vViejo = x;
   vLuz = luz;
@@ -214,6 +232,7 @@ uniform float uBorde;        // px: el agua, por debajo del plano de la página 
 uniform float uOjosZ[4];     // altura del ojo sobre la página por vaso (px; el «dolly» al entrar en un vaso más hondo)
 uniform vec2  uSolHz;        // desplazamiento hacia el sol por px de altura, sobre el agua
 uniform vec4  uEspuma;       // espuma junto a las paredes: cantidad (0..1), deriva (px/s), -, -
+uniform vec4  uIntroAnillo;  // la gota de la entrada: centro (px de la ventana, en el agua), radio del anillo de espuma, opacidad
 uniform float uTesela;       // px
 uniform float uJunta;        // px
 uniform float uS;            // px por metro
@@ -347,6 +366,13 @@ float olaLogo(vec2 q, float y0) { return abs(q.y - (y0 - 4.5 * sin(3.14159 * (q.
 #endif
 
 // ----- Gresite de vidrio (y el logo en mosaico) -----
+// La entrada: cada tesela del logo aparece cuando el frente la pasa, con su propio retraso, y destella un
+// momento (el vidriado nuevo coge la luz). c: tesela (en las teselas de esa zona), esc: teselas por normal.
+float revelaTesela(vec2 c, float esc, float azar) {
+  if (uIntro.w < 0.5) return 1.0;
+  vec2 cw = (c + 0.5) / esc * uTesela - vec2(0.0, uScroll);
+  return smoothstep(0.0, 34.0, uIntro.z - 30.0 - length(cw - uIntro.xy) - azar * 110.0);
+}
 struct Gres { vec3 alb; vec2 incl; float rug; float junta; };
 Gres gresite(vec2 q, vec2 fw, float pared, float cenefa) {
   Gres r;
@@ -401,7 +427,8 @@ Gres gresite(vec2 q, vec2 fw, float pared, float cenefa) {
 
 #ifdef LOGO_SDF
   // Logo: cada pieza del mosaico (cortada por el contorno) con su esmalte; la variación, por pieza
-  alb = mix(alb, colLogo * (0.92 + 0.14 * a1), alfaLogo);
+  float rev = alfaLogo > 0.0 ? revelaTesela(c, esc, a2) : 1.0;
+  alb = mix(alb, colLogo * (0.92 + 0.14 * a1) * (1.0 + 2.2 * rev * (1.0 - rev)), alfaLogo * rev);
 #else
   if (uLogo.w > 0.0 && pared < 0.5) {
     float escL = uLogo.z / 126.0;
@@ -413,7 +440,8 @@ Gres gresite(vec2 q, vec2 fw, float pared, float cenefa) {
       vec3 cT = vec3(0.85, 0.96, 0.97), cL = cG;
       if (olaLogo(ql, 111.0) < umbral) cL = mix(cG, cT, 0.6);
       if (trazosCasa(ql) < umbral || olaLogo(ql, 99.0) < umbral) cL = cT;
-      alb = mix(alb, cL * (0.93 + 0.12 * a1), uLogo.w);
+      float rev = revelaTesela(c, esc, a2);
+      alb = mix(alb, cL * (0.93 + 0.12 * a1) * (1.0 + 2.2 * rev * (1.0 - rev)), uLogo.w * rev);
     }
   }
 #endif
@@ -498,7 +526,7 @@ void main() {
 
   // 3. Superficie en pw: oleaje y ondas finas (atenuadas en la vista: con todas, el fondo se desordena
   // más de lo que se ve en una piscina tranquila) y la simulación (o las gotas analíticas)
-  vec2 g = gradOlas(pw) + uVistaFinas * gradFinas(pw);
+  vec2 g = gradOlas(pw) + uVistaFinas * gradFinas(pw) + gradFrente(pw);
 #ifdef SIM
   g += uSimPeso * gradSim(pw);
 #else
@@ -555,7 +583,14 @@ void main() {
   vec3 caus = mix(vec3(1.0), causticaSol(P.xy, d, tr, sombra), uContraste);
   float alSol = smoothstep(0.0, 0.08, dot(nGeo, Ls)) * sombra;
 #endif
-  vec3 Esol = uSolRad * uSolT * exp(-uAbs * d / max(Ls.z, 0.2)) * caus * alSol * uLuz * uGrado;
+  // En la entrada, el sol sale tras el frente (con las cáusticas de la malla, la luz ya viene recortada)
+  float luzSol = uLuz;
+  if (uIntro.w > 0.5) {
+    // La cresta del frente enfoca la luz en un anillo (la malla ya lo hace; aquí se refuerza un poco)
+    float xF = (length(P.xy - uIntro.xy) - uIntro.z - 22.0) / 20.0;
+    luzSol = max(uLuz, trasFrente(P.xy)) * (1.0 + 1.3 * exp(-xF * xF) * step(1.0, uIntroOla.x));
+  }
+  vec3 Esol = uSolRad * uSolT * exp(-uAbs * d / max(Ls.z, 0.2)) * caus * alSol * luzSol * uGrado;
   vec3 Ecielo = PI * cielo(vec3(0.0, 0.0, 1.0), 1.0) * 0.9 * exp(-uAbs * d * 1.15) * mix(0.32, 1.0, uLuz) * uGrado;
   float r0 = 0.07 * uS;                               // oclusión en las esquinas (7 cm)
   float ao = pared > 0.5
@@ -588,11 +623,24 @@ void main() {
   // El sol no llega al agua que queda a la sombra de la coronación
   vec2 xcS = pw + uSolHz * uBorde;
   float solSup = smoothstep(-1.0, 1.0, xcS.y - lineaPared(xcS.x, tr.x, pa.x)) * smoothstep(-1.0, 1.0, lineaPared(xcS.x, tr.y, pa.y) - xcS.y);
+  float luzB = uIntro.w > 0.5 ? trasFrente(pw) : uLuz;
   vec3 brillo = punto > 0.01 ? min(especularGGX(Nf, -v, uSolDir, 0.035, vec3(0.02)) * uSolRad, vec3(7.0)) * 3.0 * punto * solSup : vec3(0.0);
-  vec3 col = mix(bajo, cielo(R, 0.05), F) + brillo * uLuz;
+  vec3 col = mix(bajo, cielo(R, 0.05), F) + brillo * luzB;
 
   // 9. Espuma junto a las paredes, en la superficie (con el oleaje y el chapoteo)
-  vec3 luzSup = (uSolRad * uSolDir.z * solSup * uLuz + PI * cielo(vec3(0.0, 0.0, 1.0), 1.0) * mix(0.32, 1.0, uLuz)) / PI;
+  vec3 luzSup = (uSolRad * uSolDir.z * solSup * luzB + PI * cielo(vec3(0.0, 0.0, 1.0), 1.0) * mix(0.32, 1.0, uLuz)) / PI;
+  // La gota de la entrada: un anillo de espuma y burbujas que se abre desde el impacto y se deshace
+  if (uIntroAnillo.w > 0.01 && dentro > 0.5) {
+    vec2 va = pw - uIntroAnillo.xy;
+    float xa = (length(va) - uIntroAnillo.z) / (0.24 * uIntroAnillo.z + 2.5);
+    float banda = exp(-xa * xa);
+    if (banda > 0.02) {
+      vec3 cb = celular(va / 2.1 + 31.0);
+      float burb = mix(0.35, 1.0, 1.0 - smoothstep(0.03, 0.2, cb.y - cb.x));
+      float roto = smoothstep(0.3, 0.62, fbm(vec3(va / 7.0, uIntroAnillo.z * 0.03), 2) * 0.5 + 0.5 + 0.25 * banda);
+      col = mix(col, vec3(0.82, 0.92, 0.95) * luzSup, banda * burb * roto * uIntroAnillo.w);
+    }
+  }
   if (dentro > 0.5 && seco < 0.5 && uEspuma.x > 0.03) {
     float dmin = min(pw.y - yTw - max(pa.z, 0.0) * 0.4, yBw - pw.y - max(pa.w, 0.0) * 0.4);
     float m = espuma(vec2(pw.x, pw.y + uScroll), dmin, uEspuma.x);

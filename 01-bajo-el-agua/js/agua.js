@@ -64,6 +64,7 @@ uniform sampler2D uAzar;     // 256 × 256 × 4 bytes de azar (lowbias32, ver ar
 uniform vec2  uRuido;        // desplazamiento del tramado en la tabla de azar (cambia en cada fotograma)
 uniform vec4  uOndas[10];    // ondas finas que enfocan la luz: kx, ky (rad/px), amplitud (px), fase (con t y scroll)
 uniform float uFoco;         // distancia efectiva de enfoque D' = D (1 - 1/n), en px
+uniform vec4  uFrente;       // la entrada: centro (px de la ventana), radio del frente (px), activa (0/1)
 
 #define TAU 6.28318530718
 
@@ -208,9 +209,14 @@ void main() {
         if (olaLogo(q, 111.0) < umbral) cL = mix(cG, cT, 0.6);
         if (trazosCasa(q) < umbral || olaLogo(q, 99.0) < umbral) cL = cT;
         cL *= 0.93 + 0.12 * h1;
-        tesela = mix(tesela, cL, uLogo.w);
+        // La entrada: cada tesela aparece cuando pasa el frente (con su retraso) y destella un momento
+        float rev = 1.0;
+        if (uFrente.w > 0.5) rev = smoothstep(0.0, 34.0, uFrente.z - 30.0 - length(centro - vec2(0.0, uScrollFondo) - uFrente.xy) - h2 * 110.0);
+        tesela = mix(tesela, cL * (1.0 + 2.2 * rev * (1.0 - rev)), uLogo.w * rev);
       } else if (vecinas > 0.5) {
-        tesela = mix(tesela, vec3(0.025, 0.21, 0.35), uLogo.w * 0.92);
+        float rev = 1.0;
+        if (uFrente.w > 0.5) rev = smoothstep(0.0, 34.0, uFrente.z - 30.0 - length(centro - vec2(0.0, uScrollFondo) - uFrente.xy) - h2 * 110.0);
+        tesela = mix(tesela, vec3(0.025, 0.21, 0.35), uLogo.w * 0.92 * rev);
       }
     }
   }
@@ -225,7 +231,15 @@ void main() {
   vec3 col = mix(tesela, vec3(0.64, 0.84, 0.88), junta);
 
   // ----- Luz -----
-  float luz = mix(0.32, 1.0, uLuz);
+  // En la entrada, el sol sale tras el frente (el mismo que el del 3D) y la cresta enfoca un anillo de luz
+  float luzF = uLuz, anilloF = 0.0;
+  if (uFrente.w > 0.5) {
+    float dF = length(pv - uFrente.xy);
+    luzF = max(uLuz, 1.0 - smoothstep(uFrente.z + 15.0, uFrente.z + 75.0, dF));
+    float xF = (dF - uFrente.z - 10.0) / 22.0;
+    anilloF = exp(-xF * xF) * step(1.0, uFrente.z) * 260.0 / (uFrente.z + 260.0);
+  }
+  float luz = mix(0.32, 1.0, luzF);
   float pend = smoothstep(-0.2, 1.15, pv.y / res.y);
 
   float tc = t * 0.38;
@@ -254,6 +268,7 @@ void main() {
   rayos = smoothstep(0.35, 1.0, rayos) * (1.0 - prof);
   col += vec3(0.10, 0.20, 0.22) * rayos * 0.32;
   col += vec3(0.55, 0.85, 0.92) * min(cresta, 0.6) * (1.0 - 0.6 * prof);
+  col += vec3(0.62, 0.92, 1.0) * anilloF * 0.55;
   col *= luz;
 
   // Destellos del sol en la superficie
@@ -345,7 +360,7 @@ void main() {
     gl.enableVertexAttribArray(0);
     gl.vertexAttribPointer(0, 2, gl.FLOAT, false, 0, 0);
     ['uRes', 'uPx', 'uTiempo', 'uScrollSup', 'uScrollFondo', 'uProf', 'uLuz', 'uTesela', 'uCalidad',
-      'uGotas', 'uLogo', 'uOrillas', 'uNumOrillas', 'uAzar', 'uRuido', 'uOndas', 'uFoco'].forEach(function (n) {
+      'uGotas', 'uLogo', 'uOrillas', 'uNumOrillas', 'uAzar', 'uRuido', 'uOndas', 'uFoco', 'uFrente'].forEach(function (n) {
       u[n] = gl.getUniformLocation(prog, n);
     });
     texAzar = gl.createTexture();
@@ -387,7 +402,7 @@ void main() {
 
   // ?t=7.3 congela el tiempo (capturas deterministas; main.js hace lo mismo con las orillas)
   var tUrl = parseFloat(qs.get('t'));
-  var tCongelado = isFinite(tUrl) ? tUrl : (qs.has('congelar') ? 7.3 : null);
+  var tCongelado = isFinite(tUrl) ? tUrl : (qs.has('congelar') || qs.has('intro') ? 7.3 : null);   // ?intro= (main.js) también lo congela
   function ahora() { return tCongelado !== null ? tCongelado : (performance.now() / 1000) % envoltura; }
   Agua.ahora = ahora;
 
@@ -447,7 +462,7 @@ void main() {
 
   /**
    * Pinta un fotograma.
-   * e = { t, scrollY, scrollFondo?, prof, luz, orillas: [[yPantalla, lado, oleaje, semilla], …] }
+   * e = { t, scrollY, scrollFondo?, prof, luz, intro?: { t, x, y, r } (el frente de la entrada), orillas: [[yPantalla, lado, oleaje, semilla], …] }
    * scrollFondo: si se pasa, fija el desplazamiento del fondo (movimiento reducido: sin paralaje).
    */
   // El lienzo solo se mide cuando cambia de tamaño. Leer clientWidth en cada fotograma forzaba un
@@ -480,6 +495,9 @@ void main() {
     cuentaFotogramas++;
     gl.uniform2f(u.uRuido, (cuentaFotogramas * 97) % 256, (cuentaFotogramas * 61) % 256);
     gl.uniform1f(u.uLuz, e.luz == null ? 1 : e.luz);
+    var fi = e.intro;
+    if (fi && isFinite(fi.r)) gl.uniform4f(u.uFrente, fi.x, fi.y, Math.max(0, fi.r), 1);
+    else gl.uniform4f(u.uFrente, 0, 0, 0, 0);
     if (gotasSucias) { gl.uniform4fv(u.uGotas, gotas); gotasSucias = false; }
     var n = Math.min(4, (e.orillas || []).length);
     for (var i = 0; i < 16; i++) orillas[i] = 0;
