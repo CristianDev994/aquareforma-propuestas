@@ -412,7 +412,52 @@ export function crearMateriales(datos) {
   };
   mats.interior = std({ color: '#cbc4b8', roughness: 0.8 });
   mats.mueble = std({ color: '#d8d3ca', roughness: 0.5 });
-  mats.suelo = std({ color: '#b9ad9c', roughness: 0.45 });
+  /* Porcelánico de interior 60 × 60 (las dos plantas): el despiece y las juntas del de fuera, más cálido y
+     satinado; se ve de cerca en los cortes de las fichas. planos: recortes (la planta primera va con la
+     estructura, que es lo que quitan los rayos X). */
+  const sueloInterior = (planos) => {
+    const m = std({ color: '#d2c4b0', roughness: 0.35, clippingPlanes: planos });
+    m.onBeforeCompile = (sh) => {
+      Object.assign(sh.uniforms, { uTCol: T.travertino.col });
+      conMundo(sh);
+      sh.fragmentShader = 'uniform sampler2D uTCol;\n' + RUIDO_OK + GLSL_MARCO + sh.fragmentShader;
+      DESPUES(sh, '#include <map_fragment>', `
+  vec3 aqfN = normalize(vAqfN);
+  vec2 aqfQ = (vAqfP.xz - vec2(-9.0, -7.0)) / 0.6;
+  vec2 aqfCel = floor(aqfQ), aqfF = aqfQ - aqfCel;
+  vec2 aqfAz = azar2(aqfCel + 57.0);
+  float aqfL = lumi(texture(uTCol, (aqfF * 0.6 + aqfAz * 4.0) / 1.2).rgb);
+  vec3 aqfTono = mix(vec3(1.0), vec3(aqfL / 0.62), 0.3) * (0.96 + 0.08 * aqfAz.x);   // veta suave y cada pieza, su tono
+  vec2 aqfW = fwidth(aqfQ) * 0.6;
+  vec2 aqfJ2 = 1.0 - smoothstep(vec2(0.002) - aqfW * 0.5, vec2(0.002) + aqfW * 0.5, min(aqfF, 1.0 - aqfF) * 0.6);
+  float aqfJ = aqfN.y > 0.5 ? max(aqfJ2.x, aqfJ2.y) : 0.0;
+  diffuseColor.rgb *= mix(aqfTono, vec3(0.62), aqfJ);`);
+      DESPUES(sh, '#include <roughnessmap_fragment>', '  roughnessFactor = mix(0.28 + 0.1 * aqfAz.y, 0.85, aqfJ);');
+    };
+    return m;
+  };
+  mats.suelo = sueloInterior([clip]);
+  mats.sueloInterior = sueloInterior;
+  /* Alicatado del baño: azulejo blanco brillante de 60 × 30 colocado a junta corrida desde el suelo (y0), con
+     juntas de 2 mm y cada pieza con su tono; en las caras verticales (los cantos van lisos) */
+  mats.crearAlicatado = (planos, y0) => {
+    const m = std({ color: '#f3f2ee', roughness: 0.12, clippingPlanes: planos });
+    m.onBeforeCompile = (sh) => {
+      conMundo(sh);
+      sh.fragmentShader = RUIDO_OK + GLSL_MARCO + sh.fragmentShader;
+      DESPUES(sh, '#include <map_fragment>', `
+  vec3 aqfN = normalize(vAqfN);
+  vec2 aqfQ = vec2(abs(aqfN.x) > 0.5 ? vAqfP.z : vAqfP.x, vAqfP.y - ${y0.toFixed(3)}) / vec2(0.6, 0.3);
+  vec2 aqfCel = floor(aqfQ), aqfF = aqfQ - aqfCel;
+  vec2 aqfAz = azar2(aqfCel + 91.0);
+  vec2 aqfW = fwidth(aqfQ) * vec2(0.6, 0.3);
+  vec2 aqfJ2 = 1.0 - smoothstep(vec2(0.001) - aqfW * 0.5, vec2(0.001) + aqfW * 0.5, min(aqfF, 1.0 - aqfF) * vec2(0.6, 0.3));
+  float aqfJ = abs(aqfN.y) < 0.5 ? max(aqfJ2.x, aqfJ2.y) : 0.0;
+  diffuseColor.rgb *= mix(vec3(0.975 + 0.04 * aqfAz.x), vec3(0.74), aqfJ);`);
+      DESPUES(sh, '#include <roughnessmap_fragment>', '  roughnessFactor = mix(0.08 + 0.08 * aqfAz.y, 0.8, aqfJ);');
+    };
+    return m;
+  };
   mats.clima = std({ color: '#dcddd9', roughness: 0.42, metalness: 0.1 });
 
   // Colocación ventana a ventana: aparece el vidrio y lo cruza un destello en diagonal (HDR: lo recoge el bloom)

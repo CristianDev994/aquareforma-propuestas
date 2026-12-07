@@ -73,10 +73,10 @@
   if ('requestIdleCallback' in window) requestIdleCallback(arrancar, { timeout: 900 }); else setTimeout(arrancar, 120);
 
   async function iniciar() {
-    const [THREE, N, BGU, MAT, AGUA, OBRA] = await Promise.all([
+    const [THREE, N, BGU, MAT, AGUA, OBRA, FICH] = await Promise.all([
       import('three'), import('aqf3d'), import('three/addons/utils/BufferGeometryUtils.js'),
       import(new URL('maqueta-materiales.js', BASE).href), import(new URL('maqueta-agua.js', BASE).href),
-      import(new URL('maqueta-obra.js', BASE).href)
+      import(new URL('maqueta-obra.js', BASE).href), import(new URL('maqueta-fichas.js', BASE).href)
     ]);
     const cal = N.detectarCalidad();
     if (cal.nivel === 0) { respaldo('nivel 0'); return; }
@@ -225,6 +225,37 @@
     // Dormitorio de la planta primera (cama y cabecero)
     mueble('interior', '#dcd6cc', 1.6, 0.45, 2.0, -7.0, L1, -5.75);
     mueble('interior', '#8a735c', 1.8, 1.1, 0.08, -7.0, L1, -6.71);
+    /* Estancias que enseñan los cortes de las fichas (cocina abajo; baño y tabiques de pladur arriba). Los
+       muebles entran también en el trazado de los vidrios (MUEBLES). */
+    mueble('lacado', '#e9e7e2', 4.75, 0.86, 0.6, 0.375, 0.12, -6.45);      // cocina: muebles bajos
+    mueble('encimera', '#2b3034', 4.75, 0.04, 0.64, 0.375, 0.98, -6.43);   //   encimera
+    mueble('lacado', '#e9e7e2', 1.8, 0.7, 0.35, -1.05, 1.45, -6.575);      //   muebles altos
+    mueble('plato', '#5d6163', 0.8, 0.012, 0.42, 1.0, 1.02, -6.45);          //   fregadero (bajo la ventana)
+    box('vitro', 0.62, 0.008, 0.52, -1.05, 1.02, -6.43, { edges: false, proxy: false });   //   placa de cocina
+    box('suelo1', 6.5, 0.012, 5.3, -5.5, L1, -4.1, { edges: false, proxy: false });  // suelo de la planta primera
+    // Baño (x −3,95…−2,25, z −6,75…−3,9): tabiques de pladur con su estructura metálica (montantes cada 60 cm)
+    const tabique = (k, sx, sy, sz, x, y, z) => { box(k, sx, sy, sz, x, y, z, { edges: false, proxy: false }); MUEBLES.push({ min: CAJAS[CAJAS.length - 1].min, max: CAJAS[CAJAS.length - 1].max, color: '#e4e0d8' }); };
+    tabique('pladur', 0.0125, H2, 2.85, -3.90875, L1, -5.325);               // placa del lado del baño…
+    box('alicatado', 0.0025, H2, 2.85, -3.90125, L1, -5.325, { edges: false, proxy: false });   // …alicatada
+    tabique('pladur', 0.015, H2, 1.65, -3.9925, L1, -4.725);                 // placa del dormitorio (la otra se aparta)
+    for (const z of [-6.725, -6.15, -5.55, -4.95, -4.35, -3.975]) box('montante', 0.07, H2, 0.05, -3.95, L1, z, { edges: false, proxy: false });
+    box('montante', 0.07, 0.04, 2.85, -3.95, L1, -5.325, { edges: false, proxy: false }); box('montante', 0.07, 0.04, 2.85, -3.95, L2 - 0.04, -5.325, { edges: false, proxy: false });
+    tabique('pladur', 1.0, H2, 0.015, -3.45, L1, -3.8575); tabique('pladur', 1.0, H2, 0.0125, -3.45, L1, -3.94125);
+    box('alicatado', 1.0, H2, 0.0025, -3.45, L1, -3.94875, { edges: false, proxy: false });
+    // Alicatado de los muros del baño (5 mm sobre su cara de dentro; en el muro este, alrededor de la ventana)
+    const alic = (sx, sy, sz, x, y, z) => box('alicatado', sx, sy, sz, x, y, z, { edges: false, proxy: false });
+    alic(1.65, H2, 0.005, -3.075, L1, -6.7475);
+    alic(0.005, H2, 0.745, -2.2525, L1, -6.3725); alic(0.005, H2, 0.6, -2.2525, L1, -4.2);
+    alic(0.005, 0.9, 1.5, -2.2525, L1, -5.25); alic(0.005, H2 - 2.4, 1.5, -2.2525, L1 + 2.4, -5.25);
+    tabique('pladur', 0.7, H2 - 2.1, 0.1, -2.6, L1 + 2.1, -3.9);                // dintel de la puerta
+    for (const x of [-3.9, -3.45, -2.98]) box('montante', 0.05, H2, 0.07, x, L1, -3.9, { edges: false, proxy: false });
+    const PLACA = { min: [-4.0, L1, -6.75], max: [-3.985, L2, -5.55] };      // la placa que se aparta en la ficha de pladur
+    mueble('plato', '#5d6163', 1.55, 0.008, 0.9, -3.1, L1 + 0.012, -6.27);  // plato de ducha a ras de suelo
+    box('cristal', 0.9, 2.0, 0.01, -3.45, L1, -5.82, { edges: false, proxy: false, orden: 0.95 });   // mampara
+    mueble('lacado', '#8a735c', 0.48, 0.45, 0.8, -2.51, L1 + 0.4, -5.0);     // mueble de lavabo
+    mueble('sanitario', '#f2f1ee', 0.5, 0.05, 0.82, -2.5, L1 + 0.85, -5.0); //   lavabo
+    mueble('sanitario', '#f2f1ee', 0.38, 0.42, 0.56, -3.56, L1, -4.23);     // inodoro
+    mueble('sanitario', '#f2f1ee', 0.38, 0.32, 0.17, -3.56, L1 + 0.42, -4.035);
     // Barandillas de vidrio
     barandilla(-2, 0.5, 3, 0.5, L1); barandilla(3, -5.5, 3, 0.5, L1);
     barandilla(-9, 3.0, -2.5, 3.0, L1); barandilla(-9, 0.5, -9, 3.0, L1); barandilla(-2.5, 0.5, -2.5, 3.0, L1);
@@ -286,6 +317,12 @@
       solado: { x0: CX0, z0: CZ0 }
     });
     M.encimera = M.perfil;
+    const stdC = (o) => new THREE.MeshStandardMaterial(Object.assign({ roughness: 0.85, metalness: 0, clippingPlanes: [clipMuro, clip], clipShadows: true }, o));
+    Object.assign(M, { lacado: stdC({ color: '#ecebe7', roughness: 0.35 }), sanitario: stdC({ color: '#f4f3f0', roughness: 0.18, clippingPlanes: [clip] }),
+      plato: stdC({ color: '#5d6163', roughness: 0.55, clippingPlanes: [clip] }), pladur: stdC({ color: '#efeeea', roughness: 0.9 }),
+      montante: stdC({ color: '#cfd3d6', roughness: 0.4, metalness: 0.6 }), suelo1: M.sueloInterior([clipEstr, clip]),
+      alicatado: M.crearAlicatado([clipMuro, clip], L1), vitro: stdC({ color: '#0e1012', roughness: 0.06 }) });
+    for (const k of ['ventana', 'perfil', 'cristal', 'interior']) M[k].clippingPlanes = [clipMuro, clip];
 
     // Biseles de 1-1,5 cm solo en las aristas exteriores (ver maqueta-materiales.js)
     const RADIO = { muro: 0.015, estr: 0.015, coronacion: 0.012, base: 0.008, madera: 0.012, interior: 0.01, clima: 0.012 };
@@ -316,7 +353,7 @@
        sigue otra pieza al otro lado (aLadoA, aLadoB): ahí el contorno no se dibuja y la sección de un muro
        hecho de varias piezas sale de una pieza. */
     const corte = (() => {
-      const GRUPO = { muro: 0, estr: 1, gresite: 2 };
+      const GRUPO = { muro: 0, estr: 1, gresite: 2, pladur: 0, montante: 0, alicatado: 0 };
       const cortables = CAJAS.filter((c) => c.k in GRUPO);
       const cubre = (p, yo0, yo1, propia) => {   // [y0, y1] de la pieza del mismo grupo que hay en p (en planta) con más solape
         let mejor = null, sol = 0;
@@ -781,6 +818,12 @@
         boca: [PX1 + 0.12, 0.1, PZ1 - 0.6], vel: [-1.6, 0.9, -0.35] }
     });
     scene.add(obra.grupo);
+    // Las fichas (js/maqueta-fichas.js): despieces, instalaciones y rótulos
+    const FI = FICH.crearFichas({ M, clip, clipMuro, L1, L2, PT, movil });
+    scene.add(FI.grupo);
+    const placa = new THREE.Mesh(MAT.conAtributosCaja(new THREE.BoxGeometry(PLACA.max[0] - PLACA.min[0], PLACA.max[1] - PLACA.min[1], PLACA.max[2] - PLACA.min[2])
+      .translate((PLACA.min[0] + PLACA.max[0]) / 2, (PLACA.min[1] + PLACA.max[1]) / 2, (PLACA.min[2] + PLACA.max[2]) / 2).toNonIndexed(), PLACA, 0), M.pladur);
+    placa.castShadow = true; placa.receiveShadow = true; placa.visible = false; casa.add(placa);
     const cordelMat = matSimple('#f7f0cf', 1);
     const cordeles = crearLineas(new Float32Array(obra.cordeles.flat()), cordelMat); cordeles.renderOrder = 5; capa.add(cordeles);
 
@@ -788,6 +831,10 @@
     const lblWrap = document.getElementById('cotas');
     for (const L of LABELS) { const el = document.createElement('span'); el.className = 'lbl ' + L.cls; el.textContent = L.texto; lblWrap.appendChild(el); L.el = el; }
     const nivLbl = document.createElement('span'); nivLbl.className = 'lbl lbl--obra'; lblWrap.appendChild(nivLbl);
+    for (const e of FI.etiquetas) {
+      const el = document.createElement('span'); el.className = 'lbl lbl--nota lbl--ficha' + (e.capa !== undefined ? ' lbl--capa' : '');
+      el.textContent = e.texto; lblWrap.appendChild(el); e.el = el;
+    }
 
     /* ───────── Árboles (olivos y cipreses), aparecen al final (la etapa 2 los rehace) ───────── */
     const treeGroups = [];
@@ -1005,6 +1052,7 @@
       fondoMat.uniforms.uDpr.value = b.x / W;
       const d = b.x / W;
       matLineas.uniforms.uAncho.value = 1.5 * d; annMat.uniforms.uAncho.value = 1.15 * d; nivMat.uniforms.uAncho.value = 1.8 * d; cordelMat.uniforms.uAncho.value = 0.9 * d;
+      FI.tamPunta(b.y);
       dLin = d;
     }
     function fijarDpr(d) {
@@ -1099,8 +1147,8 @@
       cerramientos: [54, 21, 9.6, -2.8, 2.5, -2.0, 28],
       revoco: [26, 17, 9.8, -3.0, 2.8, -1.8, 28],
       carpinteria: [10, 11, 8.6, -3.0, 2.3, -0.8, 28],
-      exteriores: [42, 44, 13.0, -0.6, 0, 1.8, 28],
-      llenado: [66, 19, 6.2, -1.2, -0.2, 5.8, 30],
+      exteriores: [36, 40, 11.6, 0.2, 0, 2.2, 28],
+      llenado: [12, 24, 6.4, -0.9, -0.1, 5.4, 30],
       terminado: [25, 22, 11.6, -1.7, 2.0, 1.5, 28]
     };
     const camKeys = [[], [], [], [], [], [], [], []];
@@ -1115,9 +1163,17 @@
 
     /* ───────── Estado y actualización por fotograma ───────── */
     const reloj = new N.Reloj();
-    let uTh = 0, uPh = 0, uThT = 0, fichaId = AQF.ficha || null, focusK = fichaId ? 1 : 0, drag = null;
-    const focusPos = new V3(); const tgt = new V3(); const tmp = new V3(); const tmpCol = new THREE.Color();
-    if (fichaId && HOT[fichaId]) focusPos.set(...HOT[fichaId]);
+    let uTh = 0, uPh = 0, uThT = 0, fichaId = AQF.ficha || null, drag = null;
+    const tgt = new V3(); const tmp = new V3(); const tmpCol = new THREE.Color();
+    /* Fichas (js/maqueta-fichas.js): cada una tiene su avance kF (0..1; entra en 1,7 s y sale en 0,7 s) que
+       mueve su corte, sus rayos X o su despiece, y su plano de cámara (SHOTS). Entre planos, la cámara viaja
+       por coordenadas esféricas (giro por el camino corto, distancia en escala logarítmica) y a mitad de
+       camino se eleva y se separa: nunca pasa por dentro de la casa. */
+    const SHOTS = FICH.SHOTS, kF = {};
+    for (const id in SHOTS) kF[id] = 0;
+    const camAct = [0, 30, 60, 0, 0, 0, 28];   // la última cámara: giro, elevación, distancia, objetivo y fov
+    let camDe = null, camK = 1, fichaCam = fichaId, kFmov = false;
+    const CASA_CAJA = [-9.6, 4.6, -7.6, 3.6, PT + 1.2];   // x0, x1, z0, z1, alto (casa, porche y escalera): la cámara no entra ahí
     let vx = 0.66, vy = 0.55; // centro del modelo en pantalla (fracción)
     let tCur = AQF.stage.t || 0, primera = true, frameN = 0, tSombra = NaN, extSombra = NaN, rayosPend = true, sinIntro = false;
     const fmtNivel = (h) => (h >= 0 ? '+' : '−') + Math.abs(h).toFixed(2).replace('.', ',');
@@ -1146,7 +1202,7 @@
       const dt = reloj.dt;
       const rm = RM();
       const salta = rm || N.congelado || primera;   // sin suavizados: se salta al objetivo
-      const target = AQF.stage.t || 0;
+      const target = fichaId && SHOTS[fichaId] ? 1 : AQF.stage.t || 0;   // con una ficha abierta, la casa terminada
       // Si se llega a media obra (recarga a mitad de página o ?etapa), no hay intro del plano
       if (primera && target > F.replanteo.t) sinIntro = true;
       tCur = salta ? target : tCur + (target - tCur) * Math.min(1, dt * 7);
@@ -1174,7 +1230,20 @@
       const nMuroC = v.muro > 0 ? lerp(0, PT + 0.32, v.muro) : -9;
       const hil = Math.max(0, nMuroC) / HILADA, hCompletas = Math.floor(hil) * HILADA;
       const nMuro = v.muro >= 1 ? 99 : v.muro > 0 ? hCompletas + HILADA : -9;
-      clipPisc.constant = nPisc; clipEstr.constant = nEstr; clipMuro.constant = nMuro;
+      // Fichas: avance de cada una; el corte baja desde la cubierta y los rayos X «desconstruyen» la casa
+      const objF = fichaId && SHOTS[fichaId] ? fichaId : null;
+      kFmov = false;
+      for (const id in kF) {
+        const o = id === objF ? 1 : 0, a = kF[id];
+        kF[id] = salta ? o : o > a ? Math.min(1, a + dt / 1.7) : Math.max(0, a - dt / 0.7);
+        if (kF[id] !== o) kFmov = true;
+      }
+      let corteY = 99;
+      for (const id in kF) if (kF[id] > 0 && SHOTS[id].corte) corteY = Math.min(corteY, lerp(PT + 0.7, SHOTS[id].corte, easeIO(kF[id])));
+      const kRX = kF.instalaciones;
+      const nivRX = kRX > 0 ? lerp(PT + 0.7, 0.22, easeIO(clamp(kRX / 0.6, 0, 1))) : 99;   // queda la planta (sobre el solado)
+      clip.constant = corteY;
+      clipPisc.constant = nPisc; clipEstr.constant = Math.min(nEstr, nivRX); clipMuro.constant = Math.min(nMuro, nivRX);
       M.U.uMuro.value.set(v.muro >= 1 ? 99 : hCompletas, HILADA, v.muro >= 1 ? 1 : hil - Math.floor(hil), 0);
       // Encofrados por delante del hormigón; andamios: suben con los muros y se desmontan de arriba abajo
       clipEnc.constant = nEstr > 50 ? 99 : nEstr + 0.9;
@@ -1185,13 +1254,14 @@
       M.U.uCarp.value = v.carp; M.U.uCoron.value = v.coron; M.U.uSolado.value = v.solado; M.U.uCesped.value = v.cesped;
       vis(mallas.gresite, v.gunita > 0); vis(mallas.estr, v.estr > 0); vis(mallas.muro, v.muro > 0);
       for (const k of ['ventana', 'perfil', 'cristal']) vis(mallas[k], v.carp > 0);
-      vis(mallas.interior, t >= F.carpinteria.t); vis(mallas.encimera, t >= F.carpinteria.t);
-      vis(mallas.suelo, t >= F.revoco.t); vis(mallas.clima, t >= F.carpinteria.t);
+      for (const k of ['interior', 'encimera', 'lacado', 'sanitario', 'plato', 'pladur', 'montante', 'alicatado', 'vitro']) vis(mallas[k], t >= F.carpinteria.t);
+      vis(mallas.suelo, t >= F.revoco.t); vis(mallas.suelo1, t >= F.revoco.t); vis(mallas.clima, t >= F.carpinteria.t);
+      vis(placa, t >= F.carpinteria.t);
       vis(mallas.base, v.base > 0.5); vis(mallas.cesped, v.base > 0.5); vis(mallas.coronacion, v.coron > 0);
       vis(solado, v.solado > 0); vis(mallas.madera, v.tumbonas > 0.5);
 
       // Tapas de sección: donde el nivel de su grupo (o el corte de la ficha) atraviesa una pieza
-      const cMuro = Math.min(nMuro, clip.constant), cEstr = Math.min(nEstr, clip.constant), cPisc = Math.min(nPisc, clip.constant);
+      const cMuro = Math.min(nMuro, corteY, nivRX), cEstr = Math.min(nEstr, corteY, nivRX), cPisc = Math.min(nPisc, corteY);
       M.corte.uniforms.uCortes.value.set(cMuro, cEstr, cPisc);
       corte.visible = casa.scale.y > 0.999 && ((cMuro > -1 && cMuro < 50) || (cEstr > -1 && cEstr < 50) || (cPisc > -3 && cPisc < 50));
 
@@ -1222,10 +1292,12 @@
       /* Líneas del plano: lo que falta por construir de cada grupo (por encima de su nivel) es plano y brilla;
          lo construido, trazo fino de maqueta que se apaga al final. Las cotas se van con el replanteo. */
       const nOtros = lerp(-0.6, 8, sm(F.exteriores.t, en('exteriores', 0.8), t));
-      uLin.uNiv.value.set(nMuro > 50 ? 99 : nMuroC, nEstr, nPisc, nOtros);
+      // (con los rayos X, lo que se quita sigue dibujado como plano; con el corte de una estancia, no: estorba)
+      const kRXl = sm(0.05, 0.5, kRX);
+      uLin.uNiv.value.set(Math.min(nMuro > 50 ? 99 : nMuroC, nivRX), Math.min(nEstr, nivRX), nPisc, nOtros);
       uLin.uUnder.value = 1 - sm(F.exteriores.t, F.llenado.t, t);
-      uLin.uPlanA.value = lerp(0.92, 0.72, sm(F.replanteo.t, F.excavacion.t, t));
-      uLin.uPlanAOc.value = 0.26 * (1 - sm(F.replanteo.t, en('excavacion', 0.5), t));
+      uLin.uPlanA.value = lerp(0.92, 0.72, sm(F.replanteo.t, F.excavacion.t, t)) * (1 - 0.25 * kRXl);
+      uLin.uPlanAOc.value = Math.max(0.26 * (1 - sm(F.replanteo.t, en('excavacion', 0.5), t)), 0.3 * kRXl);
       uLin.uBuiltA.value = lerp(0.32, 0.12, sm(F.revoco.t, F.exteriores.t, t)) * (1 - 0.7 * sky);
       const annA = 1 - sm(en('replanteo', 0.3), en('excavacion', 0.2), t);
       annMat.uniforms.uAlpha.value = 0.75 * annA * iGrid;
@@ -1263,7 +1335,6 @@
       }
       const kk = salta ? 1 : Math.min(1, dt * 4);
       vx += (cx - vx) * kk; vy += (cy - vy) * kk;
-      focusK += ((fichaId ? 1 : 0) - focusK) * (salta ? 1 : Math.min(1, dt * 3));
       uTh += (uThT - uTh) * (salta ? 1 : Math.min(1, dt * 6));
       const cam = camInterp.map((f) => f(t));
       const retrato = W / H < 0.9;
@@ -1272,19 +1343,49 @@
       const ph = clamp(lerp(88.5, cam[1], kTilt) + uPh * kTilt, 6, 89);
       camera.fov = lerp(9, cam[6], kTilt);
       tgt.set(lerp(0.9, cam[3], kTilt), lerp(0, cam[4], kTilt), lerp(0.8, cam[5], kTilt));
-      if (focusK > 0.001) tgt.lerp(focusPos, 0.55 * focusK);
       const tanV = Math.tan(deg(camera.fov / 2)), tanH = tanV * camera.aspect;
       // semiejes del dibujo cenital con sus cotas (girado 90° en vertical) y radio del plano de la fase
       const ex = retrato ? 10.3 : 14.4, ez = retrato ? 14.4 : 10.3;
       const d0 = Math.max(ez / (tanV * fy), ex / (tanH * fx)), d1 = Math.max(cam[2] / (tanV * fy), cam[2] / (tanH * fx));
-      const dist = lerp(d0, d1, kTilt) * (1 - 0.32 * focusK);
-      const thR = deg(th), phR = deg(ph);
-      camera.position.set(Math.sin(thR) * Math.cos(phR), Math.sin(phR), Math.cos(thR) * Math.cos(phR)).multiplyScalar(dist).add(tgt);
+      let D = [th, ph, lerp(d0, d1, kTilt), tgt.x, tgt.y, tgt.z, camera.fov];
+      const sh = fichaId && SHOTS[fichaId];
+      if (sh) {
+        // La piscina mira al sol: la elevación del sol y el giro opuesto (el destello cae en el agua)
+        const sth = sh.sol ? THREE.MathUtils.radToDeg(Math.atan2(-dirSol.x, -dirSol.z)) + (sh.dth || 0) : sh.th;
+        const sph = sh.sol ? clamp(THREE.MathUtils.radToDeg(Math.asin(dirSol.y)) + (sh.dph || 0), 10, 45) : sh.ph;
+        const tv = Math.tan(deg(sh.fov / 2)), ds = Math.max(sh.R / (tv * fy), sh.R / (tv * camera.aspect * fx));
+        D = [sth, sph, ds, sh.tgt[0], sh.tgt[1], sh.tgt[2], sh.fov];   // el plano exacto (con el diálogo abierto no se arrastra)
+      }
+      if (fichaId !== fichaCam) { fichaCam = fichaId; if (!salta) { camDe = camAct.slice(); camK = 0; } }
+      if (camDe) {
+        camK = Math.min(1, camK + dt / 1.6);
+        const e = easeIO(camK), arco = Math.sin(Math.PI * camK);
+        const dTh = ((D[0] - camDe[0]) % 360 + 540) % 360 - 180;
+        const salto = Math.min(1, Math.abs(dTh) / 60 + Math.abs(D[1] - camDe[1]) / 40 + Math.abs(Math.log(D[2] / camDe[2])));
+        D = [camDe[0] + dTh * e, Math.min(88, lerp(camDe[1], D[1], e) + 14 * arco * salto), Math.exp(lerp(Math.log(camDe[2]), Math.log(D[2]), e)) * (1 + 0.22 * arco * salto),
+          lerp(camDe[3], D[3], e), lerp(camDe[4], D[4], e), lerp(camDe[5], D[5], e), lerp(camDe[6], D[6], e)];
+        if (camK >= 1) camDe = null;
+      }
+      for (let i = 0; i < 7; i++) camAct[i] = D[i];
+      camera.fov = D[6]; tgt.set(D[3], D[4], D[5]);
+      const dist = D[2];
+      let phC = D[1];
+      for (let i = 0; i < 12; i++) {   // si la cámara cayera dentro de la casa, sube
+        const thR = deg(D[0]), phR = deg(phC);
+        camera.position.set(Math.sin(thR) * Math.cos(phR), Math.sin(phR), Math.cos(thR) * Math.cos(phR)).multiplyScalar(dist).add(tgt);
+        const q = camera.position;
+        if (!(q.x > CASA_CAJA[0] && q.x < CASA_CAJA[1] && q.z > CASA_CAJA[2] && q.z < CASA_CAJA[3] && q.y < CASA_CAJA[4]) || phC >= 85) break;
+        phC = Math.min(85, phC + 4);
+      }
       camera.lookAt(tgt);
       camera.setViewOffset(W, H, -(vx - 0.5) * W, -(vy - 0.5) * H, W, H);
       if (VISTA) { camera.position.set(VISTA[0], VISTA[1], VISTA[2]); camera.lookAt(VISTA[3], VISTA[4], VISTA[5]); camera.setViewOffset(W, H, 0, 0, W, H); }
       camera.updateMatrixWorld();
-      scene.fog.near = dist + 5; scene.fog.far = dist + 100;   // la parcela queda limpia; lo lejano, en calima
+      // La parcela queda limpia; lo lejano, en calima. En las fichas la calima se acerca (fondo suave, como una
+      // foto con poco fondo de campo): lo que hay fuera de la parcela no compite con el detalle
+      let kFi = 0; for (const id in kF) kFi = Math.max(kFi, kF[id]);
+      kFi = easeIO(kFi);
+      scene.fog.near = dist + lerp(5, 2, kFi); scene.fog.far = dist + lerp(100, 28, kFi);
       colorNiebla(sky);
 
       // La obra (js/maqueta-obra.js), con la luz de la escena para sus partículas
@@ -1294,7 +1395,9 @@
       lamina.u.uChorro.value.set(ro.caida.x, ro.caida.z, 0.55, 1.5 * v.chorro);
       if (t !== tSombra || iExt !== extSombra || ro.cambio) { tSombra = t; extSombra = iExt; sombrasSucias = true; }
 
-      const moviendo = Math.abs(target - tCur) > 0.0004 || kTilt < 1 || plot < 1 || iExt < 1 || Math.abs(uThT - uTh) > 0.01 || Math.abs((fichaId ? 1 : 0) - focusK) > 0.002
+      // Fichas: despieces, tuberías y placa; sus rótulos
+      if (FI.actualizar(kF, { placa }) || kFmov) sombrasSucias = true;
+      const moviendo = Math.abs(target - tCur) > 0.0004 || kTilt < 1 || plot < 1 || iExt < 1 || Math.abs(uThT - uTh) > 0.01 || kFmov || !!camDe
         || Math.abs(cx - vx) > 0.001 || Math.abs(cy - vy) > 0.001 || !!drag;
       primera = false;
       const animado = !rm && !N.congelado && (water.visible || v.gunitaChorro > 0.01 || t < F.replanteo.t);
@@ -1322,6 +1425,13 @@
         nivLbl.style.opacity = band.toFixed(3);
         nivLbl.style.transform = `translate(${((tmp.x * 0.5 + 0.5) * W + 10).toFixed(1)}px, ${((-tmp.y * 0.5 + 0.5) * H).toFixed(1)}px) translate(0, -50%)`;
       } else nivLbl.style.opacity = '0';
+      for (const e of FI.etiquetas) {
+        const a = FI.alfaEtiqueta(e, kF);
+        if (a <= 0.01) { if (e.vis) { e.el.style.opacity = '0'; e.vis = false; } continue; }
+        tmp.copy(e.pos).project(camera);
+        e.el.style.opacity = a.toFixed(3); e.vis = true;
+        e.el.style.transform = `translate(${((tmp.x * 0.5 + 0.5) * W).toFixed(1)}px, ${((-tmp.y * 0.5 + 0.5) * H).toFixed(1)}px) ` + (e.capa !== undefined ? 'translate(8px, -50%)' : 'translate(-50%, -50%)');
+      }
 
       // Puntos interactivos (posición + oclusión)
       if (hotWrap.classList.contains('is-on')) {
@@ -1484,7 +1594,6 @@
     document.addEventListener('aqf:girar', (e) => { uThT = clamp(uThT + (e.detail || 1) * 25, -75, 75); pedir(); });
     document.addEventListener('aqf:ficha', (e) => {
       fichaId = e.detail && e.detail.id ? e.detail.id : null;
-      if (fichaId && HOT[fichaId]) focusPos.set(...HOT[fichaId]);
       pedir();
     });
     document.addEventListener('aqf:stage', pedir);

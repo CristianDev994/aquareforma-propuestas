@@ -211,6 +211,9 @@ html.menu-abierto [data-propuesta-nav] { display: none; }
 .lbl--nivel { color: var(--rotulador); background: rgba(10, 61, 92, .86); padding: 2px 4px; }
 .lbl--nota { color: var(--espuma); background: rgba(10, 61, 92, .86); padding: 2px 5px; }
 .lbl--obra { color: var(--abismo); background: var(--rotulador); font-weight: 600; opacity: 0; padding: 4px 6px; }
+/* Rótulos de las fichas en la maqueta (capas del despiece, aparatos): los de capa salen a la derecha de su punto */
+.lbl--ficha { opacity: 0; }
+.lbl--capa::before { content: ""; position: absolute; right: 100%; top: 50%; width: 8px; border-top: 1px solid currentColor; }
 
 /* Puntos interactivos */
 .hotspots { position: absolute; inset: 0; pointer-events: none; opacity: 0; transition: opacity .45s ease; z-index: 2; }
@@ -242,7 +245,8 @@ html.menu-abierto [data-propuesta-nav] { display: none; }
 .hotspot:focus-visible { outline: none; }
 .hotspot:focus-visible .hotspot__txt { outline: 3px solid var(--rotulador); outline-offset: 2px; }
 .hotspot.is-behind { opacity: .55; }
-.stage.is-ficha .hotspot:not(.is-activo) { opacity: .5; }
+/* Con una ficha abierta la maqueta hace su plano de cámara: los demás puntos se apartan */
+.stage.is-ficha .hotspot { opacity: 0; }
 .stage.is-ficha .hotspot:not(.is-activo) .hotspot__txt { display: none; }
 .hotspot.is-behind .hotspot__txt { display: none; }
 .hotspot:focus-visible .hotspot__dot { outline: 3px solid var(--rotulador); outline-offset: -5px; border-radius: 50%; }
