@@ -29,8 +29,13 @@ export function crearConfig(S) {
     var g = GRESITES[cfg.gresite] || GRESITES.turquesa;
     ['a', 'b', 'c', 'junta', 'agua', 'fondo'].forEach(function (k) { colGresObj[k] = C(g[k]); });
     var co = CORONACIONES[cfg.coronacion] || CORONACIONES['piedra-clara'];
-    mat.coronacion.color.set(co.color); mat.coronacion.map = co.madera ? texTarima : texLosas; mat.coronacion.needsUpdate = true;
-    mat.suelo.color.set(co.suelo); mat.suelo.map = co.madera ? texTarima : texLosas; mat.suelo.needsUpdate = true;
+    mat.coronacion.color.set(co.color); mat.suelo.color.set(co.suelo);
+    S.coronacionMadera = co.madera;
+    if (S.conTexturas) S.texturasCoronacion(co.madera);   // PBR (travertino y caliza, o tarima): sin recompilar
+    else {   // respaldo sin recursos (file://): las texturas de lienzo de la v1
+      mat.coronacion.map = co.madera ? texTarima : texLosas; mat.coronacion.needsUpdate = true;
+      mat.suelo.map = co.madera ? texTarima : texLosas; mat.suelo.needsUpdate = true;
+    }
     S.escalaSuelo = co.madera ? 1.1 : 2.4;
     S.sombraSucia = true;
   }

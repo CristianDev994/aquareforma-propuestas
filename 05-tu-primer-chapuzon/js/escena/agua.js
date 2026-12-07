@@ -10,18 +10,33 @@ export function crearAgua(S) {
   Object.assign(S, { actualizarGotas, lanzarFlotador, actualizarFlotador });
   /* Lámina de agua */
   var geoPlano = new THREE.PlaneGeometry(1, 1); geoPlano.rotateX(-Math.PI / 2);
+  /* Opaca (optica.js lo calcula todo) y la primera de los opacos: tapa el vaso de debajo, que así no se
+     pinta. Va en la capa 1 (fuera del reflejo plano). N8AO no la oscurece y, si la vuelve a pintar en sus
+     búferes de transparencias, sale por el camino corto. */
   var agua = new THREE.Mesh(geoPlano, matAgua);
-  agua.renderOrder = 2;
+  agua.renderOrder = -1;
+  agua.layers.set(1);
+  agua.userData.cannotReceiveAO = true;
+  agua.onBeforeRender = function (r) {
+    var rt = r.getRenderTarget(), n8 = S.post && S.post.n8ao;
+    matAgua.uniforms.uSoloAlfa.value = n8 && rt && (rt === n8.transparencyRenderTargetDWFalse || rt === n8.transparencyRenderTargetDWTrue) ? 1 : 0;
+    var luz = S.luz, sm = luz && luz.shadow && luz.shadow.map;
+    matAgua.uniforms.uSombra.value = sm ? sm.depthTexture : null;
+    matAgua.uniforms.uSombraP.value.set(luz.shadow.mapSize.x, luz.shadow.bias, luz.shadow.radius, sm && sm.depthTexture ? 1 : 0);
+  };
+  matAgua.uniforms.uSombraMat.value = S.luz.shadow.matrix;
   scene.add(agua);
 
   /* Desbordante: lámina que cae + canal */
   var matDesborde = crearMatCaida();
   var desborde = new THREE.Mesh(new THREE.PlaneGeometry(1, 1), matDesborde);
   desborde.renderOrder = 3;
+  desborde.layers.set(1);
   scene.add(desborde);
   var canal = new THREE.Mesh(new THREE.BoxGeometry(1, 1, 1), mat.revoco);
   canal.receiveShadow = true; scene.add(canal);
   var aguaCanal = new THREE.Mesh(geoPlano, mat.aguaCanal);
+  aguaCanal.layers.set(1);
   scene.add(aguaCanal);
 
   /* Cascada: muro, caño y lámina curva */
@@ -68,7 +83,7 @@ export function crearAgua(S) {
     ].join('\n')
   });
   var halo = new THREE.Mesh(geoPlano, matHalo);
-  halo.renderOrder = 5; halo.frustumCulled = false; halo.visible = false;
+  halo.renderOrder = 5; halo.frustumCulled = false; halo.visible = false; halo.layers.set(1);
   scene.add(halo);
 
   /* Salpicadura */
@@ -78,7 +93,7 @@ export function crearAgua(S) {
   for (var ig = 0; ig < N_GOTAS; ig++) posGotas[ig * 3 + 1] = -99;
   geoGotas.setAttribute('position', new THREE.BufferAttribute(posGotas, 3).setUsage(THREE.DynamicDrawUsage));
   var gotas = new THREE.Points(geoGotas, new THREE.PointsMaterial({ size: 0.075, map: texPunto, color: C('#EFFFFF'), transparent: true, depthWrite: false, opacity: 0.95 }));
-  gotas.frustumCulled = false; gotas.renderOrder = 4; scene.add(gotas);
+  gotas.frustumCulled = false; gotas.renderOrder = 4; gotas.layers.set(1); scene.add(gotas);
   var salpicando = false, ondaIdx = 0;
 
   /* ------------------------------------------------- salpicadura */
@@ -94,6 +109,8 @@ export function crearAgua(S) {
     salpicando = true;
     var o = matAgua.uniforms.uOndas.value[ondaIdx++ % 3];
     o.set(x, z, U.uTime.value, fuerza);
+    // en la simulación: el hoyo que deja el flotador al caer y el anillo de gotas que vuelve
+    if (S.olas) { S.olas.impulso(x, z, 0.3, -0.045 * fuerza); S.olas.impulso(x + 0.25, z - 0.1, 0.12, -0.012 * fuerza); }
   }
   function actualizarGotas(dt) {
     if (!salpicando) return;
@@ -116,7 +133,7 @@ export function crearAgua(S) {
   }
   function actualizarFlotador(dt, t, visible) {
     S.flotador.visible = visible;
-    if (!visible) return;
+    if (!visible) { matAgua.uniforms.uFlotP.value.w = 0; return; }
     var m = S.marco, nivel = m.nivelAgua;
     var bx = m.x0 + m.L * 0.62 + Math.sin(t * 0.07) * Math.max(m.L / 2 - 1.6, 0.3) * 0.5;
     var bz = m.cz - m.W * 0.08 + Math.sin(t * 0.053 + 1.3) * Math.max(m.W / 2 - 0.8, 0.2) * 0.45;
@@ -130,6 +147,7 @@ export function crearAgua(S) {
     S.flotador.position.set(bx, y, bz);
     S.flotador.rotation.set(Math.sin(t * 0.9) * 0.05, t * 0.12, Math.cos(t * 0.8) * 0.05);
     matAgua.uniforms.uFlot.value.set(bx, bz, caidaFlot.activa ? 0 : 1);
+    matAgua.uniforms.uFlotP.value.set(bx, y, bz, 1);
   }
   Object.assign(S, { agua, matDesborde, desborde, canal, aguaCanal, grupoCascada, matCascada, matHalo, halo, caidaFlot });
 }

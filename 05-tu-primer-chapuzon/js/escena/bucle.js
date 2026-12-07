@@ -75,7 +75,8 @@ export function crearBucle(S) {
   };
 
   /* ------------------------------------------------------- bucle */
-  let activo = true, raf = 0, tiempo = reloj.t, primerFrame = true, listoSenalado = false;
+  let activo = true, raf = 0, tiempo = reloj.t, primerFrame = true, listoSenalado = false, olasPreparadas = false;
+  const chapuzonHace = Math.max(0, parseFloat(new URLSearchParams(location.search).get('chapuzon')) || 0);
   function despertar() { if (!raf && activo) raf = requestAnimationFrame(bucle); }
 
   /* Alto de las tarjetas de fase y su hueco inferior (móvil): marcan cuándo cambia la fase */
@@ -176,8 +177,25 @@ export function crearBucle(S) {
 
     S.actualizarFlotador(reloj.dtFisica, tiempo, P >= 7.3 || S.caidaFlot.activa);
     S.actualizarGotas(reloj.dtFisica);
+    if (!S.texturasObra && (s.velo > 0.01 || s.obra)) { S.texturasObra = true; S.cargarObra(); }
 
     if (S.sombraSucia) { renderer.shadowMap.needsUpdate = true; S.sombraSucia = false; }
+    // agua: ondas (pasos fijos en tiempo real; congeladas, una vez y deterministas), cáusticas y reflejo,
+    // antes del pintado principal (el reflejo ya deja hecho el mapa de sombras si tocaba)
+    const ua = matAgua.uniforms;
+    if (S.agua.visible) {
+      if (S.olas) {
+        if (S.RM || reloj.congelado) { if (!olasPreparadas || (cambia && olasPreparadas)) { S.olas.preparar(tiempo, chapuzonHace); olasPreparadas = true; } }
+        else S.olas.actualizar(reloj.dtFisica, tiempo);
+        ua.uOlas.value = S.olas.textura(); ua.uHayOlas.value = 1;
+      }
+      const hayCaus = S.causticas ? S.causticas.render() : false;
+      ua.uHayCaus.value = hayCaus ? 1 : 0;
+      if (hayCaus) { ua.uCaus.value = S.causticas.textura; ua.uCausDom.value.copy(S.causticas.dominio); }
+      const hayRefl = S.reflejo ? S.reflejo.render() : false;
+      ua.uHayReflejo.value = hayRefl ? 1 : 0;
+      if (hayRefl) { ua.uReflejo.value = S.reflejo.textura; ua.uReflejoMat.value.copy(S.reflejo.matriz); }
+    }
     if (S.post) S.post.render(dt); else renderer.render(S.scene, camera);
     if (S.gobernador && !primerFrame) S.gobernador.registrar(reloj.dtMs, ahora);
 

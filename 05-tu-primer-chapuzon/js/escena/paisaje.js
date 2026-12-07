@@ -112,5 +112,5 @@ export function crearPaisaje(S) {
   /* La casa queda al fondo del jardín, de cara al mar: solo se ve al mirar desde el mar */
   casa.rotation.y = Math.PI / 2;
   casa.position.set(7.5, 0, -26.5);
-  Object.assign(S, { muroIzq, muroCen, muroDer, pretilIzq, pretilDer, matSierra });
+  Object.assign(S, { muroIzq, muroCen, muroDer, pretilIzq, pretilDer, matSierra, mar, laderaMar, pinos });
 }

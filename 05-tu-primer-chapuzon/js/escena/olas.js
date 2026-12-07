@@ -1,0 +1,144 @@
+/* ==========================================================================
+   Aquareforma · Propuesta 5 · escena 3D · olas.js
+   Ondas de la lámina: campo de alturas en la GPU (ping-pong de dos texturas) con la ecuación de onda,
+   integrada con Euler semiimplícito (v += c²·∇²h·dt; h += v·dt) y paredes que reflejan (borde con
+   gradiente nulo). Canales: R altura (m), G velocidad (m/s), B y A pendiente (dh/dx, dh/dz).
+   Resolución por nivel: 64 × 32 (nivel 1), 128 × 64 (2) y 256 × 128 (3), estirada sobre la lámina de la
+   piscina que haya (el patrón se estira con el configurador). Impulsos: el chapuzón del flotador, su
+   vaivén, el chorro de la cascada y, al cambiar el vaso de forma, un leve vaivén de toda la lámina.
+   Sin texturas de coma flotante en las que pintar (EXT_color_buffer_float/half_float) devuelve null y el
+   agua usa los anillos analíticos de siempre.
+   Con el reloj congelado (?t=) o movimiento reducido no avanza sola: se calcula una vez, de forma
+   determinista, el estado de los últimos segundos (?chapuzon=s añade el chapuzón de hace s segundos).
+   Código propio.
+   ========================================================================== */
+import * as THREE from 'three';
+import { aleatorio } from './base.js';
+
+const MAX_IMP = 12;
+const C_ONDA = 0.62;            // m/s: velocidad de las ondas (ondas de gravedad de unos 20-40 cm)
+const AMORT = 0.42;             // 1/s: se apagan en unos segundos
+
+export function crearOlas(S) {
+  const { renderer, nivel } = S;
+  const ext = renderer.extensions;
+  const flotante = ext.has('EXT_color_buffer_float') && ext.has('OES_texture_float_linear');
+  if (!flotante && !(ext.has('EXT_color_buffer_float') || ext.has('EXT_color_buffer_half_float'))) return null;
+  const NX = nivel >= 3 ? 256 : nivel >= 2 ? 128 : 64, NZ = NX / 2;
+  const opc = {
+    type: flotante ? THREE.FloatType : THREE.HalfFloatType, format: THREE.RGBAFormat, depthBuffer: false,
+    minFilter: THREE.LinearFilter, magFilter: THREE.LinearFilter, generateMipmaps: false,
+    wrapS: THREE.ClampToEdgeWrapping, wrapT: THREE.ClampToEdgeWrapping
+  };
+  let rtA = new THREE.WebGLRenderTarget(NX, NZ, opc), rtB = new THREE.WebGLRenderTarget(NX, NZ, opc);
+  rtA.texture.name = rtB.texture.name = 'olasAQF';
+
+  const imp = Array.from({ length: MAX_IMP }, () => new THREE.Vector4());
+  const u = {
+    uEstado: { value: null }, uTexel: { value: new THREE.Vector2(1 / NX, 1 / NZ) }, uTam: { value: new THREE.Vector2(8, 4) },
+    uDt: { value: 1 / 60 }, uC2: { value: C_ONDA * C_ONDA }, uAmort: { value: 1 }, uImp: { value: imp }, uNImp: { value: 0 },
+    uBorrar: { value: 0 }
+  };
+  const material = new THREE.ShaderMaterial({
+    name: 'olasAQF', uniforms: u, depthTest: false, depthWrite: false, blending: THREE.NoBlending,
+    vertexShader: 'varying vec2 vUv; void main(){ vUv = uv; gl_Position = vec4(position.xy, 0.0, 1.0); }',
+    fragmentShader: /* glsl */`
+      uniform sampler2D uEstado; uniform vec2 uTexel, uTam; uniform float uDt, uC2, uAmort, uBorrar;
+      uniform vec4 uImp[${MAX_IMP}]; uniform int uNImp;
+      varying vec2 vUv;
+      void main() {
+        vec4 e = texture(uEstado, vUv) * (1.0 - uBorrar);
+        float hl = texture(uEstado, vUv - vec2(uTexel.x, 0.0)).r, hr = texture(uEstado, vUv + vec2(uTexel.x, 0.0)).r;
+        float hd = texture(uEstado, vUv - vec2(0.0, uTexel.y)).r, hu = texture(uEstado, vUv + vec2(0.0, uTexel.y)).r;
+        hl *= 1.0 - uBorrar; hr *= 1.0 - uBorrar; hd *= 1.0 - uBorrar; hu *= 1.0 - uBorrar;
+        vec2 dc = uTam * uTexel;                       // tamaño de la celda (m)
+        float lap = (hl + hr - 2.0 * e.r) / (dc.x * dc.x) + (hd + hu - 2.0 * e.r) / (dc.y * dc.y);
+        float v = (e.g + uC2 * lap * uDt) * uAmort;
+        float h = e.r + v * uDt;
+        // impulsos: campana de altura (negativa = hoyo, el agua se aparta)
+        for (int i = 0; i < ${MAX_IMP}; i++) {
+          if (i >= uNImp) break;
+          vec4 im = uImp[i];
+          vec2 d = (vUv - im.xy) * uTam;
+          float r2 = dot(d, d) / (im.z * im.z);
+          if (r2 < 9.0) h += im.w * exp(-r2);
+        }
+        h -= h * 0.02 * uDt;                            // sin deriva del nivel medio
+        gl_FragColor = vec4(h, v, (hr - hl) / (2.0 * dc.x), (hu - hd) / (2.0 * dc.y));
+      }`
+  });
+  const quad = new THREE.Mesh(new THREE.PlaneGeometry(2, 2), material);
+  quad.frustumCulled = false;
+  const escena = new THREE.Scene(); escena.add(quad);
+  const cam = new THREE.Camera();
+  let pendientes = [], nImp = 0, acumulado = 0, pasos = 0;
+  const rnd = aleatorio(97);
+
+  function marco() { const m = S.marco; return m && m.L ? m : { x0: -4, x1: 4, z0: -1.4, z1: 2.6, cz: 0.6, L: 8, W: 4 }; }
+  /* Impulso en coordenadas del mundo: x, z (m), radio (m), altura (m; negativa = hoyo) */
+  function impulso(x, z, radio, altura) {
+    const m = marco();
+    pendientes.push([(x - m.x0) / (m.x1 - m.x0), (z - m.z0) / (m.z1 - m.z0), radio, altura]);
+  }
+  function paso(dt, borrar) {
+    const m = marco();
+    u.uTam.value.set(m.x1 - m.x0, m.z1 - m.z0);
+    u.uDt.value = dt;
+    u.uAmort.value = Math.exp(-AMORT * dt);
+    u.uBorrar.value = borrar ? 1 : 0;
+    nImp = Math.min(pendientes.length, MAX_IMP);
+    for (let i = 0; i < nImp; i++) imp[i].set(...pendientes[i]);
+    pendientes = pendientes.slice(nImp);
+    u.uNImp.value = nImp;
+    u.uEstado.value = rtA.texture;
+    renderer.setRenderTarget(rtB);
+    renderer.render(escena, cam);
+    const t = rtA; rtA = rtB; rtB = t;
+    pasos++;
+  }
+  /* Paso de integración estable para el vaso actual (CFL con margen) */
+  function dtFijo() {
+    const m = marco(), dx = (m.x1 - m.x0) / NX, dz = (m.z1 - m.z0) / NZ;
+    return Math.min(1 / 60, 0.8 / (C_ONDA * Math.sqrt(1 / (dx * dx) + 1 / (dz * dz))));
+  }
+  /* Fuentes que no dependen de eventos: vaivén del flotador y chorro de la cascada */
+  function fuentes(t, dt, R) {
+    const m = marco();
+    if (S.flotador && S.flotador.visible && !(S.caidaFlot && S.caidaFlot.activa)) {
+      const p = S.flotador.position;
+      impulso(p.x, p.z, 0.32, Math.sin(t * 2 * Math.PI * 1.1) * 0.00028 * dt * 60);
+    }
+    const vc = S.matCascada ? S.matCascada.uniforms.uOpac.value : 0;
+    if (vc > 0.05) {
+      // la lámina de la cascada cae a unos 0,6 m de la pared del fondo y mide 1,2 m de ancho
+      for (let k = 0; k < 2; k++) impulso(m.x1 - 0.59 + (R() - 0.5) * 0.12, m.cz + (R() - 0.5) * 1.15, 0.05 + R() * 0.04, -0.0035 * vc * (0.5 + R()));
+    }
+  }
+  /* Avance en tiempo real (pasos fijos; como mucho 4 por fotograma) */
+  function actualizar(dt, t) {
+    const h = dtFijo();
+    acumulado = Math.min(acumulado + dt, h * 4);
+    let n = 0;
+    while (acumulado >= h) { fuentes(t, h, rnd); paso(h, false); acumulado -= h; n++; }
+    return n > 0;
+  }
+  /* Estado determinista de los últimos segundos (reloj congelado, movimiento reducido) */
+  function preparar(t, chapuzonHace) {
+    const h = dtFijo(), R = aleatorio(53), n = Math.round(2.4 / h);
+    pendientes = [];
+    let primero = true;
+    for (let i = 0; i < n; i++) {
+      const ti = t - (n - i) * h;
+      if (chapuzonHace > 0 && Math.abs(ti - (t - chapuzonHace)) < h / 2 && S.flotador) {
+        const p = S.flotador.position; impulso(p.x, p.z, 0.3, -0.045);
+      }
+      fuentes(ti, h, R);
+      paso(h, primero); primero = false;
+    }
+    acumulado = 0;
+  }
+  function textura() { return rtA.texture; }
+  function liberar() { rtA.dispose(); rtB.dispose(); material.dispose(); quad.geometry.dispose(); }
+  S.olas = { impulso, actualizar, preparar, textura, liberar, NX, NZ, flotante, get pasos() { return pasos; } };
+  return S.olas;
+}

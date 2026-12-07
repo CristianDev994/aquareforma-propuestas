@@ -118,6 +118,11 @@ export function crearObra(S) {
     agua.position.set(0, nivelAgua, cz + 0.16 * inf);
     agua.scale.set(L, 1, W + 0.32 * inf);
     S.marco.nivelAgua = nivelAgua;
+    // forma del vaso para la óptica de la lámina (optica.js)
+    var ua = matAgua.uniforms;
+    ua.uPisc.value.set(x0, x1, z0, z1);
+    ua.uProf.value.set(L, D, playa, nivelAgua);
+    ua.uBordes.value.set(-0.02, topeLejos, inf, z1 + 0.32 * inf);
 
     // coronación: piezas que caen en su sitio
     var corona = fase >= 5 ? f(5) : 0;
@@ -147,7 +152,8 @@ export function crearObra(S) {
     grupoCascada.position.set(x1 + 0.32, 0, cz);
     grupoCascada.scale.set(1, Math.max(actual.casc, 0.001), 1);
     matCascada.uniforms.uOpac.value = vc;
-    matAgua.uniforms.uCaida.value.set(x1 - 0.85, cz, vc, 0.55);
+    // la lámina de la cascada llega al agua a 0,59 m de la pared y mide 1,2 m de ancho
+    matAgua.uniforms.uCaida.value.set(x1 - 0.59, cz, vc, 0.55);
 
     // playa
     var orilla = x0 + Math.min(2.4, L * 0.3) * playa * (0.14 / 0.42);
@@ -164,6 +170,9 @@ export function crearObra(S) {
       m.scale.set(ancho, Math.max(h, 0.01), huella);
       var bx = enHonda ? x1 - ancho / 2 - 0.0 : x0 + ancho / 2 + (playa > 0.5 ? 0 : 0);
       m.position.set(bx, -fondo + h / 2 - (1 - sube) * (h + 0.05), z0 + huella / 2);
+      var pmin = matAgua.uniforms.uPeldMin.value[k], pmax = matAgua.uniforms.uPeldMax.value[k];
+      if (m.visible) { pmin.set(bx - ancho / 2, m.position.y - h / 2, z0); pmax.set(bx + ancho / 2, m.position.y + h / 2, z0 + huella); }
+      else { pmin.set(0, -99, 0); pmax.set(0, -99, 0); }
     });
 
     // mobiliario y faroles (alrededor del pavimento)
@@ -193,7 +202,9 @@ export function crearObra(S) {
       fo.position.set(pl[i][0], yLed, pl[i][1]); fo.rotation.set(0, pl[i][2], 0);
       fo.visible = actual.led > 0.5 && fase >= 6;
       matVaso.uniforms.uLeds.value[i].set(pl[i][0], yLed, pl[i][1] + (i < 2 ? 0.25 : -0.25));
+      matAgua.uniforms.uFocos.value[i].set(pl[i][0], yLed, pl[i][1] + (i < 2 ? -0.012 : 0.012));
     });
+    matAgua.uniforms.uFocosOn.value = actual.led > 0.5 ? 1 : 0;
     luzPiscina.position.set(0, 0.45, cz);
     halo.position.set(0, 0.045, cz); halo.scale.set(L + 10, 1, W + 10);
     matHalo.uniforms.uTam.value.set(L, W); matHalo.uniforms.uCentro.value.set(0, cz);
@@ -223,15 +234,16 @@ export function crearObra(S) {
       var largo = xb - xa, n = Math.max(1, Math.round(largo / paso)), l = largo / n;
       for (var i = 0; i < n; i++) listaPiezas.push({ x: xa + l * (i + 0.5), z: z, len: l - 0.008, rot: rot });
     }
-    function col(za, zb, x) {
+    function col(za, zb, x, rot) {
       var largo = zb - za, n = Math.max(1, Math.round(largo / paso)), l = largo / n;
-      for (var i = 0; i < n; i++) listaPiezas.push({ x: x, z: za + l * (i + 0.5), len: l - 0.008, rot: Math.PI / 2 });
+      for (var i = 0; i < n; i++) listaPiezas.push({ x: x, z: za + l * (i + 0.5), len: l - 0.008, rot: rot });
     }
     var off = 0.135;
+    // cada pieza gira para que su canto romo (+z local) mire al agua
     fila(x0 - ext, x1 + ext, z0 - off, 0);
-    if (inf < 0.5) fila(x0 - ext, x1 + ext, z1 + off, 0);
-    if (playa < 0.5) col(z0 + 0.03, z1 + (inf < 0.5 ? -0.03 : 0), x0 - off);
-    col(z0 + 0.03, z1 + (inf < 0.5 ? -0.03 : 0), x1 + off);
+    if (inf < 0.5) fila(x0 - ext, x1 + ext, z1 + off, Math.PI);
+    if (playa < 0.5) col(z0 + 0.03, z1 + (inf < 0.5 ? -0.03 : 0), x0 - off, Math.PI / 2);
+    col(z0 + 0.03, z1 + (inf < 0.5 ? -0.03 : 0), x1 + off, -Math.PI / 2);
     var m = new THREE.Matrix4(), q = new THREE.Quaternion(), s = new THREE.Vector3(), p = new THREE.Vector3(), ejeY = new THREE.Vector3(0, 1, 0);
     var n = Math.min(listaPiezas.length, MAX_PIEZAS), visibles = 0;
     for (var i = 0; i < n; i++) {

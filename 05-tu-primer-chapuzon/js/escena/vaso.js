@@ -89,6 +89,42 @@ export function crearVaso(S) {
     geoVaso.computeVertexNormals();
     geoVaso.computeBoundingSphere();
   }
+  /* Perfil (z, y) con su normal, barrido a lo largo de x (−0,5..0,5) y con tapas planas en los extremos */
+  function geoAlbardilla() {
+    var A = 0.165, E = 0.025, rc = 0.025, rb = 0.006, perfil = [], i, a;
+    function pon(z, y, nz, ny) { perfil.push([z, y, nz, ny]); }
+    pon(-A + rb, -E, 0, -1); pon(A - rc, -E, 0, -1);
+    for (i = 1; i <= 12; i++) { a = -Math.PI / 2 + Math.PI * i / 12; pon(A - rc + rc * Math.cos(a), rc * Math.sin(a), Math.cos(a), Math.sin(a)); }
+    pon(-A + rb, E, 0, 1);
+    for (i = 1; i <= 4; i++) { a = Math.PI / 2 + Math.PI / 2 * i / 4; pon(-A + rb + rb * Math.cos(a), E - rb + rb * Math.sin(a), Math.cos(a), Math.sin(a)); }
+    pon(-A, -E + rb, -1, 0);
+    for (i = 1; i < 4; i++) { a = Math.PI + Math.PI / 2 * i / 4; pon(-A + rb + rb * Math.cos(a), -E + rb + rb * Math.sin(a), Math.cos(a), Math.sin(a)); }
+    var n = perfil.length, pos = [], nor = [], idx = [];
+    for (i = 0; i < n; i++) {
+      var p = perfil[i];
+      pos.push(-0.5, p[1], p[0], 0.5, p[1], p[0]); nor.push(0, p[3], p[2], 0, p[3], p[2]);
+    }
+    for (i = 0; i < n; i++) { var j = (i + 1) % n, a0 = i * 2, b0 = j * 2; idx.push(a0, a0 + 1, b0, b0, a0 + 1, b0 + 1); }
+    var contorno = perfil.map(function (p) { return new THREE.Vector2(p[0], p[1]); });
+    var tris = THREE.ShapeUtils.triangulateShape(contorno, []);
+    [-0.5, 0.5].forEach(function (x) {
+      var o = pos.length / 3;
+      perfil.forEach(function (p) { pos.push(x, p[1], p[0]); nor.push(Math.sign(x), 0, 0); });
+      tris.forEach(function (t) {
+        // componente x de la normal del triángulo (y, z del perfil): que mire hacia fuera de la pieza
+        var p0 = perfil[t[0]], p1 = perfil[t[1]], p2 = perfil[t[2]];
+        var nx = (p1[1] - p0[1]) * (p2[0] - p0[0]) - (p1[0] - p0[0]) * (p2[1] - p0[1]);
+        if (nx * x > 0) idx.push(o + t[0], o + t[1], o + t[2]); else idx.push(o + t[0], o + t[2], o + t[1]);
+      });
+    });
+    var g = new THREE.BufferGeometry();
+    g.setAttribute('position', new THREE.Float32BufferAttribute(pos, 3));
+    g.setAttribute('normal', new THREE.Float32BufferAttribute(nor, 3));
+    g.setAttribute('uv', new THREE.Float32BufferAttribute(new Float32Array(pos.length / 3 * 2), 2));
+    g.setIndex(idx);
+    g.computeBoundingSphere();
+    return g;
+  }
   var vaso = new THREE.Mesh(geoVaso, matVaso);
   vaso.frustumCulled = false; vaso.receiveShadow = true; vaso.castShadow = true;
   scene.add(vaso);
@@ -106,9 +142,10 @@ export function crearVaso(S) {
   var parcheCesped = new THREE.Mesh(crearRect(), mat.cesped); parcheCesped.receiveShadow = true; scene.add(parcheCesped);
   var trazo = new THREE.Mesh(crearMarco(), mat.pintura); scene.add(trazo);
 
-  /* Coronación (albardilla): piezas instanciadas */
+  /* Coronación (albardilla): piezas instanciadas de 33 × 5 cm con canto romo (media caña) hacia el agua
+     (+z local; obra.js gira cada pieza para que mire al vaso) y la arista de atrás apenas redondeada */
   var MAX_PIEZAS = 96;
-  var geoPieza = RBG ? new RBG(1, 0.05, 0.33, 2, 0.014) : new THREE.BoxGeometry(1, 0.05, 0.33);
+  var geoPieza = geoAlbardilla();
   var piezas = new THREE.InstancedMesh(geoPieza, mat.coronacion, MAX_PIEZAS);
   piezas.castShadow = true; piezas.receiveShadow = true; piezas.frustumCulled = false;
   piezas.instanceMatrix.setUsage(THREE.DynamicDrawUsage);

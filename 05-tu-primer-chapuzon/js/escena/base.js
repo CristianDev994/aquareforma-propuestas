@@ -135,6 +135,71 @@ float causticaPiscina(vec2 p, float t, float dist, float fuerza) {
 }
 `;
 
+/* Perfil del vaso y gresite en GLSL (los comparten el vaso, la lámina de agua y las cáusticas).
+   profundidadG() hace la misma cuenta que profundidad() (pr = L, D, playa). marcoPlanar() da la tangente y
+   la bitangente de una cara a partir de su normal en el mundo: así las texturas se proyectan sin depender
+   de las coordenadas UV de la malla (el vaso cambia de forma con el configurador). */
+export const GLSL_PERFIL = `
+float profundidadG(float x, vec3 pr) {
+  float L = pr.x, D = pr.y, playa = pr.z;
+  float s = min(1.1, D);
+  float t = (x + L * 0.5) / L;
+  float d = s + (D - s) * smoothstep(0.42, 0.74, t);
+  if (playa > 0.001) {
+    float b = min(2.4, L * 0.3) * playa;
+    float xb = x + L * 0.5;
+    if (xb < b) d = min(d, 0.42 * (xb / b));
+    else if (xb < b + 0.4) d = min(d, 0.42 + (s - 0.42) * smoothstep(0.0, 1.0, (xb - b) / 0.4));
+  }
+  return d;
+}
+void marcoPlanar(vec3 n, out vec3 t, out vec3 b) {
+  t = abs(n.y) > 0.6 ? vec3(1.0, 0.0, 0.0) : normalize(cross(vec3(0.0, 1.0, 0.0), n));
+  t = normalize(t - n * dot(n, t));
+  b = cross(n, t);
+}
+`;
+
+/* Gresite: teselas de 10 cm (las de verdad miden 2,5 cm; a la distancia de la vista no se leerían) sobre
+   la textura CC0 «Tiles132A» de ambientCG (assets/3d/texturas/gresite-mosaico: 12 × 12 teselas por
+   repetición, con la junta en k/12). De la textura salen el relieve de la junta (normal), su sombra (AO)
+   y el brillo del esmalte (rugosidad); el color de cada tesela sale de la paleta del configurador (GRESITES),
+   con el matiz de la textura dentro de cada una. Sin texturas (file:// o fallo de carga) se dibuja la junta
+   a mano, como en la v1. */
+export const GLSL_GRESITE = `
+uniform sampler2D uGresCol, uGresNor, uGresArm;
+uniform float uGresUsa, uGresMedia;
+uniform vec3 uTA, uTB, uTC, uJunta;
+struct Gresite { vec3 color; float junta; float ao; float rug; vec3 nor; float lejos; vec2 uv; };
+Gresite gresite(vec3 p, vec3 n) {
+  Gresite g;
+  vec3 t, b; marcoPlanar(n, t, b);
+  vec2 q = vec2(dot(p, t), dot(p, b)) / 0.1;
+  g.uv = q / 12.0;
+  vec2 cel = floor(q), f = fract(q);
+  float r = azarCelda(ivec2(cel));
+  vec3 tes = r < 0.55 ? uTA : (r < 0.86 ? uTB : uTC);
+  tes *= 0.93 + 0.14 * azarCelda(ivec2(cel) + ivec2(7, 13));
+  vec2 fw = fwidth(q);
+  g.lejos = clamp(max(fw.x, fw.y) * 2.2 - 0.35, 0.0, 1.0);
+  // junta dibujada (sin texturas) y la de la textura (rugosidad alta = junta de cemento)
+  vec2 sj = smoothstep(vec2(0.075) - fw, vec2(0.075) + fw, f) * smoothstep(vec2(0.075) - fw, vec2(0.075) + fw, 1.0 - f);
+  float juntaProc = 1.0 - sj.x * sj.y;
+  vec3 tc = texture(uGresCol, g.uv).rgb;
+  vec3 ta = texture(uGresArm, g.uv).rgb;
+  vec3 tn = texture(uGresNor, g.uv).xyz * 2.0 - 1.0;
+  float juntaTex = smoothstep(0.42, 0.72, ta.g);
+  g.junta = mix(juntaProc, juntaTex, uGresUsa);
+  float matiz = mix(1.0, clamp(dot(tc, vec3(0.2126, 0.7152, 0.0722)) / uGresMedia, 0.78, 1.22), uGresUsa * (1.0 - g.junta));
+  vec3 media = uTA * 0.55 + uTB * 0.31 + uTC * 0.14;
+  g.color = mix(mix(tes * matiz, uJunta, g.junta * 0.9), mix(media, uJunta, 0.12), g.lejos);
+  g.ao = mix(1.0, ta.r, uGresUsa);
+  g.rug = mix(mix(0.16, 0.85, g.junta * (1.0 - g.lejos)), ta.g, uGresUsa);
+  g.nor = normalize(mix(n, t * tn.x + b * tn.y + n * tn.z, uGresUsa));
+  return g;
+}
+`;
+
 /* Césped vivo: manchas grandes, matas y franjas de cortacésped. Se inyecta en el material
    estándar de three.js para conservar luces y sombras. */
 export function variarSuelo(material, franjas, escala) {

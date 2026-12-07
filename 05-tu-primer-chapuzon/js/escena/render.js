@@ -5,7 +5,8 @@
    directo con tono neutro, sin pasadas extra. Nivel 2 (móvil, GPU integrada): posproceso con oclusión
    ambiental N8AO a media resolución, bloom y SMAA. Nivel 3 (escritorio con GPU): N8AO completa,
    SMAA alto, fondo 4k y sombras de 2048.
-   El gobernador recorta en este orden si el fotograma no llega: AO → reflejos → bloom → ondas → DPR.
+   El gobernador recorta en este orden si el fotograma no llega: AO → reflejos (el plano y el detalle de la
+   brisa) → bloom → ondas (cáusticas por malla y analíticas) → DPR.
    ========================================================================== */
 import * as THREE from 'three';
 import * as N from 'aqf3d';
@@ -86,8 +87,8 @@ export function crearGobernador(S) {
     alCambiar: ({ nombre, recortado, p90 }) => {
       if (nombre === 'ao') S.post.activar('ao', !recortado);
       else if (nombre === 'bloom') S.post.activar('bloom', !recortado);
-      else if (nombre === 'reflejo') S.U.uDetalle.value = recortado ? 0 : 1;
-      else if (nombre === 'ondas') S.U.uCausticas.value = recortado ? 0 : 1;
+      else if (nombre === 'reflejo') { S.U.uDetalle.value = recortado ? 0 : 1; if (S.reflejo) S.reflejo.activo = !recortado; }
+      else if (nombre === 'ondas') { S.U.uCausticas.value = recortado ? 0 : 1; if (S.causticas) S.causticas.activo = !recortado; }
       else if (nombre === 'dpr') { S.dpr = recortado ? Math.max(1, S.dprMax * 0.75) : S.dprMax; S.redimensionar(); }
       else if (nombre === 'dpr2') { S.dpr = recortado ? 1 : Math.max(1, S.dprMax * 0.75); S.redimensionar(); }
       if (N.depurar) console.info('[P5] gobernador:', nombre, recortado ? 'recortado' : 'repuesto', 'p90', p90.toFixed(1), 'ms');

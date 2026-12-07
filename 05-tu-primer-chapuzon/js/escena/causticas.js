@@ -1,0 +1,118 @@
+/* ==========================================================================
+   Aquareforma · Propuesta 5 · escena 3D · causticas.js
+   Cáusticas por malla (niveles 2 y 3). Una rejilla que cubre la lámina se deforma en el sombreador de
+   vértices: cada vértice refracta el rayo del sol con la normal del agua (brisa + simulación de olas.js) y
+   se coloca donde ese rayo toca el suelo del vaso (el perfil real, con la rampa de playa); el de fragmentos
+   escribe la razón entre el área que el triángulo tenía con el agua quieta y la que ocupa ahora, con
+   mezcla aditiva. El resultado es la luz que llega al fondo relativa a la del agua en calma (1 = igual;
+   las líneas brillantes son los pliegues donde se concentra), y 0 donde no llega luz por la superficie:
+   la sombra de la pared del lado del sol sale sola.
+   Técnica de «WebGL Water» de Evan Wallace (2011, licencia MIT: https://github.com/evanw/webgl-water):
+   malla proyectada y razón de áreas con derivadas de pantalla. Implementación propia: el perfil variable
+   del vaso, el dominio con margen para las paredes y la mezcla con la brisa analítica son de esta escena.
+   Las paredes se iluminan con el mismo mapa: el punto de la pared se lleva por el rayo de sol (con el agua
+   quieta) hasta el suelo virtual de detrás y se lee allí (ver optica.js).
+   ========================================================================== */
+import * as THREE from 'three';
+import { GLSL_COMUN, GLSL_PERFIL } from './base.js';
+
+export function crearCausticas(S) {
+  const { renderer, nivel, U } = S;
+  if (nivel < 2 || !S.olas) return null;   // sin texturas flotantes tampoco hay dónde acumular
+  const [RX, RZ, GX, GZ] = nivel >= 3 && !S.calidad.movil ? [1024, 512, 192, 96] : [512, 256, 128, 64];
+  const rt = new THREE.WebGLRenderTarget(RX, RZ, {
+    type: THREE.HalfFloatType, format: THREE.RGBAFormat, depthBuffer: false, generateMipmaps: false,
+    minFilter: THREE.LinearFilter, magFilter: THREE.LinearFilter
+  });
+  rt.texture.name = 'causticasAQF';
+  // rejilla (u, v) en 0..1
+  const pos = new Float32Array((GX + 1) * (GZ + 1) * 3), idx = [];
+  for (let j = 0, k = 0; j <= GZ; j++) for (let i = 0; i <= GX; i++, k += 3) { pos[k] = i / GX; pos[k + 1] = j / GZ; }
+  for (let j = 0; j < GZ; j++) for (let i = 0; i < GX; i++) {
+    const a = j * (GX + 1) + i, b = a + 1, c = a + GX + 1, d = c + 1;
+    idx.push(a, b, c, c, b, d);
+  }
+  const geo = new THREE.BufferGeometry();
+  geo.setAttribute('position', new THREE.BufferAttribute(pos, 3));
+  geo.setIndex(idx);
+  const u = {
+    uOlas: { value: null }, uHayOlas: { value: 0 }, uPisc: { value: new THREE.Vector4() }, uProf: { value: new THREE.Vector4() },
+    uSol: U.uSol, uTime: U.uTime, uBrisa: { value: 2.6 }, uDom: { value: new THREE.Vector4() }
+  };
+  const material = new THREE.ShaderMaterial({
+    name: 'causticasAQF', uniforms: u, side: THREE.DoubleSide, depthTest: false, depthWrite: false,
+    blending: THREE.CustomBlending, blendEquation: THREE.AddEquation, blendSrc: THREE.OneFactor, blendDst: THREE.OneFactor,
+    vertexShader: /* glsl */`
+      uniform sampler2D uOlas; uniform float uHayOlas, uTime, uBrisa;
+      uniform vec4 uPisc, uProf, uDom; uniform vec3 uSol;
+      varying vec3 vViejo, vNuevo;
+      ${GLSL_COMUN}
+      ${GLSL_PERFIL}
+      // punto del suelo (más allá de las paredes, el suelo virtual con la profundidad del borde)
+      vec3 alSuelo(vec3 P, vec3 d) {
+        float sy = max(-d.y, 0.05);
+        float t = (P.y + profundidadG(clamp(P.x, uPisc.x, uPisc.y), uProf.xyz)) / sy;
+        for (int i = 0; i < 3; i++) {
+          vec3 X = P + d * t;
+          t = (P.y + profundidadG(clamp(X.x, uPisc.x, uPisc.y), uProf.xyz)) / sy;
+        }
+        return P + d * t;
+      }
+      void main() {
+        vec2 uv = position.xy;
+        vec2 p = vec2(mix(uPisc.x, uPisc.y, uv.x), mix(uPisc.z, uPisc.w, uv.y));
+        vec2 g = oleajePiscina(p, uTime, 1.0).yz * uBrisa;
+        if (uHayOlas > 0.5) g += textureLod(uOlas, uv, 0.0).ba;
+        vec3 n = normalize(vec3(-g.x, 1.0, -g.y));
+        vec3 P = vec3(p.x, uProf.w, p.y);
+        vNuevo = alSuelo(P, refract(-uSol, n, 0.75));
+        vViejo = alSuelo(P, refract(-uSol, vec3(0.0, 1.0, 0.0), 0.75));
+        gl_Position = vec4((vNuevo.xz - uDom.xy) * uDom.zw * 2.0 - 1.0, 0.0, 1.0);
+      }`,
+    fragmentShader: /* glsl */`
+      varying vec3 vViejo, vNuevo;
+      void main() {
+        float a0 = length(cross(dFdx(vViejo), dFdy(vViejo)));
+        float a1 = length(cross(dFdx(vNuevo), dFdy(vNuevo)));
+        gl_FragColor = vec4(min(a0 / max(a1, 1e-12), 40.0), 0.0, 0.0, 1.0);
+      }`
+  });
+  const malla = new THREE.Mesh(geo, material);
+  malla.frustumCulled = false;
+  const escena = new THREE.Scene(); escena.add(malla);
+  const cam = new THREE.Camera();
+  const colorPrevio = new THREE.Color();
+  const dom = new THREE.Vector4();
+  let activo = true;
+
+  /* Pinta el mapa del fotograma. Devuelve false si no hay sol que refractar (noche, sol bajo). */
+  function render() {
+    const m = S.marco, sol = U.uSol.value;
+    if (!activo || !m || !m.L || sol.y < 0.06) return false;
+    // margen: lo que se desplaza el rayo refractado al bajar hasta el fondo (luz para las paredes)
+    const sinT = Math.sqrt(Math.max(0, 1 - sol.y * sol.y)) * 0.75, tanT = sinT / Math.sqrt(1 - sinT * sinT);
+    const margen = Math.min(2.6, m.D * tanT + 0.25);
+    dom.set(m.x0 - margen, m.z0 - margen, 1 / (m.x1 - m.x0 + 2 * margen), 1 / (m.z1 - m.z0 + 2 * margen));
+    u.uDom.value.copy(dom);
+    u.uPisc.value.set(m.x0, m.x1, m.z0, m.z1);
+    u.uProf.value.set(m.L, m.D, S.actual.playa, m.nivelAgua);
+    u.uOlas.value = S.olas ? S.olas.textura() : null;
+    u.uHayOlas.value = S.olas ? 1 : 0;
+    u.uBrisa.value = 2.6 * (0.35 + 0.65 * U.uDetalle.value);
+    const rtPrevio = renderer.getRenderTarget(), alfaPrevio = renderer.getClearAlpha();
+    renderer.getClearColor(colorPrevio);
+    renderer.setRenderTarget(rt);
+    renderer.setClearColor(0x000000, 0);
+    renderer.clear(true, false, false);
+    renderer.render(escena, cam);
+    renderer.setRenderTarget(rtPrevio);
+    renderer.setClearColor(colorPrevio, alfaPrevio);
+    return true;
+  }
+  S.causticas = {
+    render, textura: rt.texture, dominio: dom, RX, RZ, GX, GZ,
+    get activo() { return activo; }, set activo(v) { activo = !!v; },
+    liberar() { rt.dispose(); geo.dispose(); material.dispose(); }
+  };
+  return S.causticas;
+}
