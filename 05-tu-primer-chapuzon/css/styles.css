@@ -193,7 +193,7 @@ button { cursor: pointer; }
 }
 .con-3d .escenario-rotulo { display: block; position: absolute; z-index: 1; right: 16px; bottom: 16px; opacity: 0; transition: opacity .4s ease; }
 .con-3d .escenario.listo .escenario-rotulo { opacity: 1; }
-.con-3d.cfg-activa .escenario-rotulo { opacity: 0; }
+.con-3d.cfg-activa .escenario.listo .escenario-rotulo { opacity: 0; }
 .con-3d .config-rotulo { display: block; align-self: flex-end; margin-top: auto; }
 @media (max-width: 899px) {
   .con-3d .escenario-rotulo { right: 12px; bottom: calc(76px + env(safe-area-inset-bottom)); }
