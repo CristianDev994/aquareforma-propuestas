@@ -332,11 +332,11 @@ main:focus { outline: none; }
 @media (max-width: 639px) {
   .hero__ctas .boton { width: 100%; }
   .hero__datos { flex-direction: column; }
-  /* En móvil el texto ocupa casi toda la pantalla: la sombra baja hasta los datos y se aparta
-     de la esquina de arriba a la derecha, donde está el logo en el fondo */
+  /* En móvil el texto ocupa casi toda la pantalla: la sombra baja hasta los datos y se apaga antes del
+     borde de su caja (debajo queda el logo del fondo, en agua libre, y se vería el corte) */
   .hero__contenido::before {
-    inset: -12% -40% -20% -40%;
-    background: radial-gradient(70% 62% at 34% 58%, rgba(3, 28, 45, .72), rgba(3, 28, 45, .46) 62%, rgba(3, 28, 45, 0));
+    inset: -12% -40% -30% -40%;
+    background: radial-gradient(72% 50% at 34% 50%, rgba(3, 28, 45, .72), rgba(3, 28, 45, .46) 62%, rgba(3, 28, 45, 0));
   }
 }
 
@@ -349,9 +349,12 @@ main:focus { outline: none; }
 }
 @media (max-width: 1180px) { .hero__mosaico { right: -4%; width: 34vw; --alfa: .75; } }
 @media (max-width: 767px) {
-  /* En el móvil el logo va junto al titular, arriba a la derecha: entero, en el agua que deja libre
-     el titular y fuera de la sombra del texto (antes quedaba detrás de la promesa y apenas se leía) */
-  .hero__mosaico { right: -8%; top: calc(var(--alto-cab) + 12px); width: 50vw; transform: none; --alfa: 1; }
+  /* En el móvil el logo va debajo de los datos de la portada, entero, grande y en agua libre (sin texto
+     encima: junto al titular quedaba cortado y tapado). La portada se alarga lo justo para dejarle
+     sitio: el hueco, con 130 px de agua encima y 110 debajo, porque el fondo va más despacio que la
+     página y el mosaico se desliza un poco respecto al hueco al bajar (agua.js y agua3d/motor.js) */
+  .hero { padding-bottom: calc(240px + 1.26 * min(60vw, 300px)); }
+  .hero__mosaico { right: auto; left: 50%; top: auto; bottom: 110px; width: min(60vw, 300px); transform: translateX(-50%); --alfa: 1; }
 }
 
 .hero__pista {

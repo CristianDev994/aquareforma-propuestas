@@ -434,10 +434,15 @@ void main() {
     return total;
   };
 
-  /** Mosaico del logo: centro (x en ventana, y en página), alto en px, opacidad. */
+  /** Mosaico del logo: centro (x en ventana, y en página), alto en px, opacidad. El fondo va más despacio
+      que la página (PARALAJE): si el hueco del logo queda por debajo de la mitad de la ventana (en el
+      móvil), el logo sale algo más arriba (d0) para pasar por el hueco a medio camino y no quedar
+      lejos de él ni al empezar ni al centrarlo. El motor 3D usa el mismo d0 (agua3d/motor.js). */
+  var reducidoLogo = window.matchMedia ? matchMedia('(prefers-reduced-motion: reduce)') : { matches: false };
   Agua.logo = function (cx, cyPagina, alto, opacidad) {
     logo = [cx, cyPagina, alto, opacidad];
-    gl.uniform4f(u.uLogo, logo[0], logo[1], logo[2], logo[3]);
+    var d0 = reducidoLogo.matches ? 0 : 0.2 * Math.max(0, cyPagina - window.innerHeight / 2);
+    gl.uniform4f(u.uLogo, cx, cyPagina - d0, alto, opacidad);
   };
 
   /**
@@ -554,7 +559,7 @@ void main() {
       preparar();
       redimensionar(true);
       gotasSucias = true;
-      gl.uniform4f(u.uLogo, logo[0], logo[1], logo[2], logo[3]);
+      Agua.logo(logo[0], logo[1], logo[2], logo[3]);
       Agua.ok = true;
       raiz.classList.remove('sin-webgl');
     } catch (err) { /* se queda la imagen fija */ }

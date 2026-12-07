@@ -180,8 +180,8 @@ export function crearSimulacion(renderer, { celdas = 65536, maxPasos = 4, congel
       const lam = 64 * e;
       return [-7.6 * aj.gota * e * f, 0, 0.8 * lam, 2 * Math.PI / lam];           // cráter (7 mm) con dos o tres anillos
     }
-    if (imp.tipo === 'linea') return [0.9 * aj.linea * e * f, 0, 26 * e, 0];      // chapoteo contra la pared
-    return [-0.55 * aj.estela * e * f, 0, Math.max(7.5 * e, 2.2 * dx), 0];          // estela del puntero (≥ 2 celdas)
+    if (imp.tipo === 'linea') return [1.8 * aj.linea * e * f, 0, 26 * e, 0];      // chapoteo contra la pared
+    return [-2.2 * aj.estela * e * f, 0, Math.max(7.5 * e, 2.2 * dx), 0];           // estela del puntero (≥ 2 celdas)
   }
 
   function paso(dt, desp, imps) {

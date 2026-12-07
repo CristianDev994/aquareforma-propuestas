@@ -343,7 +343,8 @@ export async function crearMotor({ Agua, cal, avisarListo, quedarseEnNivel1, not
   gotas.set(estado1.gotas); gotaSig = estado1.gotaSig; fuerteSig = estado1.fuerteSig;
   let logoDom = estado1.logo || [0, 0, 0, 0];
   // Pruebas deterministas (con ?t=): gotas, una estela y un chapoteo que ya ocurrieron
-  const listaUrl = (p) => (qs.get(p) || '').split(/[;|]/).map((s) => s.split(',').map(Number)).filter((a) => Number.isFinite(a[0]) && a[0] >= 0);
+  const listaUrl = (p) => (qs.get(p) || '').split(/[;|]/).filter((s) => s.trim())
+    .map((s) => s.split(',').map(Number)).filter((a) => Number.isFinite(a[0]) && a[0] >= 0);
   const gotasUrl = listaUrl('gota'), estelaUrl = listaUrl('estela'), chapoteoUrl = listaUrl('chapoteo');
   let gotasUrlPuestas = !(gotasUrl.length || estelaUrl.length || chapoteoUrl.length);
 
@@ -485,19 +486,23 @@ export async function crearMotor({ Agua, cal, avisarListo, quedarseEnNivel1, not
         const r = Math.hypot(cssW / 2, Math.max(Math.abs(ey - a), Math.abs(ey - b)));
         const sr = Math.min(0.99, r / Math.hypot(r, Hef) / N_AGUA);
         tv = Math.max(tv, sr / Math.sqrt(1 - sr * sr));
-        vasosC.push({ yT: tr.yT - sy, yB: tr.yB - sy, dMax: Math.max(tr.mT, tr.mB) * S });
+        // Profundidad máxima de lo que se ve del vaso (el fondo baja en línea recta de mT a mB), con margen
+        const prof = (y) => (tr.mT + (tr.mB - tr.mT) * Math.max(0, Math.min(1, (y - tr.yT) / Math.max(1, tr.yB - tr.yT)))) * S;
+        vasosC.push({ yT: tr.yT - sy, yB: tr.yB - sy, dMax: Math.max(prof(sy - 0.3 * cssH), prof(sy + 1.3 * cssH)) });
       }
       k++;
     }
     u.uNumTramos.value = k;
-    // Logo en el fondo de la portada: se ve en su hueco del DOM cuando ese hueco queda centrado en la
-    // ventana (o con el scroll arriba del todo, si cabe entero sin bajar)
+    // Logo en el fondo de la portada: con el scroll arriba del todo se ve en su hueco del DOM (subido d0,
+    // igual que en el nivel 1, si el hueco está por debajo de la mitad de la ventana: en el móvil);
+    // con movimiento reducido no hay paralaje y se ve en el hueco con cualquier scroll
     if (logoDom[2] > 0 && logoDom[3] > 0 && mundo.tramos.length) {
       const lx = logoDom[0], ly = logoDom[1];
       const dl = metros(ly) * S / N_AGUA, fz = (Hef + dl) / Hef;
       const t0 = mundo.tramos[0];
-      const oy = sinParalaje ? (t0.yT + t0.yB) / 2 : Math.max(ly, cssH / 2);
-      u.uLogo.value.set(cssW / 2 + (lx - cssW / 2) * fz, oy + (ly - oy) * fz, logoDom[2] * fz, logoDom[3]);
+      const oy = sinParalaje ? (t0.yT + t0.yB) / 2 : cssH / 2;
+      const d0 = sinParalaje ? 0 : 0.2 * Math.max(0, ly - cssH / 2);
+      u.uLogo.value.set(cssW / 2 + (lx - cssW / 2) * fz, oy + (ly - d0 - oy) * fz, logoDom[2] * fz, logoDom[3]);
     } else u.uLogo.value.set(0, 0, 0, 0);
     // Líneas de agua del DOM
     const lista = e.orillas || [], uor = u.uOrillas.value, no = Math.min(4, lista.length);

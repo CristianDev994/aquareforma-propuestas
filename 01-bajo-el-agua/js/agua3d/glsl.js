@@ -372,7 +372,8 @@ Gres gresite(vec2 q, vec2 fw, float pared, float cenefa) {
 
   // Junta hundida (antialias con el tamaño del píxel) y bisel redondeado del vidrio. Todo en teselas
   // normales: la junta mide lo mismo (2,2 mm) en las teselas finas del logo y en las líneas de corte.
-  float gw = 0.5 * uJunta / uTesela;
+  float gw = 0.5 * uJunta / uTesela * (esc > 1.5 ? 0.7 : 1.0);   // las teselas finas del logo, con junta más fina
+  float bw = esc > 1.5 ? 0.06 : 0.09;                             // y bisel más estrecho
   vec2 e = min(f, 1.0 - f) / esc;
   vec2 aa = max(fw * 0.7, vec2(1e-4));
   float aam = max(aa.x, aa.y);
@@ -380,8 +381,8 @@ Gres gresite(vec2 q, vec2 fw, float pared, float cenefa) {
   float jc = 1.0 - smoothstep(gw - aam, gw + aam, dCorte);
   float lejos = smoothstep(0.10, 0.32, max(fw.x, fw.y) * esc);   // teselas de menos de ~4 px: su media
   r.junta = mix(max(max(jm.x, jm.y), jc), min(1.0, 4.0 * gw * esc), lejos);
-  vec2 bisel = (1.0 - smoothstep(vec2(gw), vec2(gw + 0.09), e)) * sign(f - 0.5);
-  float bc = 1.0 - smoothstep(gw, gw + 0.09, dCorte);
+  vec2 bisel = (1.0 - smoothstep(vec2(gw), vec2(gw + bw), e)) * sign(f - 0.5);
+  float bc = 1.0 - smoothstep(gw, gw + bw, dCorte);
   if (bc > max(abs(bisel.x), abs(bisel.y))) bisel = bc * dirCorte;
   r.incl = (bisel * 0.38 + (vec2(a3, a4) - 0.5) * 0.06) * (1.0 - lejos);
   r.rug = 0.14 + 0.16 * a4;
