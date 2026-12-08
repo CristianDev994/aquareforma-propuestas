@@ -247,7 +247,8 @@ void main() {
         cL *= 0.93 + 0.12 * h1;
         tesela = mix(tesela, cL * (1.0 + 2.2 * rev * (1.0 - rev)), uLogo.w * rev);
       } else if (vecinas > 0.5) {
-        tesela = mix(tesela, vec3(0.025, 0.21, 0.35), uLogo.w * 0.92 * rev);
+        // la fila de contorno, clara (esmalte blanco algo azulado), como en el 3D
+        tesela = mix(tesela, vec3(0.62, 0.80, 0.84), uLogo.w * 0.92 * rev);
       }
     }
   }
@@ -266,7 +267,11 @@ void main() {
   float luzF = uLuz, anilloF = 0.0;
   if (uFrente.w > 0.5) {
     float dF = length(pv - uFrente.xy);
-    luzF = max(uLuz, 1.0 - smoothstep(uFrente.z + 15.0, uFrente.z + 75.0, dF));
+    // (nada antes de que el frente empiece a abrirse, y su borde irregular: como trasFrente() del 3D)
+    vec2 vF = pv - uFrente.xy;
+    float aF = atan(vF.y, vF.x);
+    float rF = uFrente.z * (1.0 + 0.07 * sin(5.0 * aF + 1.3) + 0.045 * sin(9.0 * aF - 0.7) + 0.03 * sin(14.0 * aF + 2.2));
+    luzF = uFrente.z <= 0.0 ? uLuz : max(uLuz, (1.0 - smoothstep(rF - 20.0, rF + 50.0, dF)) * smoothstep(0.0, 60.0, uFrente.z));
     float xF = (dF - uFrente.z - 10.0) / 22.0;
     anilloF = exp(-xF * xF) * step(1.0, uFrente.z) * 260.0 / (uFrente.z + 260.0);
   }
@@ -495,7 +500,10 @@ void main() {
       });
       var capasU = new Float32Array(12);
       capas.forEach(function (c, i) { var e = esmalte(c.color, 1); capasU.set([e[0], e[1], e[2], c.opacidad], i * 4); });
-      var ar = esmalte(forma.col.arriba, 1.3), ab = esmalte(forma.col.abajo, 1.3);
+      // El cuerpo, en el azul hondo del propio logo (como el 3D, agua3d/logo.js): se lee por contraste con el
+      // gresite, con una fila clara de contorno (abajo); así el relevo al 3D no cambia el logo
+      var mezcla = function (a, b, t) { return a.map(function (x, i) { return x + (b[i] - x) * t; }); };
+      var ar = esmalte(mezcla(forma.col.arriba, forma.col.abajo, 0.9), 0.6), ab = esmalte(forma.col.abajo, 0.5);
       return { w: W, h: H, datos: datos, vb: new Float32Array(vb), caja: new Float32Array([vb[0] - M, vb[1] - M, W, H]),
         arriba: new Float32Array([ar[0], ar[1], ar[2], forma.col.y0]), abajo: new Float32Array([ab[0], ab[1], ab[2], forma.col.y1]),
         capas: capasU };
@@ -629,7 +637,9 @@ void main() {
     gl.viewport(0, 0, W, H);
     gl.uniform2f(u.uRes, W, H);
     gl.uniform1f(u.uPx, W / w);
-    gl.uniform1f(u.uTesela, w < 768 ? 16 : (w < 1280 ? 19 : 21));
+    // La tesela como se ve en el 3D a 1 m (2,5 cm con su escala, px por metro = 0,75 del ancho entre 700 y
+    // 1100, y un 70 % por la distancia): 19 px a 1440 y 12 px a 390, para que el relevo no cambie el mosaico
+    gl.uniform1f(u.uTesela, 0.0175 * Math.max(700, Math.min(1100, 0.75 * w)));
     gl.uniform1f(u.uCalidad, dispersion ? 1 : 0);
     return true;
   }

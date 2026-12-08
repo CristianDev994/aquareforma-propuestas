@@ -5,14 +5,14 @@
    (agua.js) sustituyendo los métodos del MISMO window.Agua que usa main.js, con un fundido. Si algo
    falla (red, compilación, contexto), se queda el nivel 1 sin errores. Con file:// ni lo intenta.
 
-   Arranque (para que la entrada la haga el 3D también en la primera visita): el script es async y, en
-   cuanto llega (aún sin el HTML entero), pide todos los módulos y el cielo a la vez (modulepreload y
-   preload, con prioridad baja para no quitarle red a la portada) salvo donde ya se sabe que no habrá 3D.
-   Con DOMContentLoaded (el nivel 1 ya está) crea el motor, que compila en segundo plano, y la entrada
-   espera en su primer instante (index.html: AQF_ENTRADA, con un tope). Si el 3D llega antes del tope,
-   toma el relevo con el agua aún a oscuras y suelta la entrada con su primer fotograma; si llega después,
-   el nivel 1 hace la entrada y el relevo espera a que la portada deje de verse (scroll, otra sección o
-   pestaña oculta): el agua nunca cambia de piel delante de quien la mira.
+   Arranque: el texto no espera nunca al 3D. La entrada la hace el nivel 1 en cuanto se pinta la página (como
+   en la v1: titular entero en ~1,5 s) y el 3D llega después, sin quitarle red ni CPU a la portada: este
+   script es diferido y va detrás de agua.js y main.js (window.Agua ya existe); comprueba primero, sin
+   descargar nada, si el equipo puede (WebGL2 de verdad, sin ahorro de datos, no un móvil justo) y solo
+   entonces, tras load y un momento libre (requestIdleCallback), pide todos los módulos y el cielo a la vez
+   y crea el motor, que compila en segundo plano. El relevo es un fundido largo (1,6 s) cuando la entrada ya
+   ha acabado y la página está en reposo (sin scroll desde hace un rato), o uno corto si la portada deja de
+   verse o la pestaña se oculta. Mientras espera, AQF3D.estado lo dice ({ esperando: 'relevo' }).
 
    El motor, por partes (todo código propio; técnicas publicadas citadas en cada archivo y en el diario):
    - agua3d/motor.js: la escena, el relevo, el gobernador y los métodos de window.Agua.
@@ -34,7 +34,6 @@
   var depurar = qs.has('debug');
   // El mismo cielo que CIELO en agua3d/motor.js (se pide antes para que esté cuando el motor lo cargue)
   var CIELO_HDR = 'hdri/kloofendal_48d_partly_cloudy_puresky_512.hdr';
-  var entrada = window.AQF_ENTRADA || { suelta: true, soltar: function () {}, alSoltar: function (f) { f(); } };
   function marca(n) { try { performance.mark('aqf1:' + n); } catch (e) { /* nada */ } }
 
   function avisarListo(estado) {
@@ -43,21 +42,27 @@
   }
   function nota() { if (depurar) console.info.apply(console, ['[agua3d]'].concat([].slice.call(arguments))); }
 
-  /* El nivel 1 se queda: se suelta la entrada (si esperaba) y se avisa a las capturas cuando ha pintado su
-     primer fotograma. */
+  /* El nivel 1 se queda: se avisa a las capturas cuando ha pintado su primer fotograma (la clase agua-lista
+     que pone agua.js; sin bucle propio: un observador de la clase y un tope de 4 s), con el estado que se ve */
   function quedarseEnNivel1(motivo) {
     nota('se queda el nivel 1:', motivo);
-    entrada.soltar('nivel 1');
-    var t0 = performance.now();
-    (function mirar() {
-      var sin = raiz.classList.contains('sin-webgl');
-      if (sin || raiz.classList.contains('agua-lista') || performance.now() - t0 > 4000) {
-        sin = sin || !(Agua && Agua.ok);
-        avisarListo({ nivel: sin ? 0 : 1, respaldo: sin, motivo: motivo });
-        return;
-      }
-      requestAnimationFrame(mirar);
-    })();
+    var hecho = false, mo = null;
+    function avisar() {
+      if (hecho) return;
+      hecho = true;
+      if (mo) mo.disconnect();
+      var A = window.Agua;
+      var sin = raiz.classList.contains('sin-webgl') || !(A && A.ok);
+      avisarListo({ nivel: sin ? 0 : 1, respaldo: sin, motivo: motivo });
+    }
+    if (raiz.classList.contains('sin-webgl') || raiz.classList.contains('agua-lista')) { avisar(); return; }
+    if ('MutationObserver' in window) {
+      mo = new MutationObserver(function () {
+        if (raiz.classList.contains('sin-webgl') || raiz.classList.contains('agua-lista')) avisar();
+      });
+      mo.observe(raiz, { attributes: true, attributeFilter: ['class'] });
+    }
+    setTimeout(avisar, 4000);
   }
 
   /* Antes de descargar nada: lo que ya sabemos sin three (forzado por la URL, ahorro de datos, sin WebGL2,
@@ -102,8 +107,9 @@
     return '';
   }
   function precomprobar() {
-    if (!Agua || !Agua._nivel1) return 'sin nivel 1';
+    if (!Agua) return 'sin agua.js';
     if (!Agua.ok) return 'sin WebGL';
+    if (!Agua._nivel1) return 'sin nivel 1';
     var barato = precomprobarBarato();
     if (barato || nivelPedido() !== null) return barato;
     // (el contexto de la sonda se guarda para detectarCalidad(): crear cada contexto cuesta decenas de ms)
@@ -138,30 +144,47 @@
     if (mapa.aqf3d) poner({ rel: 'preload', as: 'fetch', crossOrigin: 'anonymous', href: new URL(CIELO_HDR, mapa.aqf3d).href });
   }
 
-  /* El relevo con la portada a la vista se hace solo si el agua aún está a oscuras (la entrada en espera).
-     Si no, espera a que deje de verse la portada: scroll, otra sección o la pestaña oculta. Con el tiempo
-     fijo (capturas) o movimiento reducido, ya. */
+  /* El momento del relevo: con la portada a la vista, cuando la entrada ha acabado (la animación «emerger»
+     del texto y la luz que la sigue) y la página lleva 0,9 s sin scroll: un fundido largo, en reposo, no en el
+     primer gesto. Si la portada deja de verse o la pestaña se oculta antes, ya y con un fundido corto. Con el
+     tiempo fijo (capturas) o movimiento reducido, ya. hacer(fundidoMs) */
   var inmediato = qs.has('t') || qs.has('intro') || qs.has('congelar') || matchMedia('(prefers-reduced-motion: reduce)').matches;
+  var CALMA_MS = 900, FUNDIDO_REPOSO = 1600, FUNDIDO_FUERA = 700;
   function esperarMomento(hacer) {
     var hero = document.querySelector('.hero');
-    var hecho = false, io = null, y0 = window.scrollY;
-    var alScroll = function () { if (Math.abs(window.scrollY - y0) > 24) ir('scroll'); };
-    var alOcultar = function () { if (document.hidden) ir('pestaña oculta'); };
-    function ir(motivo) {
+    var hecho = false, io = null, ultimoScroll = 0, entradaHecha = false, temporizador = 0;
+    function ir(motivo, ms) {
       if (hecho) return;
       hecho = true;
       removeEventListener('scroll', alScroll);
       document.removeEventListener('visibilitychange', alOcultar);
       if (io) io.disconnect();
+      clearTimeout(temporizador);
       nota('relevo:', motivo);
-      hacer();
+      hacer(ms);
     }
-    if (inmediato || !hero || !('IntersectionObserver' in window)) { ir('ya'); return; }
+    function mirarCalma() {
+      clearTimeout(temporizador);
+      if (hecho || !entradaHecha) return;
+      var falta = ultimoScroll + CALMA_MS - performance.now();
+      if (falta <= 0) ir('en reposo', FUNDIDO_REPOSO);
+      else temporizador = setTimeout(mirarCalma, falta + 20);
+    }
+    var alScroll = function () { ultimoScroll = performance.now(); mirarCalma(); };
+    var alOcultar = function () { if (document.hidden) ir('pestaña oculta', FUNDIDO_FUERA); };
+    if (inmediato || !hero || !('IntersectionObserver' in window)) { ir('ya', 1250); return; }
     addEventListener('scroll', alScroll, { passive: true });
     document.addEventListener('visibilitychange', alOcultar);
-    io = new IntersectionObserver(function (en) { if (!en[en.length - 1].isIntersecting) ir('portada fuera de la vista'); });
+    io = new IntersectionObserver(function (en) { if (!en[en.length - 1].isIntersecting) ir('portada fuera de la vista', FUNDIDO_FUERA); });
     io.observe(hero);
-    nota('el 3D espera para el relevo (la entrada ya la hace el nivel 1)');
+    // La entrada: «emerger» (el texto) más 1,2 s de la luz que la sigue; sin animación, ya
+    var flota = document.querySelector('.hero__flota');
+    var anim = flota && flota.getAnimations ? flota.getAnimations().filter(function (a) { return a.animationName === 'emerger'; })[0] : null;
+    var fin = function () { setTimeout(function () { entradaHecha = true; mirarCalma(); }, 1200); };
+    if (anim && anim.finished) anim.finished.then(fin, fin); else fin();
+    var A = window.AQF3D;
+    if (A && !A.listo) A.estado = { nivel: 1, esperando: 'relevo' };
+    nota('el 3D espera para el relevo (la entrada la hace el nivel 1)');
   }
 
   async function arrancar() {
@@ -176,27 +199,32 @@
       Agua: Agua, cal: cal, avisarListo: avisarListo, quedarseEnNivel1: quedarseEnNivel1, nota: nota, depurar: depurar
     });
     marca('motor-listo');
-    if (!entrada.suelta) {
-      // El agua aún está a oscuras (sin sol, logo ni ondas): fundido corto y la entrada sale con el 3D
-      motor.relevar({ fundidoMs: 450, alPrimerFotograma: function () { entrada.soltar('3d'); } });
-    } else {
-      esperarMomento(function () { motor.relevar({ fundidoMs: inmediato ? 1250 : 700 }); });
-    }
+    esperarMomento(function (ms) { motor.relevar({ fundidoMs: ms }); });
   }
 
   marca('agua3d');
-  if (!precomprobarBarato()) precargar();
   function empezar() {
     Agua = window.Agua;
     var motivo = precomprobar();
     if (motivo) { soltarSonda(); quedarseEnNivel1(motivo); return; }
-    arrancar().catch(function (err) {
-      soltarSonda();
-      if (depurar) console.warn('[agua3d] fallo, se queda el nivel 1:', err);
-      quedarseEnNivel1('fallo: ' + (err && err.message ? err.message : err));
-    });
+    // Aprobado: los módulos y el cielo, tras load y un momento libre (la portada y sus fuentes, antes). Con el
+    // tiempo fijo (capturas), ya
+    var ir = function () {
+      precargar();
+      arrancar().catch(function (err) {
+        soltarSonda();
+        if (depurar) console.warn('[agua3d] fallo, se queda el nivel 1:', err);
+        quedarseEnNivel1('fallo: ' + (err && err.message ? err.message : err));
+      });
+    };
+    var libre = function () {
+      if (inmediato) ir();
+      else if ('requestIdleCallback' in window) requestIdleCallback(ir, { timeout: 600 });
+      else setTimeout(ir, 60);
+    };
+    if (document.readyState === 'complete') libre(); else addEventListener('load', libre, { once: true });
   }
-  // async: puede llegar antes que agua.js y main.js (defer), que ya han corrido al llegar DOMContentLoaded
-  if (document.readyState === 'loading') document.addEventListener('DOMContentLoaded', empezar);
-  else empezar();
+  // Diferido y detrás de agua.js y main.js: window.Agua ya existe (con async podía llegar antes y quedarse
+  // para siempre en el nivel 1)
+  empezar();
 })();

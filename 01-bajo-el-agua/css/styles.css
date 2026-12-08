@@ -415,23 +415,27 @@ main:focus { outline: none; }
 .hero__gota-caida svg { width: 100%; height: 100%; }
 
 @media (prefers-reduced-motion: no-preference) {
+  /* Más corta que en la v1 (la gota cae en 0,42 s desde 0,05 s y el texto emerge desde 0,5 s, en 1 s): el
+     titular está entero ~0,3 s después de empezar a emerger, en torno a 1,5 s desde que se navega */
   .js .hero__gota-caida {
-    animation: caer .6s cubic-bezier(.55, 0, 1, .45) .3s both, desaparecer .22s linear .9s forwards;
+    animation: caer .42s cubic-bezier(.5, 0, .9, .55) .05s both, desaparecer .2s linear .47s forwards;
   }
-  .js .hero__flota { animation: emerger 1.3s var(--ease-agua) .86s both; }
-  .js .hero__pista { animation: aparecer .8s ease 2.4s both; }
-  /* Entrada en espera (ver index.html): todo en pausa en su primer instante hasta que llega el agua 3D */
-  .js.entrada-espera .hero__gota-caida, .js.entrada-espera .hero__flota, .js.entrada-espera .hero__pista { animation-play-state: paused; }
+  .js .hero__flota { animation: emerger 1s var(--ease-agua) .5s both; }
+  .js .hero__pista { animation: aparecer .8s ease 1.9s both; }
   /* El titular "bajo el agua": refracción sutil (la anima main.js). Solo con ratón y pantalla densa:
      Chrome desplaza los píxeles sin suavizar y a 1x los bordes de la letra salen dentados */
   @media (hover: hover) and (pointer: fine) and (min-resolution: 1.5dppx) {
     .js .hero__titulo { filter: url(#refraccion); }
   }
 }
+/* En perspectiva (main.js pone --gx y --gy): la gota nace más grande y desplazada hacia fuera del centro de la
+   ventana y se encoge hacia su punto; su sombra se acerca y se enfoca. Con un brillo propio (no es un icono plano) */
 @keyframes caer {
-  0% { transform: translateY(-42vh) scale(.6, .85); opacity: 0; }
-  20% { opacity: 1; }
-  100% { transform: translateY(0) scale(1, 1.12); opacity: 1; }
+  0% { transform: translate(var(--gx, 0px), var(--gy, -42vh)) scale(1.6); opacity: 0;
+       filter: drop-shadow(0 0 2px rgba(255, 255, 255, .7)) drop-shadow(22px 34px 7px rgba(2, 22, 36, .28)); }
+  25% { opacity: 1; }
+  100% { transform: translate(0, 0) scale(1, 1.12); opacity: 1;
+         filter: drop-shadow(0 0 1px rgba(255, 255, 255, .8)) drop-shadow(2px 3px 1.5px rgba(2, 22, 36, .5)); }
 }
 @keyframes desaparecer {
   from { opacity: 1; transform: scale(1.3, .55); }
@@ -440,9 +444,9 @@ main:focus { outline: none; }
 /* Sin filter: blur(): desenfocar un titular tan grande en cada fotograma (y compilar sus sombreadores la
    primera vez) daba saltos de 50 a 150 ms en la primera visita, también en la v1 */
 @keyframes emerger {
-  from { clip-path: circle(0% at 9% 26%); transform: translateY(12px); opacity: .4; }
+  from { clip-path: circle(0% at var(--ox, 9%) var(--oy, 26%)); transform: translateY(12px); opacity: .4; }
   55% { opacity: 1; }
-  to { clip-path: circle(160% at 9% 26%); transform: none; opacity: 1; }
+  to { clip-path: circle(180% at var(--ox, 9%) var(--oy, 26%)); transform: none; opacity: 1; }
 }
 @keyframes aparecer { from { opacity: 0; } to { opacity: 1; } }
 @keyframes onda { from { transform: scale(1); opacity: .9; } to { transform: scale(2.5); opacity: 0; } }

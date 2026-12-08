@@ -468,14 +468,14 @@
   const T_FIJO = 7.3;            // instante elegido para el fotograma fijo (movimiento reducido)
   const PASO = 12;               // px entre puntos de la línea de agua
   // Capturas deterministas: ?t=7.3 congela el tiempo del agua y de las orillas (?congelar, en T_FIJO).
-  // ?intro=1.2 congela la entrada en ese instante (s desde que carga la página: la gota cae desde 0,3 s,
-  // toca el agua a 0,9 s y el titular acaba de emerger a 2,16 s), con el CSS; también congela el agua.
+  // ?intro=0.8 congela la entrada en ese instante (s desde que carga la página: la gota cae desde 0,05 s,
+  // toca el agua a 0,47 s y el texto emerge de 0,5 a 1,5 s), con el CSS; también congela el agua.
   const busqueda = new URLSearchParams(location.search);
   const tUrl = parseFloat(busqueda.get('t'));
   const introUrl = parseFloat(busqueda.get('intro'));
   const INTRO_FIJA = Number.isFinite(introUrl) ? Math.max(0, introUrl) : null;
-  const IMPACTO_S = 0.9;          // la gota toca el agua (fin de la animación «caer»: .3s + .6s)
-  const LUZ_S = 1.55;             // y el sol se enciende en 1,55 s: la entrada acaba a 2,45 s
+  const IMPACTO_S = 0.47;         // la gota toca el agua (fin de la animación «caer»: .05s + .42s)
+  const LUZ_S = 1.25;             // y el sol se enciende en 1,25 s: la entrada acaba a 1,72 s
   const T_CONGELADO = Number.isFinite(tUrl) ? tUrl : (busqueda.has('congelar') || INTRO_FIJA !== null ? T_FIJO : null);
   let rafId = 0;
   let medidaPendiente = true;
@@ -710,19 +710,47 @@
     if (tau >= 1) return null;
     const r = flota.getBoundingClientRect();
     const ref = Math.hypot(r.width, r.height) / Math.SQRT2;   // la caja de referencia de circle(%)
-    const x = r.left + 0.09 * r.width, y = r.top + 0.26 * r.height;
-    // El círculo del texto acaba en 160 %, que no siempre llega a las esquinas de la ventana: el frente
+    const x = r.left + origenIntro.fx * r.width, y = r.top + origenIntro.fy * r.height;
+    // El círculo del texto acaba en 180 %, que no siempre llega a las esquinas de la ventana: el frente
     // sigue abriéndose (τ²) hasta pasar la más lejana
     const lejos = Math.max(Math.hypot(x, y), Math.hypot(innerWidth - x, y), Math.hypot(x, innerHeight - y),
       Math.hypot(innerWidth - x, innerHeight - y)) + 260;
-    const k = Math.max(0, lejos / (1.6 * ref) - 1), ta = Math.max(0, tau);
+    const k = Math.max(0, lejos / (1.8 * ref) - 1), ta = Math.max(0, tau);
     const f = {
       t: ct / 1000 - IMPACTO_S,                               // s desde que la gota toca el agua
-      x, y, r: 1.6 * ref * curvaAgua(ta) * (1 + k * ta * ta)
+      x, y, r: 1.8 * ref * curvaAgua(ta) * (1 + k * ta * ta)
     };
     if (gotaIntro) { f.xg = gotaIntro.x; f.yg = gotaIntro.y - sy; }
     return f;
   }
+  /* La gota cae en agua libre, no detrás del titular: en el escritorio, sobre la parte alta del logo del fondo;
+     en el móvil (el logo queda bajo los datos), a la derecha del titular. Cae en perspectiva (la cámara mira
+     desde arriba): nace más grande y desplazada hacia fuera del centro de la ventana y se encoge hacia su
+     punto, con su sombra acercándose (styles.css, «caer»). El texto emerge desde ese mismo punto (--ox, --oy
+     de «emerger») y la luz del 3D y del nivel 1 se abre desde él (frenteIntro) */
+  const origenIntro = { fx: 0.09, fy: 0.26 };
+  (function colocarGota() {
+    const gota = $('.hero__gota-caida'), caja = gota && gota.offsetParent, mosaico = $('.hero__mosaico'), titulo = $('.hero__titulo');
+    if (!gota || !caja || !flota || reducido.matches) return;
+    const rf = flota.getBoundingClientRect(), rc = caja.getBoundingClientRect();
+    if (!rf.width || !rf.height) return;
+    let px, py;
+    const rm = mosaico ? mosaico.getBoundingClientRect() : null;
+    if (innerWidth >= 768 && rm && rm.width && rm.top < innerHeight * 0.6) {
+      px = rm.left + rm.width / 2; py = rm.top + rm.height * 0.38;
+    } else {
+      const rt = titulo ? titulo.getBoundingClientRect() : rf;
+      px = Math.min(innerWidth - 36, rf.left + rf.width * 0.84); py = rt.top + rt.height * 0.42;
+    }
+    gota.style.left = (px - rc.left - gota.offsetWidth / 2).toFixed(1) + 'px';
+    gota.style.top = (py - rc.top - gota.offsetHeight * 0.85).toFixed(1) + 'px';
+    const k = 0.57;   // una gota a 0,8 m del agua con el ojo a 2,2 m: (h / (H − h))
+    gota.style.setProperty('--gx', ((px - innerWidth / 2) * k).toFixed(1) + 'px');
+    gota.style.setProperty('--gy', ((py - innerHeight / 2) * k).toFixed(1) + 'px');
+    origenIntro.fx = (px - rf.left) / rf.width; origenIntro.fy = (py - rf.top) / rf.height;
+    flota.style.setProperty('--ox', (origenIntro.fx * 100).toFixed(2) + '%');
+    flota.style.setProperty('--oy', (origenIntro.fy * 100).toFixed(2) + '%');
+  })();
   // ?intro=: la entrada congelada en ese instante (todas las animaciones CSS, en pausa en él) y la gota, que
   // ya cayó si toca. La gota, donde acaba «caer» (se mide en ese instante y se vuelve al pedido).
   if (INTRO_FIJA !== null && !reducido.matches && document.getAnimations) {
@@ -757,10 +785,8 @@
     const caer = anims.find((a) => a.animationName === 'caer');
     if (caer && caer.finished) caer.finished.then(impacto, impacto);
     else gota.addEventListener('animationend', (e) => { if (e.animationName === 'caer') impacto(); });
-    // Por si la animación no llega a correr (contando desde que se suelta la entrada: ver index.html)
-    const entrada = window.AQF_ENTRADA;
-    if (entrada) entrada.alSoltar(() => setTimeout(impacto, 2300));
-    else setTimeout(impacto, 2600);
+    // Por si la animación no llega a correr
+    setTimeout(impacto, 1400);
   })();
 
   /* ---------- Tocar el agua: ondas ---------- */

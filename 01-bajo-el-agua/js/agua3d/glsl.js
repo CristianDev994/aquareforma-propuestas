@@ -72,9 +72,16 @@ float lineaPared(float x, float y0, float semilla) {
 export const GLSL_INTRO = `
 uniform vec4 uIntro;         // centro del frente (px de la ventana, en el agua), radio (px), activa (0/1)
 uniform vec2 uIntroOla;      // la ola del frente: altura y anchura (px)
+// Detrás del frente de la entrada: nada antes de que empiece a abrirse (radio 0: antes había un disco de luz
+// en el punto de impacto antes de que cayera la gota) y un borde irregular, como el de una ola que se abre,
+// no un círculo perfecto (se leía como un ojo de buey)
 float trasFrente(vec2 p) {
   if (uIntro.w < 0.5) return 1.0;
-  return 1.0 - smoothstep(uIntro.z + 15.0, uIntro.z + 75.0, length(p - uIntro.xy));
+  if (uIntro.z <= 0.0) return 0.0;
+  vec2 v = p - uIntro.xy;
+  float a = atan(v.y, v.x);
+  float r = uIntro.z * (1.0 + 0.07 * sin(5.0 * a + 1.3) + 0.045 * sin(9.0 * a - 0.7) + 0.03 * sin(14.0 * a + 2.2));
+  return (1.0 - smoothstep(r - 20.0, r + 50.0, length(v))) * smoothstep(0.0, 60.0, uIntro.z);
 }
 vec2 gradFrente(vec2 p) {
   if (uIntro.w < 0.5 || uIntroOla.x <= 0.0) return vec2(0.0);
@@ -872,7 +879,10 @@ void main() {
   float luzB = uIntro.w > 0.5 ? trasFrente(pw) : uLuz;
   vec3 brillo = uSolRad * (2.2 * enciende * centella * punto * solSup);
   // (de noche, el reflejo es el del cielo del anochecer y no hay destellos del sol)
-  vec3 col = mix(bajo, cielo(R, 0.05) * mix(vec3(1.0), vec3(0.05, 0.075, 0.16), noche), F) + brillo * luzB * (1.0 - noche);
+  // (un reflejo que bajaría del horizonte, en las paredes del cráter de una gota o en una cresta muy
+  // inclinada, ve el borde claro de la piscina, no el suelo oscuro del HDR: el cráter se leía como un ojo negro)
+  vec3 Rc = normalize(vec3(R.xy, max(R.z, 0.12)));
+  vec3 col = mix(bajo, cielo(Rc, 0.05) * mix(vec3(1.0), vec3(0.05, 0.075, 0.16), noche), F) + brillo * luzB * (1.0 - noche);
 
   // 9. Espuma junto a las paredes, en la superficie (con el oleaje y el chapoteo)
   vec3 luzSup = (uSolRad * uSolDir.z * solSup * luzB + PI * cielo(vec3(0.0, 0.0, 1.0), 1.0) * mix(0.32, 1.0, uLuz)) / PI * mix(1.0, 0.12, noche);
