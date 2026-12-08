@@ -1337,6 +1337,7 @@
     let W = 1, H = 1, dprActual = cal.dpr, dLin = 1;
     let heroBajo = 0.55, heroDer = 0.46; // bordes inferior (fracción del alto) y derecho (del ancho) del texto del inicio
     const heroCopy = document.querySelector('.hero__copy');
+    const tarjFin = document.querySelector('.step--fin .step__card');
     let post = null;
     function tamBuffers() {
       const b = renderer.getDrawingBufferSize(new THREE.Vector2());
@@ -1451,7 +1452,7 @@
     const PLANOS = {
       plano: [[36, 42, 15.6, 0.6, 1.0, 1.0, 28, -0.04]],
       replanteo: [[28, 72, 10.6, -2.8, 0, 0.6, 30, 0], [44, 62, 9.8, -2.4, 0, 1.0, 30, 0]],
-      excavacion: [[118, 15, 5.0, -0.6, -0.5, 4.9, 30, 0], [100, 25, 4.8, -0.5, -0.6, 4.9, 30, 0]],
+      excavacion: [[30, 22, 5.4, 0.4, -0.6, 4.3, 30, 0], [14, 28, 5.2, 0.2, -0.7, 4.3, 30, 0]],
       ferralla: [[2, 41, 2.8, 1.5, -1.0, 4.7, 32, 0], [26, 33, 2.4, 1.3, -1.1, 4.9, 32, 0]],
       gunitado: [[-6, 37, 4.8, -1.2, -0.8, 5.6, 30, 0], [-32, 32, 4.4, -1.8, -0.8, 5.6, 30, 0]],
       estructura: [[4, -2, 3.7, -5.4, 2.4, 1.0, 36, 0], [30, 6, 4.9, -4.4, 2.6, 0.0, 36, 0]],
@@ -1464,7 +1465,17 @@
     };
     // En vertical (móvil y tableta), el final se ve más alto: la parcela, el agua y el jardín llenan la pantalla
     // en lugar de la tierra de delante, y la casa queda en el hueco libre (la tarjeta final ya ha salido).
+    // En la obra, el ancho manda (el radio cabe a lo ancho): los planos de cerca del escritorio enseñaban media casa
+    // cortada por los dos lados. Aquí, algo más lejos y más altos, con el trabajo entero en el hueco bajo la tarjeta.
     const PLANOS_V = {
+      excavacion: [[26, 30, 6.6, 0.6, -0.6, 4.2, 30, 0], [12, 34, 6.4, 0.4, -0.7, 4.2, 30, 0]],
+      ferralla: [[4, 46, 4.0, 1.0, -1.0, 4.9, 32, 0], [24, 40, 3.6, 1.0, -1.1, 5.0, 32, 0]],
+      gunitado: [[-6, 40, 5.6, -1.2, -0.8, 5.5, 30, 0], [-30, 36, 5.2, -1.6, -0.8, 5.5, 30, 0]],
+      estructura: [[12, 10, 6.6, -4.2, 2.6, 0.6, 36, 0], [30, 14, 7.0, -3.8, 2.8, 0.0, 36, 0]],
+      cerramientos: [[18, 13, 7.4, -1.2, 2.4, 0.0, 32, 0], [34, 17, 7.6, -1.2, 3.4, -1.0, 32, 0]],
+      revoco: [[40, 16, 9.0, -1.0, 2.6, 0.2, 32, 0], [24, 18, 9.2, -1.6, 2.8, 0.0, 32, 0]],
+      carpinteria: [[-6, 15, 9.2, -1.0, 2.4, 0.4, 30, 0], [-2, 13, 8.4, -1.0, 2.2, 0.4, 30, 0]],
+      llenado: [[14, 38, 5.6, -0.8, -0.4, 5.7, 30, 0], [28, 34, 5.4, -0.4, -0.4, 5.9, 30, 0]],
       terminado: [[30, 17, 10.0, -1.6, 1.7, 1.6, 34, 0], [24, 13, 9.8, -1.6, 2.0, 1.4, 36, 0]]
     };
     function interpolarPlanos(P) {
@@ -1735,12 +1746,24 @@
       // Móvil y tableta en vertical: al inicio la maqueta se encaja en el hueco entre el texto y los botones de abajo
       const fondoV = tab ? 0.9 : 0.88;
       // En tableta se deja más hueco bajo los datos del inicio para que no los pise la cota de la cubierta
-      const fy0 = clamp((fondoV - heroBajo - (tab ? 0.06 : 0.03)) * 1.29, 0.3, 0.6), cy0 = Math.max(fondoV - fy0 * 0.39, heroBajo + 0.02 + fy0 * 0.39); // en pantallas bajas asoma por abajo en vez de tapar los botones
-      if (!desk) { const fin = sm(0, 1, AQF.stage.k3 || 0); cx = 0.5; cy = lerp(lerp(cy0, 0.69, heroK), 0.6, fin); fx = lerp(0.98, 1.22, fin); fy = lerp(fy0, 0.5, heroK); }
+      // (el dibujo ocupa ±0,44 del encuadre: con ±0,39 la parcela rozaba las cifras y las cotas las tachaban)
+      const fy0 = clamp((fondoV - heroBajo - (tab ? 0.06 : 0.03)) * 1.2, 0.3, 0.6), cy0 = Math.max(fondoV - fy0 * 0.44, heroBajo + 0.025 + fy0 * 0.44); // en pantallas bajas asoma por abajo en vez de tapar los botones
+      if (!desk) {
+        // (en el móvil la tarjeta final se va y la casa crece; en tableta se queda fija arriba)
+        const fin = tab ? 0 : sm(0, 1, AQF.stage.k3 || 0);
+        cx = 0.5; cy = lerp(lerp(cy0, 0.69, heroK), 0.6, fin); fx = lerp(0.98, 1.22, fin); fy = lerp(fy0, 0.5, heroK);
+        // Tableta: según sube la tarjeta del final hasta quedarse fija, la casa baja al hueco de debajo (antes
+        // crecía hacia arriba y la tarjeta tapaba tres puntos)
+        if (tab && tarjFin) {
+          const r = tarjFin.getBoundingClientRect(), tope = parseFloat(getComputedStyle(tarjFin).top) || 0;
+          const kT = clamp(1 - (r.top - tope) / (H * 0.6), 0, 1), bajo = clamp(r.bottom / H, 0.3, 0.7);
+          cy = lerp(cy, (bajo + fondoV) / 2 + 0.01, kT); fy = lerp(fy, (fondoV - bajo) * 1.1, kT);
+        }
+      }
       if (AQF.stage.estatico) { cx = desk ? 0.66 : 0.5; cy = desk ? 0.56 + cam[7] : cy0; }
       if (fichaId) {
         if (W >= 768) { const libre = Math.max(0.25, (W - Math.min(480, W)) / W); cx = libre / 2; cy = 0.56; fx = libre * 0.9; fy = 0.8; } // ficha: panel lateral de 480 px
-        else { cx = 0.5; cy = 0.17; fy = 0.4; } // ficha: hoja inferior
+        else { cx = 0.5; cy = 0.26; fy = 0.34; } // ficha: hoja inferior al 55 % (styles.css); la maqueta entre la cabecera y la hoja
       }
       const kk = salta ? 1 : Math.min(1, dt * 4);
       vx += (cx - vx) * kk; vy += (cy - vy) * kk;
@@ -1857,8 +1880,10 @@
         if (nivLbl.textContent !== txt) { nivLbl.textContent = txt; if (txt.length !== nivLbl._n) { nivLbl._n = txt.length; nivLbl._w = nivLbl.offsetWidth; } }
         nivLbl.style.opacity = band.toFixed(3);
         // a la derecha de la esquina del nivel, sin salirse de la pantalla (en móvil la esquina queda al borde)
-        const nx = Math.min((tmp.x * 0.5 + 0.5) * W + 10, W - (nivLbl._w || 0) - 8);
-        nivLbl.style.transform = `translate(${nx.toFixed(1)}px, ${((-tmp.y * 0.5 + 0.5) * H).toFixed(1)}px) translate(0, -50%)`;
+        // y en vertical, sin meterse bajo los botones de abajo
+        const nx = clamp((tmp.x * 0.5 + 0.5) * W + 10, 8, W - (nivLbl._w || 0) - 8);
+        const ny = Math.min((-tmp.y * 0.5 + 0.5) * H, W < 768 ? H - 84 : H);
+        nivLbl.style.transform = `translate(${nx.toFixed(1)}px, ${ny.toFixed(1)}px) translate(0, -50%)`;
       } else nivLbl.style.opacity = '0';
       // Rótulos de ficha; si dos se pisarían (en móvil, «Termo» y «Agua y desagües»), el de abajo baja lo justo
       juntos.length = 0;

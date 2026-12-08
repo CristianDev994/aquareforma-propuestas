@@ -356,7 +356,11 @@
       // La casa se termina mientras la ficha de la fase 2 sigue arriba y la maqueta se ve debajo;
       // la fase 3 entra con la casa ya acabada. (El paso de obra es más alto en móvil: ver .step--obra.)
       if (innerWidth < 768) {
-        const fin = s3 - vh * 0.95, acab = fin - vh * 0.45, sube = s2 - vh * 0.4;
+        // (la excavación empieza con la tarjeta de la fase 2 ya fija arriba: antes empezaba con ella a media
+        // pantalla y tapaba el vaso; mientras sube, todavía se ve el replanteo)
+        const card2 = pasos[1] && $('.step__card', pasos[1]);
+        const top2 = card2 ? parseFloat(getComputedStyle(card2).top) || 70 : 70;
+        const fin = s3 - vh * 0.95, acab = fin - vh * 0.45, sube = s2 - top2;
         if (acab > sube + 10) PTS = [[0, 0], [s1 - vh * 0.45, 0], [sube, tPaso(2)], [acab, tPaso(3)], [fin, 1], [fin + 1, 1]];
         // "Terminado" lleva a la vista final, con la ficha ya fuera y la maqueta centrada con sus puntos
         if (card3) yVer = yTerminado + card3.offsetHeight + 100;

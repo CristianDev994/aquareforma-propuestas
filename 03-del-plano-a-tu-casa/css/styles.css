@@ -1047,7 +1047,9 @@ input[type="range"]:focus-visible { outline: 3px solid var(--piscina); outline-o
   .stage .stage__tag3d { top: auto; right: auto; left: 12px; bottom: 25px; }
   .stage.is-ficha .stage__tag3d { bottom: auto; top: calc(var(--hdr) + 10px); left: 12px; }
   .hud__rot { display: none; }
-  .hud__fase { display: none; }
+  /* La fase en una línea compacta sobre los botones (en 320 svh de obra, algo tiene que decir qué se ve) */
+  .hud__fase { gap: 8px; font-size: 11px; }
+  .hud__barra { width: 56px; }
   .hud__btn { padding: 0 14px; }
   .step { min-height: 100svh; padding: 0 12px 30svh; }
   /* Tramo de obra más largo: la casa se termina a la vista antes de que entre la ficha final */
@@ -1130,14 +1132,16 @@ input[type="range"]:focus-visible { outline: 3px solid var(--piscina); outline-o
   .barra-movil a { display: flex; align-items: center; justify-content: center; gap: 10px; color: #fff; font-weight: 700; font-size: 17px; text-decoration: none; }
   .barra-movil .barra-movil__wa { background: var(--wa); color: var(--abismo); }
 
-  .ficha { inset: auto 0 0 0; width: 100vw; height: auto; max-height: 76vh; max-height: 76dvh; box-shadow: 0 -24px 60px -30px rgba(5, 48, 74, .6); }
+  /* Hoja al 55 %: arriba queda el 45 % para el plano de cámara de la ficha (maqueta.js encuadra ahí) */
+  .ficha { inset: auto 0 0 0; width: 100vw; height: auto; max-height: 55vh; max-height: 55dvh; box-shadow: 0 -24px 60px -30px rgba(5, 48, 74, .6); }
+  .ficha::backdrop { background: rgba(5, 48, 74, .12); }
   .ficha[open] { animation-name: ficha-sube; }
   @keyframes ficha-sube { from { transform: translateY(40px); opacity: 0; } }
   .ficha__cab { padding: 18px 72px 14px 20px; }
   .ficha__cuerpo { padding: 16px 20px 20px; }
   .ficha__accion { padding: 10px 20px; }
   /* La hoja no crece más que la pantalla: cabecera y botones quedan fijos y solo se desplaza el cuerpo */
-  .ficha__in { height: auto; max-height: 76vh; max-height: 76dvh; }
+  .ficha__in { height: auto; max-height: 55vh; max-height: 55dvh; }
   .ficha__cuerpo { flex: 1 1 auto; min-height: 0; }
 }
 
