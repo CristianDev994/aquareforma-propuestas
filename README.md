@@ -18,7 +18,7 @@ Cinco propuestas de diseño web para Aquareforma, empresa de reformas de viviend
 - `NN-nombre/`: cada propuesta, independiente (HTML, CSS y JavaScript sin compilar). Las fuentes y las fotos de ejemplo se cargan de Google Fonts y Unsplash.
 - `vendor/`: three.js (MIT), postprocessing (Zlib) y N8AO (CC0), servidos desde la propia web; cada carpeta lleva su licencia y las versiones están en `vendor/versiones.json`.
 - `assets/`: logo provisional, capturas del índice, catálogo de fotos de ejemplo con sus créditos de Unsplash (`imagenes.json`) y `propuesta-nav.js`, el selector para pasar de una propuesta a otra.
-- `assets/3d/`: lo común del 3D de las propuestas 1, 3 y 5: el núcleo (`nucleo3d.js`), el mapa de importación y los cielos HDR, texturas y modelos CC0 con sus créditos (`CREDITOS.md`).
+- `assets/3d/`: lo común del 3D de las propuestas 1, 3 y 5: el núcleo (`nucleo3d.js`), el mapa de importación y los cielos HDR, texturas y modelos CC0 con sus créditos (`CREDITOS.md`). El código de terceros y las técnicas publicadas que se han programado, con sus licencias, están en [`assets/3d/CREDITOS-CODIGO.md`](assets/3d/CREDITOS-CODIGO.md).
 
 Las propuestas 2 y 4 se abren con doble clic en local. Las 1, 3 y 5 necesitan un servidor para el 3D: `python3 -m http.server 8000` en la raíz y abrir http://localhost:8000/. Con doble clic salen en su versión sin 3D (la 1, con el agua sencilla).
 

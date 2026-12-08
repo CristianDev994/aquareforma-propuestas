@@ -65,8 +65,17 @@ const THREE_DIR = path.join(nm, 'three');
 const JSM = path.join(THREE_DIR, 'examples/jsm');
 const version = (p) => JSON.parse(fs.readFileSync(path.join(nm, p, 'package.json'), 'utf8')).version;
 
+// esbuild (legalComments: 'inline') solo conserva los comentarios /*! … */ y los que llevan @license o @preserve.
+// Algunas librerías de examples/jsm/libs (meshoptimizer, MIT) llevan su aviso de copyright en comentarios // normales
+// y se perdía al minificar: se pasa a /*! … */, sin la dirección de correo del autor (como en su LICENSE.md).
+function avisoLegal(code) {
+  const m = code.match(/^(?:\/\/[^\n]*\n)+/);
+  if (!m || !/licen[cs]e|copyright/i.test(m[0]) || /@license|@preserve/.test(m[0])) return '';
+  const lineas = m[0].trim().split('\n').map((l) => l.replace(/^\/\/\s?/, '').replace(/\s*\([^()\s]+@[^()\s]+\)/g, '').trimEnd());
+  return `/*!\n${lineas.join('\n')}\n*/`;
+}
 function minify(code, file) {
-  return esbuild.transformSync(code, {
+  return avisoLegal(code) + esbuild.transformSync(code, {
     loader: 'js', format: 'esm', minify: true, legalComments: 'inline', target: 'es2020',
     sourcefile: file
   }).code;

@@ -40,8 +40,9 @@ Ejemplos:
   python3 tools/recursos3d.py --anadir modelo maceta-barro polyhaven planter_pot_clay "Maceta de barro"
 
 Varios agentes pueden llamarlo a la vez: todo lo que escribe va bajo un cerrojo de archivo
-(/tmp/aqf-recursos.lock) y recursos.json se relee dentro del cerrojo. Las descargas se guardan en
-RECURSOS_CACHE (por defecto /tmp/recursos3d-cache) para no repetirlas. Para rehacer un recurso,
+(aqf-recursos.lock en /tmp, o en la carpeta temporal de Windows) y recursos.json se relee dentro del
+cerrojo. Las descargas se guardan en RECURSOS_CACHE (por defecto recursos3d-cache en esa misma carpeta)
+para no repetirlas. Para rehacer un recurso,
 borra sus archivos y lanza el script sin argumentos: regenera lo que falte de lo registrado.
 
 Licencias: Poly Haven (https://polyhaven.com/license) y ambientCG (https://docs.ambientcg.com/license/)
@@ -65,8 +66,13 @@ Salida (rutas relativas a assets/3d/):
                                              archivos, pesos, tamaño real, triángulos…)
   CREDITOS.md                                se genera desde recursos.json
 """
-import contextlib, csv, datetime, fcntl, hashlib, io, json, math, os, re, shutil, subprocess, sys
+import contextlib, csv, datetime, hashlib, io, json, math, os, re, shutil, subprocess, sys
 import tempfile, time, urllib.error, urllib.request, zipfile
+try:
+    import fcntl
+except ImportError:  # Windows: el cerrojo se hace con msvcrt
+    fcntl = None
+    import msvcrt
 import numpy as np
 from PIL import Image, ImageFile
 ImageFile.MAXBLOCK = 1 << 25  # JPEG progresivo y optimizado de imágenes grandes
@@ -74,11 +80,13 @@ ImageFile.MAXBLOCK = 1 << 25  # JPEG progresivo y optimizado de imágenes grande
 RAIZ = os.path.dirname(os.path.dirname(os.path.abspath(__file__)))
 # RECURSOS3D_DESTINO solo sirve para pruebas (regenerar en otra carpeta y comparar).
 DEST = os.environ.get('RECURSOS3D_DESTINO') or os.path.join(RAIZ, 'assets', '3d')
-CACHE = os.environ.get('RECURSOS_CACHE', '/tmp/recursos3d-cache')
+# /tmp en Linux y macOS; en Windows (sin /tmp) la carpeta temporal del sistema, que es la /tmp de Git Bash
+TMP = '/tmp' if os.path.isdir('/tmp') else tempfile.gettempdir()
+CACHE = os.environ.get('RECURSOS_CACHE', os.path.join(TMP, 'recursos3d-cache'))
 REGISTRO = os.path.join(DEST, 'recursos.json')
 CREDITOS = os.path.join(DEST, 'CREDITOS.md')
 SOLES = os.path.join(DEST, 'hdri', 'soles.json')
-CERROJO = '/tmp/aqf-recursos.lock'
+CERROJO = os.path.join(TMP, 'aqf-recursos.lock')
 UA = {'User-Agent': 'Mozilla/5.0 (recursos3d.py; descarga de recursos CC0)'}
 GLTF_TRANSFORM = '@gltf-transform/cli@4.5.1'  # MIT; versión fija para que el resultado se repita
 PESO_MAX_GLB_KB = 600
@@ -508,7 +516,8 @@ def atlas(r, sal):
 
 # ---------- modelos (Poly Haven → un .glb para web) ----------
 def gltf_transform(*args, cwd):
-    p = subprocess.run(['npx', '--yes', GLTF_TRANSFORM, *args], cwd=cwd, capture_output=True, text=True,
+    npx = 'npx.cmd' if os.name == 'nt' else 'npx'  # en Windows, npx es un .cmd
+    p = subprocess.run([npx, '--yes', GLTF_TRANSFORM, *args], cwd=cwd, capture_output=True, text=True,
                        timeout=1200)
     if p.returncode != 0:
         raise RuntimeError(f'gltf-transform {args[0]} ha fallado:\n{p.stdout[-3000:]}\n{p.stderr[-3000:]}')
@@ -722,14 +731,20 @@ def cerrojo():
         aviso = False
         while True:
             try:
-                fcntl.flock(f, fcntl.LOCK_EX | fcntl.LOCK_NB)
+                if fcntl:
+                    fcntl.flock(f, fcntl.LOCK_EX | fcntl.LOCK_NB)
+                else:
+                    f.seek(0)
+                    msvcrt.locking(f.fileno(), msvcrt.LK_NBLCK, 1)  # OSError si otro proceso lo tiene
                 break
-            except BlockingIOError:
+            except OSError as e:
+                if fcntl and not isinstance(e, BlockingIOError):
+                    raise
                 if not aviso:
                     print('Otro agente está usando recursos3d.py: espero a que termine…', flush=True)
                     aviso = True
                 if time.time() - inicio > 1800:
-                    raise SystemExit('El cerrojo /tmp/aqf-recursos.lock lleva 30 min ocupado: revisa qué proceso lo tiene')
+                    raise SystemExit(f'El cerrojo {CERROJO} lleva 30 min ocupado: revisa qué proceso lo tiene')
                 time.sleep(2)
         yield
     finally:

@@ -58,3 +58,12 @@ que solo se usa como herramienta: el resultado conserva la licencia CC0 del orig
 Los renders 3D que usan estos recursos son **ilustrativos**: no son obras de Aquareforma.
 
 Última descarga: 2026-12-07.
+
+## Recursos propios
+
+No se han descargado: los genera el código del repositorio y tienen el mismo uso que el resto de la web.
+
+- `ruido-azul-64.png`: ruido azul de 64 × 64 (cuatro canales) hecho con `tools/ruido_azul.py`, que programa el método «void-and-cluster» de Robert Ulichney (1993).
+- `hdri/soles.json`: dirección, color e irradiancia del sol de cada cielo, medidos por `tools/recursos3d.py` en los HDRI de arriba.
+
+Los pósters y respaldos de las propuestas (imágenes sin WebGL) se renderizan con el propio motor. El código de terceros (three.js, postprocessing, N8AO, meshoptimizer) y las técnicas publicadas que se han programado aquí están en [CREDITOS-CODIGO.md](CREDITOS-CODIGO.md).
