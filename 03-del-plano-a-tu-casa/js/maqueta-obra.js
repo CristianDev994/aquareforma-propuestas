@@ -29,10 +29,13 @@ const _m = new THREE.Matrix4(), _q = new THREE.Quaternion(), _s = new V3(), _p =
 let _semilla = 7;
 const azar = () => ((_semilla = (_semilla * 16807) % 2147483647) / 2147483647);
 
-/** Matriz de una barra (cilindro unidad a lo largo de +Y, de 0 a 1) de A a B con radio r. */
+/** Matriz de una barra (cilindro unidad a lo largo de +Y, de 0 a 1) de A a B con radio r. Usa su propio
+    vector temporal: quien la llama puede pasar _a y _b (con _a aquí, A se pisaba y los puntales salían de
+    altura 0 en el origen). */
+const _d = new V3();
 function matrizBarra(m, A, B, r) {
-  _a.copy(B).sub(A); const L = _a.length();
-  _q.setFromUnitVectors(_y, _a.multiplyScalar(1 / Math.max(L, 1e-6)));
+  _d.copy(B).sub(A); const L = _d.length();
+  _q.setFromUnitVectors(_y, _d.multiplyScalar(1 / Math.max(L, 1e-6)));
   return m.compose(A, _q, _s.set(r, L, r));
 }
 const cero = new THREE.Matrix4().makeScale(0, 0, 0);
@@ -411,12 +414,16 @@ export function crearObra(d) {
       puntalesLista.push({ x, z, y0: f.suelo, y1: f.y - 0.025, fi });
     }
   });
-  const puntales = (() => {
-    const im = new THREE.InstancedMesh(new THREE.CylinderGeometry(1, 1, 1, 7, 1, true).translate(0, 0.5, 0), std({ color: '#9a3b2c', roughness: 0.5, metalness: 0.4, clippingPlanes: [uEnc, clip] }), puntalesLista.length);
-    im.castShadow = true; im.receiveShadow = true; im.visible = false;
-    return im;
-  })();
-  grupo.add(puntales); ocultos.push(puntales);
+  /* Puntal metálico telescópico: tubo exterior pintado (abajo, 60 mm), tubo interior galvanizado (arriba, 48 mm)
+     con su collar de regulación, y placas de 15 × 15 cm en la base y en la cabeza (bajo el tablero). */
+  const matPuntal = std({ color: '#9a3b2c', roughness: 0.5, metalness: 0.4, clippingPlanes: [uEnc, clip] });
+  const matGalva = std({ color: '#9ea4a8', roughness: 0.4, metalness: 0.7, clippingPlanes: [uEnc, clip] });
+  const nP = Math.max(1, puntalesLista.length);
+  const geoTubo = new THREE.CylinderGeometry(1, 1, 1, 8, 1, true).translate(0, 0.5, 0);
+  const puntales = new THREE.InstancedMesh(geoTubo, matPuntal, nP);
+  const puntalesIn = new THREE.InstancedMesh(geoTubo, matGalva, nP);
+  const puntalesPl = new THREE.InstancedMesh(new THREE.BoxGeometry(1, 1, 1).translate(0, 0.5, 0), matPuntal, nP * 3);   // base, cabeza y collar
+  for (const im of [puntales, puntalesIn, puntalesPl]) { im.castShadow = true; im.receiveShadow = true; im.visible = false; grupo.add(im); ocultos.push(im); }
 
   /* ───────── Andamios tubulares ───────── */
   const tubos = [], plataformas = [];   // { A, B, r, ai } / { m, ai }
@@ -642,10 +649,18 @@ export function crearObra(d) {
     alguno = false;
     puntalesLista.forEach((p, i) => {
       const f = d.forjados[p.fi], on = ne > f.y - 1.6 && !retirado[p.fi];
-      puntales.setMatrixAt(i, on ? matrizBarra(_m, _a.set(p.x, p.y0, p.z), _b.set(p.x, p.y1, p.z), 0.028) : cero);
-      alguno = alguno || on;
+      if (!on) { puntales.setMatrixAt(i, cero); puntalesIn.setMatrixAt(i, cero); for (let k = 0; k < 3; k++) puntalesPl.setMatrixAt(i * 3 + k, cero); return; }
+      const y0 = p.y0 + 0.012, y1 = p.y1 - 0.012, yc = y0 + (y1 - y0) * 0.6;
+      puntales.setMatrixAt(i, matrizBarra(_m, _a.set(p.x, y0, p.z), _b.set(p.x, yc, p.z), 0.03));
+      puntalesIn.setMatrixAt(i, matrizBarra(_m, _a.set(p.x, yc - 0.05, p.z), _b.set(p.x, y1, p.z), 0.024));
+      _q.setFromAxisAngle(_y, 0.4 * Math.sin(i * 2.3));
+      puntalesPl.setMatrixAt(i * 3, _m.compose(_p.set(p.x, p.y0, p.z), _q, _s.set(0.15, 0.012, 0.15)));
+      puntalesPl.setMatrixAt(i * 3 + 1, _m.compose(_p.set(p.x, y1, p.z), _q, _s.set(0.15, 0.012, 0.15)));
+      puntalesPl.setMatrixAt(i * 3 + 2, _m.compose(_p.set(p.x, yc - 0.03, p.z), _q, _s.set(0.085, 0.06, 0.085)));
+      alguno = true;
     });
-    if (vis(puntales, alguno)) puntales.instanceMatrix.needsUpdate = true;
+    if (vis(puntales, alguno)) { vis(puntalesIn, true); vis(puntalesPl, true); for (const im of [puntales, puntalesIn, puntalesPl]) im.instanceMatrix.needsUpdate = true; }
+    else { vis(puntalesIn, false); vis(puntalesPl, false); }
     // Andamios: suben con los muros y se desmontan de arriba abajo
     const onA = v.andamio > 0.001;
     vis(andamioTubos, onA); vis(andamioPlat, onA);

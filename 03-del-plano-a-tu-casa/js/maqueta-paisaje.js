@@ -420,14 +420,15 @@ function olivo(semilla, { cartas = 300, tam = 0.6, rc = 1.6, alto = 3.9, ramas2 
   const r = azarDe(semilla), tubos = [];
   const C = new V3((r() - 0.5) * 0.5, alto - 1.2, (r() - 0.5) * 0.5);
   const R = new V3(rc * (0.92 + 0.16 * r()), 1.05 + 0.25 * r(), rc * (0.92 + 0.16 * r()));
-  const hT = 0.9 + 0.45 * r(), az0 = r() * TAU, incl = 0.16 + 0.2 * r();
+  const hT = 0.9 + 0.45 * r(), az0 = r() * TAU, incl = 0.22 + 0.26 * r();
   const tronco = [];
   for (let i = 0; i <= 8; i++) {
     const s = i / 8, desv = Math.sin(s * Math.PI * 0.85) * incl * hT;
     tronco.push(new V3(Math.cos(az0) * desv + C.x * s * s * 0.6, s * hT - (i === 0 ? 0.12 : 0), Math.sin(az0) * desv + C.z * s * s * 0.6));
   }
-  const rb = 0.16 + 0.05 * r();
-  tubos.push(tubo(tronco, tronco.map((p, i) => rb * lerp(1.3, 0.72, Math.pow(i / 8, 0.7))), { lados: ladosTronco, lobulos: 0.17, giro: 2.4, fase: semilla }));
+  // (tronco de olivo viejo: grueso, con el pie ensanchado, acanalado y retorcido)
+  const rb = 0.21 + 0.08 * r();
+  tubos.push(tubo(tronco, tronco.map((p, i) => rb * lerp(1.5, 0.7, Math.pow(i / 8, 0.6))), { lados: ladosTronco, lobulos: 0.3, giro: 3.6, fase: semilla }));
   const cruz = tronco[8], puntas = [];
   const nB = 3 + (r() < 0.6 ? 1 : 0);
   for (let b = 0; b < nB; b++) {
@@ -720,13 +721,13 @@ function sombrasOlivar(lista, U, comun, conPost) {
 /* ───────── El paisaje ─────────
    datos: { U (uniformes de luz de maqueta-materiales), uRev, nivel, movil, conPost, arboles: TREES de maqueta.js
    ([x, z, r, tipo]), renderer } */
-export function crearPaisaje({ U, uRev, nivel, movil, conPost, arboles, renderer }) {
+export function crearPaisaje({ U, uRev, nivel, movil, conPost, arboles, renderer, despejar = [] }) {
   const comun = { uViento: { value: 0 }, uRev };
   const aniso = Math.min(8, renderer.capabilities.getMaxAnisotropy());
   const alto = nivel >= 3 && !movil, medio = nivel >= 2;
   const P = {
     cartasOlivo: alto ? 460 : medio ? 360 : 260, cartasCipres: alto ? 260 : medio ? 200 : 150,
-    radioOlivar: alto ? 88 : medio ? (movil ? 46 : 64) : 38, matas: alto ? 1700 : medio ? (movil ? 520 : 1000) : 320,
+    radioOlivar: alto ? 88 : medio ? (movil ? 46 : 64) : 38, matas: alto ? 480 : medio ? (movil ? 260 : 380) : 180,
     piedras: alto ? 160 : medio ? 90 : 45, cartasBug: alto ? 520 : medio ? 400 : 260
   };
   // Texturas: ranuras transparentes hasta que se componen los lienzos (el programa no cambia)
@@ -841,7 +842,7 @@ export function crearPaisaje({ U, uRev, nivel, movil, conPost, arboles, renderer
     }
     // dos niveles de detalle, tres variantes cada uno
     const variantes = [0, 1, 2].map((v) => ({
-      cerca: olivo(201 + v * 17, { cartas: movil ? 150 : 210, tam: 0.72, rc: 1.65, alto: 3.9, ladosTronco: 7, ladosBrazo: 5 }),
+      cerca: olivo(201 + v * 17, { cartas: movil ? 150 : 210, tam: 0.72, rc: 1.65, alto: 3.9, ladosTronco: 10, ladosBrazo: 5 }),
       lejos: olivo(201 + v * 17, { cartas: movil ? 60 : 80, tam: 1.05, rc: 1.65, alto: 3.9, ramas2: false, ladosTronco: 5, ladosBrazo: 4 })
     }));
     const mm = new THREE.Matrix4(), q = new THREE.Quaternion(), s = new V3(), col = new THREE.Color(), r = azarDe(321);
@@ -861,21 +862,30 @@ export function crearPaisaje({ U, uRev, nivel, movil, conPost, arboles, renderer
       fuera.add(tr, nu, ho);
     }
     fuera.add(sombrasOlivar(olivar, U, comun, conPost));
-    // matas de pasto seco, por manchas y más espesas lejos de la parcela
+    /* Matas de pasto seco y de esparto, por manchas y más espesas lejos de la parcela: pocas (≤ 480), apagadas
+       (paja sucia y verde gris), de tres formas (mata media, rastrera ancha y espigada) y con el pie oscuro (su
+       oclusión de contacto). Ninguna a menos de 25 m de la cámara del plano final (de cerca eran confeti). */
     const matas = [];
+    const despejada = (x, z) => despejar.some(([cx, cz, rr]) => Math.hypot(x - cx, z - cz) < rr);
     for (let k = 0, intentos = 0; matas.length < P.matas && intentos < P.matas * 12; intentos++) {
       const a = r() * TAU, d = 14 + Math.pow(r(), 1.5) * (P.radioOlivar * 0.55);
       const x = Math.cos(a) * d * 1.15, z = Math.sin(a) * d * 0.9, dP = sdParcela(x, z);
-      if (dP < 0.8 || enCamino(x, z, 0.3)) continue;
+      if (dP < 0.8 || enCamino(x, z, 0.3) || despejada(x, z)) continue;
       if (r() > sm(0.3, 0.72, ruido(x / 7 + 4.2, z / 7 - 2.6)) * (0.35 + 0.65 * sm(1, 6, dP))) continue;
-      matas.push({ x, z, y: altura(x, z) - 0.03, s: 0.55 + 0.75 * r() * r(), rot: r() * TAU });
+      matas.push({ x, z, y: altura(x, z) - 0.04, s: 0.45 + 0.95 * r() * r(), rot: r() * TAU, f: Math.floor(r() * 3) });
       k++;
     }
-    if (matas.length) {
-      const im = new THREE.InstancedMesh(mata({ k: 2, W: 0.55, H: 0.5, celdas: 2, centro: 0.55 }), mats.matas, matas.length);
-      matas.forEach((a, i) => {
+    const formas = [mata({ k: 2, W: 0.55, H: 0.5, celdas: 2, centro: 0.3 }), mata({ k: 3, W: 0.85, H: 0.3, celdas: 2, centro: 0.25 }), mata({ k: 2, W: 0.38, H: 0.78, celdas: 2, centro: 0.35 })];
+    for (let f = 0; f < 3; f++) {
+      const lista = matas.filter((a) => a.f === f);
+      if (!lista.length) continue;
+      const im = new THREE.InstancedMesh(formas[f], mats.matas, lista.length);
+      lista.forEach((a, i) => {
         im.setMatrixAt(i, mm.compose(new V3(a.x, a.y, a.z), q.setFromAxisAngle(new V3(0, 1, 0), a.rot), s.set(a.s, a.s * (0.8 + 0.4 * r()), a.s)));
-        const k = 0.85 + 0.3 * r(); im.setColorAt(i, col.setRGB(k, k * (0.96 + 0.06 * r()), k * (0.9 + 0.1 * r())));
+        // paja sucia (dos de cada tres) o esparto verde gris, siempre por debajo del tono de la textura
+        const k = 0.5 + 0.22 * r();
+        if (r() < 0.66) im.setColorAt(i, col.setRGB(k, k * (0.95 + 0.04 * r()), k * (0.86 + 0.08 * r())));
+        else im.setColorAt(i, col.setRGB(k * 0.78, k * 0.86, k * 0.74));
       });
       im.receiveShadow = true;
       fuera.add(im);

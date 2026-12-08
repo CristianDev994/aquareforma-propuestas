@@ -520,6 +520,19 @@
       if (b && !dlg.contains(b)) abrir(b.dataset.ficha, b);
     });
     AQF.abrirFicha = abrir;
+    // Señalar un botón de la tarjeta (puntero o foco) enseña el rótulo de su punto en la maqueta
+    const lista = $('.fichas-lista');
+    if (lista) {
+      const resalta = (e, si) => {
+        const b = e.target.closest && e.target.closest('[data-ficha]');
+        const h = b && $('#hotspots .hotspot[data-ficha="' + b.dataset.ficha + '"]');
+        if (h) h.classList.toggle('is-resalta', si);
+      };
+      lista.addEventListener('pointerover', (e) => resalta(e, true));
+      lista.addEventListener('pointerout', (e) => resalta(e, false));
+      lista.addEventListener('focusin', (e) => resalta(e, true));
+      lista.addEventListener('focusout', (e) => resalta(e, false));
+    }
     // ?ficha=<id>: abre esa ficha al cargar (capturas)
     const fichaUrl = BUSCA.get('ficha');
     if (fichaUrl && FICHAS[fichaUrl]) abrir(fichaUrl);

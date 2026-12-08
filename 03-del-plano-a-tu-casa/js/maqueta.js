@@ -581,7 +581,9 @@
     // brillante con halo (en píxeles). Devuelve el halo; descarta lo que aún no se ha trazado.
     const PLOTEO = `
         float kP = clamp((uPlot - vOrd.x) / max(vOrd.y - vOrd.x, 1e-5), 0.0, 1.0);
-        if (vU > kP + 0.5 / max(vLen, 1.0)) discard;
+        // (kP = 0: el tramo aún no ha empezado; sin esta condición, su píxel de arranque ya se veía y antes de
+        // la plumilla asomaba una vista previa punteada de todo el plano)
+        if (kP <= 0.0 || vU > kP + 0.5 / max(vLen, 1.0)) discard;
         float halo = 0.0;
         if (kP > 0.0 && kP < 1.0) { float da = (vU - kP) * vLen, dc = vD.x / vD.y; halo = exp(-(da * da + dc * dc) / (2.0 * 3.2 * 3.2)); }`;
     const COBERTURA = 'float cob = clamp(0.5 * vAncho + 0.5 - abs(vD.x / vD.y), 0.0, 1.0);';
@@ -732,11 +734,11 @@
           g = mix(g, L, 0.07 * uRejilla * cubre(css.x, 120.0, px));
           g = mix(g, L, 0.07 * uRejilla * cubre(css.y, 120.0, px));
           vec3 plano = eotf(g);
-          // Banda de calima sobre el horizonte (≈ 2°, que se aclara hasta ≈ 8°: el azul ya asoma en el plano final,
-          // que solo ve unos grados de cielo); por debajo, la calima entera (el color de la niebla del terreno)
-          vec3 d = normalize(vDir), dc = normalize(vec3(d.x, max(d.y, 0.061), d.z));
+          // Banda de calima sobre el horizonte: entera hasta ≈ 0,7° y casi ida a los 5° (antes llegaba a ≈ 10° y el
+          // plano final, con pocos grados de cielo, solo veía velo); por debajo, la calima entera (la niebla del terreno)
+          vec3 d = normalize(vDir), dc = normalize(vec3(d.x, max(d.y, 0.014), d.z));
           vec3 cielo = uHayCielo > 0.5 ? texture2D(uCielo, uvCielo(dc, uGiro)).rgb * uIntens : cieloProc(dc);
-          cielo = mix(cielo, uCalima, exp(-max(d.y - 0.035, 0.0) * 14.0));
+          cielo = mix(cielo, uCalima, exp(-max(d.y - 0.012, 0.0) * 30.0));
           gl_FragColor = vec4(mix(plano, cielo, uSky), 1.0);
           #include <colorspace_fragment>
         }`
@@ -767,11 +769,18 @@
         float olivar = bancalOlivar(p) * smoothstep(4.0, 9.0, dParcela);
         float surco = 0.5 + 0.5 * cos(p.x * 6.2832 / 1.75);
         vec3 labrada = vec3(0.33, 0.255, 0.19) * (0.92 + 0.14 * surco * (1.0 - smoothstep(0.08, 0.3, mpp)));
-        vec3 barbecho = vec3(0.43, 0.385, 0.27) * (0.9 + 0.2 * ruidoValor(p * 0.9));
-        fuera = mix(fuera, mix(barbecho, labrada, olivar), 0.55 * smoothstep(2.0, 7.0, dParcela));
+        vec3 barbecho = vec3(0.37, 0.32, 0.235) * (0.88 + 0.24 * ruidoValor(p * 0.9)) * (0.9 + 0.16 * smoothstep(-0.3, 0.4, fbm(p * 0.07 + 5.3, 2)));
+        // Barbecho a media escala: los surcos del último pase de grada (cada bancal en su dirección, cada 0,9 m) y
+        // piedras de caliza sueltas; los dos se apagan cuando un píxel abarca más que ellos
+        float bA = aqfU01(aqfHash(uvec2(ivec2(floor(p / 28.0)) + ivec2(77, 13)))) * 3.1416;
+        float surcoB = 0.5 + 0.5 * cos(dot(p, vec2(cos(bA), sin(bA))) * 6.9813 + 1.3 * ruidoValor(p * 0.35));
+        barbecho *= 1.0 - 0.17 * surcoB * (1.0 - smoothstep(0.05, 0.22, mpp));
+        float piedrasB = smoothstep(0.8, 0.88, ruidoValor(p * 2.9 + 13.0)) * smoothstep(0.35, 0.6, ruidoValor(p * 0.21 + 5.0));
+        barbecho = mix(barbecho, vec3(0.62, 0.6, 0.55), piedrasB * 0.75 * (1.0 - smoothstep(0.03, 0.12, mpp)));
+        fuera = mix(fuera, mix(barbecho, labrada, olivar), 0.75 * smoothstep(2.0, 7.0, dParcela));
         float cD = caminoD(p), camino = 1.0 - smoothstep(1.35, 1.9, cD);
         float rodada = smoothstep(0.32, 0.1, abs(cD - 0.72)) * (1.0 - smoothstep(0.1, 0.4, mpp));
-        vec3 pisada = vec3(0.47, 0.42, 0.34) * (1.0 - 0.13 * rodada) * mix(1.0, 0.86, smoothstep(0.25, 0.05, cD));
+        vec3 pisada = vec3(0.43, 0.385, 0.31) * (1.0 - 0.15 * rodada) * mix(1.0, 0.86, smoothstep(0.25, 0.05, cD));
         fuera = mix(fuera, pisada, camino);
         return mix(tierraObra * (0.88 + 0.24 * fino), fuera * (0.86 + 0.28 * fino), smoothstep(0.0, 2.5, dParcela));
       }`;
@@ -798,7 +807,7 @@
   float aqfT1 = dot(texture(uTTie, vAqfP.xz / 2.3).rgb, vec3(0.2126, 0.7152, 0.0722));
   float aqfT2 = dot(texture(uTTie, mat2(0.6, 0.8, -0.8, 0.6) * vAqfP.xz / 3.7 + 0.31).rgb, vec3(0.2126, 0.7152, 0.0722));
   float aqfDet = mix(aqfT1, aqfT2, smoothstep(-0.3, 0.3, fbm(vAqfP.xz * 0.13 + 2.0, 2))) / 0.127;
-  float aqfCerca = (1.0 - smoothstep(3.0, 26.0, aqfD)) * (1.0 - smoothstep(0.03, 0.09, aqfFw.x));
+  float aqfCerca = (1.0 - smoothstep(3.0, 55.0, aqfD)) * (1.0 - smoothstep(0.03, 0.09, aqfFw.x));
   diffuseColor.rgb *= mix(1.0, clamp(1.0 + 0.5 * (aqfDet - 1.0), 0.6, 1.45), aqfCerca);`);
     };
     // La parcela, llana con el hueco del vaso, y alrededor el relieve del campo (js/maqueta-paisaje.js)
@@ -997,7 +1006,9 @@
 
     /* ───────── Paisaje (js/maqueta-paisaje.js): olivos y cipreses de la parcela (se plantan al final, uno
        detrás de otro), lavanda y buganvilla del jardín, y fuera el olivar, las matas y las piedras ───────── */
-    const PA = PAI.crearPaisaje({ U: M.U, uRev: uTerr.uRev, nivel, movil, conPost, arboles: TREES, renderer });
+    // (despejar: el suelo a ≈ 25 m de las cámaras del plano final, en horizontal y en vertical, sin matas)
+    const PA = PAI.crearPaisaje({ U: M.U, uRev: uTerr.uRev, nivel, movil, conPost, arboles: TREES, renderer,
+      despejar: [[12.4, 35.7, 25], [20.1, 38.8, 25], [19.4, 48.6, 25]] });
     const treeGroups = PA.arboles;
     treeGroups.forEach((g) => scene.add(g));
     scene.add(PA.jardin, PA.fuera);
@@ -1065,6 +1076,15 @@
        (L = albedo · E / π), fundido con la calima en los últimos grados. Así el rebote es cálido y los
        vidrios reflejan suelo y no cielo. */
     let datosEntorno = null;   // copia CPU para rehacer el PMREM si se pierde el contexto
+    /* Relleno del cielo por instante (iblK): en la obra, el de siempre (×factorIbl, calima de verano); en el plano
+       final baja a ≈ ×1,1 y el sol sube a ≈ ×2,2, para que la fachada al sol y la lateral se separen (≈ 3:1) */
+    const irrBase = M.U.uIrrCielo.value.clone(), extBase = M.U.uExterior.value.clone();
+    let iblK = 1, iblKAct = -1;
+    function aplicarIbl() {
+      if (iblK === iblKAct) return;
+      iblKAct = iblK;
+      M.U.uIrrCielo.value.copy(irrBase).multiplyScalar(iblK); M.U.uExterior.value.copy(extBase).multiplyScalar(iblK);
+    }
     function entornoConSuelo(eq, eSol, colorSol) {
       const { width: w, height: h, data } = eq.image;
       const f = THREE.DataUtils.fromHalfFloat, toH = THREE.DataUtils.toHalfFloat, PI = Math.PI;
@@ -1075,8 +1095,9 @@
       }
       const alb = [0.35, 0.3, 0.23], c = [colorSol.r, colorSol.g, colorSol.b];   // media de albedoTerreno()
       const Lg = alb.map((a, i) => (a * (E[i] + eSol * c[i])) / PI);
-      M.U.uIrrCielo.value.set(E[0], E[1], E[2]).multiplyScalar(factorIbl);
-      M.U.uExterior.value.set(Lg[0] + E[0] * 0.1, Lg[1] + E[1] * 0.1, Lg[2] + E[2] * 0.1).multiplyScalar(factorIbl);
+      irrBase.set(E[0], E[1], E[2]).multiplyScalar(factorIbl);
+      extBase.set(Lg[0] + E[0] * 0.1, Lg[1] + E[1] * 0.1, Lg[2] + E[2] * 0.1).multiplyScalar(factorIbl);
+      iblKAct = -1; aplicarIbl();
       const nuevo = new Uint16Array(data);
       for (let y = Math.floor(h / 2); y < h; y++) {
         const el = (0.5 - (y + 0.5) / h) * 180;   // grados (negativos)
@@ -1161,7 +1182,7 @@
         const cv = document.createElement('canvas'); cv.width = 256; cv.height = 128;
         const g = cv.getContext('2d', { willReadFrequently: true });
         g.drawImage(img, 0, 0, 256, 128);
-        const d = g.getImageData(0, 60, 256, 3).data;
+        const d = g.getImageData(0, 55, 256, 3).data;   // (filas 55-57 de 128: ≈ +11° a +13° sobre el horizonte)
         horizonte = [];
         for (let x = 0; x < 256; x++) {
           const c = [0, 0, 0];
@@ -1174,7 +1195,7 @@
     // Calima: el horizonte del verano malagueño, aclarado hacia un blanco cálido
     function calimaDe(h) {
       const Y = 0.2126 * h[0] + 0.7152 * h[1] + 0.0722 * h[2], k = Math.min(0.88, Y * 2.8);
-      return [1, 0.955, 0.88].map((w, i) => lerp(h[i], w * k, 0.75));
+      return [1, 0.965, 0.9].map((w, i) => lerp(h[i], w * k, 0.45));
     }
     let nieblaClave = '';
     function colorNiebla(sky) {
@@ -1200,6 +1221,8 @@
     /* ───────── Puntos interactivos ───────── */
     const HOT = { cocina: [-0.6, 1.5, -0.7], bano: [-1.95, 5.0, -5.25], suelos: [-6.2, 0.15, 1.9], fachada: [3.0, 2.5, -1.5], terraza: [0.6, 3.6, -3.4], instalaciones: [-4.8, 7.35, -5.6], pladur: [-7.6, 5.2, -1.15], piscina: [PCX, 0.05, PCZ], jardin: [7.2, 0.1, 4.6] };
     const hotWrap = document.getElementById('hotspots');
+    let hotMedido = false;
+    if (document.fonts && document.fonts.ready) document.fonts.ready.then(() => { hotMedido = false; });
     const hotEls = [...hotWrap.querySelectorAll('.hotspot')].map((el) => {
       const izq = el.classList.contains('hotspot--izq');
       return { el, txt: el.querySelector('.hotspot__txt'), izq0: izq, izq, tw: 0, id: el.dataset.ficha, pos: new V3(...HOT[el.dataset.ficha]), behind: false };
@@ -1329,12 +1352,12 @@
       carpinteria: [[-8, 10, 5.0, -1.0, 1.6, 0.4, 30, 0], [-3, 7, 3.3, -1.0, 1.45, 0.4, 30, 0]],
       exteriores: [[36, 40, 11.6, 0.2, 0, 2.2, 28, 0], [24, 31, 11.2, -0.6, 0.6, 2.0, 30, 0.02]],
       llenado: [[14, 16, 4.7, -0.6, -0.1, 5.6, 30, 0], [30, 13, 4.2, -0.2, -0.2, 5.9, 30, 0]],
-      terminado: [[30, 17, 11.6, -1.7, 2.0, 1.2, 32, 0.05], [22, 13.5, 11.4, -1.7, 2.2, 1.0, 34, 0.075]]
+      terminado: [[30, 11, 10.2, -1.7, 2.7, 1.0, 32, 0.06], [22, 8, 9.5, -1.7, 3.0, 0.8, 34, 0.08]]
     };
     // En vertical (móvil y tableta), el final se ve más alto: la parcela, el agua y el jardín llenan la pantalla
     // en lugar de la tierra de delante, y la casa queda en el hueco libre (la tarjeta final ya ha salido).
     const PLANOS_V = {
-      terminado: [[32, 27, 10.4, -1.5, 0.9, 1.9, 32, 0], [24, 23, 10.2, -1.6, 1.1, 1.7, 34, 0]]
+      terminado: [[30, 17, 10.0, -1.6, 1.7, 1.6, 34, 0], [24, 13, 9.8, -1.6, 2.0, 1.4, 36, 0]]
     };
     function interpolarPlanos(P) {
       const camKeys = [[], [], [], [], [], [], [], [], []];
@@ -1386,7 +1409,7 @@
        más bajo (21°), girado 30° y más cálido; sombras largas que barren el solado y el destello del sol en
        el agua para la ficha de la piscina. */
     const solBase = { dir: new V3(-14, 24, 13).normalize(), color: new THREE.Color('#fff3df'), intens: 9 };
-    const dirSol = new V3(), TINTE_TARDE = new THREE.Color(1, 0.8, 0.62);
+    const dirSol = new V3(), TINTE_TARDE = new THREE.Color(1, 0.76, 0.52);
     /* Durante la obra, el sol en time-lapse: un solo arco de la mañana a la tarde, sin contar días (no hay
        noches): sale por levante con el replanteo, pasa por el sur mientras sube la estructura y llega al sol
        medido en el HDR cuando aparece el cielo, con los exteriores. Clave en el centro de cada fase:
@@ -1401,11 +1424,11 @@
       arcoAz = monotona(xs, az); arcoEl = monotona(xs, el);
     }
     // Sol del instante t y de la tarde k (0..1): más bajo, más cálido y algo más débil (más aire que cruzar)
-    function solDe(t, k) {
+    function solDe(t, k, solK = 1) {
       const dia = horaId === 'dia';
       k = dia ? Math.round(k * 240) / 240 : 0;
       const tq = dia ? Math.round(Math.min(t, F.exteriores.t) * 1500) / 1500 : 1;
-      const clave = tq + '|' + k;
+      const clave = tq + '|' + k + '|' + solK;
       if (clave === claveSol) return;
       claveSol = clave;
       if (!arcoAz) arcoSol();
@@ -1416,7 +1439,7 @@
       dirSol.set(Math.cos(el) * Math.cos(az), Math.sin(el), Math.cos(el) * Math.sin(az));
       const bajo = dia ? (1 - sm(deg(16), deg(44), el)) * (1 - k) : 0;
       sun.color.copy(solBase.color).lerp(tmpCol.copy(solBase.color).multiply(TINTE_TARDE), Math.max(k, 0.75 * bajo));
-      sun.intensity = solBase.intens * lerp(1, 0.82, k) * (1 - 0.2 * bajo);
+      sun.intensity = solBase.intens * lerp(1, 0.82, k) * (1 - 0.2 * bajo) * solK;
       orientarLuz(dirSol);
     }
 
@@ -1486,7 +1509,6 @@
       vis(mallas.ventana, v.carp > 0 && kCorte < 0.35); vis(mallas.perfil, v.carp > 0 && kCorte < 0.35); vis(mallas.cristal, v.carp > 0);
       // Relleno de las estancias cortadas (cocina, baño, pladur): algo más de luz de cielo, como la que rebota
       // dentro de una habitación de verdad; sin otra luz (no cambia ningún programa)
-      scene.environmentIntensity = factorIbl * (1 + 0.35 * easeIO(Math.max(kF.cocina || 0, kF.bano || 0, kF.pladur || 0)));
       for (const k of ['interior', 'encimera', 'lacado', 'sanitario', 'pladur', 'montante', 'alicatado', 'vitro', 'mampara', 'junta', 'acero', 'roble', 'espejo', 'led']) if (mallas[k]) vis(mallas[k], t >= F.carpinteria.t);
       vis(mallas.suelo, t >= F.revoco.t); vis(mallas.suelo1, t >= F.revoco.t); vis(mallas.clima, t >= F.carpinteria.t);
       vis(placa, t >= F.carpinteria.t);
@@ -1529,8 +1551,14 @@
       fondoMat.uniforms.uSky.value = sky;
       // La tarde: en el plano final, solo un poco (el sol sigue de 3/4 por delante, la fachada se lee blanca y
       // la casa tiene volumen); la puesta (21°, girado 30°) solo con la ficha de la piscina, que va a contraluz
-      solDe(t, Math.max(0.35 * v.tarde, easeIO(kF.piscina || 0)));
-      fijarExpo(exposicion * (1 + 0.25 * sm(en('llenado', 0.4), en('terminado', 0.4), t)) * (1 - 0.1 * easeIO(kF.piscina || 0)));
+      // Final: más sol (×2,2 en vez de ×1,9) y menos relleno de cielo (×1,1 en vez de ×1,5), salvo en las fichas de
+      // dentro, que siguen con su luz de estancia
+      const kInt = easeIO(Math.max(kF.cocina || 0, kF.bano || 0, kF.pladur || 0)), kFinal = Math.round(sky * 50) / 50;
+      iblK = lerp(1 - 0.27 * kFinal, 1, kInt); aplicarIbl();
+      scene.environmentIntensity = factorIbl * iblK * (1 + 0.35 * kInt);
+      solDe(t, Math.max(0.35 * v.tarde, easeIO(kF.piscina || 0)), 1 + 0.16 * kFinal * (1 - kInt));
+      // (la ficha de la piscina, a contraluz dorado, un poco más abierta)
+      fijarExpo(exposicion * (1 + 0.14 * sm(en('llenado', 0.4), en('terminado', 0.4), t)) * (1 + 0.08 * easeIO(kF.piscina || 0)));
 
       /* Líneas del plano: lo que falta por construir de cada grupo (por encima de su nivel) es plano y brilla;
          lo construido, trazo fino de maqueta que se apaga al final. Las cotas se van con el replanteo. */
@@ -1642,7 +1670,8 @@
       // dentro (baño, pladur: SHOTS.niebla), cerca, porque por la ventana solo debe verse luz
       let kFi = 0, lejos = 250; for (const id in kF) if (kF[id] > kFi) { kFi = kF[id]; lejos = SHOTS[id].niebla || 250; }
       kFi = easeIO(kFi);
-      scene.fog.near = dist + lerp(10, 4, kFi); scene.fog.far = dist + lerp(320, lejos, kFi);
+      // (con el cielo del final, la niebla empieza a 150 m y se cierra a 900 m: aire limpio de la costa)
+      scene.fog.near = dist + lerp(lerp(10, 150, sky), 4, kFi); scene.fog.far = dist + lerp(lerp(320, 900, sky), lejos, kFi);
       colorNiebla(sky);
 
       // La obra (js/maqueta-obra.js), con la luz de la escena para sus partículas
@@ -1715,7 +1744,13 @@
           tmp.copy(h.pos).project(camera);
           h.x = (tmp.x * 0.5 + 0.5) * W; h.y = (-tmp.y * 0.5 + 0.5) * H;
           h.el.style.transform = `translate(${h.x.toFixed(1)}px, ${h.y.toFixed(1)}px)`;
-          if (!h.tw) h.tw = h.txt.offsetWidth;
+        }
+        // Ancho de cada rótulo (ocultos a la vista salvo con el puntero o el foco): se miden una vez, todos visibles
+        if (!hotMedido) {
+          hotWrap.classList.add('is-medir');
+          for (const h of hotEls) { h.tw = h.txt.offsetWidth; h.lado = ''; }
+          hotWrap.classList.remove('is-medir');
+          hotMedido = true;
         }
         // Caja de la etiqueta en cada posición, y si taparía el punto de otro (en móvil quedan muy juntos)
         const caja = (h, lado) => lado === 'arriba' ? [h.x - h.tw / 2, h.y - 46, h.x + h.tw / 2, h.y - 18]

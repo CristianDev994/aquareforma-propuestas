@@ -253,6 +253,13 @@ html.menu-abierto [data-propuesta-nav] { display: none; }
    se lea igual sobre el cielo claro, la fachada blanca, el césped o el agua de la maqueta */
 .hotspot:focus-visible .hotspot__txt { outline: 3px solid var(--rotulador); outline-offset: 0; box-shadow: 0 0 0 6px var(--abismo), 0 6px 18px -8px rgba(5, 48, 74, .7); }
 .hotspot.is-behind { opacity: .55; }
+/* Sobre la casa, solo los puntos: el rótulo sale al pasar el puntero, con el foco del teclado, con la ficha abierta
+   o al señalar su botón en la tarjeta (is-resalta, main.js). Nueve rótulos tapaban la casa en su mejor plano y la
+   tarjeta ya los lista. Ocultos solo a la vista: siguen siendo el nombre accesible del botón. */
+.hotspot:not(.is-guia):not(.is-activo):not(.is-resalta):not(:hover):not(:focus-visible) .hotspot__txt { position: absolute; width: 1px; height: 1px; padding: 0; overflow: hidden; clip: rect(0 0 0 0); clip-path: inset(50%); white-space: nowrap; outline: 0; box-shadow: none; }
+/* (maqueta.js mide su ancho una vez con todos a la vista, para colocarlos sin tapar otro punto) */
+.hotspots.is-medir .hotspot .hotspot__txt { position: static; width: auto; height: auto; padding: 6px 9px 7px; overflow: visible; clip: auto; clip-path: none; }
+.hotspot.is-resalta .hotspot__dot::before { transform: scale(1.2); background: var(--traza); }
 /* Con una ficha abierta la maqueta hace su plano de cámara: los demás puntos se apartan */
 .stage.is-ficha .hotspot { opacity: 0; }
 .stage.is-ficha .hotspot:not(.is-activo) .hotspot__txt { display: none; }
@@ -1049,7 +1056,7 @@ input[type="range"]:focus-visible { outline: 3px solid var(--piscina); outline-o
   /* En el móvil, nueve rótulos taparían la casa: solo se ve el del punto más cercano al centro (is-guia, lo
      pone maqueta.js), el del punto con foco y el de la ficha abierta. Los demás siguen siendo el nombre
      accesible del botón (ocultos solo a la vista) y la tarjeta final tiene la lista de fichas. */
-  .hotspot:not(.is-guia):not(.is-activo):not(:focus-visible) .hotspot__txt { position: absolute; width: 1px; height: 1px; padding: 0; overflow: hidden; clip: rect(0 0 0 0); clip-path: inset(50%); white-space: nowrap; outline: 0; box-shadow: none; }
+  .hotspots.is-medir .hotspot .hotspot__txt { padding: 5px 7px 6px; }
   /* Etiqueta corta en móvil para no tapar el punto vecino (el nombre completo se sigue leyendo) */
   .hotspot__mas { position: absolute; width: 1px; height: 1px; overflow: hidden; clip: rect(0 0 0 0); clip-path: inset(50%); white-space: nowrap; }
   .stage.is-static .stage__flow { grid-template-columns: minmax(0, 1fr); }
