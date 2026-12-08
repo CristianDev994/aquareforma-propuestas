@@ -74,6 +74,16 @@ export function crearObra(d) {
     DESPUES(sh, '#include <normal_fragment_maps>', '  normal = normalize((viewMatrix * vec4(conRelieve(texture(uTalN, aqfUv).xyz, aqfT, aqfB, aqfN, 1.0), 0.0)).xyz);');
   };
 
+  // Montón de la excavación: tierra suelta (la del jardín, más oscura y rojiza por recién sacada), mate y sin
+  // las marcas del cazo, que son del corte del talud (con ellas brillaba y se veía una estrella en la cima)
+  const matMonton = std({ color: '#ffffff', roughness: 1 });
+  matMonton.onBeforeCompile = (sh) => {
+    Object.assign(sh.uniforms, { uTie: T.tierra.col });
+    conMundo(sh);
+    sh.fragmentShader = 'uniform sampler2D uTie;\n' + sh.fragmentShader;
+    DESPUES(sh, '#include <map_fragment>', '  diffuseColor.rgb *= texture(uTie, vAqfP.xz / 1.3).rgb * vec3(0.8, 0.68, 0.58);');
+  };
+
   /* ───────── Replanteo: yeso en el suelo y camillas ───────── */
   const [hx0, hx1, hz0, hz1] = d.hueco, [cx0, cx1, cz0, cz1] = d.casa;
   const rects = [[cx0, cx1, cz0, cz1], [hx0 - 0.05, hx1 + 0.05, hz0 - 0.05, hz1 + 0.05]];
@@ -177,13 +187,15 @@ export function crearObra(d) {
     m.onBeforeCompile = (sh) => {
       prev(sh);
       Object.assign(sh.uniforms, uE, { uTie: T.tierra.col });
-      sh.fragmentShader = 'uniform sampler2D uTie;\n' + sh.fragmentShader.replace('#include <roughnessmap_fragment>', `{
+      sh.fragmentShader = 'uniform sampler2D uTie;\n' + sh.fragmentShader.replace('#include <roughnessmap_fragment>', `
     // el fondo: tierra compactada (la del jardín, más oscura) con las rodadas de la máquina; las paredes, cortadas
     float aqfSu = smoothstep(0.55, 0.8, aqfN.y);
-    float aqfRod = smoothstep(0.16, 0.04, abs(fract(vAqfP.z / 1.15 + 0.08 * sin(vAqfP.x * 0.9)) - 0.5) - 0.18);
-    diffuseColor.rgb = mix(diffuseColor.rgb, texture(uTie, vAqfP.xz / 1.7).rgb * vec3(0.82, 0.8, 0.78) * (1.0 - 0.14 * aqfRod), aqfSu);
-  }
-#include <roughnessmap_fragment>`);
+  { float aqfRod = smoothstep(0.16, 0.04, abs(fract(vAqfP.z / 1.15 + 0.08 * sin(vAqfP.x * 0.9)) - 0.5) - 0.18);
+    diffuseColor.rgb = mix(diffuseColor.rgb, texture(uTie, vAqfP.xz / 1.7).rgb * vec3(0.82, 0.8, 0.78) * (1.0 - 0.14 * aqfRod), aqfSu); }
+#include <roughnessmap_fragment>`).replace('#include <emissivemap_fragment>', `
+  // en el fondo, sin el relieve del talud (sus marcas del cazo, en planta, se leían como vetas de madera)
+  normal = normalize(mix(normal, normalize((viewMatrix * vec4(aqfN, 0.0)).xyz), 0.9 * aqfSu));
+#include <emissivemap_fragment>`);
       sh.vertexShader = 'attribute float aFondo;\nuniform float uExcav;\n' + sh.vertexShader;
       VERTICE(sh, '  if (aFondo > 0.5) transformed.y = max(transformed.y, -0.03 - uExcav);');
     };
@@ -210,7 +222,10 @@ export function crearObra(d) {
     }
     const gg = new THREE.BufferGeometry();
     gg.setAttribute('position', new THREE.Float32BufferAttribute(pos, 3)); gg.setIndex(idx); gg.computeVertexNormals();
-    const me = new THREE.Mesh(gg, matTalud);
+    // la cima son NA vértices en el mismo punto: con la normal de cada uno salía una estrella; arriba, vertical
+    const nor = gg.attributes.normal;
+    for (let i = 0; i < NA; i++) nor.setXYZ(i, 0, 1, 0);
+    const me = new THREE.Mesh(gg, matMonton);
     me.position.set(...d.monton.pos); me.castShadow = true; me.receiveShadow = true; me.visible = false;
     return me;
   })();
@@ -469,12 +484,21 @@ export function crearObra(d) {
   /* ───────── Rollos de césped ───────── */
   const rollos = [];
   const matRollo = std({ color: '#ffffff', roughness: 0.95 });
+  // En las bases del rollo, la espiral: vueltas de 2,5 cm de pelo verde sobre la base de látex oscura (de lejos,
+  // su tono medio, sin muaré); el cilindro, en su espacio propio (radio 1, eje y) con su escala real
   matRollo.onBeforeCompile = (sh) => {
     Object.assign(sh.uniforms, { uTCol: T.cesped.col });
     conMundo(sh);
-    sh.fragmentShader = 'uniform sampler2D uTCol;\n' + GLSL_MARCO + sh.fragmentShader;
+    sh.vertexShader = 'varying vec3 vRollo, vRolloN;\nvarying float vRolloR;\n' + sh.vertexShader;
+    VERTICE(sh, '  vRollo = position; vRolloN = normal; vRolloR = length(modelMatrix[0].xyz);');
+    sh.fragmentShader = 'uniform sampler2D uTCol;\nvarying vec3 vRollo, vRolloN;\nvarying float vRolloR;\n' + GLSL_MARCO + sh.fragmentShader;
     DESPUES(sh, '#include <map_fragment>', `{ vec2 aqfUv; vec3 aqfT, aqfB; marcoEje(vAqfP, normalize(vAqfN), aqfUv, aqfT, aqfB);
-    vec3 g = texture(uTCol, aqfUv / 1.1).rgb; diffuseColor.rgb *= mix(vec3(lumi(g)), g, 0.75) * vec3(0.95, 1.08, 1.25) * 1.1; }`);
+    vec3 g = texture(uTCol, aqfUv / 1.1).rgb, aqfVerde = mix(vec3(lumi(g)), g, 0.75) * vec3(0.95, 1.08, 1.25) * 1.1;
+    float aqfV = length(vRollo.xz) * vRolloR / 0.025 - atan(vRollo.z, vRollo.x) / 6.2832;
+    float aqfFw = fwidth(length(vRollo.xz) * vRolloR / 0.025);
+    vec3 aqfLatex = vec3(0.07, 0.062, 0.05);
+    vec3 aqfEsp = mix(mix(aqfLatex, aqfVerde * 0.62, smoothstep(0.2, 0.34, fract(aqfV))), mix(aqfLatex, aqfVerde * 0.62, 0.72), smoothstep(0.3, 0.8, aqfFw));
+    diffuseColor.rgb *= mix(aqfVerde, aqfEsp, step(0.9, abs(vRolloN.y))); }`);
   };
   const geoRollo = new THREE.CylinderGeometry(1, 1, 1, 18, 1);
   for (const s of d.tirasCesped) {

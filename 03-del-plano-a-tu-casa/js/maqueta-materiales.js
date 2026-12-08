@@ -188,7 +188,7 @@ export function crearMateriales(datos) {
     uCesped: { value: 1 },                                       // 0 tierra · 1 césped (desenrollado)
     uMuro: { value: new THREE.Vector4(99, 0.0611, 1, 0) },       // (hiladas completas hasta, alto de hilada, avance de la de arriba, -)
     uAcab: { value: new THREE.Vector4(1, 1, 0, 0) },             // (enfoscado, revoco): frente de la cuadrilla, 0..1
-    uPisc: { value: new THREE.Vector4(99, 1, 0, 0) },            // (nivel del gunitado, avance del gresite, -, -)
+    uPisc: { value: new THREE.Vector4(99, 1, -9, 0) },           // (nivel del gunitado, avance del gresite, nivel del agua, -)
     uCarp: { value: 1 },                                         // carpintería: 0..1, ventana a ventana
     uCoron: { value: 1 },                                        // coronación: 0..1, pieza a pieza
     uSolado: { value: 1 }                                        // solado: 0..1, en ola desde el porche
@@ -354,7 +354,12 @@ export function crearMateriales(datos) {
   float aqfK = smoothstep(aqfF - 0.006, aqfF + 0.006, uPisc.y);
   float aqfHum = (1.0 - smoothstep(0.0, 0.4, uPisc.x - vAqfP.y)) * (1.0 - aqfK);
   vec3 aqfGun = texture(uGCol, aqfUvG).rgb * 1.05 * (1.0 - 0.35 * aqfHum);
-  diffuseColor.rgb = mix(aqfGun, texture(uTCol, aqfUv).rgb, aqfK);`);
+  // en seco, el gresite es un cian más apagado (sin agua encima el vidrio no satura); el color vivo llega con
+  // el agua (uPisc.z: su nivel), y justo por encima de la lámina queda mojado: más oscuro y con más brillo
+  vec3 aqfTes = texture(uTCol, aqfUv).rgb;
+  float aqfSeco = smoothstep(uPisc.z + 0.02, uPisc.z + 0.1, vAqfP.y);
+  aqfTes = mix(aqfTes, mix(vec3(dot(aqfTes, vec3(0.2126, 0.7152, 0.0722))), aqfTes, 0.62) * 1.06, aqfSeco) * (1.0 - 0.18 * (1.0 - aqfSeco));
+  diffuseColor.rgb = mix(aqfGun, aqfTes, aqfK);`);
     DESPUES(sh, '#include <roughnessmap_fragment>', '  roughnessFactor = mix(mix(0.93, 0.38, aqfHum), mix(0.12, 0.8, aqfArm.g), aqfK);');
     DESPUES(sh, '#include <normal_fragment_maps>', `
   normal = normalize((viewMatrix * vec4(normalize(mix(conRelieve(texture(uGNor, aqfUvG).xyz, aqfTG, aqfBG, aqfN, 1.0),
@@ -399,7 +404,8 @@ export function crearMateriales(datos) {
   marcoEje(vAqfP, aqfN, aqfUv, aqfT, aqfB);
   float aqfM = smoothstep(-0.35, 0.35, fbm(vAqfP.xz * 0.22, 2));
   vec3 aqfG = mix(texture(uTCol, aqfUv / 1.1).rgb, texture(uTCol, mat2(0.8, 0.6, -0.6, 0.8) * aqfUv / 2.7 + 0.37).rgb, aqfM);
-  aqfG = mix(vec3(lumi(aqfG)), aqfG, 0.75) * vec3(0.95, 1.08, 1.25) * (0.93 + 0.12 * fbm(vAqfP.xz * 0.07 + 5.0, 2));
+  // (variación de tono de baja frecuencia de ±8 %: el artificial es uniforme, pero el sol y el cepillado lo manchan)
+  aqfG = mix(vec3(lumi(aqfG)), aqfG, 0.75) * vec3(0.95, 1.08, 1.25) * (0.92 + 0.16 * fbm(vAqfP.xz * 0.07 + 5.0, 2));
   vec3 aqfTi = texture(uTTie, aqfUv / 1.3).rgb;
   aqfTi = mix(vec3(lumi(aqfTi)), aqfTi, 0.55) * 1.45;           // tierra de obra, menos rojiza que la del recurso
   vec3 aqfDm = vAqfMax - vAqfMin;
@@ -582,24 +588,29 @@ function crearVentana(datos, U, clip, GLSL_CARP) {
     return t;
   }
   // Entrada en una caja desde fuera (slab method); -1 si no la toca
+  // (n inicializada y un solo return, también en enVano y cortina: con returns dentro de bucles el compilador
+  // de D3D avisaba de variable sin inicializar, X4000)
   float entradaCaja(vec3 o, vec3 inv, vec3 b0, vec3 b1, out vec3 n) {
-    n = vec3(0.0);   // (sin esto, D3D avisa de variable sin inicializar: X4000)
+    n = vec3(0.0);
     vec3 tA = (b0 - o) * inv, tB = (b1 - o) * inv, tN = min(tA, tB), tF = max(tA, tB);
-    float t0 = max(max(tN.x, tN.y), tN.z), t1 = min(min(tF.x, tF.y), tF.z);
-    if (t0 > t1 || t1 < 0.0) return -1.0;
-    n = t0 == tN.x ? vec3(-sign(inv.x), 0.0, 0.0) : t0 == tN.y ? vec3(0.0, -sign(inv.y), 0.0) : vec3(0.0, 0.0, -sign(inv.z));
-    return t0;
+    float t0 = max(max(tN.x, tN.y), tN.z), t1 = min(min(tF.x, tF.y), tF.z), r = -1.0;
+    if (t0 <= t1 && t1 >= 0.0) {
+      n = t0 == tN.x ? vec3(-sign(inv.x), 0.0, 0.0) : t0 == tN.y ? vec3(0.0, -sign(inv.y), 0.0) : vec3(0.0, 0.0, -sign(inv.z));
+      r = t0;
+    }
+    return r;
   }
   // ¿El punto p de la cara de la sala con normal n cae en un vano? (los vanos atraviesan el muro)
   bool enVano(vec3 p, vec3 n) {
+    bool r = false;
     for (int i = 0; i < NVA; i++) {
       vec4 v = VA[i];
       bool ejeX = v.x < 0.5;                                  // muro que corre en x (normal z)
       if (ejeX ? abs(n.z) < 0.5 : abs(n.x) < 0.5) continue;
       float c = ejeX ? p.z : p.x, a = ejeX ? p.x : p.z;
-      if (abs(c - v.y) < 0.2 && a > v.z && a < v.w && p.y > VY[i].x && p.y < VY[i].y) return true;
+      if (abs(c - v.y) < 0.2 && a > v.z && a < v.w && p.y > VY[i].x && p.y < VY[i].y) { r = true; break; }
     }
-    return false;
+    return r;
   }
   // Exterior visto por otra ventana: tapia de la parcela (blanca, con el sol que le dé), césped junto a ella,
   // suelo, una banda de setos y copas por encima de la tapia y el cielo, del horizonte con calima al cénit
@@ -613,15 +624,18 @@ function crearVentana(datos, U, clip, GLSL_CARP) {
     vec3 nw = tx < tz ? vec3(-sign(d.x), 0.0, 0.0) : vec3(0.0, 0.0, -sign(d.z));
     float yw = h.y + d.y * tw;
     float tg = d.y < -1e-4 ? -h.y / d.y : 1e9;
+    vec3 res = vec3(0.0);   // (un solo return por función: con varios, D3D avisaba de variable sin inicializar)
     if (tg < tw) {   // suelo antes que la tapia: césped cerca de ella, tierra y solado en el resto
       vec3 g = h + d * tg;
       float junto = 1.0 - smoothstep(1.4, 1.8, min(${P.x.toFixed(2)} - abs(g.x), min(g.z - ${P.z0.toFixed(2)}, ${P.z1.toFixed(2)} - g.z)));
-      return mix(uExterior, uExterior * vec3(0.55, 0.85, 0.5), junto);
-    }
-    if (yw < ${P.alto.toFixed(2)}) return vec3(0.75 / 3.14159) * (E * 0.6 + uSolCol * max(dot(nw, uSolDir), 0.0));
+      res = mix(uExterior, uExterior * vec3(0.55, 0.85, 0.5), junto);
+    } else if (yw < ${P.alto.toFixed(2)}) res = vec3(0.75 / 3.14159) * (E * 0.6 + uSolCol * max(dot(nw, uSolDir), 0.0));
+    else {
     // por encima de la tapia: setos y copas (verde oscuro, a manchas) hasta unos metros; luego cielo
     float copa = 1.0 - smoothstep(2.4, 4.2 + 1.6 * sin(dot(h + d * tw, vec3(1.7, 0.0, 1.3))), yw);
-    return mix(cielo, E * vec3(0.03, 0.045, 0.025) + Ls * vec3(0.012, 0.018, 0.009), copa);
+    res = mix(cielo, E * vec3(0.03, 0.045, 0.025) + Ls * vec3(0.012, 0.018, 0.009), copa);
+    }
+    return res;
   }
   vec3 interiorVentana(vec3 o, vec3 d, vec3 nVid) {
     vec3 inv = 1.0 / (sign(d) * max(abs(d), vec3(1e-5)));
@@ -629,27 +643,59 @@ function crearVentana(datos, U, clip, GLSL_CARP) {
     vec3 b0 = alta ? SB0 : SA0, b1 = alta ? SB1 : SA1, n = vec3(0.0);
     float t = salidaCaja(o, inv, b0, b1, n);
     vec3 h = o + d * t;
-    if (enVano(h, n)) return exteriorVentana(h, d);
-    vec3 alb = n.y > 0.5 ? ALB_SUELO : n.y < -0.5 ? ALB_TECHO : ALB_PARED;
+    vec3 res = vec3(0.0);
+    if (enVano(h, n)) res = exteriorVentana(h, d);
+    else {
+    // (con if y no con ?: anidado: el compilador de D3D avisaba de variable sin inicializar, X4000)
+    vec3 alb = ALB_PARED;
+    if (n.y > 0.5) alb = ALB_SUELO;
+    else if (n.y < -0.5) alb = ALB_TECHO;
+    float mu = 0.0;   // 1: el rayo da en un mueble
     ${M.length ? `for (int i = 0; i < NMU; i++) {
       vec3 nm = vec3(0.0); float tm = entradaCaja(o, inv, MU0[i], MU1[i], nm);
-      if (tm > 0.0 && tm < t && (MU0[i].y > ${S[1].min[1].toFixed(3)} - 0.1) == alta) { t = tm; n = nm; alb = MUC[i]; }
+      if (tm > 0.0 && tm < t && (MU0[i].y > ${S[1].min[1].toFixed(3)} - 0.1) == alta) { t = tm; n = nm; alb = MUC[i]; mu = 1.0; }
     }
     h = o + d * t;` : ''}
+    // Suelo de gres de 60 × 60 (como el de la casa) con junta fina y un poco de variación por pieza; en las
+    // paredes, a veces un cuadro (marco oscuro, lienzo de color apagado con su «horizonte»). Variación por
+    // secuencia de Weyl (número áureo), sin hashes trigonométricos. Las juntas se apagan de lejos (sin muaré).
+    float lejosV = smoothstep(9.0, 16.0, length(o - cameraPosition));
+    if (mu < 0.5 && n.y > 0.5) {
+      vec2 tq = h.xz / 0.6, tc = floor(tq), tf = abs(fract(tq) - 0.5);
+      float jun = smoothstep(0.484, 0.496, max(tf.x, tf.y)) * (1.0 - lejosV);
+      alb *= (0.93 + 0.12 * fract(tc.x * 0.618034 + tc.y * 0.414214)) * (1.0 - 0.3 * jun);
+    } else if (mu < 0.5 && abs(n.y) < 0.5) {
+      float a = abs(n.z) > 0.5 ? h.x : h.z, yc = h.y - b0.y - 1.55;
+      float ca = floor(a / 3.3 + 0.5);
+      float hh = fract(ca * 0.618034 + (abs(n.z) > 0.5 ? 0.31 : 0.73) + b0.y * 0.414214);
+      vec2 q = vec2(abs(a - ca * 3.3), abs(yc)), med = vec2(0.34 + 0.2 * hh, 0.31);
+      if (hh > 0.38 && q.x < med.x && q.y < med.y) {
+        vec3 lienzo = hh < 0.6 ? vec3(0.32, 0.17, 0.09) : hh < 0.82 ? vec3(0.1, 0.17, 0.26) : vec3(0.18, 0.21, 0.1);
+        lienzo *= yc > 0.06 * sin(a * 3.1 + hh * 6.0) ? 1.45 : 0.85;
+        alb = (q.x > med.x - 0.035 || q.y > med.y - 0.035) ? vec3(0.035, 0.03, 0.028) : lienzo;
+      }
+    }
     // Luz del cielo que entra (cae hacia el fondo; el techo y las caras que miran a la ventana, menos) y el
     // rebote del sol que entra por los vanos en suelo y paredes claras (≈ 4 % de su irradiancia)
     float prof = abs(dot(h - o, nVid));
     float cara = n.y > 0.5 ? 1.0 : n.y < -0.5 ? 0.6 : 0.75 + 0.25 * max(dot(n, nVid), 0.0);
     vec3 cieloDentro = mix(vec3(dot(uIrrCielo, vec3(0.2126, 0.7152, 0.0722))), uIrrCielo, 0.45) * vec3(1.05, 1.0, 0.93);   // rebota en suelo y paredes cálidos
     vec3 E = (cieloDentro * 0.35 * (0.35 + 0.65 * exp(-prof / 3.0)) + uSolCol * max(uSolDir.y, 0.0) * 0.05) * cara;
+    E *= mix(vec3(1.0), vec3(1.12, 1.0, 0.82), smoothstep(1.0, 5.0, prof));   // hacia el fondo, luz más cálida
     // Rincones: más oscuros junto a las aristas de la sala
     vec3 dd = min(h - b0, b1 - h) + abs(n) * 9.0;
     float r1 = min(min(dd.x, dd.y), dd.z);
     E *= 0.55 + 0.45 * smoothstep(0.0, 0.7, r1);
+    // Sombra de contacto en el suelo alrededor de cada mueble apoyado en él
+    ${M.length ? `if (mu < 0.5 && n.y > 0.5) for (int i = 0; i < NMU; i++) {
+      if (abs(MU0[i].y - h.y) > 0.15) continue;
+      vec2 qm = max(max(MU0[i].xz - h.xz, h.xz - MU1[i].xz), 0.0);
+      E *= mix(0.45, 1.0, smoothstep(0.0, 0.35, length(qm)));
+    }` : ''}
     // Sol que entra por los vanos: el rayo hacia el sol sale de la sala por un vano
     float NoL = dot(n, uSolDir);
     if (NoL > 0.0) {
-      vec3 ns; vec3 invS = 1.0 / (sign(uSolDir) * max(abs(uSolDir), vec3(1e-5)));
+      vec3 ns = vec3(0.0); vec3 invS = 1.0 / (sign(uSolDir) * max(abs(uSolDir), vec3(1e-5)));
       float ts = salidaCaja(h + n * 0.01, invS, b0, b1, ns);
       vec3 hs = h + n * 0.01 + uSolDir * ts;
       if (enVano(hs, ns)) {
@@ -658,7 +704,27 @@ function crearVentana(datos, U, clip, GLSL_CARP) {
         E += uSolCol * NoL * luz;
       }
     }
-    return alb / 3.14159265 * E;
+    res = alb / 3.14159265 * E;
+    }
+    return res;
+  }
+  // Visillo: en unas ventanas sí y en otras no, corrido a un lado entre un 22 y un 52 % del vano, con pliegues
+  // de unos 11 cm; devuelve su opacidad (0: sin tela) en ese punto del vidrio
+  float cortina(vec3 p, vec3 nV) {
+    float r = 0.0;
+    for (int i = 0; i < NVA; i++) {
+      vec4 v = VA[i];
+      bool ejeX = v.x < 0.5;
+      if (ejeX ? abs(nV.z) < 0.5 : abs(nV.x) < 0.5) continue;
+      float c = ejeX ? p.z : p.x, a = ejeX ? p.x : p.z;
+      if (abs(c - v.y) > 0.3 || a < v.z || a > v.w || p.y < VY[i].x || p.y > VY[i].y) continue;
+      float hh = fract(float(i) * 0.618034 + 0.17);
+      float u = (a - v.z) / max(v.w - v.z, 0.01), cub = 0.22 + 0.3 * fract(hh * 7.31);
+      float m = 1.0 - smoothstep(cub - 0.02, cub + 0.01, hh < 0.65 ? u : 1.0 - u);
+      r = hh < 0.3 ? 0.0 : m * (0.5 + 0.12 * sin(a * 57.1));
+      break;
+    }
+    return r;
   }`;
   const m = new THREE.MeshStandardMaterial({ color: '#000000', roughness: 0.035, metalness: 0, transparent: true, opacity: 1,
     depthWrite: true, clippingPlanes: [clip], clipShadows: true });
@@ -669,13 +735,25 @@ function crearVentana(datos, U, clip, GLSL_CARP) {
     DESPUES(sh, '#include <clipping_planes_fragment>', '  float aqfKv = smoothstep(vAqfOrd * 0.7 + 0.08, vAqfOrd * 0.7 + 0.2, uCarp);\n  if (aqfKv < 0.01) discard;');
     DESPUES(sh, '#include <map_fragment>', '  diffuseColor.a *= aqfKv;');
     // El interior entra por el vidrio (transmisión ≈ 0,88 con un tinte verdoso muy leve) y lo que se
-    // refleja (Fresnel, f0 = 0,04) lo pone la luz de three con el reflejo del cielo y el brillo del sol
+    // refleja lo pone la luz de three con el reflejo del cielo y el brillo del sol. Es doble acristalamiento:
+    // cuatro caras, cada una con su Fresnel (Schlick, f0 = 0,04); sumadas sin coherencia (relaciones de
+    // Stokes), R = 4F / (1 + 3F): ≈ 14 % de frente, ≈ 23 % a 60° y ≈ 55 % a 75°. Así la fachada lee vidrio.
     DESPUES(sh, '#include <emissivemap_fragment>', `
   { vec3 aqfV = normalize(vAqfP - cameraPosition), aqfNv = normalize(vAqfN);
     vec3 aqfNVid = dot(aqfNv, aqfV) < 0.0 ? aqfNv : -aqfNv;           // normal del vidrio hacia fuera
     float aqfF = 0.04 + 0.96 * pow(1.0 - saturate(dot(-aqfV, aqfNVid)), 5.0);
-    totalEmissiveRadiance += interiorVentana(vAqfP, aqfV, aqfNVid) * vec3(0.86, 0.9, 0.88) * (1.0 - aqfF);
+    float aqfR = 4.0 * aqfF / (1.0 + 3.0 * aqfF);
+    vec3 aqfIn = interiorVentana(vAqfP, aqfV, aqfNVid);
+    // el visillo, con la luz que le llega a través del vidrio (cielo y, si le da, el sol)
+    vec3 aqfTela = vec3(0.85, 0.83, 0.79) / 3.14159265 * (uIrrCielo * 0.45 + uSolCol * max(dot(aqfNVid, uSolDir), 0.0) * 0.7);
+    aqfIn = mix(aqfIn, aqfTela, cortina(vAqfP, aqfNVid));
+    totalEmissiveRadiance += aqfIn * vec3(0.86, 0.9, 0.88) * (1.0 - aqfR);
     totalEmissiveRadiance += vec3(1.0, 0.97, 0.9) * 1.8 * aqfDestello(vAqfP); }`);
+    // reflejo del entorno con las cuatro caras (ver arriba): three ya lo pesa con el Fresnel de una
+    DESPUES(sh, '#include <lights_fragment_end>', `
+  { float aqfC = abs(dot(normalize(vAqfP - cameraPosition), normalize(vAqfN)));
+    float aqfF1 = 0.04 + 0.96 * pow(1.0 - aqfC, 5.0);
+    reflectedLight.indirectSpecular *= 4.0 / (1.0 + 3.0 * aqfF1); }`);
   };
   return m;
 }

@@ -548,9 +548,13 @@
     const VERT_LINEA = `
       uniform vec2 uRes; uniform float uAncho, uPlot, uPluma;
       attribute vec3 iA; attribute vec3 iB; attribute vec2 iOrd; attribute float iGrupo;
-      varying vec3 vW; varying vec2 vD; varying vec2 vOrd; varying float vGrupo, vU, vLen;
+      varying vec3 vW; varying vec2 vD; varying vec2 vOrd; varying float vGrupo, vU, vLen, vAncho;
       void main() {
         vOrd = iOrd; vGrupo = iGrupo; vU = position.x;
+        // Grosor por tipo de arista, como en un plano: muros (lo que se corta) gruesos, estructura y vaso medios,
+        // el resto (proyección: carpintería, solado, cubierta, escalera, jardín) fino. Las capas de cotas y
+        // niveles van con el grupo 3 (su ancho, tal cual).
+        vAncho = uAncho * (iGrupo < 0.5 ? 1.5 : iGrupo < 1.5 ? 1.2 : iGrupo < 2.5 ? 1.1 : iGrupo < 3.5 ? 1.0 : 0.7);
         vec4 wa = modelMatrix * vec4(iA, 1.0), wb = modelMatrix * vec4(iB, 1.0);
         mat4 vp = projectionMatrix * viewMatrix;
         vec4 a = vp * wa, b = vp * wb;
@@ -565,7 +569,7 @@
         vLen = len;
         // mientras la plumilla traza este tramo, el cuadrilátero se ensancha para su halo
         float kP = clamp((uPlot - iOrd.x) / max(iOrd.y - iOrd.x, 1e-5), 0.0, 1.0);
-        float hw = 0.5 * uAncho + 1.0 + (kP > 0.0 && kP < 1.0 ? uPluma : 0.0);
+        float hw = 0.5 * vAncho + 1.0 + (kP > 0.0 && kP < 1.0 ? uPluma : 0.0);
         bool fin = position.x > 0.5;
         vec4 p = fin ? b : a;
         vW = fin ? wb.xyz : wa.xyz;
@@ -580,7 +584,7 @@
         if (vU > kP + 0.5 / max(vLen, 1.0)) discard;
         float halo = 0.0;
         if (kP > 0.0 && kP < 1.0) { float da = (vU - kP) * vLen, dc = vD.x / vD.y; halo = exp(-(da * da + dc * dc) / (2.0 * 3.2 * 3.2)); }`;
-    const COBERTURA = 'float cob = clamp(0.5 * uAncho + 0.5 - abs(vD.x / vD.y), 0.0, 1.0);';
+    const COBERTURA = 'float cob = clamp(0.5 * vAncho + 0.5 - abs(vD.x / vD.y), 0.0, 1.0);';
     const OCULTA = 'bool oc = gl_FragCoord.z > texelFetch(uProxyZ, ivec2(gl_FragCoord.xy), 0).r;';
     function crearLineas(segs, material, { orden = null, grupo = null } = {}) {
       const g = new THREE.InstancedBufferGeometry();
@@ -612,7 +616,7 @@
       vertexShader: VERT_LINEA,
       fragmentShader: `uniform float uAncho; uniform sampler2D uProxyZ; uniform float uPlot, uPluma;
         uniform float uBuild, uUnder, uPlanA, uPlanAOc, uBuiltA, uBandA, uGrupoA; uniform vec4 uNiv; uniform vec3 uLine, uBuilt, uBand;
-        varying vec3 vW; varying vec2 vD; varying vec2 vOrd; varying float vGrupo, vU, vLen;
+        varying vec3 vW; varying vec2 vD; varying vec2 vOrd; varying float vGrupo, vU, vLen, vAncho;
         void main() {
           ${COBERTURA}
           ${PLOTEO}
@@ -643,7 +647,7 @@
         const a = e.g.attributes.position.array;
         for (let i = 0; i < a.length; i += 6) {
           pos.push(a[i], a[i + 1], a[i + 2], a[i + 3], a[i + 4], a[i + 5]);
-          gru.push(e.k in GR ? GR[e.k] : 3);
+          gru.push(e.k in GR ? GR[e.k] : 4);   // (4: proyección, trazo fino; ver VERT_LINEA)
           lon.push(Math.hypot(a[i + 3] - a[i], a[i + 5] - a[i + 2]) + 0.04);   // longitud en planta (lo que tarda la plumilla)
         }
       }
@@ -659,7 +663,7 @@
       uniforms: Object.assign({ uAncho: { value: ancho }, uColor: { value: C(color) }, uAlpha: { value: 0 } }, U, uPlot),
       vertexShader: VERT_LINEA,
       fragmentShader: `uniform float uAncho; uniform sampler2D uProxyZ; uniform vec3 uColor; uniform float uAlpha, uPlot, uPluma;
-        varying vec3 vW; varying vec2 vD; varying vec2 vOrd; varying float vGrupo, vU, vLen;
+        varying vec3 vW; varying vec2 vD; varying vec2 vOrd; varying float vGrupo, vU, vLen, vAncho;
         void main() {
           ${COBERTURA}
           ${PLOTEO}
@@ -771,13 +775,19 @@
         fuera = mix(fuera, pisada, camino);
         return mix(tierraObra * (0.88 + 0.24 * fino), fuera * (0.86 + 0.28 * fino), smoothstep(0.0, 2.5, dParcela));
       }`;
-    const uTerr = { uRev: { value: -10 }, uRimA: { value: 0 }, uRim: { value: C('#1eb8c9').multiplyScalar(1.3 / exposicion) } };
+    const uTerr = { uRev: { value: -10 }, uRimA: { value: 0 }, uRim: { value: C('#1eb8c9').multiplyScalar(1.3 / exposicion) },
+      uNubes: { value: new THREE.Vector3(0, 0, 0) } };   // sombras de nube: desplazamiento (x, z) e intensidad
     const matTerreno = new THREE.MeshStandardMaterial({ color: '#ffffff', roughness: 0.97, metalness: 0 });
     matTerreno.onBeforeCompile = (sh) => {
       Object.assign(sh.uniforms, uTerr, { uTTie: M.texturas.tierra.col });
       sh.vertexShader = 'varying vec3 vAqfP;\n' + sh.vertexShader.replace('#include <project_vertex>',
         '#include <project_vertex>\n  vAqfP = (modelMatrix * vec4(transformed, 1.0)).xyz;');
-      sh.fragmentShader = 'varying vec3 vAqfP;\nuniform float uRev, uRimA;\nuniform vec3 uRim;\nuniform sampler2D uTTie;\n' + GLSL_TERRENO + PAI.GLSL_SD + '\n' + sh.fragmentShader
+      sh.fragmentShader = 'varying vec3 vAqfP;\nuniform float uRev, uRimA;\nuniform vec3 uRim, uNubes;\nuniform sampler2D uTTie;\n' + GLSL_TERRENO + PAI.GLSL_SD + '\n' + sh.fragmentShader
+        // Sombras de nube en el campo, lejos de la parcela (la casa y el jardín nunca las reciben): manchas de unos
+        // 70 m que cruzan despacio; bajo ellas, la luz directa del sol baja a algo más de un tercio
+        .replace('#include <lights_fragment_end>', `#include <lights_fragment_end>
+  { float aqfNb = smoothstep(-0.04, 0.22, fbm(vAqfP.xz * 0.014 + uNubes.xy, 2)) * uNubes.z * smoothstep(8.0, 24.0, aqfD);
+    reflectedLight.directDiffuse *= 1.0 - 0.62 * aqfNb; reflectedLight.directSpecular *= 1.0 - 0.62 * aqfNb; }`)
         // (las derivadas, antes del discard)
         .replace('#include <clipping_planes_fragment>', '#include <clipping_planes_fragment>\n  float aqfD = sdCaja(vAqfP.xz, vec2(13.0, 9.0)), aqfDR = aqfSdP(vAqfP.xz);\n'
           + '  vec2 aqfFw = vec2(max(fwidth(vAqfP.x), fwidth(vAqfP.z)), fwidth(aqfDR));\n  if (aqfDR > uRev) discard;')
@@ -1136,7 +1146,7 @@
       }
     }
     tapasCorte();
-    /* Exposición: como haría un fotógrafo, se abre algo (+20 %) para el plano final, con el sol ya de tarde y la
+    /* Exposición: como haría un fotógrafo, se abre algo (+25 %) para el plano final, con el sol ya de tarde y la
        casa vista más de frente; con la contraluz de la ficha de la piscina se cierra un poco. El cielo (fondo
        sin tono) no cambia: la niebla y las tapas se recalculan para seguir casando con él. */
     function fijarExpo(e) {
@@ -1313,7 +1323,7 @@
       excavacion: [[118, 15, 4.6, -1.4, -0.7, 5.8, 30, 0], [100, 25, 4.4, -1.3, -0.8, 5.8, 30, 0]],
       ferralla: [[2, 41, 2.8, 1.5, -1.0, 4.7, 32, 0], [26, 33, 2.4, 1.3, -1.1, 4.9, 32, 0]],
       gunitado: [[-6, 30, 4.8, -1.2, -0.8, 5.8, 30, 0], [-32, 25, 4.4, -1.8, -0.8, 5.8, 30, 0]],
-      estructura: [[4, -2, 3.7, -5.4, 2.4, 1.0, 36, 0], [22, 4, 4.5, -4.4, 2.6, 0.0, 36, 0]],
+      estructura: [[4, -2, 3.7, -5.4, 2.4, 1.0, 36, 0], [30, 6, 4.9, -4.4, 2.6, 0.0, 36, 0]],
       cerramientos: [[16, 6, 4.8, -0.8, 1.4, 0.2, 32, 0], [36, 13, 4.9, -0.8, 4.7, -1.6, 32, 0]],
       revoco: [[44, 8, 4.5, -0.4, 2.7, 0.6, 32, 0], [22, 12, 4.9, -1.8, 3.1, 0.0, 32, 0]],
       carpinteria: [[-8, 10, 5.0, -1.0, 1.6, 0.4, 30, 0], [-3, 7, 3.3, -1.0, 1.45, 0.4, 30, 0]],
@@ -1321,16 +1331,24 @@
       llenado: [[14, 16, 4.7, -0.6, -0.1, 5.6, 30, 0], [30, 13, 4.2, -0.2, -0.2, 5.9, 30, 0]],
       terminado: [[30, 17, 11.6, -1.7, 2.0, 1.2, 32, 0.05], [22, 13.5, 11.4, -1.7, 2.2, 1.0, 34, 0.075]]
     };
-    const camKeys = [[], [], [], [], [], [], [], [], []];
-    const clave = (t, v) => { camKeys[0].push(t); v.forEach((x, i) => camKeys[i + 1].push(x)); };
-    for (const f of FASES) {
-      const [A, B0] = PLANOS[f.id] || PLANOS.terminado;
-      const B = B0 || A.map((x, i) => (i === 0 ? x + 2.5 : i === 2 ? x * 0.975 : x));   // sin B: deriva lenta
-      if (f.id === 'plano') { clave(0, A); clave(en('plano', 0.6), B); }
-      else if (f.id === 'terminado') { clave(en(f.id, 0.3), A); clave(1, B); }
-      else { clave(en(f.id, 0.22), A); clave(en(f.id, 0.78), B); }
+    // En vertical (móvil y tableta), el final se ve más alto: la parcela, el agua y el jardín llenan la pantalla
+    // en lugar de la tierra de delante, y la casa queda en el hueco libre (la tarjeta final ya ha salido).
+    const PLANOS_V = {
+      terminado: [[32, 27, 10.4, -1.5, 0.9, 1.9, 32, 0], [24, 23, 10.2, -1.6, 1.1, 1.7, 34, 0]]
+    };
+    function interpolarPlanos(P) {
+      const camKeys = [[], [], [], [], [], [], [], [], []];
+      const clave = (t, v) => { camKeys[0].push(t); v.forEach((x, i) => camKeys[i + 1].push(x)); };
+      for (const f of FASES) {
+        const [A, B0] = P[f.id] || P.terminado;
+        const B = B0 || A.map((x, i) => (i === 0 ? x + 2.5 : i === 2 ? x * 0.975 : x));   // sin B: deriva lenta
+        if (f.id === 'plano') { clave(0, A); clave(en('plano', 0.6), B); }
+        else if (f.id === 'terminado') { clave(en(f.id, 0.3), A); clave(1, B); }
+        else { clave(en(f.id, 0.22), A); clave(en(f.id, 0.78), B); }
+      }
+      return camKeys.slice(1).map((ys) => monotona(camKeys[0], ys));
     }
-    const camInterp = camKeys.slice(1).map((ys) => monotona(camKeys[0], ys));
+    const camInterp = interpolarPlanos(PLANOS), camInterpV = interpolarPlanos({ ...PLANOS, ...PLANOS_V });
 
     /* ───────── Estado y actualización por fotograma ───────── */
     const reloj = new N.Reloj();
@@ -1343,9 +1361,21 @@
     const SHOTS = FICH.SHOTS, kF = {};
     for (const id in SHOTS) kF[id] = 0;
     const camAct = [0, 30, 60, 0, 0, 0, 28];   // la última cámara: giro, elevación, distancia, objetivo y fov
-    let camDe = null, camK = 1, fichaCam = fichaId, kFmov = false;
+    let camDe = null, camK = 1, fichaCam = fichaId, kFmov = false, phSube = 0;
     const CASA_CAJA = [-9.6, 4.6, -7.6, 3.6, PT + 1.2];   // x0, x1, z0, z1, alto (casa, porche y escalera): la cámara no entra ahí
     let vx = 0.66, vy = 0.55; // centro del modelo en pantalla (fracción)
+    // ¿La visual de una cámara (giro, elevación, distancia y objetivo) atraviesa la casa por debajo de techo? Cinco
+    // muestras en el tramo central (los extremos son la cámara y el objetivo, que puede estar dentro: la cocina)
+    const pCam = new V3();
+    function cruzaCasa(th, ph, dist, ox, oy, oz, techo) {
+      const thR = deg(th), phR = deg(ph), alto = Math.min(CASA_CAJA[4], techo);
+      pCam.set(Math.sin(thR) * Math.cos(phR), Math.sin(phR), Math.cos(thR) * Math.cos(phR)).multiplyScalar(dist);
+      for (let s = 0.2; s < 0.85; s += 0.15) {
+        const x = ox + pCam.x * s, y = oy + pCam.y * s, z = oz + pCam.z * s;
+        if (x > CASA_CAJA[0] && x < CASA_CAJA[1] && z > CASA_CAJA[2] && z < CASA_CAJA[3] && y > 0.1 && y < alto) return true;
+      }
+      return false;
+    }
     let tCur = AQF.stage.t || 0, primera = true, frameN = 0, tSombra = NaN, extSombra = NaN, rayosPend = true, sinIntro = false;
     const fmtNivel = (h) => (h >= 0 ? '+' : '−') + Math.abs(h).toFixed(2).replace('.', ',');
     const tIntro = () => (N.congelado && N.tiempoFijo === null ? 99 : reloj.t);
@@ -1433,7 +1463,9 @@
         if (kF[id] !== o) kFmov = true;
       }
       let corteY = 99;
-      for (const id in kF) if (kF[id] > 0 && SHOTS[id].corte) corteY = Math.min(corteY, lerp(PT + 0.7, SHOTS[id].corte, easeIO(kF[id])));
+      // (el corte va por delante de la cámara: a la mitad cuando ella lleva un tercio del viaje, así entra ya por la
+      // sección y nunca ve la tapa a pantalla completa)
+      for (const id in kF) if (kF[id] > 0 && SHOTS[id].corte) corteY = Math.min(corteY, lerp(PT + 0.7, SHOTS[id].corte, easeIO(Math.min(1, kF[id] * 1.6))));
       const kRX = kF.instalaciones;
       const nivRX = kRX > 0 ? lerp(PT + 0.7, 0.22, easeIO(clamp(kRX / 0.6, 0, 1))) : 99;   // queda la planta (sobre el solado)
       clip.constant = corteY;
@@ -1471,6 +1503,7 @@
       // Agua: sube de 5 cm sobre lo más hondo a 12 cm bajo la coronación; donde cae el chorro, revuelta y espuma
       const nAgua = lerp(-D1 + 0.05, -0.12, v.llenado);
       vis(water, v.llenado > 0.0005);
+      M.U.uPisc.value.z = v.llenado > 0.0005 ? nAgua : -9;   // el gresite, vivo bajo el agua y apagado en seco
       water.position.y = lamina.u.uNivel.value = nAgua;
       const bulle = v.chorro * (0.4 + 0.6 * Math.sin(Math.PI * Math.min(1, v.llenado * 1.1)));
       lamina.u.uTurb.value = 0.9 * bulle; lamina.u.uEspuma.value = 0.6 * bulle;
@@ -1492,11 +1525,12 @@
       vis(terreno, kParcela > 0.001); vis(tapaHueco, kParcela > 0.001 && v.excav <= 0.0005);
       vis(lomas, kMundo > 0.97); vis(PA.fuera, kMundo > 0.001);
       const sky = AQF.cielo ? AQF.cielo(t) : sm(F.exteriores.t, F.terminado.t, t);   // el mismo --sky de main.js
+      uTerr.uNubes.value.set(rm ? 3.1 : reloj.t * 0.03, rm ? 1.7 : 1.7 + reloj.t * 0.011, sky);   // (≈ 2 m/s; quietas sin movimiento)
       fondoMat.uniforms.uSky.value = sky;
       // La tarde: en el plano final, solo un poco (el sol sigue de 3/4 por delante, la fachada se lee blanca y
       // la casa tiene volumen); la puesta (21°, girado 30°) solo con la ficha de la piscina, que va a contraluz
       solDe(t, Math.max(0.35 * v.tarde, easeIO(kF.piscina || 0)));
-      fijarExpo(exposicion * (1 + 0.2 * sm(en('llenado', 0.4), en('terminado', 0.4), t)) * (1 - 0.1 * easeIO(kF.piscina || 0)));
+      fijarExpo(exposicion * (1 + 0.25 * sm(en('llenado', 0.4), en('terminado', 0.4), t)) * (1 - 0.1 * easeIO(kF.piscina || 0)));
 
       /* Líneas del plano: lo que falta por construir de cada grupo (por encima de su nivel) es plano y brilla;
          lo construido, trazo fino de maqueta que se apaga al final. Las cotas se van con el replanteo. */
@@ -1530,7 +1564,7 @@
       const tab = !desk && W >= 768;
       const p = AQF.stage.p || 0;
       const heroK = sm(0.06, 0.3, p);
-      const cam = camInterp.map((f) => f(t));
+      const cam = (desk ? camInterp : camInterpV).map((f) => f(t));
       let cx = 0.5, cy = 0.56, fx = 0.6, fy = 0.8;
       // En el inicio, el plano (con sus cotas) empieza a la derecha del texto y no pasa por debajo de él
       if (desk) { const izq = clamp(heroDer + 0.015, 0.36, 0.5); cx = lerp((izq + 0.975) / 2, 0.64, heroK); cy = 0.56 + cam[7]; fx = lerp(0.975 - izq, 0.6, heroK); fy = 0.8; }
@@ -1538,7 +1572,7 @@
       const fondoV = tab ? 0.9 : 0.88;
       // En tableta se deja más hueco bajo los datos del inicio para que no los pise la cota de la cubierta
       const fy0 = clamp((fondoV - heroBajo - (tab ? 0.06 : 0.03)) * 1.29, 0.3, 0.6), cy0 = Math.max(fondoV - fy0 * 0.39, heroBajo + 0.02 + fy0 * 0.39); // en pantallas bajas asoma por abajo en vez de tapar los botones
-      if (!desk) { const fin = sm(0, 1, AQF.stage.k3 || 0); cx = 0.5; cy = lerp(lerp(cy0, 0.69, heroK), 0.54, fin); fx = lerp(0.98, 1.22, fin); fy = lerp(fy0, 0.5, heroK); }
+      if (!desk) { const fin = sm(0, 1, AQF.stage.k3 || 0); cx = 0.5; cy = lerp(lerp(cy0, 0.69, heroK), 0.6, fin); fx = lerp(0.98, 1.22, fin); fy = lerp(fy0, 0.5, heroK); }
       if (AQF.stage.estatico) { cx = desk ? 0.66 : 0.5; cy = desk ? 0.56 + cam[7] : cy0; }
       if (fichaId) {
         if (W >= 768) { const libre = Math.max(0.25, (W - Math.min(480, W)) / W); cx = libre / 2; cy = 0.56; fx = libre * 0.9; fy = 0.8; } // ficha: panel lateral de 480 px
@@ -1576,6 +1610,18 @@
           lerp(camDe[3], D[3], e), lerp(camDe[4], D[4], e), lerp(camDe[5], D[5], e), lerp(camDe[6], D[6], e)];
         if (camK >= 1) camDe = null;
       }
+      // Viaje entre planos de ficha: si la visual de la cámara al objetivo cruzaría la casa (muros, escalera; por
+      // encima del corte no cuenta, ahí ya no hay nada), el arco sube lo necesario, como mucho a 62°, y baja al
+      // plano exacto al llegar. Suavizado para que el paso de 3° de la búsqueda no se note.
+      let phNec = 0;
+      if (camDe) {
+        let p2 = D[1];
+        while (p2 < 62 && cruzaCasa(D[0], p2, D[2], D[3], D[4], D[5], corteY)) p2 += 3;
+        phNec = Math.max(0, p2 - D[1]) * Math.min(1, 1.6 * Math.sin(Math.PI * camK));
+      }
+      phSube += (phNec - phSube) * (salta ? 1 : Math.min(1, dt * 7));
+      if (phSube < 0.02) phSube = 0;
+      D[1] = Math.min(88, D[1] + phSube);
       for (let i = 0; i < 7; i++) camAct[i] = D[i];
       camera.fov = D[6]; tgt.set(D[3], D[4], D[5]);
       const dist = D[2];
@@ -1608,7 +1654,7 @@
 
       // Fichas: despieces, tuberías y placa; sus rótulos
       if (FI.actualizar(kF, { placa }) || kFmov) sombrasSucias = true;
-      const moviendo = Math.abs(target - tCur) > 0.0004 || kTilt < 1 || plot < 1 || iExt < 1 || Math.abs(uThT - uTh) > 0.01 || kFmov || !!camDe
+      const moviendo = Math.abs(target - tCur) > 0.0004 || kTilt < 1 || plot < 1 || iExt < 1 || Math.abs(uThT - uTh) > 0.01 || kFmov || !!camDe || phSube > 0
         || Math.abs(cx - vx) > 0.001 || Math.abs(cy - vy) > 0.001 || !!drag;
       primera = false;
       // (con árboles, el viento: a 30 fps en reposo, como el agua)
@@ -1677,6 +1723,22 @@
             : lado === 'izq' ? [h.x - 14 - h.tw, h.y - 13, h.x - 14, h.y + 13] : [h.x + 14, h.y - 13, h.x + 14 + h.tw, h.y + 13];
         const tapa = (h, lado) => { const c = caja(h, lado); return hotEls.some((o) => o !== h && o.x > c[0] - 14 && o.x < c[2] + 14 && o.y > c[1] - 14 && o.y < c[3] + 14); };
         const cabe = (h, lado) => { const c = caja(h, lado); return c[0] >= 2 && c[2] <= W - 2 && c[1] >= 70 && c[3] <= H - 4; };
+        // En el móvil, un solo rótulo a la vista (css: .is-guia): el del punto visible más cercano al centro de la
+        // maqueta, con un margen para que no salte entre dos casi iguales al girarla. Se mide al aparecer.
+        const guiaW = W < 768;
+        let guia = null;
+        if (guiaW) {
+          let dMin = Infinity;
+          for (const h of hotEls) {
+            if (h.behind) continue;
+            const d = Math.hypot(h.x - vx * W, h.y - vy * H) - (h.guia ? 28 : 0);
+            if (d < dMin) { dMin = d; guia = h; }
+          }
+        }
+        for (const h of hotEls) {
+          const g = h === guia;
+          if (g !== !!h.guia) { h.guia = g; h.el.classList.toggle('is-guia', g); if (g) { h.tw = h.txt.offsetWidth; h.lado = ''; } }
+        }
         // Oclusión por rayos cada 8 fotogramas en movimiento y una vez más al pararse
         const rayos = rm || (moviendo ? frameN % 8 === 0 : rayosPend);
         for (const h of hotEls) {

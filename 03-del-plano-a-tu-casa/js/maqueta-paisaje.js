@@ -833,8 +833,9 @@ export function crearPaisaje({ U, uRev, nivel, movil, conPost, arboles, renderer
       if (Math.hypot(cx, cz * 1.15) > P.radioOlivar || dC < 5.5) continue;
       if (tipoBancal(Math.floor(i / BANCAL), Math.floor(j / BANCAL)) < 0.3) continue;   // barbecho
       const h = hCelda(i, j);
-      if (u01(h32(h ^ 0x51ed27)) < 0.07) continue;                                        // marras
-      const x = cx + (u01(h) - 0.5) * 1.1, z = cz + (u01(h32(h)) - 0.5) * 1.1;
+      if (u01(h32(h ^ 0x51ed27)) < 0.1) continue;                                         // marras (uno de cada diez)
+      // marco real, pero plantado a mano: hasta ±0,8 m de la cuadrícula
+      const x = cx + (u01(h) - 0.5) * 1.6, z = cz + (u01(h32(h)) - 0.5) * 1.6;
       if (enCamino(x, z, 2.6)) continue;
       olivar.push({ x, z, y: altura(x, z) - 0.06, s: 0.78 + 0.42 * u01(h32(h + 7)), rot: u01(h32(h + 13)) * TAU, v: h % 3, cerca: dC < 26, g: pendiente(x, z) });
     }
