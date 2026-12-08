@@ -1480,6 +1480,8 @@
       return camKeys.slice(1).map((ys) => monotona(camKeys[0], ys));
     }
     const camInterp = interpolarPlanos(PLANOS), camInterpV = interpolarPlanos({ ...PLANOS, ...PLANOS_V });
+    // Plano aéreo del time-lapse de Plano/Terminado: de tres cuartos y alto, con toda la parcela
+    const AEREA = [34, 44, 17.5, -0.6, 0.8, 0.9, 30, 0];
 
     /* ───────── Estado y actualización por fotograma ───────── */
     const reloj = new N.Reloj();
@@ -1561,7 +1563,9 @@
       const target = fichaId && SHOTS[fichaId] ? 1 : AQF.stage.t || 0;   // con una ficha abierta, la casa terminada
       // Si se llega a media obra (recarga a mitad de página o ?etapa), no hay intro del plano
       if (primera && target > F.replanteo.t) sinIntro = true;
-      tCur = salta ? target : tCur + (target - tCur) * Math.min(1, dt * 7);
+      // Time-lapse de los botones Plano/Terminado (main.js): t ya va con su curva, sin suavizar aquí
+      const lap = !fichaId && !rm ? AQF.stage.lapso : null;
+      tCur = salta || lap ? target : tCur + (target - tCur) * Math.min(1, dt * 7);
       if (Math.abs(target - tCur) < 0.0004) tCur = target;
       const t = tCur;
       const v = LT.valores(t, vT);
@@ -1720,6 +1724,11 @@
       const p = AQF.stage.p || 0;
       const heroK = sm(0.06, 0.3, p);
       const cam = (desk ? camInterp : camInterpV).map((f) => f(t));
+      // Durante el time-lapse de los botones, una cámara aérea fija que ve la parcela entera (la obra crece debajo);
+      // se funde con el plano de la fase al empezar y al acabar
+      const kAer = lap ? easeIO(sm(0, 0.16, lap.k)) * (1 - easeIO(sm(0.7, 1, lap.k))) : 0;
+      // (en vertical, algo más lejos: la parcela de 18 m no cabe a lo ancho con el radio de la horizontal)
+      if (kAer > 0) for (let i = 0; i < 8; i++) cam[i] = lerp(cam[i], i === 2 && W / H < 0.9 ? AEREA[2] * 1.2 : AEREA[i], kAer);
       let cx = 0.5, cy = 0.56, fx = 0.6, fy = 0.8;
       // En el inicio, el plano (con sus cotas) empieza a la derecha del texto y no pasa por debajo de él
       if (desk) { const izq = clamp(heroDer + 0.015, 0.36, 0.5); cx = lerp((izq + 0.975) / 2, 0.64, heroK); cy = 0.56 + cam[7]; fx = lerp(0.975 - izq, 0.6, heroK); fy = 0.8; }
@@ -1817,7 +1826,7 @@
       if (FI.actualizar(kF, { placa }) || kFmov) sombrasSucias = true;
       // (con el reloj fijo, ?t=1.6, la intro está quieta aunque no haya acabado: si no, no llegaba nunca el «listo»)
       const introViva = !N.congelado && (kTilt < 1 || plot < 1 || iExt < 1);
-      const moviendo = Math.abs(target - tCur) > 0.0004 || introViva || Math.abs(uThT - uTh) > 0.01 || kFmov || !!camDe || phSube > 0
+      const moviendo = Math.abs(target - tCur) > 0.0004 || introViva || !!lap || Math.abs(uThT - uTh) > 0.01 || kFmov || !!camDe || phSube > 0
         || Math.abs(cx - vx) > 0.001 || Math.abs(cy - vy) > 0.001 || !!drag || (der > 0 && (Math.abs(parXT - parX) > 0.02 || Math.abs(parYT - parY) > 0.02));
       primera = false;
       // (con árboles, el viento: a 30 fps en reposo, como el agua)
@@ -2147,6 +2156,18 @@
       ocultos.forEach((o) => { o.visible = false; });
       const p2 = paralelo ? renderer.compileAsync(capa, camera) : (renderer.compile(capa, camera), null);
       await Promise.all([p1, p2].filter(Boolean).map((p) => p.catch(() => {})));
+    }
+    // Calentamiento: un fotograma con todo visible (el lienzo aún no se ve) compila también lo que compile() no
+    // ve: los programas de profundidad de las sombras de cada objeto, las variantes del proxy de las líneas y el
+    // reflejo. Sin él, la primera pasada por la obra daba tirones de 35-70 ms al aparecer cada material nuevo
+    // (medido con la GPU real; en una segunda carga, con los programas ya en la caché del navegador, no había).
+    {
+      const ocultos = [];
+      scene.traverse((o) => { if (!o.visible) { ocultos.push(o); o.visible = true; } });
+      sombrasSucias = true;
+      try { dibujar(); } catch (e) { if (N.depurar) console.info('Maqueta 3D: calentamiento', e); }
+      ocultos.forEach((o) => { o.visible = false; });
+      sombrasSucias = true; claveReflejo = '';
     }
     // El reloj de la intro empieza al mostrar el lienzo (antes la plumilla arrancaba ya en s ≈ 0,5, con el
     // dt acumulado mientras se compilaba, y el primer fotograma visible traía el plano a medio trazar)

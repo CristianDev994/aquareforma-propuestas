@@ -404,8 +404,38 @@
       // k3: cuánto ha salido ya la tarjeta final (en móvil no va fija y deja la maqueta a la vista)
       const c3 = pasos[2] && $('.step__card', pasos[2]);
       AQF.stage.k3 = c3 ? clamp((y - yTerminado) / (c3.offsetHeight + 100), 0, 1) : 0;
+      if (lapso) return;   // (durante el time-lapse de los botones, t la lleva él)
       aplicar(ETAPA_URL !== null ? ETAPA_URL : clamp(mapT(y), 0, 1));
     }
+    /* Botones Plano/Terminado: la página se coloca de una vez en su sitio y la maqueta hace un time-lapse de la
+       obra (o al revés, hasta el plano) con una cámara aérea fija, con aceleración y frenada: 0,6 s + 2,4 s por
+       recorrido entero hacia «Terminado» y 0,6 s + 1,4 s hacia «Plano». Antes bajaba con scroll suave en ≈ 1 s y
+       enseñaba fogonazos de fases sueltas. El HUD, el cielo y los puntos siguen al time-lapse (aplicar); la
+       maqueta lee AQF.stage.lapso ({ k, de, a }) para su cámara. Cualquier gesto de scroll lo corta. */
+    let lapso = null;
+    const curvaLapso = (k) => (k < 0.5 ? 4 * k * k * k : 1 - Math.pow(-2 * k + 2, 3) / 2);
+    function pasoLapso(ahora) {
+      if (!lapso) return;
+      const k = clamp((ahora - lapso.t0) / lapso.dur, 0, 1);
+      AQF.stage.lapso = { k: k, de: lapso.de, a: lapso.a };
+      aplicar(lapso.de + (lapso.a - lapso.de) * curvaLapso(k));
+      if (k < 1) requestAnimationFrame(pasoLapso); else cortarLapso();
+    }
+    function cortarLapso() {
+      if (!lapso) return;
+      lapso = null; AQF.stage.lapso = null;
+      medir();
+    }
+    function lanzarLapso(a, top) {
+      const de = AQF.stage.t || 0;
+      if (Math.abs(a - de) < 0.002) { cortarLapso(); window.scrollTo({ top: top, behavior: 'instant' }); medir(); return; }
+      lapso = { de: de, a: a, t0: performance.now(), dur: 600 + (a > de ? 2400 : 1400) * Math.abs(a - de) };
+      AQF.stage.lapso = { k: 0, de: de, a: a };
+      window.scrollTo({ top: top, behavior: 'instant' });
+      requestAnimationFrame(pasoLapso);
+    }
+    ['wheel', 'touchstart'].forEach((ev) => window.addEventListener(ev, cortarLapso, { passive: true }));
+    window.addEventListener('keydown', (e) => { if (/^(Arrow|Page|Home|End| )/.test(e.key) || e.key === ' ') cortarLapso(); });
     function modoEstatico() {
       AQF.stage.estatico = RM.matches;
       stage.classList.toggle('is-static', RM.matches);
@@ -433,7 +463,9 @@
       if (AQF.stage.estatico) { aplicar(terminado ? 1 : 0); return; }
       tramos();
       const top = stage.getBoundingClientRect().top + scrollY + (terminado ? yVer + 2 : 0);
-      window.scrollTo({ top: top, behavior: RM.matches ? 'auto' : 'smooth' });
+      // (sin el 3D no hay nada que contar: la página va a su sitio y ya está)
+      if (RM.matches || !stage.classList.contains('is-3d')) { window.scrollTo({ top: top, behavior: 'auto' }); return; }
+      lanzarLapso(terminado ? 1 : 0, top);
     }));
     $$('[data-girar]').forEach((b) => b.addEventListener('click', () => emit('aqf:girar', Number(b.dataset.girar))));
 
