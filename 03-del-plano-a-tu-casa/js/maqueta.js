@@ -1112,7 +1112,7 @@
 
     /* ───────── Tamaño y resolución ───────── */
     let W = 1, H = 1, dprActual = cal.dpr, dLin = 1;
-    let heroBajo = 0.55; // borde inferior del texto del inicio (fracción del alto)
+    let heroBajo = 0.55, heroDer = 0.46; // bordes inferior (fracción del alto) y derecho (del ancho) del texto del inicio
     const heroCopy = document.querySelector('.hero__copy');
     let post = null;
     function tamBuffers() {
@@ -1138,7 +1138,11 @@
     function resize() {
       const r = canvas.getBoundingClientRect();
       W = Math.max(1, Math.round(r.width)); H = Math.max(1, Math.round(r.height));
-      if (heroCopy) heroBajo = clamp((heroCopy.getBoundingClientRect().bottom - stage.getBoundingClientRect().top) / H, 0.3, 0.8);
+      if (heroCopy) {
+        const rh = heroCopy.getBoundingClientRect(), rs = stage.getBoundingClientRect();
+        heroBajo = clamp((rh.bottom - rs.top) / H, 0.3, 0.8);
+        heroDer = clamp((rh.right - rs.left) / W, 0.3, 0.6);
+      }
       renderer.setPixelRatio(dprActual);
       renderer.setSize(W, H, false);
       if (post) post.setSize(W, H, false);
@@ -1309,6 +1313,7 @@
          ortográfica (fov 9°); después la cámara se inclina (dolly-zoom: el encuadre se mantiene mientras se
          abre el fov) y el dibujo se levanta en 3D. */
       const s = rm || sinIntro ? 99 : tIntro();
+      if (!texturasPedidas && (s >= 4.1 || N.congelado || target > 0.01 || fichaId)) pedirTexturas();
       const plot = clamp((s - 0.25) / 2.3, 0, 1);
       const iGrid = sm(0, 0.5, s);
       const kTilt = easeIO(clamp((s - 2.15) / 1.75, 0, 1));
@@ -1330,7 +1335,8 @@
       kFmov = false;
       for (const id in kF) {
         const o = id === objF ? 1 : 0, a = kF[id];
-        kF[id] = salta ? o : o > a ? Math.min(1, a + dt / 1.7) : Math.max(0, a - dt / 0.7);
+        // (o === a: quieta; sin esa rama, la ficha abierta oscilaba entre 1 y 1 − dt/0,7 y nunca había reposo)
+        kF[id] = salta ? o : o > a ? Math.min(1, a + dt / 1.7) : o < a ? Math.max(0, a - dt / 0.7) : a;
         if (kF[id] !== o) kFmov = true;
       }
       let corteY = 99;
@@ -1425,7 +1431,8 @@
       const p = AQF.stage.p || 0;
       const heroK = sm(0.06, 0.3, p);
       let cx = 0.5, cy = 0.56, fx = 0.6, fy = 0.8;
-      if (desk) { cx = lerp(0.68, 0.64, heroK); cy = 0.56; fx = 0.6; fy = 0.8; }
+      // En el inicio, el plano (con sus cotas) empieza a la derecha del texto y no pasa por debajo de él
+      if (desk) { const izq = clamp(heroDer + 0.015, 0.36, 0.5); cx = lerp((izq + 0.975) / 2, 0.64, heroK); cy = 0.56; fx = lerp(0.975 - izq, 0.6, heroK); fy = 0.8; }
       // Móvil y tableta en vertical: al inicio la maqueta se encaja en el hueco entre el texto y los botones de abajo
       const fondoV = tab ? 0.9 : 0.88;
       // En tableta se deja más hueco bajo los datos del inicio para que no los pise la cota de la cubierta
@@ -1642,10 +1649,24 @@
     /* ───────── Bucle bajo demanda y gobernador ───────── */
     let raf = 0, visible = true, perdido = false, necesita = true, ultRender = 0, prevCompleto = false, parado = true;
     let cieloListo = false, postListo = !conPost, texturasListas = false, avisadoListo = false, estables = 0;
+    // Texturas CC0 de los materiales (512 px, ≈ 1,1 MB) y atlas del paisaje: se piden al acabar la intro del
+    // plano (s ≥ 4,1), o antes si se baja a la obra, se abre una ficha o no hay intro (?t=, movimiento reducido,
+    // recarga a media página). Así su decodificación y subida a la GPU (tareas de 150 ms) no dan tirones a la
+    // plumilla, y en el plano todavía no hacen falta.
+    let texturasPedidas = false;
+    function pedirTexturas() {
+      if (texturasPedidas) return;
+      texturasPedidas = true;
+      Promise.all([
+        MAT.cargarTexturas(M, renderer, { movil }).catch((e) => { if (N.depurar) console.info('Maqueta 3D: materiales sin texturas', e); }),
+        PA.cargar().catch((e) => { if (N.depurar) console.info('Maqueta 3D: paisaje sin texturas', e); })
+      ]).then(() => { texturasListas = true; claveReflejo = ''; sombrasSucias = true; pedir(); });
+    }
     let nombreCielo = 'procedural';
+    let mostrado = false;   // hasta mostrar el lienzo no se dibuja (ni corre el reloj de la intro)
     function pedir() {
       necesita = true;
-      if (!raf && !perdido && visible) {
+      if (!raf && !perdido && visible && mostrado) {
         if (parado) { reloj.pausar(); reloj.reanudar(); parado = false; prevCompleto = false; }
         raf = requestAnimationFrame(cuadro);
       }
@@ -1746,7 +1767,8 @@
        El cielo HDR se pide ya (el plano no lo necesita). Antes del primer fotograma se crea el
        posproceso y se compilan todos los programas (también lo que aparece más tarde: agua, árboles,
        terreno, vidrio) para su destino real, en paralelo si hay KHR_parallel_shader_compile: así no se
-       compila nada dos veces ni hay tirones al bajar. Mientras, se ve el fondo CSS, idéntico al plano. */
+       compila nada dos veces ni hay tirones al bajar. Mientras, se ve el fondo CSS (.stage__bg), idéntico al
+       primer fotograma de la intro: la rejilla vacía (el alzado dibujado queda para el respaldo sin 3D). */
     const pCielo = N.cargarCielo(renderer, hora.id, { resolucion: nivel >= 3 ? '1k' : '512', fondo: nivel >= 3 && !movil ? '4k' : '2k', entorno: false });
     pCielo.catch(() => {});
     resize();
@@ -1777,16 +1799,16 @@
       const p2 = paralelo ? renderer.compileAsync(capa, camera) : (renderer.compile(capa, camera), null);
       await Promise.all([p1, p2].filter(Boolean).map((p) => p.catch(() => {})));
     }
+    // El reloj de la intro empieza al mostrar el lienzo (antes la plumilla arrancaba ya en s ≈ 0,5, con el
+    // dt acumulado mientras se compilaba, y el primer fotograma visible traía el plano a medio trazar)
+    if (!reloj.congelado) reloj.t = 0;
+    reloj._prev = null;
     resize();
     actualizar();
     dibujar();
     stage.classList.add('is-3d');
+    mostrado = true;
     pedir();
-    // Texturas CC0 de los materiales (512 px, ≈ 1,1 MB), ya con el primer fotograma en pantalla
-    Promise.all([
-      MAT.cargarTexturas(M, renderer, { movil }).catch((e) => { if (N.depurar) console.info('Maqueta 3D: materiales sin texturas', e); }),
-      PA.cargar().catch((e) => { if (N.depurar) console.info('Maqueta 3D: paisaje sin texturas', e); })
-    ]).then(() => { texturasListas = true; claveReflejo = ''; sombrasSucias = true; pedir(); });
 
     // Cielo HDR (IBL, sol medido y fondo). Si falla, se quedan el entorno y el cielo de respaldo.
     pCielo.then((cielo) => {

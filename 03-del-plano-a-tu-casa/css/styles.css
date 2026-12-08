@@ -168,6 +168,9 @@ html.menu-abierto [data-propuesta-nav] { display: none; }
   width: min(58vw, 1040px); height: auto; overflow: visible;
   opacity: calc(1 - var(--sky));
 }
+/* Mientras carga la maqueta 3D, el póster es su primer fotograma (la rejilla vacía de .stage__bg): el alzado
+   dibujado solo se ve en el respaldo sin 3D (.no-webgl) o sin JavaScript (<noscript> del <head>) */
+.stage:not(.no-webgl) .alzado { visibility: hidden; }
 .alzado .alz-linea, .alzado .alz-fino, .alzado .alz-cota, .alzado .alz-vidrio { fill: none; stroke-linejoin: round; }
 .alzado .alz-linea { stroke: #e9fbfc; stroke-width: 1.6; }
 .alzado .alz-linea rect, .alzado .alz-linea path:not(:last-child) { fill: rgba(10, 61, 92, .55); }
@@ -183,9 +186,12 @@ html.menu-abierto [data-propuesta-nav] { display: none; }
 .stage .stage__tag { display: none; position: absolute; right: var(--gut); top: calc(var(--hdr) + 14px); z-index: 1; }
 .stage.no-webgl .stage__tag { display: inline-block; opacity: var(--sky); }
 .stage.no-webgl.is-terminado.is-static .stage__tag { opacity: 1; }
-/* Con la maqueta 3D: rótulo visible de maqueta ilustrativa (aparece con el cielo, cuando la casa ya parece real) */
-.stage .stage__tag3d { display: none; position: absolute; right: var(--gut); top: calc(var(--hdr) + 14px); z-index: 1; opacity: var(--sky); pointer-events: none; }
+/* Con la maqueta 3D: rótulo visible de maqueta ilustrativa, siempre que se vea el 3D (también en la obra y en el
+   plano: fondo opaco con contraste AA sobre cualquier fase). Con una ficha abierta, fuera del panel (que va a la
+   derecha en escritorio y abajo en móvil): los primeros planos de las fichas también son ilustraciones. */
+.stage .stage__tag3d { display: none; position: absolute; right: var(--gut); top: calc(var(--hdr) + 14px); z-index: 1; opacity: max(var(--sky), .94); pointer-events: none; }
 .stage.is-3d .stage__tag3d { display: inline-block; }
+.stage.is-ficha .stage__tag3d { right: auto; left: var(--gut); opacity: 1; }
 /* Sin WebGL y con la foto de fondo: velo oscuro para que el texto se lea */
 .stage.no-webgl.is-terminado.is-static .stage__fallback::after { content: ""; position: absolute; inset: 0; background: linear-gradient(90deg, rgba(5, 48, 74, .88) 0%, rgba(5, 48, 74, .6) 48%, rgba(5, 48, 74, .15) 80%); }
 .stage.is-3d .stage__fallback { opacity: 0; visibility: hidden; }
@@ -1024,6 +1030,7 @@ input[type="range"]:focus-visible { outline: 3px solid var(--piscina); outline-o
   /* Sin WebGL: la etiqueta de la foto va abajo, a la altura de los botones de la maqueta, donde las fichas fijas no la tapan */
   .stage .stage__tag { top: auto; right: auto; left: 12px; bottom: 25px; }
   .stage .stage__tag3d { top: auto; right: auto; left: 12px; bottom: 25px; }
+  .stage.is-ficha .stage__tag3d { bottom: auto; top: calc(var(--hdr) + 10px); left: 12px; }
   .hud__rot { display: none; }
   .hud__fase { display: none; }
   .hud__btn { padding: 0 14px; }

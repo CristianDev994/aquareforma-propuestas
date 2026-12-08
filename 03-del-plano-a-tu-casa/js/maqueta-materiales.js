@@ -502,7 +502,8 @@ export function crearMateriales(datos) {
   };
   mats.clima = std({ color: '#dcddd9', roughness: 0.42, metalness: 0.1 });
 
-  // Colocación ventana a ventana: aparece el vidrio y lo cruza un destello en diagonal (HDR: lo recoge el bloom)
+  // Colocación ventana a ventana: aparece el vidrio y lo cruza un reflejo ancho y suave en diagonal, como el
+  // del cielo que resbala por el paño al moverlo (×1,4-1,8: por debajo del umbral del bloom, sin brillo de icono)
   const GLSL_CARP = `
   float aqfDestello(vec3 p) {
     float g = (uCarp - (vAqfOrd * 0.7 + 0.1)) / 0.22;
@@ -510,7 +511,7 @@ export function crearMateriales(datos) {
     vec3 c = 0.5 * (vAqfMin + vAqfMax), h = max(0.5 * (vAqfMax - vAqfMin), vec3(0.02));
     float a = h.x >= h.z ? (p.x - c.x) / h.x : (p.z - c.z) / h.z;
     float s = 0.5 * (a + (p.y - c.y) / h.y);
-    float e = (s - mix(-1.4, 1.4, g)) / 0.08;
+    float e = (s - mix(-1.6, 1.6, g)) / 0.32;
     return exp(-e * e) * sin(3.14159 * g);
   }`;
 
@@ -524,7 +525,7 @@ export function crearMateriales(datos) {
     ANTES(sh, '#include <opaque_fragment>', `
   float aqfF = pow(1.0 - saturate(dot(normal, geometryViewDir)), 5.0);
   diffuseColor.a = aqfKv * (opacity * (0.1 + 0.9 * aqfF) + opacity * 0.05);
-  outgoingLight = totalDiffuse * diffuseColor.a + totalSpecular * opacity * aqfKv + vec3(1.0, 0.97, 0.9) * 7.0 * aqfDestello(vAqfP);`);
+  outgoingLight = totalDiffuse * diffuseColor.a + totalSpecular * opacity * aqfKv + vec3(1.0, 0.97, 0.9) * 1.4 * aqfDestello(vAqfP);`);
     sh.fragmentShader = sh.fragmentShader.replace('#include <premultiplied_alpha_fragment>', '');
   };
 
@@ -572,6 +573,7 @@ function crearVentana(datos, U, clip, GLSL_CARP) {
   ${glslVanos}
   // Salida de una caja desde dentro (o desde su pared): t y normal hacia dentro de la cara
   float salidaCaja(vec3 o, vec3 inv, vec3 b0, vec3 b1, out vec3 n) {
+    n = vec3(0.0);
     vec3 tA = (b0 - o) * inv, tB = (b1 - o) * inv, tF = max(tA, tB);
     float t = min(min(tF.x, tF.y), tF.z);
     n = t == tF.x ? vec3(-sign(inv.x), 0.0, 0.0) : t == tF.y ? vec3(0.0, -sign(inv.y), 0.0) : vec3(0.0, 0.0, -sign(inv.z));
@@ -579,6 +581,7 @@ function crearVentana(datos, U, clip, GLSL_CARP) {
   }
   // Entrada en una caja desde fuera (slab method); -1 si no la toca
   float entradaCaja(vec3 o, vec3 inv, vec3 b0, vec3 b1, out vec3 n) {
+    n = vec3(0.0);   // (sin esto, D3D avisa de variable sin inicializar: X4000)
     vec3 tA = (b0 - o) * inv, tB = (b1 - o) * inv, tN = min(tA, tB), tF = max(tA, tB);
     float t0 = max(max(tN.x, tN.y), tN.z), t1 = min(min(tF.x, tF.y), tF.z);
     if (t0 > t1 || t1 < 0.0) return -1.0;
@@ -621,13 +624,13 @@ function crearVentana(datos, U, clip, GLSL_CARP) {
   vec3 interiorVentana(vec3 o, vec3 d, vec3 nVid) {
     vec3 inv = 1.0 / (sign(d) * max(abs(d), vec3(1e-5)));
     bool alta = o.y > ${(S[1].min[1] - 0.15).toFixed(3)};
-    vec3 b0 = alta ? SB0 : SA0, b1 = alta ? SB1 : SA1, n;
+    vec3 b0 = alta ? SB0 : SA0, b1 = alta ? SB1 : SA1, n = vec3(0.0);
     float t = salidaCaja(o, inv, b0, b1, n);
     vec3 h = o + d * t;
     if (enVano(h, n)) return exteriorVentana(h, d);
     vec3 alb = n.y > 0.5 ? ALB_SUELO : n.y < -0.5 ? ALB_TECHO : ALB_PARED;
     ${M.length ? `for (int i = 0; i < NMU; i++) {
-      vec3 nm; float tm = entradaCaja(o, inv, MU0[i], MU1[i], nm);
+      vec3 nm = vec3(0.0); float tm = entradaCaja(o, inv, MU0[i], MU1[i], nm);
       if (tm > 0.0 && tm < t && (MU0[i].y > ${S[1].min[1].toFixed(3)} - 0.1) == alta) { t = tm; n = nm; alb = MUC[i]; }
     }
     h = o + d * t;` : ''}
@@ -649,7 +652,7 @@ function crearVentana(datos, U, clip, GLSL_CARP) {
       vec3 hs = h + n * 0.01 + uSolDir * ts;
       if (enVano(hs, ns)) {
         float luz = 0.8;   // transmisión del vidrio; fuera, lo que tape el sol (porche)
-        ${SO.length ? 'for (int i = 0; i < NSO; i++) { vec3 nn; if (entradaCaja(hs, invS, SO0[i], SO1[i], nn) > 0.0) luz = 0.0; }' : ''}
+        ${SO.length ? 'for (int i = 0; i < NSO; i++) { vec3 nn = vec3(0.0); if (entradaCaja(hs, invS, SO0[i], SO1[i], nn) > 0.0) luz = 0.0; }' : ''}
         E += uSolCol * NoL * luz;
       }
     }
@@ -670,7 +673,7 @@ function crearVentana(datos, U, clip, GLSL_CARP) {
     vec3 aqfNVid = dot(aqfNv, aqfV) < 0.0 ? aqfNv : -aqfNv;           // normal del vidrio hacia fuera
     float aqfF = 0.04 + 0.96 * pow(1.0 - saturate(dot(-aqfV, aqfNVid)), 5.0);
     totalEmissiveRadiance += interiorVentana(vAqfP, aqfV, aqfNVid) * vec3(0.86, 0.9, 0.88) * (1.0 - aqfF);
-    totalEmissiveRadiance += vec3(1.0, 0.97, 0.9) * 9.0 * aqfDestello(vAqfP); }`);
+    totalEmissiveRadiance += vec3(1.0, 0.97, 0.9) * 1.8 * aqfDestello(vAqfP); }`);
   };
   return m;
 }
