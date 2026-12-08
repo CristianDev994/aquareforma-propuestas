@@ -282,8 +282,25 @@
       for (const [dx, dz] of [[-0.14, -0.14], [0.14, -0.14], [-0.14, 0.14], [0.14, 0.14]]) box('junta', 0.024, 0.63, 0.024, x + dx, 0.12, z + dz, fino);
       for (const d of [-0.14, 0.14]) { box('junta', 0.3, 0.016, 0.016, x, 0.4, z + d, fino); box('junta', 0.016, 0.016, 0.3, x + d, 0.4, z, fino); }
     }
-    mueble('interior', '#a89e90', 2.6, 0.42, 0.9, -6.8, 0.12, -2.7);     // sofá
-    mueble('interior', '#a89e90', 2.6, 0.45, 0.2, -6.8, 0.54, -3.05);
+    // Sofá de tres plazas: bancada, brazos, respaldo y cojines algo más claros; delante, una alfombra; al lado,
+    // una lámpara de pie (pie negro y pantalla de lino)
+    // dos lámparas colgantes sobre la isla, a 72 cm de la encimera: cable, pantalla negra y difusor cálido
+    for (const x of [-0.85, 0.25]) {
+      const fino = { edges: false, proxy: false };
+      box('junta', 0.008, H1 - 1.98, 0.008, x, 1.98, -2.45, fino);
+      box('junta', 0.24, 0.2, 0.24, x, 1.78, -2.45, fino);
+      box('ledC', 0.2, 0.006, 0.2, x, 1.776, -2.45, fino);
+    }
+    mueble('interior', '#8f8678', 2.6, 0.24, 0.9, -6.8, 0.12, -2.7);
+    for (const x of [-7.99, -5.61]) mueble('interior', '#8f8678', 0.22, 0.5, 0.9, x, 0.12, -2.7);
+    mueble('interior', '#8f8678', 2.16, 0.56, 0.2, -6.8, 0.36, -3.05);
+    for (const x of [-7.35, -6.25]) {
+      mueble('interior', '#b0a696', 1.06, 0.14, 0.66, x, 0.36, -2.6);
+      mueble('interior', '#b0a696', 1.0, 0.36, 0.14, x, 0.5, -2.88);
+    }
+    mueble('interior', '#55626a', 2.4, 0.01, 1.7, -6.8, 0.121, -1.45);
+    mueble('junta', '#2a2b2c', 0.03, 1.36, 0.03, -5.15, 0.12, -3.0);
+    mueble('interior', '#efe4cc', 0.36, 0.3, 0.36, -5.15, 1.44, -3.0);
     // Planta primera
     muro('x', -1.2 - T / 2, -9, -2, L1, H2, T, [[-8.3, -6.1, 0, 2.5], [-5.3, -2.8, 0.9, 2.4]]);
     muro('x', -7 + T / 2, -9, -2, L1, H2, T, [[-6, -4, 1.1, 2.3]]);
@@ -356,6 +373,7 @@
     for (const x of [-3.9, -3.45, -2.98]) box('montante', 0.05, H2, 0.07, x, L1, -3.9, { edges: false, proxy: false });
     const PLACA = { min: [-4.0, L1, -6.75], max: [-3.985, L2, -5.55] };      // la placa que se aparta en la ficha de pladur
     mueble('sanitario', '#f2f1ee', 1.55, 0.008, 0.9, -3.1, L1 + 0.012, -6.27);  // plato de ducha a ras de suelo
+    mueble('interior', '#9aa6a8', 0.7, 0.012, 0.45, -3.0, L1 + 0.012, -5.45);   // alfombrilla de baño a la salida de la ducha
     box('mampara', 0.9, 2.0, 0.01, -3.45, L1, -5.82, { edges: false, proxy: false, orden: 0.95 });   // mampara
     {
       const fino = { edges: false, proxy: false };
@@ -448,7 +466,8 @@
     Object.assign(M, { encimera: stdC({ color: '#4d4a46', roughness: 0.26 }), junta: stdC({ color: '#2a2b2c', roughness: 0.6 }),
       acero: stdC({ color: '#c9cdd0', roughness: 0.3, metalness: 0.9 }), roble: stdC({ color: '#a07d5a', roughness: 0.6 }),
       espejo: stdC({ color: '#e6ecee', roughness: 0.03, metalness: 1 }),
-      led: stdC({ color: '#000000', emissive: '#fff0da', emissiveIntensity: 5 }) });
+      led: stdC({ color: '#000000', emissive: '#fff0da', emissiveIntensity: 5 }),
+      ledC: stdC({ color: '#000000', emissive: '#ffc48a', emissiveIntensity: 4 }) });
     Object.assign(M, { lacado: stdC({ color: '#ecebe7', roughness: 0.35 }), sanitario: stdC({ color: '#f4f3f0', roughness: 0.18, clippingPlanes: [clip] }),
       plato: stdC({ color: '#5d6163', roughness: 0.55, clippingPlanes: [clip] }), pladur: stdC({ color: '#efeeea', roughness: 0.9 }),
       montante: stdC({ color: '#99a1a7', roughness: 0.3, metalness: 0.85 }),
@@ -1131,6 +1150,11 @@
       sun.shadow.radius = (c.far - c.near) * TAN_SOL / ((c.right - c.left) / tamSombra);
     };
     scene.add(sun, sun.target);
+    // Luz de estancia de las fichas de dentro (cocina, baño y pladur): cálida (≈ 2700 K) y sin sombras. Está
+    // siempre en la escena, a 0 fuera de esas fichas, para que encenderla no cambie ningún programa.
+    const luzSala = new THREE.PointLight('#ffb36b', 0, 6.5, 2);
+    scene.add(luzSala);
+    const SALAS_LUZ = { cocina: [-0.3, 2.35, -3.6, 12], bano: [-3.2, L1 + 2.2, -5.3, 6], pladur: [-5.9, L1 + 2.6, -4.3, 4.5] };   // (la del pladur, lejos de la placa: a 0,6 m dejaba una mancha naranja)
     const _v = new V3();
     // Sol en una dirección dada y cámara de sombras ajustada a la parcela vista desde el sol
     function orientarLuz(dir) {
@@ -1635,7 +1659,7 @@
       vis(mallas.ventana, v.carp > 0 && kCorte < 0.35); vis(mallas.perfil, v.carp > 0 && kCorte < 0.35); vis(mallas.cristal, v.carp > 0);
       // Relleno de las estancias cortadas (cocina, baño, pladur): algo más de luz de cielo, como la que rebota
       // dentro de una habitación de verdad; sin otra luz (no cambia ningún programa)
-      for (const k of ['interior', 'encimera', 'lacado', 'sanitario', 'pladur', 'montante', 'alicatado', 'vitro', 'mampara', 'junta', 'acero', 'roble', 'espejo', 'led']) if (mallas[k]) vis(mallas[k], t >= F.carpinteria.t);
+      for (const k of ['interior', 'encimera', 'lacado', 'sanitario', 'pladur', 'montante', 'alicatado', 'vitro', 'mampara', 'junta', 'acero', 'roble', 'espejo', 'led', 'ledC']) if (mallas[k]) vis(mallas[k], t >= F.carpinteria.t);
       vis(mallas.suelo, t >= F.revoco.t); vis(mallas.suelo1, t >= F.revoco.t); vis(mallas.clima, t >= F.carpinteria.t);
       vis(placa, t >= F.carpinteria.t);
       vis(mallas.base, v.base > 0.5); vis(mallas.cesped, v.base > 0.5); vis(mallas.coronacion, v.coron > 0);
@@ -1681,7 +1705,12 @@
       // dentro, que siguen con su luz de estancia
       const kInt = easeIO(Math.max(kF.cocina || 0, kF.bano || 0, kF.pladur || 0)), kFinal = Math.round(sky * 50) / 50;
       iblK = lerp(1 - 0.27 * kFinal, 1, kInt); aplicarIbl();
-      scene.environmentIntensity = factorIbl * iblK * (1 + 0.35 * kInt);
+      // (dentro, la estancia la pone su luz cálida; el relleno de cielo ×1,35 dejaba la sala plana y sobreexpuesta)
+      scene.environmentIntensity = factorIbl * iblK * (1 + 0.05 * kInt);
+      let kSala = 0, sala = null;
+      for (const id in SALAS_LUZ) if ((kF[id] || 0) > kSala) { kSala = kF[id]; sala = SALAS_LUZ[id]; }
+      luzSala.intensity = sala ? easeIO(kSala) * sala[3] : 0;
+      if (sala) luzSala.position.set(sala[0], sala[1], sala[2]);
       solDe(t, Math.max(0.35 * v.tarde, easeIO(kF.piscina || 0)), 1 + 0.16 * kFinal * (1 - kInt));
       // (la ficha de la piscina, a contraluz dorado, un poco más abierta)
       fijarExpo(exposicion * (1 + 0.14 * sm(en('llenado', 0.4), en('terminado', 0.4), t)) * (1 + 0.08 * easeIO(kF.piscina || 0)));

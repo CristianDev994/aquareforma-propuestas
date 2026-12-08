@@ -633,11 +633,19 @@ function crearVentana(datos, U, clip, GLSL_CARP) {
       vec3 g = h + d * tg;
       float junto = 1.0 - smoothstep(1.4, 1.8, min(${P.x.toFixed(2)} - abs(g.x), min(g.z - ${P.z0.toFixed(2)}, ${P.z1.toFixed(2)} - g.z)));
       res = mix(uExterior, uExterior * vec3(0.55, 0.85, 0.5), junto);
-    } else if (yw < ${P.alto.toFixed(2)}) res = vec3(0.75 / 3.14159) * (E * 0.6 + uSolCol * max(dot(nw, uSolDir), 0.0));
-    else {
-    // por encima de la tapia: setos y copas (verde oscuro, a manchas) hasta unos metros; luego cielo
+    } else if (yw < ${P.alto.toFixed(2)}) {
+      // tapia: algo más oscura abajo (la sombra del césped y el zócalo) y con su albardilla arriba
+      float zoc = smoothstep(0.0, 0.6, yw), alb = step(${(P.alto - 0.06).toFixed(2)}, yw);
+      res = vec3(0.7 / 3.14159) * (E * (0.45 + 0.2 * zoc) + uSolCol * max(dot(nw, uSolDir), 0.0) * (0.75 + 0.25 * zoc)) * (1.0 - 0.18 * alb);
+    } else {
+    // por encima de la tapia, el cielo de la escena desenfocado (el mismo HDRI que la ilumina, con su horizonte);
+    // sin él, setos y copas (verde oscuro, a manchas) hasta unos metros y luego cielo
+    #if defined( USE_ENVMAP ) && defined( ENVMAP_TYPE_PMREM )
+    res = textureLod(envMap, envMapRotation * d, roughnessToMip(0.22)).rgb * envMapIntensity;
+    #else
     float copa = 1.0 - smoothstep(2.4, 4.2 + 1.6 * sin(dot(h + d * tw, vec3(1.7, 0.0, 1.3))), yw);
     res = mix(cielo, E * vec3(0.03, 0.045, 0.025) + Ls * vec3(0.012, 0.018, 0.009), copa);
+    #endif
     }
     return res;
   }
@@ -682,10 +690,15 @@ function crearVentana(datos, U, clip, GLSL_CARP) {
     // Luz del cielo que entra (cae hacia el fondo; el techo y las caras que miran a la ventana, menos) y el
     // rebote del sol que entra por los vanos en suelo y paredes claras (≈ 4 % de su irradiancia)
     float prof = abs(dot(h - o, nVid));
-    float cara = n.y > 0.5 ? 1.0 : n.y < -0.5 ? 0.6 : 0.75 + 0.25 * max(dot(n, nVid), 0.0);
+    float cara = n.y > 0.5 ? 1.0 : n.y < -0.5 ? 0.45 : 0.75 + 0.25 * max(dot(n, nVid), 0.0);
     vec3 cieloDentro = mix(vec3(dot(uIrrCielo, vec3(0.2126, 0.7152, 0.0722))), uIrrCielo, 0.45) * vec3(1.05, 1.0, 0.93);   // rebota en suelo y paredes cálidos
     vec3 E = (cieloDentro * 0.35 * (0.35 + 0.65 * exp(-prof / 3.0)) + uSolCol * max(uSolDir.y, 0.0) * 0.05) * cara;
     E *= mix(vec3(1.0), vec3(1.12, 1.0, 0.82), smoothstep(1.0, 5.0, prof));   // hacia el fondo, luz más cálida
+    // En las paredes, la luz baja hacia el techo y abajo calienta el rebote del suelo (antes, un plano uniforme)
+    if (abs(n.y) < 0.5) {
+      float hy = (h.y - b0.y) / max(b1.y - b0.y, 0.1);
+      E *= mix(1.0, 0.68, smoothstep(0.35, 1.0, hy)) * mix(vec3(1.1, 1.0, 0.86), vec3(1.0), smoothstep(0.0, 0.4, hy));
+    }
     // Rincones: más oscuros junto a las aristas de la sala
     vec3 dd = min(h - b0, b1 - h) + abs(n) * 9.0;
     float r1 = min(min(dd.x, dd.y), dd.z);
