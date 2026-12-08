@@ -189,6 +189,7 @@ export function crearMateriales(datos) {
     uMuro: { value: new THREE.Vector4(99, 0.0611, 1, 0) },       // (hiladas completas hasta, alto de hilada, avance de la de arriba, -)
     uAcab: { value: new THREE.Vector4(1, 1, 0, 0) },             // (enfoscado, revoco): frente de la cuadrilla, 0..1
     uPisc: { value: new THREE.Vector4(99, 1, -9, 0) },           // (nivel del gunitado, avance del gresite, nivel del agua, -)
+    uImpacto: { value: new THREE.Vector4(0, -9, 0, 0) },         // gunitado: punto de impacto del chorro (x, y, z) y si proyecta
     uCarp: { value: 1 },                                         // carpintería: 0..1, ventana a ventana
     uCoron: { value: 1 },                                        // coronación: 0..1, pieza a pieza
     uSolado: { value: 1 }                                        // solado: 0..1, en ola desde el porche
@@ -342,9 +343,9 @@ export function crearMateriales(datos) {
      barrido de la parte somera a la honda. Capa de barniz: tesela de vidrio. */
   mats.gresite = phy({ color: '#ffffff', roughness: 0.3, clearcoat: 1, clearcoatRoughness: 0.06, clippingPlanes: [datos.clipPisc, clip] });
   mats.gresite.onBeforeCompile = (sh) => {
-    Object.assign(sh.uniforms, { uTCol: T.gresite.col, uTNor: T.gresite.nor, uTArm: T.gresite.arm, uGCol: T.proyectado.col, uGNor: T.proyectado.nor, uPisc: U.uPisc });
+    Object.assign(sh.uniforms, { uTCol: T.gresite.col, uTNor: T.gresite.nor, uTArm: T.gresite.arm, uGCol: T.proyectado.col, uGNor: T.proyectado.nor, uPisc: U.uPisc, uImpacto: U.uImpacto });
     conMundo(sh);
-    sh.fragmentShader = 'uniform sampler2D uTCol, uTNor, uTArm, uGCol, uGNor;\nuniform vec4 uPisc;\n' + RUIDO_OK + GLSL_MARCO + sh.fragmentShader;
+    sh.fragmentShader = 'uniform sampler2D uTCol, uTNor, uTArm, uGCol, uGNor;\nuniform vec4 uPisc, uImpacto;\n' + RUIDO_OK + GLSL_MARCO + sh.fragmentShader;
     DESPUES(sh, '#include <map_fragment>', `
   vec3 aqfN = normalize(vAqfN); vec2 aqfUv, aqfUvG; vec3 aqfT, aqfB, aqfTG, aqfBG;
   marcoEje(vAqfP / 0.3, aqfN, aqfUv, aqfT, aqfB);
@@ -353,6 +354,8 @@ export function crearMateriales(datos) {
   float aqfF = clamp((vAqfP.x - ${(PX0 - 0.2).toFixed(3)}) / 8.4, 0.0, 1.0) * 0.92 + 0.04 + 0.04 * fbm(vAqfP.xz * 1.6 + vAqfP.y, 2);
   float aqfK = smoothstep(aqfF - 0.006, aqfF + 0.006, uPisc.y);
   float aqfHum = (1.0 - smoothstep(0.0, 0.4, uPisc.x - vAqfP.y)) * (1.0 - aqfK);
+  // donde pega el chorro, la gunita recién proyectada: una mancha más húmeda (oscura y brillante) que lo sigue
+  { vec3 aqfDi = vAqfP - uImpacto.xyz; aqfHum = max(aqfHum, uImpacto.w * exp(-dot(aqfDi, aqfDi) / 0.22) * (1.0 - aqfK)); }
   vec3 aqfGun = texture(uGCol, aqfUvG).rgb * 1.05 * (1.0 - 0.35 * aqfHum);
   // en seco, el gresite es un cian más apagado (sin agua encima el vidrio no satura); el color vivo llega con
   // el agua (uPisc.z: su nivel), y justo por encima de la lámina queda mojado: más oscuro y con más brillo

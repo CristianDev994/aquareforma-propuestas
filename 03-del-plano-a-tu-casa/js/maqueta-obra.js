@@ -21,6 +21,7 @@
 import * as THREE from 'three';
 import { mergeGeometries } from 'three/addons/utils/BufferGeometryUtils.js';
 import { conMundo, DESPUES, VERTICE, GLSL_MARCO } from './maqueta-materiales.js';
+import { crearMaquinas } from './maqueta-maquinas.js';
 
 const V3 = THREE.Vector3;
 const clamp = (x, a, b) => Math.min(b, Math.max(a, x));
@@ -39,6 +40,32 @@ function matrizBarra(m, A, B, r) {
   return m.compose(A, _q, _s.set(r, L, r));
 }
 const cero = new THREE.Matrix4().makeScale(0, 0, 0);
+/** Punto a la distancia s del perímetro del rectángulo (x0, x1, z0, z1), desde (x0, z0) hacia +x, y su normal
+    hacia dentro. */
+function perimetro(s, x0, x1, z0, z1) {
+  const a = x1 - x0, b = z1 - z0;
+  if (s < a) return { p: new V3(x0 + s, 0, z0), n: new V3(0, 0, 1) };
+  if (s < a + b) return { p: new V3(x1, 0, z0 + s - a), n: new V3(-1, 0, 0) };
+  if (s < 2 * a + b) return { p: new V3(x1 - (s - a - b), 0, z1), n: new V3(0, 0, -1) };
+  return { p: new V3(x0, 0, z1 - (s - 2 * a - b)), n: new V3(1, 0, 0) };
+}
+/** Rehace en su sitio los vértices de un TubeGeometry(curva, n, r, lados) para una curva nueva: la manguera se
+    mueve con la lanza sin crear una geometría por fotograma (mismo orden de vértices y normales que three). */
+const _P = new V3();
+function tuboEnSitio(geo, curva, n, r, lados) {
+  const fr = curva.computeFrenetFrames(n, false), pos = geo.attributes.position, nor = geo.attributes.normal;
+  let k = 0;
+  for (let i = 0; i <= n; i++) {
+    curva.getPointAt(i / n, _P);
+    const N = fr.normals[i], B = fr.binormals[i];
+    for (let j = 0; j <= lados; j++, k++) {
+      const v = (j / lados) * Math.PI * 2, sn = Math.sin(v), cs = -Math.cos(v);
+      const nx = cs * N.x + sn * B.x, ny = cs * N.y + sn * B.y, nz = cs * N.z + sn * B.z;
+      nor.setXYZ(k, nx, ny, nz); pos.setXYZ(k, _P.x + r * nx, _P.y + r * ny, _P.z + r * nz);
+    }
+  }
+  pos.needsUpdate = true; nor.needsUpdate = true;
+}
 
 /* datos: { pisc: { PX0, PX1, PZ0, PZ1, D0, D1 }, hueco: [x0, x1, z0, z1], casa: [x0, x1, z0, z1],
             pilares: [{ x, z, y0, y1, losa }], forjados: [{ x0, x1, z0, z1, y, suelo }],
@@ -255,35 +282,42 @@ export function crearObra(d) {
   })();
   grupo.add(falda); ocultos.push(falda);
 
-  /* ───────── Ferralla ───────── */
+  /* ───────── Ferralla ─────────
+     Acero corrugado de 14 mm en doble malla: en el fondo, la inferior sobre separadores de mortero (a 9 cm del
+     terreno) y la superior 10 cm más arriba, cada 20 cm en las dos direcciones; en los muros, dos capas de
+     verticales cada 20 cm con sus horizontales cada 25 cm, y las esperas de 30 cm que asoman sobre el terreno
+     para la coronación. Se coloca en orden (fondo, verticales, horizontales) y arroja su sombra. */
   const ferralla = (() => {
     const barras = [];   // [A, B, orden]
     const zA = PZ0 - 0.1, zB = PZ1 + 0.1, xA = PX0 - 0.1, xB = PX1 + 0.1;
-    // fondo: barras a lo largo de z cada 25 cm (a la altura del centro de la losa) y a lo largo de x
-    const nz = Math.round((xB - xA) / 0.25);
-    for (let i = 0; i <= nz; i++) { const x = xA + (xB - xA) * i / nz, y = fondo(x) - 0.1; barras.push([new V3(x, y, zA - 0.05), new V3(x, y, zB + 0.05), 0.02 + 0.22 * i / nz]); }
-    const nx = Math.round((zB - zA) / 0.25);
-    for (let j = 0; j <= nx; j++) { const z = zA + (zB - zA) * j / nx; barras.push([new V3(xA - 0.05, fondo(xA) - 0.1, z), new V3(xB + 0.05, fondo(xB) - 0.1, z), 0.06 + 0.22 * j / nx]); }
-    // verticales cada 20 cm por el perímetro (en el centro del espesor), con esperas de 10 cm
-    const per = [[xA, zA, xB, zA], [xB, zA, xB, zB], [xB, zB, xA, zB], [xA, zB, xA, zA]];
-    const Ltot = 2 * ((xB - xA) + (zB - zA));
-    let acc = 0;
-    for (const [x0, z0, x1, z1] of per) {
-      const L = Math.hypot(x1 - x0, z1 - z0), n = Math.round(L / 0.2);
-      for (let i = 0; i < n; i++) {
-        const x = x0 + (x1 - x0) * i / n, z = z0 + (z1 - z0) * i / n;
-        barras.push([new V3(x, fondo(x) - 0.15, z), new V3(x, 0.02, z), 0.32 + 0.38 * (acc + L * i / n) / Ltot]);
-      }
-      acc += L;
+    for (const [dy, capa] of [[-0.16, 0], [-0.06, 0.07]]) {
+      const nz = Math.round((xB - xA) / 0.2);
+      for (let i = 0; i <= nz; i++) { const x = xA + (xB - xA) * i / nz, y = fondo(x) + dy; barras.push([new V3(x, y, zA - 0.05), new V3(x, y, zB + 0.05), 0.02 + 0.2 * i / nz + capa]); }
+      const nx = Math.round((zB - zA) / 0.2);
+      for (let j = 0; j <= nx; j++) { const z = zA + (zB - zA) * j / nx; barras.push([new V3(xA - 0.05, fondo(xA) + dy, z), new V3(xB + 0.05, fondo(xB) + dy, z), 0.05 + 0.2 * j / nx + capa]); }
     }
-    // horizontales cada 25 cm de alto, solo donde hay muro (por encima del fondo)
-    for (let k = 0; k < 8; k++) {
-      const y = -0.12 - k * 0.25, o = 0.7 + 0.27 * k / 7;
-      if (y > fondo(xA) - 0.05) barras.push([new V3(xA, y, zA - 0.02), new V3(xA, y, zB + 0.02), o]);
-      if (y > fondo(xB) - 0.05) barras.push([new V3(xB, y, zA - 0.02), new V3(xB, y, zB + 0.02), o]);
-      // en los lados largos, desde donde el fondo queda por debajo de y
-      const xi = y > fondo(xA) - 0.05 ? xA : PX0 + (PX1 - PX0) * sat((-y - 0.05 - D0) / (D1 - D0));
-      if (xi < xB - 0.2) for (const z of [zA, zB]) barras.push([new V3(xi - 0.02, y, z), new V3(xB + 0.02, y, z), o]);
+    // verticales: dos capas en el espesor del muro (a 5 y a 17 cm de la cara del vaso), con esperas de 30 cm
+    const Ltot = 2 * ((xB - xA) + (zB - zA));
+    for (const [o, capa] of [[0.05, 0], [0.17, 0.05]]) {
+      const per = [[PX0 - o, PZ0 - o, PX1 + o, PZ0 - o], [PX1 + o, PZ0 - o, PX1 + o, PZ1 + o], [PX1 + o, PZ1 + o, PX0 - o, PZ1 + o], [PX0 - o, PZ1 + o, PX0 - o, PZ0 - o]];
+      let acc = 0;
+      for (const [x0, z0, x1, z1] of per) {
+        const L = Math.hypot(x1 - x0, z1 - z0), n = Math.round(L / 0.2);
+        for (let i = 0; i < n; i++) {
+          const x = x0 + (x1 - x0) * i / n, z = z0 + (z1 - z0) * i / n;
+          barras.push([new V3(x, fondo(x) - 0.18, z), new V3(x, 0.3, z), 0.36 + 0.3 * (acc + L * i / n) / Ltot + capa]);
+        }
+        acc += L;
+      }
+    }
+    // horizontales cada 25 cm de alto, en las dos capas, solo donde hay muro (por encima del fondo)
+    for (const [o, capa] of [[0.05, 0], [0.17, 0.03]]) for (let k = 0; k < 8; k++) {
+      const y = -0.12 - k * 0.25, ord = 0.72 + 0.22 * k / 7 + capa;
+      const x0 = PX0 - o, x1 = PX1 + o, z0 = PZ0 - o, z1 = PZ1 + o;
+      if (y > fondo(PX0) - 0.05) barras.push([new V3(x0, y, z0), new V3(x0, y, z1), ord]);
+      if (y > fondo(PX1) - 0.05) barras.push([new V3(x1, y, z0), new V3(x1, y, z1), ord]);
+      const xi = y > fondo(PX0) - 0.05 ? x0 : PX0 + (PX1 - PX0) * sat((-y - 0.05 - D0) / (D1 - D0));
+      if (xi < x1 - 0.2) for (const z of [z0, z1]) barras.push([new V3(xi, y, z), new V3(x1, y, z), ord]);
     }
     const g = new THREE.CylinderGeometry(1, 1, 1, 6, 1, true).translate(0, 0.5, 0);
     const ord = new Float32Array(barras.length);
@@ -291,86 +325,117 @@ export function crearObra(d) {
     g.setAttribute('aOrdenF', new THREE.InstancedBufferAttribute(ord, 1));
     const m = std({ color: '#ffffff', roughness: 0.55, metalness: 0.45, clippingPlanes: [clip] });
     const uF = { uFerr: { value: 0 }, uPxMundo: { value: 0.001 } };
+    const CRECE = `{ float aqfK = clamp((uFerr - aOrdenF) / 0.05, 0.0, 1.0);
+    transformed.y *= aqfK;`;
     m.onBeforeCompile = (sh) => {
       Object.assign(sh.uniforms, uF);
       sh.vertexShader = 'uniform float uFerr, uPxMundo;\nattribute float aOrdenF;\n' + sh.vertexShader;
-      VERTICE(sh, `{ float aqfK = clamp((uFerr - aOrdenF) / 0.05, 0.0, 1.0);
-    transformed.y *= aqfK;
+      VERTICE(sh, CRECE + `
     vec4 aqfC = modelViewMatrix * instanceMatrix * vec4(0.0, transformed.y, 0.0, 1.0);
     float aqfR = length(instanceMatrix[0].xyz);
     transformed.xz *= max(1.0, 0.75 * (-aqfC.z) * uPxMundo / max(aqfR, 1e-5));
     transformed *= step(0.0001, aqfK); }`);
     };
     const im = new THREE.InstancedMesh(g, m, barras.length);
+    // Sombra: el mismo crecimiento (sin él, la sombra de la malla entera salía antes que las barras), con la
+    // barra 2,5 veces más gruesa para que no se pierda entre los texeles del mapa de sombras
+    const md = new THREE.MeshDepthMaterial({ clippingPlanes: [clip] });
+    md.onBeforeCompile = (sh) => {
+      Object.assign(sh.uniforms, uF);
+      sh.vertexShader = 'uniform float uFerr;\nattribute float aOrdenF;\n' + sh.vertexShader.replace('#include <begin_vertex>', '#include <begin_vertex>\n' + CRECE + `
+    transformed.xz *= 2.5; transformed *= step(0.0001, aqfK); }`);
+    };
+    im.customDepthMaterial = md;
     const c = new THREE.Color();
     barras.forEach(([A, B], i) => {
-      im.setMatrixAt(i, matrizBarra(_m, A, B, 0.006));
+      im.setMatrixAt(i, matrizBarra(_m, A, B, 0.007));
       const k = azar();
       im.setColorAt(i, c.setRGB(0.26 + 0.08 * k, 0.17 + 0.04 * k, 0.13 + 0.02 * k));   // acero corrugado con óxido
     });
-    im.receiveShadow = true; im.visible = false; im.frustumCulled = false; im.userData.u = uF;
+    im.castShadow = true; im.receiveShadow = true; im.visible = false; im.frustumCulled = false; im.userData.u = uF;
     return im;
   })();
   grupo.add(ferralla); ocultos.push(ferralla);
+  // separadores de mortero bajo la malla del fondo, cada metro
+  const separadores = (() => {
+    const pts = [];
+    for (let x = PX0 + 0.4; x < PX1; x += 1.0) for (let z = PZ0 + 0.4; z < PZ1; z += 1.0) pts.push([x, z]);
+    const im = new THREE.InstancedMesh(new THREE.BoxGeometry(0.06, 0.08, 0.06), std({ color: '#8f8a80', roughness: 0.95 }), pts.length);
+    pts.forEach(([x, z], i) => im.setMatrixAt(i, _m.makeTranslation(x, fondo(x) - 0.21, z)));
+    im.receiveShadow = true; im.visible = false;
+    return im;
+  })();
+  grupo.add(separadores); ocultos.push(separadores);
 
-  /* ───────── Gunitado: lanza, manguera y chorro de partículas ───────── */
-  const NG = d.movil ? 320 : 720;
-  const crearChorro = (n, color) => {
-    const g = new THREE.BufferGeometry();
+  /* ───────── Gunitado: figura con la lanza, manguera, chorro, rebote y polvo ─────────
+     Partículas como trazos estirados por su velocidad (cuadriláteros en pantalla de la posición de hace un
+     instante a la de ahora, con el borde suave), no como puntos redondos: el chorro es un cono de hormigón que
+     se abre hacia el muro, el rebote salta y cae al pie, y un polvo fino sube un poco y se posa. */
+  const crearChorro = (n, color, modo = 0) => {   // modo 0: chorro en cono; 1: salpicadura o rebote; 2: polvo
+    const g = new THREE.InstancedBufferGeometry();
+    g.setAttribute('position', new THREE.Float32BufferAttribute([0, -1, 0, 1, -1, 0, 0, 1, 0, 1, 1, 0], 3));
+    g.setIndex([0, 1, 2, 2, 1, 3]);
     const sem = new Float32Array(n * 3);
     for (let i = 0; i < n * 3; i++) sem[i] = azar();
-    g.setAttribute('position', new THREE.BufferAttribute(new Float32Array(n * 3), 3));
-    g.setAttribute('aSem', new THREE.BufferAttribute(sem, 3));
+    g.setAttribute('aSem', new THREE.InstancedBufferAttribute(sem, 3));
+    g.instanceCount = n;
     const u = { uA: { value: new V3() }, uB: { value: new V3() }, uT: { value: 0 }, uOn: { value: 0 }, uTam: { value: 1 }, uLuz: { value: new THREE.Color(1, 1, 1) },
-      uAbre: { value: 0.32 }, uVel: { value: 2.0 }, uCaida: { value: 0.25 }, uSalpica: { value: 0 } };
+      uAbre: { value: 0.3 }, uVel: { value: 2.0 }, uCaida: { value: 0.22 }, uModo: { value: modo }, uLargo: { value: 0.07 }, uRes: { value: new THREE.Vector2(1, 1) } };
     const m = new THREE.ShaderMaterial({
       uniforms: u, transparent: true, depthWrite: false, fog: false,
-      vertexShader: `uniform vec3 uA, uB; uniform float uT, uOn, uTam, uAbre, uVel, uCaida, uSalpica;
-        attribute vec3 aSem; varying float vA;
-        void main() {
-          float e = fract(uT * uVel + aSem.x);
+      vertexShader: `uniform vec3 uA, uB; uniform float uT, uOn, uTam, uAbre, uVel, uCaida, uModo, uLargo; uniform vec2 uRes;
+        attribute vec3 aSem; varying float vA; varying vec2 vQ;
+        vec3 posDe(float e) {
           vec3 d = uB - uA; float L = length(d); vec3 f = d / max(L, 1e-4);
           vec3 u = normalize(cross(f, vec3(0.0, 1.0, 0.0)) + vec3(1e-4)), v = cross(u, f);
           vec2 q = (aSem.yz - 0.5) * 2.0;
-          vec3 p;
-          if (uSalpica > 0.5) {   // salpicadura: gotas que saltan desde B y vuelven a caer
-            vec3 v0 = vec3(q.x * 0.9, 1.3 + 1.1 * aSem.z, q.y * 0.9);
-            float s = e * 0.55;
-            p = uB + v0 * s + vec3(0.0, -4.9, 0.0) * s * s;
-          } else p = uA + f * L * e + (u * q.x + v * q.y) * uAbre * L * e + vec3(0.0, -uCaida * e * e * L, 0.0);
-          vec4 mv = modelViewMatrix * vec4(p, 1.0);
-          vA = uOn * smoothstep(0.0, 0.12, e) * (1.0 - smoothstep(0.75, 1.0, e)) * (0.5 + 0.5 * aSem.y);
-          gl_PointSize = uTam * (0.6 + aSem.z) / max(-mv.z, 0.1);
-          gl_Position = projectionMatrix * mv;
-        }`,
-      fragmentShader: `uniform vec3 uLuz; varying float vA;
+          if (uModo > 1.5) return uB - f * 0.25 * e + vec3(q.x, 0.0, q.y) * (0.15 + 0.45 * e) + vec3(0.0, 0.55 * e - 0.35 * e * e, 0.0);
+          if (uModo > 0.5) { vec3 v0 = vec3(q.x * 0.9, 1.3 + 1.1 * aSem.z, q.y * 0.9); float s = e * 0.55; return uB + v0 * s + vec3(0.0, -4.9, 0.0) * s * s; }
+          return uA + f * L * e + (u * q.x + v * q.y) * uAbre * L * e * sqrt(e) + vec3(0.0, -uCaida * e * e * L, 0.0);
+        }
         void main() {
-          vec2 c = gl_PointCoord * 2.0 - 1.0; float r = dot(c, c);
-          if (r > 1.0 || vA < 0.01) discard;
-          gl_FragColor = vec4(uLuz * (1.0 - 0.25 * r), vA * (1.0 - r * r));
+          float e = fract(uT * uVel + aSem.x), e0 = max(0.0, e - uLargo);
+          vec4 a = projectionMatrix * modelViewMatrix * vec4(posDe(e0), 1.0), b = projectionMatrix * modelViewMatrix * vec4(posDe(e), 1.0);
+          vec2 sa = a.xy / a.w * 0.5 * uRes, sb = b.xy / b.w * 0.5 * uRes, dir = sb - sa;
+          float len = length(dir); dir = len > 1e-3 ? dir / len : vec2(1.0, 0.0);
+          float w = uTam * (0.5 + aSem.z) / max(b.w, 0.1);   // ancho en píxeles (más gordas cerca)
+          bool cab = position.x > 0.5; vec4 p = cab ? b : a;
+          p.xy += (vec2(-dir.y, dir.x) * position.y * w * 0.5 + dir * (cab ? 0.5 : -0.5) * w) * 2.0 / uRes * p.w;
+          vQ = position.xy;
+          vA = uOn * smoothstep(0.0, 0.1, e) * (1.0 - smoothstep(0.7, 1.0, e)) * (0.5 + 0.5 * aSem.y) * (uModo > 1.5 ? 0.16 : 1.0);
+          gl_Position = p;
+        }`,
+      fragmentShader: `uniform vec3 uLuz; uniform float uModo; varying float vA; varying vec2 vQ;
+        void main() {
+          float r = abs(vQ.y), a = vA * (1.0 - r * r) * (uModo > 1.5 ? 1.0 - r : smoothstep(0.0, 0.4, vQ.x));
+          if (a < 0.004) discard;
+          gl_FragColor = vec4(uLuz * (0.92 - 0.2 * r), a);
           #include <tonemapping_fragment>
           #include <colorspace_fragment>
         }`
     });
     m.userData.color = color;
-    const pts = new THREE.Points(g, m);
-    pts.frustumCulled = false; pts.visible = false; pts.userData.u = u;
-    return pts;
+    const me = new THREE.Mesh(g, m);
+    me.frustumCulled = false; me.visible = false; me.userData.u = u;
+    return me;
   };
-  const chorroG = crearChorro(NG, new THREE.Color('#a7a39a'));
+  const chorroG = crearChorro(d.movil ? 160 : 300, new THREE.Color('#a39f95'));
   grupo.add(chorroG); ocultos.push(chorroG);
   // rebote: el hormigón que no se queda en la pared salta y cae al pie (como en una obra de verdad)
-  const reboteG = crearChorro(d.movil ? 90 : 180, new THREE.Color('#9d998f'));
-  reboteG.userData.u.uSalpica.value = 1; reboteG.userData.u.uVel.value = 2.4;
+  const reboteG = crearChorro(d.movil ? 70 : 140, new THREE.Color('#9d998f'), 1);
+  reboteG.userData.u.uVel.value = 2.4; reboteG.userData.u.uLargo.value = 0.05;
   grupo.add(reboteG); ocultos.push(reboteG);
+  const polvoG = crearChorro(d.movil ? 16 : 34, new THREE.Color('#b9b4aa'), 2);
+  polvoG.userData.u.uVel.value = 0.35; polvoG.userData.u.uLargo.value = 0.02;
+  grupo.add(polvoG); ocultos.push(polvoG);
   const matLanza = std({ color: '#3a3d40', roughness: 0.5, metalness: 0.5 });
   const matManguera = std({ color: '#22272b', roughness: 0.6 });
-  const lanza = new THREE.Mesh(new THREE.CylinderGeometry(0.025, 0.03, 1, 8, 1).translate(0, 0.5, 0), matLanza);
+  const lanza = new THREE.Mesh(new THREE.CylinderGeometry(0.022, 0.03, 1, 8, 1).translate(0, 0.5, 0), matLanza);
   lanza.castShadow = true; lanza.visible = false;
   grupo.add(lanza); ocultos.push(lanza);
-  let mangueraG = null;
-  const manguera = new THREE.Mesh(new THREE.BufferGeometry(), matManguera);
-  manguera.castShadow = true; manguera.visible = false;
+  const MANG = [48, 0.035, 6];   // tramos, radio y lados de la manguera (se rehace en su sitio)
+  const manguera = new THREE.Mesh(new THREE.TubeGeometry(new THREE.CatmullRomCurve3([new V3(0, 0, 0), new V3(1, 0, 0), new V3(2, 0, 0)]), ...MANG), matManguera);
+  manguera.castShadow = true; manguera.visible = false; manguera.frustumCulled = false;
   grupo.add(manguera);
 
   /* ───────── Estructura: encofrados y puntales ───────── */
@@ -487,6 +552,11 @@ export function crearObra(d) {
   let clavePales = '', claveMonton = '';   // solo se tocan (y se rehace la sombra) si cambian
   const pilas = new THREE.InstancedMesh(new THREE.BoxGeometry(1.16, 1, 0.78).translate(0, 0.5, 0), matLad, Math.max(1, pales.length));
   for (const im of [palesIM, pilas]) { im.castShadow = true; im.receiveShadow = true; im.visible = false; grupo.add(im); ocultos.push(im); }
+  const altoPila = pales.map(() => PALE_H + LAD_N * LAD_HIL);   // palé con su pila (lo que cuelga del gancho)
+
+  /* ───────── Máquinas y figura de escala (js/maqueta-maquinas.js) ───────── */
+  const maq = crearMaquinas({ std, pisc, monton: d.monton.pos, pales, alturaCarga: (i) => altoPila[i] || 1, movil: d.movil });
+  grupo.add(maq.grupo); ocultos.push(...maq.ocultos);
 
   /* ───────── Rollos de césped ───────── */
   const rollos = [];
@@ -561,8 +631,8 @@ export function crearObra(d) {
   }));
   chorroL.visible = false; chorroL.frustumCulled = false;
   grupo.add(chorroL); ocultos.push(chorroL);
-  const salpica = crearChorro(d.movil ? 120 : 260, new THREE.Color('#e9f6f8'));
-  salpica.userData.u.uSalpica.value = 1; salpica.userData.u.uVel.value = 1.7;
+  const salpica = crearChorro(d.movil ? 110 : 220, new THREE.Color('#e9f6f8'), 1);
+  salpica.userData.u.uVel.value = 1.7; salpica.userData.u.uLargo.value = 0.06;
   grupo.add(salpica); ocultos.push(salpica);
   // Punto de caída del chorro a la altura y de la lámina
   function caida(y) {
@@ -574,7 +644,7 @@ export function crearObra(d) {
 
   /* ───────── Actualización (cada fotograma que se dibuja) ───────── */
   const estado = { sombras: false };
-  function actualizar(v, { tiempo, rm, niveles, luz, camara, alto }) {
+  function actualizar(v, { tiempo, rm, niveles, luz, camara, alto, res }) {
     let cambio = false;
     const vis = (o, si) => { if (o.visible !== si) { o.visible = si; cambio = true; } return si; };
     // Replanteo
@@ -602,33 +672,45 @@ export function crearObra(d) {
     ferralla.userData.u.uFerr.value = v.ferralla * 1.06;
     ferralla.userData.u.uPxMundo.value = 2 * Math.tan(THREE.MathUtils.degToRad(camara.fov / 2)) / Math.max(1, alto);
     vis(ferralla, v.ferralla > 0.001 && niveles.pisc < 0.05);
-    // Gunitado: la lanza da la vuelta al vaso a la altura del gunitado
+    vis(separadores, v.ferralla > 0.02 && niveles.pisc < fondo(PX0) - 0.25);
+    // Gunitado: la figura recorre un rectángulo 1,6 m dentro del vaso y apunta la lanza al punto de impacto,
+    // que da la vuelta al vaso a la altura del gunitado; la mancha recién proyectada sigue al impacto (uImpacto)
     const onG = v.gunitaChorro;
+    let gunita = null;
     if (vis(chorroG, onG > 0.01 && !rm)) {
-      const per = 2 * ((PX1 - PX0) + (PZ1 - PZ0)), s = ((tiempo * 0.55) % per + per) % per;
+      const per = 2 * ((PX1 - PX0) + (PZ1 - PZ0)), s = ((tiempo * 0.55) % per + per) % per, IN = 1.6;
       const y = Math.min(niveles.pisc, -0.1) + 0.12;
-      let x, z, nx = 0, nz = 0;
-      if (s < PX1 - PX0) { x = PX0 + s; z = PZ0; nz = 1; } else if (s < (PX1 - PX0) + (PZ1 - PZ0)) { x = PX1; z = PZ0 + s - (PX1 - PX0); nx = -1; }
-      else if (s < 2 * (PX1 - PX0) + (PZ1 - PZ0)) { x = PX1 - (s - (PX1 - PX0) - (PZ1 - PZ0)); z = PZ1; nz = -1; } else { x = PX0; z = PZ1 - (s - 2 * (PX1 - PX0) - (PZ1 - PZ0)); nx = 1; }
-      const B = new V3(x, Math.max(y - 0.05, fondo(x) + 0.05), z), A = new V3(x + nx * 0.85, B.y + 0.38, z + nz * 0.85);
+      const B = perimetro(s, PX0, PX1, PZ0, PZ1).p;
+      B.y = Math.max(y - 0.05, fondo(B.x) + 0.05);
+      const pie = perimetro(s * (per - 8 * IN) / per, PX0 + IN, PX1 - IN, PZ0 + IN, PZ1 - IN).p;
+      pie.y = fondo(pie.x) - (niveles.pisc > fondo(pie.x) + 0.05 ? 0.0 : 0.22);
+      const mira = _a.set(B.x - pie.x, 0, B.z - pie.z).normalize().clone();
+      const manos = pie.clone().setY(pie.y + 1.05).addScaledVector(mira, 0.32);
+      const dl = B.clone().sub(manos).normalize(), A = manos.clone().addScaledVector(dl, 0.95), C = manos.clone().addScaledVector(dl, -0.25);
+      gunita = { pie, mira, manos };
       const u = chorroG.userData.u;
-      u.uA.value.copy(A); u.uB.value.copy(B); u.uT.value = tiempo; u.uOn.value = onG;
-      u.uLuz.value.copy(luz).multiply(chorroG.material.userData.color); u.uTam.value = alto * 0.085;
-      const r = reboteG.userData.u;
-      r.uA.value.copy(A); r.uB.value.copy(B); r.uT.value = tiempo; r.uOn.value = onG * 0.85; r.uTam.value = alto * 0.06;
-      r.uLuz.value.copy(luz).multiply(reboteG.material.userData.color); vis(reboteG, true);
-      // lanza: de A hacia atrás y arriba; manguera: de la lanza al borde y por el suelo hasta fuera
-      const C = new V3(A.x + nx * 0.9, A.y + 0.55, A.z + nz * 0.9);
-      _a.copy(A).sub(C); lanza.position.copy(C); lanza.quaternion.setFromUnitVectors(_y, _a.clone().normalize()); lanza.scale.set(1, _a.length(), 1);
+      u.uA.value.copy(A); u.uB.value.copy(B); u.uT.value = tiempo; u.uOn.value = onG; u.uRes.value.copy(res);
+      u.uLuz.value.copy(luz).multiply(chorroG.material.userData.color); u.uTam.value = alto * 0.045;
+      for (const [o, tam, k] of [[reboteG, 0.03, 0.85], [polvoG, 0.13, 1]]) {
+        const r = o.userData.u;
+        r.uA.value.copy(A); r.uB.value.copy(B); r.uT.value = tiempo; r.uOn.value = onG * k; r.uTam.value = alto * tam; r.uRes.value.copy(res);
+        r.uLuz.value.copy(luz).multiply(o.material.userData.color); vis(o, true);
+      }
+      if (d.U.uImpacto) d.U.uImpacto.value.set(B.x, B.y, B.z, onG);
+      lanza.position.copy(C); lanza.quaternion.setFromUnitVectors(_y, dl); lanza.scale.set(1, 1.2, 1);
       vis(lanza, true);
-      const borde = new V3(nx ? (nx > 0 ? PX0 - 0.5 : PX1 + 0.5) : x, 0.05, nz ? (nz > 0 ? PZ0 - 0.5 : PZ1 + 0.5) : z);
-      const fuera = new V3(d.monton.pos[0] - 1.8, 0.04, d.monton.pos[2] + 1.2);
-      const curva = new THREE.CatmullRomCurve3([C, new V3(C.x + nx * 0.3, C.y + 0.35, C.z + nz * 0.3), borde, borde.clone().lerp(fuera, 0.5).setY(0.04), fuera]);
-      if (mangueraG) mangueraG.dispose();
-      mangueraG = new THREE.TubeGeometry(curva, 40, 0.035, 6);
-      manguera.geometry = mangueraG; vis(manguera, true);
+      // manguera: de la lanza al suelo del vaso, por el muro del este y por la tierra hasta fuera
+      const zM = clamp(pie.z, PZ0 + 0.5, PZ1 - 0.5);
+      const pts = [C, pie.clone().addScaledVector(mira, -0.45).setY(pie.y + 0.05), new V3(PX1 - 0.3, fondo(PX1 - 0.3) + 0.05, zM),
+        new V3(PX1 + 0.1, 0.1, zM), new V3(PX1 + 1.1, 0.04, zM - 0.9), new V3(PX1 + 3.2, 0.04, PZ0 - 2.4)];   // (hacia la bomba, al noreste)
+      tuboEnSitio(manguera.geometry, new THREE.CatmullRomCurve3(pts), ...MANG);
+      vis(manguera, true);
       cambio = true;
-    } else { vis(lanza, false); vis(manguera, false); vis(reboteG, false); }
+    } else {
+      vis(lanza, false); vis(manguera, false); vis(reboteG, false); vis(polvoG, false);
+      if (d.U.uImpacto) d.U.uImpacto.value.w = 0;
+    }
+    if (maq.actualizar(v, { rm, gunita })) cambio = true;
     // Estructura: encofrado de pilares (con el pilar a medio hacer) y de forjados con sus puntales
     const ne = niveles.estr;
     let alguno = false;
@@ -666,18 +748,19 @@ export function crearObra(d) {
     vis(andamioTubos, onA); vis(andamioPlat, onA);
     // Acopio: los palés bajan con la grúa, cada pila se gasta hilada a hilada con los muros de arriba y los
     // palés vacíos vuelven a subir
-    const onP = (v.pales || 0) > 0.001 && pales.length > 0;
-    vis(pilas, onP);
+    const onP = (v.grua || 0) > 0.001 || ((v.pales || 0) > 0.999 && (v.palesFuera || 0) < 0.5);
+    vis(pilas, onP && pales.length > 0);
     const claveP = onP ? v.pales.toFixed(4) + '|' + niveles.muro.toFixed(3) : '';
-    if (vis(palesIM, onP) && claveP !== clavePales) {   // solo si han bajado o se ha gastado una hilada
+    if (vis(palesIM, onP && pales.length > 0) && claveP !== clavePales) {   // solo si se mueven o se ha gastado una hilada
       clavePales = claveP;
-      const e = 1 - v.pales, sube = 2.6 * e * e;
       pales.forEach((p, i) => {
-        _q.setFromAxisAngle(_y, p.giro || 0);
-        palesIM.setMatrixAt(i, _m.compose(_p.set(p.x, p.y + sube, p.z), _q, _s.set(1, 1, 1)));
+        const pp = maq.posPale(i, v.pales || 0);
+        _q.setFromAxisAngle(_y, pp.giro);
+        palesIM.setMatrixAt(i, _m.compose(pp.pos, _q, _s.set(1, 1, 1)));
         const k = sat((niveles.muro - p.gasta[0]) / (p.gasta[1] - p.gasta[0]));
         const hil = Math.ceil(LAD_N * (1 - k) - 1e-6);
-        pilas.setMatrixAt(i, hil > 0 ? _m.compose(_p.set(p.x, p.y + sube + PALE_H, p.z), _q, _s.set(1, hil * LAD_HIL, 1)) : cero);
+        altoPila[i] = PALE_H + hil * LAD_HIL;
+        pilas.setMatrixAt(i, hil > 0 ? _m.compose(_p.copy(pp.pos).setY(pp.pos.y + PALE_H), _q, _s.set(1, hil * LAD_HIL, 1)) : cero);
       });
       palesIM.instanceMatrix.needsUpdate = true; pilas.instanceMatrix.needsUpdate = true;
       cambio = true;
@@ -708,7 +791,7 @@ export function crearObra(d) {
     const P = caida(niveles.agua);
     if (vis(salpica, onJ > 0.01 && !rm)) {
       const u = salpica.userData.u;
-      u.uA.value.copy(P); u.uB.value.copy(P); u.uT.value = tiempo; u.uOn.value = onJ; u.uTam.value = alto * 0.05;
+      u.uA.value.copy(P); u.uB.value.copy(P); u.uT.value = tiempo; u.uOn.value = onJ; u.uTam.value = alto * 0.03; u.uRes.value.copy(res);
       u.uLuz.value.copy(luz).multiplyScalar(0.8);
     }
     return { cambio, caida: P };

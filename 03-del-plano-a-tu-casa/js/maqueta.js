@@ -978,7 +978,7 @@
       evitar: [[-4.45, -3.95, -6.9, -3.4]],
       andamios: [{ x0: -2.3, x1: 2.85, z: 0.5, dir: 1, eje: 'x', y0: 0, y1: H1 + 1.25, alturas: [1.6, H1 + 0.15] },
         { x0: -8.8, x1: -2.2, z: -1.2, dir: 1, eje: 'x', y0: L1, y1: L2 + 1.25, alturas: [L1 + 1.6, L2 + 0.15] }],
-      tirasCesped: TIRAS, monton: { pos: [8.9, -0.03, 5.0] },
+      tirasCesped: TIRAS, monton: { pos: [6.6, -0.03, 5.2] },
       // palés de ladrillo en la terraza (forjado de la planta baja), para los muros de arriba
       pales: [{ x: -0.55, y: L1 + 0.004, z: -1.62, giro: 0.035, gasta: [L1, L1 + 1.5] }, { x: 0.95, y: L1 + 0.004, z: -1.55, giro: -0.05, gasta: [L1 + 1.4, L2] }],
       llenado: { manguera: [[7.4, 0.03, 8.85], [5.8, 0.03, 8.55], [4.3, 0.03, 8.05], [3.2, 0.05, 7.65], [PX1 + 0.4, 0.09, PZ1 - 0.5], [PX1 + 0.12, 0.1, PZ1 - 0.6]],
@@ -1307,7 +1307,11 @@
     LT.tramo('tarde', en('llenado', 0.15), en('terminado', 0.6), cu.suave);
     tr('tumbonas', 'terminado', 0, 0.15);
     tr('escalera', 'exteriores', 0.42, 0.54, cu.salidaCubica);   // se baja a su sitio cuando acaba la coronación
-    tr('pales', 'estructura', 0.84, 0.97, cu.salidaCubica); tr('pales', 'revoco', 0, 0.1, cu.suave, 1, 0);   // acopio en la terraza
+    // Acopio en la terraza: el camión grúa llega y despliega la pluma, baja los dos palés y se va; los palés
+    // vacíos se retiran al empezar el revoco. La miniexcavadora entra con la excavación y sale con la ferralla.
+    tr('grua', 'estructura', 0.7, 0.82); tr('grua', 'cerramientos', 0, 0.12, cu.suave, 1, 0);
+    tr('pales', 'estructura', 0.84, 0.97, cu.lineal); tr('palesFuera', 'revoco', 0, 0.1, cu.lineal);
+    tr('maquina', 'excavacion', 0, 0.06); tr('maquina', 'ferralla', 0, 0.12, cu.suave, 1, 0);
     const trapecio = (id, t, a = 0.06) => sm(F[id].t, en(id, a), t) * (1 - sm(en(id, 1 - a), F[id].hasta, t));
     const vT = {};
 
@@ -1343,7 +1347,7 @@
     const PLANOS = {
       plano: [[36, 42, 13.2, -1.4, 1.2, 0.4, 28, 0]],
       replanteo: [[28, 72, 10.6, -2.8, 0, 0.6, 30, 0], [44, 62, 9.8, -2.4, 0, 1.0, 30, 0]],
-      excavacion: [[118, 15, 4.6, -1.4, -0.7, 5.8, 30, 0], [100, 25, 4.4, -1.3, -0.8, 5.8, 30, 0]],
+      excavacion: [[118, 15, 5.0, -0.6, -0.5, 4.9, 30, 0], [100, 25, 4.8, -0.5, -0.6, 4.9, 30, 0]],
       ferralla: [[2, 41, 2.8, 1.5, -1.0, 4.7, 32, 0], [26, 33, 2.4, 1.3, -1.1, 4.9, 32, 0]],
       gunitado: [[-6, 30, 4.8, -1.2, -0.8, 5.8, 30, 0], [-32, 25, 4.4, -1.8, -0.8, 5.8, 30, 0]],
       estructura: [[4, -2, 3.7, -5.4, 2.4, 1.0, 36, 0], [30, 6, 4.9, -4.4, 2.6, 0.0, 36, 0]],
@@ -1677,7 +1681,7 @@
       // La obra (js/maqueta-obra.js), con la luz de la escena para sus partículas
       const Us = M.U, ls = Math.max(Us.uSolDir.value.y, 0) / Math.PI;
       luzObra.setRGB(Us.uSolCol.value.x * ls + Us.uIrrCielo.value.x / Math.PI, Us.uSolCol.value.y * ls + Us.uIrrCielo.value.y / Math.PI, Us.uSolCol.value.z * ls + Us.uIrrCielo.value.z / Math.PI);
-      const ro = obra.actualizar(v, { tiempo: rm ? 7.3 : reloj.t, rm, niveles: { pisc: nPisc, estr: nEstr, muro: nMuroC, agua: nAgua }, luz: luzObra, camara: camera, alto: U.uRes.value.y });
+      const ro = obra.actualizar(v, { tiempo: rm ? 7.3 : reloj.t, rm, niveles: { pisc: nPisc, estr: nEstr, muro: nMuroC, agua: nAgua }, luz: luzObra, camara: camera, alto: U.uRes.value.y, res: U.uRes.value });
       lamina.u.uChorro.value.set(ro.caida.x, ro.caida.z, 0.55, 1.5 * v.chorro);
       if (t !== tSombra || iExt !== extSombra || ro.cambio) { tSombra = t; extSombra = iExt; sombrasSucias = true; }
 
