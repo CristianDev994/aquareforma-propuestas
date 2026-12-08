@@ -95,7 +95,20 @@ const EXPO = num('expo', 1.4);
 const CIELO_K = Math.max(0, num('cielo', 0.5));
 // Realce de las cáusticas: c^γ·k (los filamentos ganan, las celdas oscurecen y la media casi no cambia);
 // ?causgamma=1 lo quita
-const CAUS_GAMMA = Math.max(0.5, Math.min(3, num('causgamma', 1.8))), CAUS_NORM = 1 / (1 + 0.42 * (CAUS_GAMMA - 1));
+// (1,3: con 1,8 los cruces quemaban y la red se leía como neón o plasma) y una rodilla para los picos
+// (?rodilla=0 la quita): un cruce no pasa de unas 2,5 veces la media
+const CAUS_GAMMA = Math.max(0.5, Math.min(3, num('causgamma', 1.3))), CAUS_NORM = 1 / (1 + 0.42 * (CAUS_GAMMA - 1));
+const CAUS_RODILLA = Math.max(0, num('rodilla', 0.3));
+const DISP_URL = qs.has('disp') && qs.get('disp') !== '0';   // ?disp=1: con dispersión (ver conDisp)
+const LOGO_CONTORNO_T = Math.max(0, num('contorno', 1));      // la fila clara alrededor del logo (teselas; 0: sin ella)
+// Y debajo de la letra, además, desenfocadas: niveles de mipmap de más (unos ×5 de borrosidad)
+const CAUS_TEXTO_LOD = Math.max(0, num('textolod', 2.4));
+// Sol algo cálido (blanco de mediodía, no el blanco azulado del HDR): en lo somero la red es dorada y blanca;
+// en lo hondo el agua ya se come el rojo
+const SOL_TINTE = [1.06, 0.99, 0.86];
+// Hondura de cada tramo (el profundímetro: portada 0, contacto 1): menos luz en el fondo (hasta un 45 %
+// menos a 3 m), más azul (hacia el Abismo) y cáusticas más suaves. Sin saturar a media página
+const GRADO_LUZ = 0.45, GRADO_AZUL = [0.36, 0.13, 0], GRADO_CONTRASTE = 0.5;
 // Detrás de los bloques de texto (los de tipo 2 de main.js), las cáusticas pierden esta parte de su contraste:
 // la luz media no cambia y el texto blanco no queda encima de un filamento casi blanco (?textocaus=0 lo quita)
 const CAUS_TEXTO = Math.max(0, Math.min(1, num('textocaus', 0.8)));
@@ -105,12 +118,19 @@ const VEL_FINAS = 0.25;             // fracción de la velocidad física (calma 
 const VISTA_FINAS = num('vista', 0.42);
 const CIELO = 'kloofendal_48d_partly_cloudy_puresky';
 const MAX_GOTAS = 16, SUAVES = 10;
-const RAYOS_F = Math.max(0, Math.min(2, num('rayos', 0.12)));  // dispersión del sol en el agua (1/m, con la fase; 0: sin rayos)
+// Rayos (dispersión del sol en el agua, 1/m con la fase): desde arriba, con el sol casi cenital, apenas se ven
+// (quitarlos cambiaba el 2,6 % de los píxeles en más de 10 niveles) y su ruido azul dejaba un punteado en el
+// borde de la sombra de la coronación: fuera por defecto; ?rayos=0.12 los pone
+const RAYOS_F = Math.max(0, Math.min(2, num('rayos', 0)));
 const RAYOS_BORROSO = 0.08;        // px de borrosidad de los haces por px de altura sobre el fondo
 // ?poster: para renderizar los respaldos (herramientas/respaldos.js): calidad de escritorio y la densidad
 // del dispositivo (hasta 3), sin partículas ni grano (una imagen fija no los necesita y comprime peor)
 const POSTER = qs.has('poster');
 const PARTICULAS = num('particulas', 1) > 0 && !POSTER;   // ?particulas=0: sin motas, burbujas ni gotas
+// Las motas en suspensión no se veían (quitarlas cambiaba el 0,03 % de los píxeles): fuera por defecto, y su
+// coste para las cáusticas y los destellos. Quedan las gotas y las burbujas de la entrada y de los toques.
+// ?motas=1 las pone
+const MOTAS = num('motas', 0) > 0;
 const GRANO = POSTER ? 0 : num('grano', 0.035);  // grano fino: ±1,75 % de la luz, distinto en cada fotograma
 const ESCALA_URL = num('escala', 0);
 const SIM_VISTA = num('simvista', 1);   // peso de la simulación en la refracción de la vista
@@ -120,7 +140,8 @@ const RECORTES_URL = Math.max(0, Math.round(num('recortes', 0)));
 // Borrosidad de las cáusticas en el fondo: el disco del sol (0,53°, 0,4° dentro del agua) da 0,007 px por
 // px de profundidad; con algo de turbidez, 0,009. Más un halo ancho (la luz dispersada hacia delante).
 // Más nítidas que el disco del sol (unos 7 px a 1 m): así se ven en las fotos de una piscina a pleno sol
-const CAUS_BASE = 0.8, CAUS_HONDO = num('caushondo', 0.0016), CAUS_HALO = num('caushalo', 0.05);
+// (en lo hondo, unas 3,5 veces más borrosas que antes: filamentos anchos y suaves, no celdas redondas)
+const CAUS_BASE = 0.8, CAUS_HONDO = num('caushondo', 0.0055), CAUS_HALO = num('caushalo', 0.05);
 // Orillas: el agua queda 15 cm por debajo de la coronación (el plano de la página, el DOM): entre las dos
 // asoma la pared seca con la cenefa, el menisco y el quiebro de la refracción. ?borde=0 la quita.
 const BORDE_M = Math.max(0, Math.min(0.3, num('borde', 0.15)));
@@ -200,15 +221,17 @@ export async function crearMotor({ Agua, cal, avisarListo, quedarseEnNivel1, not
     uSolDir: { value: V3() }, uSolRad: { value: V3() }, uSolAgua: { value: V3() }, uSolDesv: { value: V2() },
     uSolA: { value: V4() }, uSolT: { value: 1 },
     uAbs: { value: V3() }, uHondo: { value: V3() }, uCaus: { value: V2(0.075, 0.2) },
-    uDispersion: { value: cal.nivel >= 3 ? 1 : 0 }, uLuz: { value: 1 }, uLuzK: { value: new Vector4(CIELO_K, CAUS_GAMMA, CAUS_NORM, CAUS_TEXTO) },
+    uDispersion: { value: DISP_URL ? 1 : 0 }, uLuz: { value: 1 }, uLuzK: { value: new Vector4(CIELO_K, CAUS_GAMMA, CAUS_NORM, CAUS_TEXTO) },
     uLogo: { value: V4() }, uOrillas: { value: new Float32Array(16) }, uNumOrillas: { value: 0 },
     uTesela: { value: 25 }, uJunta: { value: 2 }, uS: { value: 1000 }, uT: { value: 0 }, uExpo: { value: EXPO },
-    uGiro: { value: V2(1, 0) }, uVistaFinas: { value: VISTA_FINAS }, uGrado: { value: 1 }, uContraste: { value: 1 },
+    uGiro: { value: V2(1, 0) }, uVistaFinas: { value: VISTA_FINAS }, uGrado: { value: V3(1, 1, 1) }, uContraste: { value: 1 },
     uGrano: { value: V2(GRANO, 0) }, envMap: { value: null }, uCieloLods: { value: 3 },
     uSimTex: { value: null }, uSimDom: { value: V4() }, uSimPeso: { value: SIM_VISTA },
     uCausTex: { value: null }, uCausDom: { value: V4() }, uCausLod: { value: V4() },
+    uCausK: { value: new Vector4(CAUS_RODILLA, CAUS_TEXTO_LOD, 0, 0) },
     uLogoSdf: { value: null }, uLogoCaja: { value: V4() }, uLogoVB: { value: V4() },
     uLogoArriba: { value: V4() }, uLogoAbajo: { value: V4() }, uLogoCapa: { value: [V4(), V4(), V4()] }, uLogoCapas: { value: 0 },
+    uLogoEsc: { value: new Vector4(1, LOGO_CONTORNO_T, 0, 0) },
     uBorde: { value: 0 }, uParedes: { value: new Float32Array(16) }, uOleaje: { value: 0 }, uSolHz: { value: V2() },
     uEspuma: { value: V4() }, uOjosZ: { value: new Float32Array(4) },
     uSombras: { value: new Float32Array(64) }, uSombrasF: { value: new Float32Array(64) }, uNumSombras: { value: 0 },
@@ -233,7 +256,9 @@ export async function crearMotor({ Agua, cal, avisarListo, quedarseEnNivel1, not
     marca('renderer');
     renderer.info.autoReset = false;   // las cuentas de dibujo, de todo el fotograma (info().dibujo)
     fisico = !qs.has('analitico') && mediaRenderizable(renderer);
-    conDisp = fisico && (qs.has('disp') ? qs.get('disp') !== '0' : cal.nivel >= 3 && !cal.movil);
+    // La dispersión (el rojo y el azul enfocan distinto) solo con ?disp: la real no se ve a esta escala y con
+    // tres mallas, cada una con su aliasing, ponía puntitos rosas, verdes y lilas en cada filamento
+    conDisp = fisico && DISP_URL;
 
     // La piscina es, con mucho, el programa más caro de compilar (~0,6 s con D3D11 en Windows): se empieza
     // ya, en segundo plano (KHR_parallel_shader_compile) mientras llegan el cielo y el logo, con los defines
@@ -325,7 +350,7 @@ export async function crearMotor({ Agua, cal, avisarListo, quedarseEnNivel1, not
     // Partículas (motas, burbujas, gotas): encima de la piscina, a la resolución de la salida
     if (PARTICULAS) {
       part = crearParticulas({
-        movil: cal.movil, conCausticas: !!caus,
+        movil: cal.movil, conCausticas: !!caus, motas: MOTAS,
         uniformes: { uT: u.uT, uOleaje: u.uOleaje, uParedes: u.uParedes, uScroll: u.uScroll, uOjo: u.uOjo, uOjosY: u.uOjosY,
           uOjosZ: u.uOjosZ, uTramos: u.uTramos, uNumTramos: u.uNumTramos, uBorde: u.uBorde, uRes: u.uRes, uPx: u.uPx,
           uSolDir: u.uSolDir, uSolRad: u.uSolRad, uSolAgua: u.uSolAgua, uSolDesv: u.uSolDesv, uAbs: u.uAbs, uLuz: u.uLuz,
@@ -340,7 +365,8 @@ export async function crearMotor({ Agua, cal, avisarListo, quedarseEnNivel1, not
     post = await N.crearPosproceso(renderer, escena, camara, {
       nivel: cal.nivel, ao: false, smaa: conSmaa, msaa: 0, fondoDirecto: false, tonemapping: TONO, exposicion: 1,
       // Umbral alto: florecen los destellos del sol, no el mosaico ni las cáusticas (el logo parecía un rótulo de neón)
-      bloom: { intensidad: cal.nivel >= 3 ? 0.55 : 0.4, umbral: 1.8, radio: 0.62 }
+      // (por encima del pico de las cáusticas, ya con su rodilla: solo florecen los destellos del sol)
+      bloom: { intensidad: cal.nivel >= 3 ? 0.42 : 0.34, umbral: 2.3, radio: 0.62 }
     });
   } catch (err) { limpiar(); throw err; }
 
@@ -352,7 +378,7 @@ export async function crearMotor({ Agua, cal, avisarListo, quedarseEnNivel1, not
     const hx = SOL_DIR[0] / hl, hy = SOL_DIR[1] / hl;
     const ce = Math.cos(el), se = Math.sin(el);
     u.uSolDir.value.set(ce * hx, ce * hy, se);
-    u.uSolRad.value.set(sol.color.r, sol.color.g, sol.color.b).multiplyScalar(sol.intensidad);
+    u.uSolRad.value.set(sol.color.r * SOL_TINTE[0], sol.color.g * SOL_TINTE[1], sol.color.b * SOL_TINTE[2]).multiplyScalar(sol.intensidad);
     const st = ce / N_AGUA, ct = Math.sqrt(1 - st * st), ci = se;
     u.uSolAgua.value.set(-hx * st, -hy * st, -ct);
     u.uSolDesv.value.set(-hx * st / ct, -hy * st / ct);
@@ -728,6 +754,10 @@ export async function crearMotor({ Agua, cal, avisarListo, quedarseEnNivel1, not
       const oy = sinParalaje ? (t0.yT + t0.yB) / 2 : cssH / 2;
       const d0 = sinParalaje ? 0 : 0.2 * Math.max(0, ly - cssH / 2);
       u.uLogo.value.set(cssW / 2 + (lx - cssW / 2) * fz, oy + (ly - d0 - oy) * fz, logoDom[2] * fz, logoDom[3]);
+      // Teselas del logo: la mitad de las normales solo si así miden al menos 11 px del búfer en el fondo (a 1 m
+      // se ven a un 70 %); si no, las normales: con DPR 1 las finas se fundían en su media y el logo parecía
+      // pintura translúcida, no mosaico
+      u.uLogoEsc.value.x = 0.35 * u.uTesela.value * u.uPx.value >= 11 ? 2 : 1;
     } else u.uLogo.value.set(0, 0, 0, 0);
     // Líneas de agua del DOM
     const lista = e.orillas || [], uor = u.uOrillas.value, no = Math.min(4, lista.length);
@@ -736,11 +766,12 @@ export async function crearMotor({ Agua, cal, avisarListo, quedarseEnNivel1, not
     u.uLuz.value = luz;
     // Al bajar por la página llega menos luz al fondo (el agua honda la ponen la absorción y uHondo).
     // Como en el nivel 1: la portada, clara; en cuanto se baja, el agua deja el texto en contraste AA
+    // Cada tramo cuenta su hondura: lo somero, vivo y cálido; lo hondo, más oscuro, más azul y en calma (antes
+    // se saturaba en Piscinas, con un 25 % menos, y de 1,2 a 3 m el agua casi no cambiaba)
     const pr = Math.max(0, Math.min(1, e.prof || 0));
-    const bajada = Math.min(1, pr / 0.45);
-    // (como mucho un 25 % menos: la legibilidad ya la dan la máscara de detrás del texto y los velos)
-    u.uGrado.value = 1 - 0.25 * bajada * bajada * (3 - 2 * bajada);
-    u.uContraste.value = 1 - 0.12 * Math.sqrt(pr);
+    const kG = 1 - GRADO_LUZ * Math.pow(pr, 1.1);
+    u.uGrado.value.set(kG * (1 - GRADO_AZUL[0] * pr), kG * (1 - GRADO_AZUL[1] * pr), kG * (1 - GRADO_AZUL[2] * pr));
+    u.uContraste.value = 1 - GRADO_CONTRASTE * pr;
 
     // Superficie viva y cáusticas (antes que la vista: la vista las lee)
     if (sim) {

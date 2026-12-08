@@ -187,6 +187,7 @@ export function crearCampoLogo(svg, { pxPorUnidad = 3, margen = 8, rango = 14 } 
   // El esmalte se ve bajo el agua: los colores del SVG (pensados para la pantalla) se aclaran un poco, pero
   // ninguna pieza pasa del albedo de un esmalte blanco (0,66; se escala el color entero, sin cambiar el tono):
   // con más, el logo parecía un rótulo retroiluminado
+  const mezcla = (a, b, t) => a.map((x, i) => x + (b[i] - x) * t);
   const esmalte = (c, k) => {
     const v = c.map((x) => x * k + 0.01), m = Math.max(...v);
     return m > 0.66 ? v.map((x) => x * 0.66 / m) : v;
@@ -195,7 +196,11 @@ export function crearCampoLogo(svg, { pxPorUnidad = 3, margen = 8, rango = 14 } 
     textura,
     caja: [vb.x - margen, vb.y - margen, W / ppu, H / ppu],
     vb: [vb.x, vb.y, vb.w, vb.h],
-    arriba: esmalte(forma.col.arriba, 1.55), abajo: esmalte(forma.col.abajo, 1.55), y0: forma.col.y0, y1: forma.col.y1,
+    // El cuerpo, en el azul hondo del propio logo (el de abajo; luminancia ~0,06-0,08, un tercio de la del
+    // gresite): bajo el agua, con su reflejo y la luz que dispersa, se lee por contraste, como un mosaico de
+    // verdad, con su fila clara de contorno (glsl.js). Con el degradado tal cual, la punta salía del turquesa
+    // del fondo y el logo era un fantasma
+    arriba: esmalte(mezcla(forma.col.arriba, forma.col.abajo, 0.9), 0.55), abajo: esmalte(forma.col.abajo, 0.45), y0: forma.col.y0, y1: forma.col.y1,
     capas: capas.map((c) => ({ color: esmalte(c.color, 1), opacidad: c.opacidad })),
     liberar() { textura.dispose(); }
   };

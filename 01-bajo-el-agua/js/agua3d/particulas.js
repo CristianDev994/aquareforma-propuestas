@@ -44,8 +44,8 @@ function ola(x, t, oleaje, s) {
     uNumTramos, uParedes, uOleaje, uBorde, uRes, uPx, uSolDir, uSolRad, uSolAgua, uSolDesv, uAbs, uLuz, uIntro,
     uIntroOla y,
     con las cáusticas de la malla, uCausTex y uCausDom), conCausticas } */
-export function crearParticulas({ movil = false, uniformes, conCausticas = false }) {
-  const NM = movil ? 110 : 300;       // motas
+export function crearParticulas({ movil = false, uniformes, conCausticas = false, motas = true }) {
+  const NM = !motas ? 0 : movil ? 110 : 300;   // motas (sin ellas: solo gotas y burbujas)
   const ND = movil ? 200 : 420;       // gotas y burbujas (anillo: la más vieja deja sitio)
   const N = NM + ND;
   const nace = new Float32Array(N * 4), vel = new Float32Array(N * 4), tipo = new Float32Array(N * 4);
