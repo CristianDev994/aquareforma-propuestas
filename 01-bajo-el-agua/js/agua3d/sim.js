@@ -100,7 +100,7 @@ void main() {
 export function crearSimulacion(renderer, { celdas = 65536, maxPasos = 4, congelado = false, ajustes = {} } = {}) {
   // Ajustes (para afinar desde la URL en las pruebas): fuerza de cada impulso, amortiguamiento (1/s) y
   // viscosidad (en fracción del máximo estable)
-  const aj = Object.assign({ gota: 1, estela: 1, linea: 1, amort: 0.3, visc: 0.006, vel: 0.17 }, ajustes);
+  const aj = Object.assign({ gota: 1, estela: 1, linea: 1, amort: 0.2, visc: 0.006, vel: 0.17 }, ajustes);
   const u = {
     uEstado: { value: null }, uTam: { value: new Vector2(1, 1) }, uDesp: { value: new Vector2() },
     uDx: { value: 6 }, uDt: { value: DT_SIM }, uC2: { value: 0 }, uAmort: { value: 0.9 }, uVisc: { value: 0 },
@@ -153,7 +153,7 @@ export function crearSimulacion(renderer, { celdas = 65536, maxPasos = 4, congel
     limpiar();
     oyIdx = null;
     // Ondas de una piscina a escala: c ≈ 0,17 m/s (calma, como el nivel 1), anillos de ~6 cm. Poco
-    // amortiguamiento (0,3/s): en el agua, lo que apaga los anillos es sobre todo que se abren
+    // amortiguamiento (0,2/s): en el agua, lo que apaga los anillos es sobre todo que se abren
     const c = aj.vel * S;
     u.uC2.value = c * c;
     u.uDx.value = dx;
@@ -178,12 +178,14 @@ export function crearSimulacion(renderer, { celdas = 65536, maxPasos = 4, congel
   /** Fuerza del impulso → parámetros del sombreador (altura, velocidad, radio, número de onda). */
   function parametros(imp) {
     const e = e1120(), f = imp.fuerza;
+    // (el toque es el gancho de la portada: anillos de 7 cm y un 40 % más hondos que antes, que se ven hasta
+    // pasados los 2 s; antes, a los 0,6 s ya se perdían en la red de cáusticas)
     if (imp.tipo === 'gota') {
-      const lam = 64 * e;
-      return [-7.6 * aj.gota * e * f, 0, 0.8 * lam, 2 * Math.PI / lam];           // cráter (7 mm) con dos o tres anillos
+      const lam = 72 * e;
+      return [-10.5 * aj.gota * e * f, 0, 0.8 * lam, 2 * Math.PI / lam];          // cráter (1 cm) con dos o tres anillos
     }
     if (imp.tipo === 'linea') return [1.8 * aj.linea * e * f, 0, 26 * e, 0];      // chapoteo contra la pared
-    return [-2.2 * aj.estela * e * f, 0, Math.max(7.5 * e, 2.2 * dx), 0];           // estela del puntero (≥ 2 celdas)
+    return [-3.0 * aj.estela * e * f, 0, Math.max(8.5 * e, 2.2 * dx), 0];           // estela del puntero (≥ 2 celdas)
   }
 
   function paso(dt, desp, imps) {

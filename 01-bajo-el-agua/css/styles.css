@@ -367,12 +367,11 @@ main:focus { outline: none; }
 }
 @media (max-width: 1180px) { .hero__mosaico { right: -4%; width: 34vw; --alfa: .75; } }
 @media (max-width: 767px) {
-  /* En el móvil el logo va debajo de los datos de la portada, entero, grande y en agua libre (sin texto
-     encima: junto al titular quedaba cortado y tapado). La portada se alarga lo justo para dejarle
-     sitio: el hueco, con 130 px de agua encima y 110 debajo, porque el fondo va más despacio que la
-     página y el mosaico se desliza un poco respecto al hueco al bajar (agua.js y agua3d/motor.js) */
-  .hero { padding-bottom: calc(240px + 1.26 * min(60vw, 300px)); }
-  .hero__mosaico { right: auto; left: 50%; top: auto; bottom: 110px; width: min(60vw, 300px); transform: translateX(-50%); --alfa: 1; }
+  /* En el móvil el logo va arriba a la derecha, junto al titular y entero, en la primera pantalla (como en
+     la v1; debajo de los datos no se veía sin bajar): es el elemento firma y la gota de la entrada cae sobre
+     él. Lo bastante estrecho para no meterse bajo el titular (en el móvil ocupa unos 220 px) y por debajo de
+     la pared de arriba, que en perspectiva tapa los ~85 px de fondo que tiene delante (en el 3D) */
+  .hero__mosaico { right: max(6px, 2vw); top: calc(var(--alto-cab) + 84px); width: min(34vw, 210px); transform: none; --alfa: 1; }
 }
 /* Sin WebGL, el logo del fondo lo pone el CSS: el mismo SVG de la cabecera (fácil de cambiar), con las
    juntas del gresite encima (solo dentro de la silueta: la máscara) y apagado por el agua */
@@ -420,7 +419,15 @@ main:focus { outline: none; }
   .js .hero__gota-caida {
     animation: caer .42s cubic-bezier(.5, 0, .9, .55) .05s both, desaparecer .2s linear .47s forwards;
   }
-  .js .hero__flota { animation: emerger 1s var(--ease-agua) .5s both; }
+  .js .hero__flota {
+    animation: emerger 1s var(--ease-agua) .5s both;
+    /* El texto sale del agua desde la gota con un borde suave (48 px), como la luz del fondo, que sigue a
+       este mismo radio (main.js, frenteIntro): con el borde duro del clip-path, un botón a medio revelar
+       quedaba en media luna. --ref es el radio de referencia de la caja (main.js); al acabar, sin máscara */
+    -webkit-mask-image: radial-gradient(circle at var(--ox, 9%) var(--oy, 26%), #000 calc(var(--em) * var(--ref, 70vmax) - 48px), transparent calc(var(--em) * var(--ref, 70vmax)));
+    mask-image: radial-gradient(circle at var(--ox, 9%) var(--oy, 26%), #000 calc(var(--em) * var(--ref, 70vmax) - 48px), transparent calc(var(--em) * var(--ref, 70vmax)));
+  }
+  .js .hero__flota.emergido { -webkit-mask-image: none; mask-image: none; }
   .js .hero__pista { animation: aparecer .8s ease 1.9s both; }
   /* El titular "bajo el agua": refracción sutil (la anima main.js). Solo con ratón y pantalla densa:
      Chrome desplaza los píxeles sin suavizar y a 1x los bordes de la letra salen dentados */
@@ -443,10 +450,13 @@ main:focus { outline: none; }
 }
 /* Sin filter: blur(): desenfocar un titular tan grande en cada fotograma (y compilar sus sombreadores la
    primera vez) daba saltos de 50 a 150 ms en la primera visita, también en la v1 */
+/* (--em: el radio del círculo, en veces --ref; registrado para que se interpole. Sin @property, el texto sale
+   de golpe a mitad de la animación; sin máscaras, sin revelado) */
+@property --em { syntax: '<number>'; inherits: false; initial-value: 1.8; }
 @keyframes emerger {
-  from { clip-path: circle(0% at var(--ox, 9%) var(--oy, 26%)); transform: translateY(12px); opacity: .4; }
+  from { --em: 0; transform: translateY(12px); opacity: .4; }
   55% { opacity: 1; }
-  to { clip-path: circle(180% at var(--ox, 9%) var(--oy, 26%)); transform: none; opacity: 1; }
+  to { --em: 1.8; transform: none; opacity: 1; }
 }
 @keyframes aparecer { from { opacity: 0; } to { opacity: 1; } }
 @keyframes onda { from { transform: scale(1); opacity: .9; } to { transform: scale(2.5); opacity: 0; } }
@@ -1192,6 +1202,15 @@ html.visor-abierto { overflow: hidden; }
 @media print {
   .agua, .albardilla, .profundimetro, .gota-wa, .menu-movil, .orilla, .hero__pista, .hero__mosaico, .saltar { display: none !important; }
   .agua-sec, .agua-sec .titulo, .agua-sec h3, .agua-sec p { color: #000 !important; text-shadow: none !important; }
+  /* Y todo lo demás del agua, que era blanco o espuma sobre el papel: rótulos, teléfono y correo de Contacto,
+     precios y extras de Piscinas, plazos, garantía, zonas y preguntas (las fotos sí se imprimen: sus pies, no) */
+  .agua-sec :is(li, dt, dd, a, span, q, summary, strong, small, label, legend, h2, h4, .icono):not(.mosaico__pie, .mosaico__pie *, .nivel__etiqueta) {
+    color: #000 !important; text-shadow: none !important;
+  }
+  .agua-sec .boton { color: #000 !important; border-color: #000 !important; }
+  /* El panel oscuro de la garantía (su fondo no se imprime) */
+  .garantia, .garantia p { color: #000 !important; }
+  .garantia { border: 1px solid #000; }
   /* La portada también: el titular, los datos y el botón claro eran blancos sobre el papel (sin el agua ni el velo) */
   .hero__titulo, .hero__datos, .hero__ctas .boton--claro { color: #000 !important; text-shadow: none !important; }
   .hero__ctas .boton--claro { border-color: #000 !important; }

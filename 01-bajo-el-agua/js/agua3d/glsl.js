@@ -408,8 +408,10 @@ vec3 causticaSol(vec2 p, float d, vec4 tr, out float sombra) {
   vec3 h = hessFinas(x1) + uGotaAmp.z * hD;
   mat2 AH = A * mat2(h.x, h.y, h.y, h.z);
   vec3 kc = vec3(1.0) + uDispersion * vec3(-0.01, 0.0, 0.01);   // la real es de ±0,7 %: con más, tintes lila
-  vec3 det;
-  for (int c = 0; c < 3; c++) det[c] = determinant(mat2(1.0) + kc[c] * AH);
+  // Sin índices dinámicos sobre vectores (det[c]): ANGLE/D3D11 los convierte en una función auxiliar que da el
+  // aviso X4000 de variable quizá sin iniciar
+  mat2 I2 = mat2(1.0);
+  vec3 det = vec3(determinant(I2 + kc.x * AH), determinant(I2 + kc.y * AH), determinant(I2 + kc.z * AH));
   float hondura = max(d - 0.9 * uS, 0.0) / uS;
   float eps = uCaus.x + uCaus.y * hondura;
   vec3 nitida = inversesqrt(det * det + eps * eps);
@@ -426,7 +428,7 @@ vec3 causticaSol(vec2 p, float d, vec4 tr, out float sombra) {
 // a 1 m (lineal; el sol da unos 4). Óptica geométrica y dispersión simple de una fuente en un medio
 // homogéneo (integral cerrada, más abajo); código propio.
 #define LED_Z 0.45
-#define LED_R 0.10
+#define LED_R 0.12
 #define LED_SIGMA 0.035   // dispersión del agua de una piscina limpia (1/m): el halo es σ/(4π) de la luz
 vec3 posLed(float yPared) { return vec3(uNoche.z, yPared, -LED_Z * uS); }
 vec3 luzLed(vec3 P, vec3 n, float yPared) {
@@ -536,12 +538,15 @@ Gres gresite(vec2 q, vec2 fw, float pared, vec2 cenefa) {
       dCorte = abs(dForma);
       dirCorte = -sign(dForma) * vec2(gx.r, gy.r);
       if (abs(dForma - anchoC) < dCorte) { dCorte = abs(dForma - anchoC); dirCorte = -sign(dForma - anchoC) * vec2(gx.r, gy.r); }
+      // Capas de detalle en g, b y a (sin sd[i + 1]: los índices dinámicos sobre vectores dan el aviso X4000 en
+      // ANGLE/D3D11)
       for (int i = 0; i < 3; i++) {
         if (i >= uLogoCapas) break;
-        float di = sd[i + 1] * k;
+        float di = (i == 0 ? sd.g : i == 1 ? sd.b : sd.a) * k;
+        vec2 gi = i == 0 ? vec2(gx.g, gy.g) : i == 1 ? vec2(gx.b, gy.b) : vec2(gx.a, gy.a);
         if (dentro > 0.5) {
           if (di < 0.0) { colLogo = mix(colLogo, uLogoCapa[i].rgb, uLogoCapa[i].a); region = float(i + 2); }
-          if (abs(di) < dCorte) { dCorte = abs(di); dirCorte = -sign(di) * vec2(gx[i + 1], gy[i + 1]); corteCapa = 1.0; }
+          if (abs(di) < dCorte) { dCorte = abs(di); dirCorte = -sign(di) * gi; corteCapa = 1.0; }
         }
       }
       if (dentro > 0.5) { esc = uLogoEsc.x; region = max(region, 1.0); alfaLogo = uLogo.w; }
@@ -645,10 +650,13 @@ float burbujas(vec2 p) {
 // sola vez para esta espuma y la del anillo de la entrada: su ruido celular es lo más caro de compilar).
 float espuma(vec2 p, float dist, float cantidad, vec2 g, out vec2 q) {
   q = p + vec2(uT * uEspuma.y, 0.0) - 60.0 * g;
-  if (cantidad < 0.04 || dist > 80.0) return 0.0;
-  float f = ruido2(q / vec2(20.0, 14.0), uT * 0.6);
-  float umbral = mix(0.78, 0.40, cantidad) + 0.32 * max(dist, 0.0) / mix(18.0, 80.0, cantidad);
-  return 0.6 * smoothstep(umbral - 0.06, umbral + 0.26, f) * smoothstep(0.04, 0.3, cantidad);
+  if (cantidad < 0.04 || dist > 26.0) return 0.0;
+  // Una cinta pegada a la pared, de 2 a 10 px según la cantidad, que se rompe a tramos y engorda donde la
+  // empuja la ola (antes, manchas sueltas de 20-60 px a 30-80 px de la pared: palomitas)
+  float f = ruido2(q / vec2(38.0, 7.0), uT * 0.6);
+  float ancho = mix(2.0, 10.0, cantidad) * (0.35 + 1.3 * f);
+  float cinta = 1.0 - smoothstep(0.45 * ancho, ancho + 1.5, max(dist, 0.0));
+  return 0.62 * cinta * smoothstep(0.28, 0.5, f + 0.2 * cantidad) * smoothstep(0.04, 0.3, cantidad);
 }
 
 void main() {
@@ -670,6 +678,26 @@ void main() {
   }
   // El vaso del final (Contacto) se queda de noche al acabar la página (uNoche: el de la pared del pie)
   float noche = dentro > 0.5 && abs(tr.y - uNoche.y) < 1.0 ? uNoche.x : 0.0;
+  // Fuera de los vasos (lo tapa el DOM): el vaso más cercano, alargado 600 px por ese lado. El lienzo es fijo y
+  // el DOM se mueve en el compositor: si con el scroll rápido llega tarde un fotograma, la franja que queda al
+  // descubierto enseña agua y gresite (antes, una banda azul marino plana que parecía un fallo)
+  float fuera = 1.0 - dentro, sombraFuera = 1.0;
+  if (dentro < 0.5 && uNumTramos > 0) {
+    float mejor = 1e9, arriba = 1.0;
+    for (int i = 0; i < 4; i++) {
+      if (i >= uNumTramos) break;
+      vec4 q = uTramos[i], w4 = uParedes[i];
+      float dT = lineaPared(pv.x, q.x, w4.x) - pv.y, dB = pv.y - lineaPared(pv.x, q.y, w4.y);
+      if (max(dT, dB) < mejor) { mejor = max(dT, dB); arriba = step(dB, dT); tr = q; pa = w4; ojoY = uOjosY[i]; ojoZ = uOjosZ[i]; }
+    }
+    float pend0 = (tr.w - tr.z) / max(tr.y - tr.x, 1.0);
+    // (por encima de la pared de arriba, a la sombra de la coronación, como el agua que hay junto a esa pared:
+    // el texto blanco del principio de la sección no queda sobre agua al sol en ese fotograma)
+    if (arriba > 0.5) { tr.x -= 600.0; tr.z = max(tr.z - 600.0 * pend0, 0.3 * uS); sombraFuera = 0.0; }
+    else { tr.y += 600.0; tr.w = max(tr.w + 600.0 * pend0, 0.3 * uS); }
+    pa.xy = vec2(-1.0);
+    dentro = 1.0;
+  }
   // La página (y la coronación, el DOM) está en z = uBorde; el agua, en z = 0; el ojo, ojoZ sobre la página
   vec2 E = vec2(uOjo.x, ojoY);
   float Hef = ojoZ, Hw = Hef + uBorde;
@@ -783,7 +811,7 @@ void main() {
   float yT0 = lineaPared(xc0.x, tr.x, pa.x), yB0 = lineaPared(xc0.x, tr.y, pa.y);
   float sombraP = smoothstep(yT0 - pen, yT0 + pen, xc0.y) * (1.0 - smoothstep(yB0 - pen, yB0 + pen, xc0.y));
   float flot = uNumSombras > 0 && sombraP > 0.0 ? luzFlotantes(xc0, pen) : 1.0;   // lo que flota
-  sombraP *= flot;
+  sombraP *= flot * sombraFuera;
 #ifdef CAUS_RT
   // (en el logo y su contorno, la mitad de contraste y algo más desenfocadas: la red no borra el mosaico)
   vec3 caus = mix(vec3(sombraP), causticaRT(x0, d, sombraP, uCausK.y * texto + gr.logo),
@@ -792,7 +820,7 @@ void main() {
 #else
   float sombra;
   vec3 caus = mix(vec3(1.0), causticaSol(P.xy, d, tr, sombra), uContraste * (1.0 - uLuzK.w * texto) * (1.0 - 0.5 * gr.logo));
-  float alSol = smoothstep(0.0, 0.08, dot(nGeo, Ls)) * sombra * flot;
+  float alSol = smoothstep(0.0, 0.08, dot(nGeo, Ls)) * sombra * flot * sombraFuera;
 #endif
   // En la entrada, el sol sale tras el frente (con las cáusticas de la malla, la luz ya viene recortada)
   float luzSol = uLuz;
@@ -825,15 +853,27 @@ void main() {
   // (alrededor de las piezas blancas del logo, oscura: la casa y las olas se recortan nítidas)
   vec3 colJ = mix(vec3(0.64, 0.66, 0.66), vec3(0.035, 0.07, 0.10), gr.oscura) / PI * (Esol * max(dot(nGeo, Ls), 0.0) * 0.8 + (Ecielo + Eled) * 0.8);
   vec3 colP = mix(colT, colJ, gr.junta);
-  if (noche > 0.0 && pared > 0.5 && lado > 0.5 && rLed < 1.4) {
-    // La lente del foco (más viva en el centro) y su aro de acero, que coge algo de su luz; muy de canto
-    // (el ojo casi encima de la pared), las ondas la rompen en esquirlas: se apaga
+  if (noche > 0.0 && pared > 0.5 && lado > 0.5) {
+    // El foco: una lente con anillos de Fresnel y el LED detrás (el centro, muy vivo: florece con el bloom), una
+    // junta oscura y un aro de acero pulido que refleja la lente en su borde de dentro; alrededor, el gresite
+    // coge la luz que se escapa por el canto (sin un radio de corte: con él, el borde del círculo salía como una
+    // elipse de trazos blancos). Muy de canto (el ojo casi encima de la pared), las ondas lo rompen en esquirlas:
+    // se apaga; y donde el punto de la pared salta de un píxel al de al lado, sin aro, junta ni anillos
     vec3 cLed = uLed / max(uLed.b, 1e-3);
+    float nit = 1.0 - smoothstep(0.15, 0.45, aaLed);
     float lente = 1.0 - smoothstep(1.0 - aaLed, 1.0 + aaLed, rLed);
-    float aro = 1.0 - smoothstep(1.24 - aaLed, 1.24 + aaLed, rLed) - lente;
+    float aro = nit * smoothstep(1.06 - aaLed, 1.06 + aaLed, rLed) * (1.0 - smoothstep(1.3 - aaLed, 1.3 + aaLed, rLed));
+    float junta = nit * (1.0 - lente) * (1.0 - smoothstep(1.06 - aaLed, 1.06 + aaLed, rLed));
     float vis = noche * smoothstep(0.03, 0.08, T.y);
-    colP = mix(colP, vec3(0.035, 0.04, 0.045) + 0.15 * cLed, aro * vis);
-    colP = mix(colP, cLed * (1.5 + 3.5 * (1.0 - rLed * rLed)), lente * vis);
+    float r2 = rLed * rLed;
+    float anillos = mix(1.0, 0.84 + 0.16 * cos(rLed * 40.0), (1.0 - smoothstep(0.04, 0.12, aaLed)) * smoothstep(0.2, 0.5, rLed));
+    vec3 cLente = cLed * (0.5 + 1.4 * max(1.0 - r2, 0.0) + 7.0 * exp(-9.0 * r2)) * anillos;
+    float tA = clamp((rLed - 1.06) / 0.24, 0.0, 1.0);
+    vec3 cAro = vec3(0.09, 0.10, 0.11) + cLed * (1.1 * exp(-6.0 * tA) + 0.25 * exp(-30.0 * (tA - 0.55) * (tA - 0.55)));
+    colP += cLed * 0.22 * exp(-2.6 * max(rLed - 1.3, 0.0)) * max(1.0 - lente - aro - junta, 0.0) * vis;
+    colP = mix(colP, vec3(0.012), junta * vis);
+    colP = mix(colP, cAro, aro * vis);
+    colP = mix(colP, cLente, lente * vis);
   }
 
   // 7. Camino de vuelta por el agua: absorción por canal y luz dispersada
@@ -904,7 +944,7 @@ void main() {
     float dmin = min(pw.y - yTw - max(pa.z, 0.0) * 0.4, yBw - pw.y - max(pa.w, 0.0) * 0.4);
     vec2 q;
     float m = espuma(vec2(pw.x, pw.y + uScroll), dmin, uEspuma.x, g, q);
-    if (m > cobEsp) { cobEsp = m; qEsp = q; }
+    if (m > cobEsp) { cobEsp = m; qEsp = 2.2 * q; }   // burbujas de ~4 px en la cinta (las del anillo, de 9)
   }
   if (cobEsp > 0.004) col = mix(col, vec3(0.86, 0.9, 0.92) * luzSup, cobEsp * burbujas(qEsp));
 
@@ -957,13 +997,17 @@ void main() {
   // Fuera de los vasos (lo tapa el DOM): junto a cada orilla, el color claro de la coronación (el borde
   // suavizado del DOM no hace raya); más allá, agua honda y oscura, como el nivel 1: si con el scroll rápido
   // llega tarde un fotograma, bajo el texto blanco del principio de una sección se ve agua, no una franja clara
-  if (dentro < 0.5) {
+  if (fuera > 0.5) {
     float dl = 1e3;
     for (int i = 0; i < 4; i++) {
       if (i >= uNumTramos) break;
       dl = min(dl, min(abs(pv.y - lineaPared(pv.x, uTramos[i].x, uParedes[i].x)), abs(pv.y - lineaPared(pv.x, uTramos[i].y, uParedes[i].y))));
     }
-    col = mix(vec3(0.74, 0.86, 0.88), vec3(0.006, 0.050, 0.105), smoothstep(3.0, 6.0, dl));
+    // (sin vasos a la vista, agua honda; junto a la orilla, una línea fina del color de la coronación)
+    if (uNumTramos == 0) col = vec3(0.006, 0.050, 0.105);
+    // (solo el píxel del borde suavizado del DOM: en un fotograma tardío, una línea clara más ancha se leía
+    // como una segunda orilla con espuma cruzando el titular)
+    col = mix(vec3(0.74, 0.86, 0.88), col, smoothstep(0.6, 1.6, dl));
   }
   // Grano fino (de película): ruido blanco por píxel y fotograma, multiplicativo y muy suave
   float gn = aqfU01(aqfHash(uvec3(uvec2(gl_FragCoord.xy), uint(uGrano.y))));

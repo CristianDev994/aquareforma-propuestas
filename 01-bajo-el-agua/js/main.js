@@ -487,7 +487,10 @@
   let actividadMs = 0;          // performance.now() de lo último que movió el agua o la página
   let ultimoPintado = 0;
   let ultimoRaf = 0;
-  let intervaloRaf = 1000 / 60; // lo que tarda el navegador entre cuadros (media)
+  // El periodo de la pantalla: sigue enseguida a los intervalos cortos entre cuadros y muy despacio a los largos
+  // (un cuadro largo es un cuadro perdido, no una pantalla más lenta)
+  let periodo = 1000 / 60;
+  let cadencia = 1;             // se pinta uno de cada «cadencia» cuadros (tope de fotogramas, en cuadro())
   const actividad = () => { actividadMs = performance.now(); };
   let oleaje = 0;
   let ultimoSy = scrollActual();
@@ -603,7 +606,9 @@
         orillas: lista,
         medir: vivo,
         reposo: !!reposo,
-        ahoraMs: ms
+        ahoraMs: ms,
+        vsync: periodo,
+        cadencia
       });
     }
     if (vivo) animarRefraccion(t, sy);
@@ -620,13 +625,20 @@
       return;
     }
     if (aguaVisible) {
-      if (ultimoRaf) intervaloRaf += (Math.min(100, ms - ultimoRaf) - intervaloRaf) * 0.1;
+      // (un intervalo de menos de 3 ms no es un cuadro: el mismo instante repetido, p. ej. un requestAnimationFrame
+      // emulado con temporizadores; con él, el periodo se hundía y el tope se saltaba casi todos los cuadros)
+      if (ultimoRaf && ms - ultimoRaf > 3) { const d = Math.min(100, ms - ultimoRaf); periodo += (d - periodo) * (d < periodo ? 0.5 : 0.01); }
       ultimoRaf = ms;
       const reposo = intro === 'hecho' && T_CONGELADO === null && oleaje < 0.05 && ms - actividadMs > REPOSO_MS;
-      // Tope de fotogramas: 30 fps en reposo y, en pantallas de 90-120 Hz (cuadros de menos de 12 ms), 60 fps
-      // también con scroll o puntero: el doble de fotogramas no se nota en el agua y es el doble de GPU
-      const minimo = reposo ? 1000 / 30 : intervaloRaf < 12 ? 1000 / 60 : 0;
-      if (minimo && ms - ultimoPintado + intervaloRaf / 2 < minimo) { pedirCuadro(); return; }
+      // Tope de fotogramas: 30 fps en reposo y, con scroll o puntero en pantallas rápidas, uno de cada n cuadros,
+      // con n el mayor que deja el intervalo en 1/60 s o menos (120 y 240 Hz: 60 fps; 144 y 165 Hz: 72 y 82 fps;
+      // 75, 90 y 100 Hz: todos). El doble de fotogramas no se nota en el agua y es el doble de GPU; pero el
+      // gobernador mide el intervalo entre cuadros pintados contra 1/60 s, y un tope que lo pasara (uno de cada
+      // dos a 90 Hz son 45 fps) le haría recortar hasta el nivel 1 en un equipo sobrado.
+      const n = Math.max(1, Math.floor(1000 / 60 / periodo + 0.1));
+      cadencia = n;
+      const minimo = reposo ? 1000 / 30 : n > 1 ? n * periodo : 0;
+      if (minimo && ms - ultimoPintado + periodo / 2 < minimo) { pedirCuadro(); return; }
       ultimoPintado = ms;
       pintar(ahora(), sy, ms, true, reposo);
       pedirCuadro();
@@ -695,7 +707,7 @@
   let animEmerger = null;
   let gotaIntro = null;                         // dónde tocó el agua la gota (px de página)
   /* El frente de la entrada sigue al círculo con el que emerge el titular (la animación «emerger» del CSS:
-     clip-path circle(0% → 160% at 9% 26%)): mismo centro, mismo radio y misma curva, leídos de la propia
+     una máscara radial de borde suave, de 0 a 1,8 veces --ref, desde la gota): mismo centro, mismo radio y misma curva, leídos de la propia
      animación. Así el sol sale y el logo del fondo aparece a la vez que el texto. */
   function frenteIntro(sy) {
     if (intro === 'hecho' || !flota) return null;
@@ -723,8 +735,8 @@
     if (gotaIntro) { f.xg = gotaIntro.x; f.yg = gotaIntro.y - sy; }
     return f;
   }
-  /* La gota cae en agua libre, no detrás del titular: en el escritorio, sobre la parte alta del logo del fondo;
-     en el móvil (el logo queda bajo los datos), a la derecha del titular. Cae en perspectiva (la cámara mira
+  /* La gota cae en agua libre, no detrás del titular: sobre la parte alta del logo del fondo (en el escritorio, a
+     la derecha; en el móvil, arriba a la derecha, junto al titular). Cae en perspectiva (la cámara mira
      desde arriba): nace más grande y desplazada hacia fuera del centro de la ventana y se encoge hacia su
      punto, con su sombra acercándose (styles.css, «caer»). El texto emerge desde ese mismo punto (--ox, --oy
      de «emerger») y la luz del 3D y del nivel 1 se abre desde él (frenteIntro) */
@@ -736,7 +748,7 @@
     if (!rf.width || !rf.height) return;
     let px, py;
     const rm = mosaico ? mosaico.getBoundingClientRect() : null;
-    if (innerWidth >= 768 && rm && rm.width && rm.top < innerHeight * 0.6) {
+    if (rm && rm.width && rm.top < innerHeight * 0.6) {
       px = rm.left + rm.width / 2; py = rm.top + rm.height * 0.38;
     } else {
       const rt = titulo ? titulo.getBoundingClientRect() : rf;
@@ -750,7 +762,15 @@
     origenIntro.fx = (px - rf.left) / rf.width; origenIntro.fy = (py - rf.top) / rf.height;
     flota.style.setProperty('--ox', (origenIntro.fx * 100).toFixed(2) + '%');
     flota.style.setProperty('--oy', (origenIntro.fy * 100).toFixed(2) + '%');
+    // El radio de referencia de circle(%) (el de frenteIntro), para la máscara de borde suave de «emerger»
+    flota.style.setProperty('--ref', (Math.hypot(rf.width, rf.height) / Math.SQRT2).toFixed(1) + 'px');
   })();
+  // Al acabar de emerger, el texto se queda sin máscara (styles.css)
+  if (flota) {
+    flota.addEventListener('animationend', (e) => {
+      if (e.target === flota && e.animationName === 'emerger') flota.classList.add('emergido');
+    });
+  }
   // ?intro=: la entrada congelada en ese instante (todas las animaciones CSS, en pausa en él) y la gota, que
   // ya cayó si toca. La gota, donde acaba «caer» (se mide en ese instante y se vuelve al pedido).
   if (INTRO_FIJA !== null && !reducido.matches && document.getAnimations) {

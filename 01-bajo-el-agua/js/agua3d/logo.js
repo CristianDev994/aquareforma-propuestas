@@ -7,7 +7,11 @@
    Reglas para que el SVG se lea bien: la forma (lo que va relleno y no está recortado) es la silueta
    del mosaico, con su degradado vertical o su color; los demás trazos o rellenos, agrupados por
    color y opacidad en orden de pintado, son las capas de detalle (como mucho 3; las que sobren se
-   suman a la última). Se respetan clip-path, grosor, remates y uniones de los trazos.
+   suman a la última). Se respetan clip-path, grosor, remates y uniones de los trazos. Valen <path>,
+   <circle>, <ellipse>, <rect>, <polygon>, <polyline> y <line>, con transform en ellas o en sus <g>; no se
+   leen <use>, <text>, <image>, máscaras, filtros ni patrones (conviértelos en trazados al exportar) y el
+   degradado de la forma se toma vertical. Si no queda ninguna forma rellena sin recortar, el mosaico usa el
+   logo provisional dibujado a mano (con ?debug, el motor lo dice en la consola).
    Pasos: Path2D en un lienzo 2D (con antialias) → cobertura de cada capa → transformada de distancia
    euclídea exacta con signo (Felzenszwalb y Huttenlocher, «Distance Transforms of Sampled
    Functions», 2012), sembrada con la cobertura de los píxeles del borde para afinar por debajo del
@@ -82,19 +86,62 @@ function opacidad(el, svg) {
   }
   return o;
 }
-function recorte(el, svg) {   // d del clipPath (de la propia pieza o de un grupo que la contenga)
+// Las formas que se leen: además de <path>, las básicas (un SVG exportado de Illustrator o Inkscape suele
+// traer círculos, rectángulos o polígonos, y transform en las piezas y en sus <g>)
+const FORMAS = 'path, circle, ellipse, rect, polygon, polyline, line';
+/** El trazado («d») de cualquier forma del SVG, en sus propias unidades (sin su transform), o null */
+export function trazado(el) {
+  const t = el.tagName.toLowerCase();
+  const n = (a) => { const v = el[a] && el[a].baseVal; return v && typeof v.value === 'number' ? v.value : parseFloat(el.getAttribute(a)) || 0; };
+  if (t === 'path') return el.getAttribute('d') || null;
+  if (t === 'circle' || t === 'ellipse') {
+    const cx = n('cx'), cy = n('cy'), rx = t === 'circle' ? n('r') : n('rx'), ry = t === 'circle' ? n('r') : n('ry');
+    if (!(rx > 0 && ry > 0)) return null;
+    return `M${cx - rx} ${cy}A${rx} ${ry} 0 1 0 ${cx + rx} ${cy}A${rx} ${ry} 0 1 0 ${cx - rx} ${cy}Z`;
+  }
+  if (t === 'rect') {
+    const x = n('x'), y = n('y'), w = n('width'), h = n('height');
+    if (!(w > 0 && h > 0)) return null;
+    let rx = el.hasAttribute('rx') ? n('rx') : n('ry'), ry = el.hasAttribute('ry') ? n('ry') : rx;
+    rx = Math.min(rx, w / 2); ry = Math.min(ry, h / 2);
+    if (!(rx > 0 && ry > 0)) return `M${x} ${y}h${w}v${h}h${-w}Z`;
+    return `M${x + rx} ${y}h${w - 2 * rx}a${rx} ${ry} 0 0 1 ${rx} ${ry}v${h - 2 * ry}a${rx} ${ry} 0 0 1 ${-rx} ${ry}` +
+      `h${2 * rx - w}a${rx} ${ry} 0 0 1 ${-rx} ${-ry}v${2 * ry - h}a${rx} ${ry} 0 0 1 ${rx} ${-ry}Z`;
+  }
+  if (t === 'line') return `M${n('x1')} ${n('y1')}L${n('x2')} ${n('y2')}`;
+  if (t === 'polygon' || t === 'polyline') {
+    const p = (el.getAttribute('points') || '').trim().split(/[\s,]+/).map(Number).filter(Number.isFinite);
+    if (p.length < 4) return null;
+    let d = `M${p[0]} ${p[1]}`;
+    for (let i = 2; i + 1 < p.length; i += 2) d += `L${p[i]} ${p[i + 1]}`;
+    return t === 'polygon' ? d + 'Z' : d;
+  }
+  return null;
+}
+/** De las unidades de la pieza a las de «hasta» (el viewBox del <svg>): su transform y los de sus grupos */
+export function matriz(el, hasta) {
+  let m = new DOMMatrix();
+  for (let e = el; e && e !== hasta && e.nodeType === 1; e = e.parentNode) {
+    const t = e.transform && e.transform.baseVal && e.transform.baseVal.consolidate();
+    if (t) { const s = t.matrix; m = new DOMMatrix([s.a, s.b, s.c, s.d, s.e, s.f]).multiply(m); }
+  }
+  return m;
+}
+function recorte(el, svg) {   // [{ d, m }] del clipPath (de la propia pieza o de un grupo que la contenga)
   for (let e = el; e && e !== svg.parentNode; e = e.parentNode) {
     if (e.nodeType !== 1) continue;
     const id = idUrl(e.getAttribute('clip-path') || getComputedStyle(e).clipPath);
     if (id) {
       const cp = document.getElementById(id);
-      const ds = cp ? [...cp.querySelectorAll('path')].map((p) => p.getAttribute('d')).filter(Boolean) : [];
+      // (en las unidades de quien lo usa: con su transform hasta el viewBox)
+      const me = matriz(e, svg);
+      const ds = cp ? [...cp.querySelectorAll(FORMAS)].map((p) => ({ d: trazado(p), m: me.multiply(matriz(p, cp)) })).filter((x) => x.d) : [];
       if (ds.length) return ds;
     }
   }
   return null;
 }
-function degradado(id, pieza) {   // { arriba, abajo, y0, y1 } de un linearGradient (vertical)
+function degradado(id, pieza, m) {   // { arriba, abajo, y0, y1 } de un linearGradient (vertical), en el viewBox
   const g = document.getElementById(id);
   if (!g) return null;
   const stops = [...g.querySelectorAll('stop')];
@@ -103,11 +150,13 @@ function degradado(id, pieza) {   // { arriba, abajo, y0, y1 } de un linearGradi
   const a = col(stops[0]) || [0.03, 0.5, 0.6], b = col(stops[stops.length - 1]) || a;
   const num = (n, def) => { const v = g.getAttribute(n); if (v == null) return def; return v.trim().endsWith('%') ? parseFloat(v) / 100 : parseFloat(v); };
   let y0 = num('y1', 0), y1 = num('y2', 0);
+  let x0 = 0;
   if (g.getAttribute('gradientUnits') !== 'userSpaceOnUse') {
-    let bb = { y: 0, height: 1 };
+    let bb = { x: 0, y: 0, width: 1, height: 1 };
     try { bb = pieza.getBBox(); } catch (e) { /* sin caja */ }
-    y0 = bb.y + y0 * bb.height; y1 = bb.y + y1 * bb.height;
+    y0 = bb.y + y0 * bb.height; y1 = bb.y + y1 * bb.height; x0 = bb.x + bb.width / 2;
   }
+  if (m) { y0 = m.transformPoint({ x: x0, y: y0 }).y; y1 = m.transformPoint({ x: x0, y: y1 }).y; }
   if (Math.abs(y1 - y0) < 1e-3) y1 = y0 + 1;
   return { arriba: a, abajo: b, y0, y1 };
 }
@@ -117,21 +166,22 @@ export function crearCampoLogo(svg, { pxPorUnidad = 3, margen = 8, rango = 14 } 
   if (!svg) return null;
   const vbA = svg.viewBox && svg.viewBox.baseVal;
   const vb = vbA && vbA.width ? { x: vbA.x, y: vbA.y, w: vbA.width, h: vbA.height } : { x: 0, y: 0, w: 100, h: 126 };
-  const piezas = [...svg.querySelectorAll('path, circle, ellipse, rect, polygon, polyline, line')]
-    .filter((p) => !p.closest('defs, clipPath, mask, symbol, pattern') && p.tagName.toLowerCase() === 'path' && p.getAttribute('d'));
+  const piezas = [...svg.querySelectorAll(FORMAS)].filter((p) => !p.closest('defs, clipPath, mask, symbol, pattern') && trazado(p));
   if (!piezas.length) return null;
 
   let forma = null;
   const capas = [];
   for (const p of piezas) {
-    const cs = getComputedStyle(p), op = opacidad(p, svg), clip = recorte(p, svg);
+    const cs = getComputedStyle(p), op = opacidad(p, svg), clip = recorte(p, svg), m = matriz(p, svg);
     const relleno = cs.fill && cs.fill !== 'none' ? cs.fill : null;
     const trazo = cs.stroke && cs.stroke !== 'none' && parseFloat(cs.strokeWidth) > 0 ? cs.stroke : null;
-    const dibujo = { d: p.getAttribute('d'), clip, relleno: !!relleno, trazo: !!trazo, grosor: parseFloat(cs.strokeWidth) || 1,
+    // (el grosor del trazo, escalado con el transform de la pieza)
+    const dibujo = { d: trazado(p), m, clip, relleno: !!relleno, trazo: !!trazo,
+      grosor: (parseFloat(cs.strokeWidth) || 1) * Math.sqrt(Math.abs(m.a * m.d - m.b * m.c)) || 1,
       remate: cs.strokeLinecap || 'butt', union: cs.strokeLinejoin || 'miter' };
     if (relleno && !clip && !forma) {
       const id = idUrl(relleno);
-      const g = id ? degradado(id, p) : null;
+      const g = id ? degradado(id, p, m) : null;
       const c = g ? null : color(relleno) || [0.03, 0.5, 0.6];
       forma = { dibujos: [dibujo], col: g || { arriba: c, abajo: c, y0: vb.y, y1: vb.y + vb.h }, opacidad: op };
       if (trazo) { const ct = color(trazo); if (ct) capas.push({ clave: trazo + '|' + op, color: ct, opacidad: op, dibujos: [Object.assign({}, dibujo, { relleno: false })] }); }
@@ -160,9 +210,10 @@ export function crearCampoLogo(svg, { pxPorUnidad = 3, margen = 8, rango = 14 } 
     ctx.setTransform(ppu, 0, 0, ppu, (margen - vb.x) * ppu, (margen - vb.y) * ppu);
     ctx.fillStyle = '#fff'; ctx.strokeStyle = '#fff';
     for (const dib of dibujos) {
-      const camino = new Path2D(dib.d);
+      const camino = new Path2D();
+      camino.addPath(new Path2D(dib.d), dib.m);
       ctx.save();
-      if (dib.clip) { const c = new Path2D(); dib.clip.forEach((d) => c.addPath(new Path2D(d))); ctx.clip(c); }
+      if (dib.clip) { const c = new Path2D(); dib.clip.forEach((x) => c.addPath(new Path2D(x.d), x.m)); ctx.clip(c); }
       if (dib.relleno) ctx.fill(camino);
       if (dib.trazo) { ctx.lineWidth = dib.grosor; ctx.lineCap = dib.remate; ctx.lineJoin = dib.union; ctx.stroke(camino); }
       ctx.restore();

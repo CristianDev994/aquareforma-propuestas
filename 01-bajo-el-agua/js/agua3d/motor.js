@@ -149,11 +149,13 @@ const BORDE_M = Math.max(0, Math.min(0.3, num('borde', 0.15)));
 // hasta el de serie cuando su pared de arriba llega a la parte alta de la ventana (ligado al scroll)
 const DOLLY = Math.max(0, num('dolly', 0.6));
 // Chapoteo contra las paredes (un tirón del scroll): el nivel sube en una y baja en la otra, y oscila
-const CHAP_A = 0.035, CHAP_T = 1.0, CHAP_TAU = 1.1;   // m por unidad de fuerza, periodo y caída (s)
+// (2 cm por unidad, 3 como mucho: con 3,5 y 5 el agua dejaba al descubierto una franja de pared muy alta)
+const CHAP_A = 0.02, CHAP_T = 1.0, CHAP_TAU = 1.1;   // m por unidad de fuerza, periodo y caída (s)
 // El final de Contacto: cuando la pared del pie (el fondo del último vaso) sube por la ventana, anochece y se
 // enciende el foco LED del centro de esa pared (?noche=0 lo quita; ?noche=0.8 lo fija, para capturas)
 const NOCHE_URL = qs.has('noche') ? Math.max(0, Math.min(1, num('noche', 1))) : null;
 const LED = [0.86, 0.96, 1.0], LED_I = Math.max(0, num('led', 10));   // color (blanco frío, lineal) e irradiancia a 1 m, de frente (el sol: 4)
+const OJO_NOCHE = num('ojonoche', 0.25);   // cuánto sube el ojo del último vaso al anochecer (fracción de la ventana)
 const suave = (x) => { const k = Math.max(0, Math.min(1, x)); return k * k * (3 - 2 * k); };
 
 /* ───────────── Azar propio (lowbias32 de Chris Wellons, dominio público) ───────────── */
@@ -293,6 +295,7 @@ export async function crearMotor({ Agua, cal, avisarListo, quedarseEnNivel1, not
     await ceder();
     // El mosaico del fondo es el logo de la cabecera (en el nivel 1 también: agua.js lo rasteriza del mismo SVG)
     try { campo = svgLogo ? crearCampoLogo(svgLogo) : null; } catch (e) { campo = null; nota('logo: SVG ilegible', e); }
+    if (!campo) nota('logo: sin silueta legible en el SVG de la cabecera; el mosaico usa el provisional dibujado a mano');
     marca('logo');
     await ceder();
 
@@ -525,8 +528,9 @@ export async function crearMotor({ Agua, cal, avisarListo, quedarseEnNivel1, not
   const escalones = [].concat(conDisp ? ['dispersion'] : [], u.uRuidoAzul.value ? ['rayos'] : [], part ? ['particulas'] : [],
     ['bloom'], fisico ? ['simulacion'] : [], ['res85'], conSmaa ? ['smaa'] : [], ['res70', 'res55'],
     nivel1.recuperar ? ['nivel1'] : []);
+  const presupuestoMs = cal.movil ? 1000 / 30 : 1000 / 60;
   const gob = new N.Gobernador({
-    escalones, presupuestoMs: cal.movil ? 1000 / 30 : 1000 / 60,
+    escalones, presupuestoMs,
     alCambiar(ev) {
       recortado[ev.nombre] = ev.recortado;
       if (ev.nombre === 'dispersion') caus.ponerDispersion(!ev.recortado);
@@ -697,6 +701,19 @@ export async function crearMotor({ Agua, cal, avisarListo, quedarseEnNivel1, not
     const oleajeDom = e.orillas && e.orillas.length ? e.orillas[0][2] : 0;
     u.uOleaje.value = oleajeDom;
     u.uEspuma.value.set(Math.max(0, Math.min(1, 0.06 * oleajeDom + 0.9 * espuma)), 9, 0, 0);
+    // El final de Contacto (el último vaso, el del pie): anochece mientras su pared del fondo sube por la ventana
+    // y el foco está en esa pared (la vista y las motas lo comparan con su vaso). En vertical (el móvil), antes:
+    // al final de la página el pie ocupa casi toda la pantalla y la noche pasaba sin verse. Al anochecer, el ojo
+    // de ese vaso sube un cuarto de la ventana (la vista se inclina hacia el foco, que se ve de frente y no de
+    // canto); ligado al scroll
+    const ult = mundo.tramos[mundo.tramos.length - 1];
+    let noche = 0, yPie = -1e5;
+    if (ult && ult.semB < 0 && Number.isFinite(ult.yB) && NOCHE_URL !== 0) {
+      yPie = ult.yB - sy;
+      const vertical = cssH > cssW;
+      noche = NOCHE_URL !== null ? NOCHE_URL : suave(((vertical ? 1.7 : 1.15) * cssH - yPie) / ((vertical ? 0.85 : 0.55) * cssH));
+    }
+    u.uNoche.value.set(noche, yPie, cssW / 2, 0);
     let k = 0, tv = 0;
     vasosC.length = 0;
     ojos.length = 0;
@@ -705,7 +722,7 @@ export async function crearMotor({ Agua, cal, avisarListo, quedarseEnNivel1, not
       if (tr.yB < sy - 60 || tr.yT > sy + cssH + 60) continue;
       ut[k * 4] = tr.yT - sy; ut[k * 4 + 1] = tr.yB - sy; ut[k * 4 + 2] = tr.mT * S; ut[k * 4 + 3] = tr.mB * S;
       upa[k * 4] = tr.semT; upa[k * 4 + 1] = tr.semB; upa[k * 4 + 2] = -nivel; upa[k * 4 + 3] = nivel;
-      const ey = sinParalaje ? (tr.yT + tr.yB) / 2 - sy : cssH / 2;
+      const ey = (sinParalaje ? (tr.yT + tr.yB) / 2 - sy : cssH / 2) - (tr === ult ? OJO_NOCHE * noche * cssH : 0);
       uo[k] = ey;
       // «Se hace más hondo»: el vaso que entra por abajo empieza con el ojo más alto
       const hz = Hef * (1 + (sinParalaje ? 0 : DOLLY * suave((tr.yT - sy - 0.15 * cssH) / (0.8 * cssH))));
@@ -724,15 +741,6 @@ export async function crearMotor({ Agua, cal, avisarListo, quedarseEnNivel1, not
     }
     u.uNumTramos.value = k;
     ojoAgua.x = cssW / 2; ojoAgua.y = cssH / 2; ojoAgua.k = (Hef + borde) / Hef;
-    // El final de Contacto (el último vaso, el del pie): anochece mientras su pared del fondo sube del borde de
-    // abajo de la ventana a la mitad; el foco está en esa pared (la vista y las motas lo comparan con su vaso)
-    const ult = mundo.tramos[mundo.tramos.length - 1];
-    let noche = 0, yPie = -1e5;
-    if (ult && ult.semB < 0 && Number.isFinite(ult.yB) && NOCHE_URL !== 0) {
-      yPie = ult.yB - sy;
-      noche = NOCHE_URL !== null ? NOCHE_URL : suave((0.98 * cssH - yPie) / (0.5 * cssH));
-    }
-    u.uNoche.value.set(noche, yPie, cssW / 2, 0);
     // La entrada (main.js): el frente que enciende el sol, su ola y el anillo de espuma de la gota
     const it = e.intro;
     if (it && Number.isFinite(it.r)) {
@@ -807,8 +815,16 @@ export async function crearMotor({ Agua, cal, avisarListo, quedarseEnNivel1, not
     if (fundiendo) frameViejo(e);
     // El gobernador mide la duración de los fotogramas en marcha; los de reposo (30 fps a propósito) y el
     // primero tras ellos no cuentan
+    // En pantallas de 75 a 100 Hz se pinta en cada cuadro (main.js) y un fotograma de 12-20 ms sale a los dos
+    // cuadros (20-27 ms): a 60 Hz habría llegado a tiempo, así que cuenta como dentro del presupuesto (si no,
+    // el gobernador recortaba hasta el nivel 1 un equipo que va a 60 fps de sobra)
     if (e.medir && e.ahoraMs) {
-      if (ultimoMs && !e.reposo && !eraReposo) gob.registrar(e.ahoraMs - ultimoMs, e.ahoraMs);
+      if (ultimoMs && !e.reposo && !eraReposo) {
+        let ms = e.ahoraMs - ultimoMs;
+        const v = e.vsync || 0;
+        if (e.cadencia === 1 && v > 9.5 && v < 14 && ms <= 2 * v + 1.5) ms = Math.min(ms, presupuestoMs);
+        gob.registrar(ms, e.ahoraMs);
+      }
       ultimoMs = e.ahoraMs;
     }
     eraReposo = !!e.reposo;
