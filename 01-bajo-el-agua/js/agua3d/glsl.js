@@ -245,6 +245,7 @@ uniform vec2  uGiro;         // giro del cielo (cos, sin)
 uniform float uVistaFinas;   // peso de las ondas finas en la refracción de la vista
 uniform float uGrado;        // luz que llega al fondo según el profundímetro (bajar = menos luz)
 uniform float uContraste;    // contraste de las cáusticas (más hondo, más suaves: el texto se lee mejor)
+uniform vec4  uLuzK;         // luz del cielo en el fondo (factor), realce de las cáusticas (potencia y normalización), su suavizado detrás del texto
 uniform vec2  uGrano;        // grano fino: amplitud y semilla del fotograma
 uniform vec4  uNoche;        // final de Contacto: noche (0..1), y de la pared del fondo del último vaso (ventana) y x del foco (px)
 uniform vec3  uLed;          // irradiancia de un foco LED a 1 m, de frente (lineal)
@@ -344,6 +345,9 @@ vec3 causticaRT(vec2 x0, float d, float sombraP) {
   vec3 c = textureLod(uCausTex, uv, lod).rgb;
   vec3 halo = textureLod(uCausTex, uv, lod + 2.2).rgb;
   c = mix(c, halo, uCausLod.w);
+  // Realce: c^γ (normalizado para que la media siga cerca de 1). La red fina que se ve en las fotos de una
+  // piscina al sol: los cruces de las ondas concentran la luz más de lo que deja ver la textura promediada
+  c = pow(max(c, vec3(0.0)), vec3(uLuzK.y)) * uLuzK.z;
   return mix(vec3(sombraP), c, smoothstep(0.0, 0.012, borde));   // fuera de la textura: agua quieta
 }
 #ifdef RAYOS
@@ -387,7 +391,7 @@ vec3 causticaSol(vec2 p, float d, vec4 tr, out float sombra) {
   sombra = smoothstep(tr.x - pen, tr.x + pen, yc) * (1.0 - smoothstep(tr.y - pen, tr.y + pen, yc));
   vec3 h = hessFinas(x1) + uGotaAmp.z * hD;
   mat2 AH = A * mat2(h.x, h.y, h.y, h.z);
-  vec3 kc = vec3(1.0) + uDispersion * vec3(-0.045, 0.0, 0.045);
+  vec3 kc = vec3(1.0) + uDispersion * vec3(-0.01, 0.0, 0.01);   // la real es de ±0,7 %: con más, tintes lila
   vec3 det;
   for (int c = 0; c < 3; c++) det[c] = determinant(mat2(1.0) + kc[c] * AH);
   float hondura = max(d - 0.9 * uS, 0.0) / uS;
@@ -463,7 +467,21 @@ float revelaTesela(vec2 c, float esc, float azar) {
   return smoothstep(0.0, 34.0, uIntro.z - 30.0 - length(cw - uIntro.xy) - azar * 110.0);
 }
 struct Gres { vec3 alb; vec2 incl; float rug; float junta; };
-Gres gresite(vec2 q, vec2 fw, float pared, float cenefa) {
+// Cenefa de la línea de agua, filtrada con el tamaño del píxel (en escorzo, una fila mide menos de un píxel):
+// cobertura de la banda oscura (x) y de la fila clara (y) en [dc - w/2, dc + w/2]
+vec2 cenefaCob(float dc, float w) {
+  float fin = uBorde + 0.075 * uS, ini = fin - uTesela;
+  float h = max(w, 0.02) * 0.5;
+  float a = clamp((ini - dc + h) / (2.0 * h), 0.0, 1.0);
+  return vec2(a, clamp((fin - dc + h) / (2.0 * h), 0.0, 1.0) - a);
+}
+// Albedo lineal del gresite (tres azules claros de piscina, pocos acentos y alguna tesela clara) y su media,
+// para las teselas de menos de unos 4 px (en escorzo): así no salen estrías ni moiré
+const vec3 GRES_A = vec3(0.040, 0.300, 0.560), GRES_B = vec3(0.070, 0.400, 0.660);
+const vec3 GRES_ACENTO = vec3(0.015, 0.190, 0.440), GRES_CLARA = vec3(0.130, 0.560, 0.720);
+const vec3 GRES_MEDIO = (GRES_A + (GRES_B - GRES_A) / 3.0) * (1.0 - 0.02 - 0.015) + GRES_ACENTO * 0.02 + GRES_CLARA * 0.015;
+const vec3 CENEFA_OSC = vec3(0.010, 0.085, 0.220), CENEFA_CLARA = vec3(0.110, 0.520, 0.680);
+Gres gresite(vec2 q, vec2 fw, float pared, vec2 cenefa) {
   Gres r;
   float esc = 1.0;           // teselas por tesela normal (2 dentro del logo: más finas)
   float region = 0.0;        // 0 gresite; 1 forma del logo; 2-4 capas de detalle
@@ -506,13 +524,15 @@ Gres gresite(vec2 q, vec2 fw, float pared, float cenefa) {
   uint h = aqfHash(uvec3(uvec2(ivec2(c)), uint(pared) + 4u * uint(region) + (esc > 1.5 ? 32u : 0u)));
   uint h2 = aqfHash(h), h3 = aqfHash(h2), h4 = aqfHash(h3);
   float a1 = aqfU01(h), a2 = aqfU01(h2), a3 = aqfU01(h3), a4 = aqfU01(h4);
-  // Tres azules de la marca y, muy de vez en cuando, una tesela clara (albedo lineal)
-  vec3 alb = mix(vec3(0.010, 0.205, 0.420), vec3(0.016, 0.300, 0.540), a1 * a1);
-  alb = mix(alb, vec3(0.005, 0.120, 0.300), step(0.84, a2) * 0.85);
-  alb = mix(alb, vec3(0.110, 0.560, 0.700), step(0.972, a1) * 0.75);
-  // Cenefa de la línea de agua: teselas oscuras y, al final, una fila clara (cenefa 1 y 2)
-  alb = mix(alb, vec3(0.006, 0.060, 0.160) * (0.8 + 0.4 * a1), step(0.5, cenefa) * step(cenefa, 1.5));
-  alb = mix(alb, vec3(0.085, 0.470, 0.620) * (0.9 + 0.2 * a1), step(1.5, cenefa));
+  vec3 alb = mix(GRES_A, GRES_B, a1 * a1);
+  alb = mix(alb, GRES_ACENTO, step(0.95, a2) * 0.4);      // un 5 % de acentos, algo más oscuros
+  alb = mix(alb, GRES_CLARA, step(0.975, a1) * 0.6);      // y un 2,5 % de teselas claras
+  float varia = (0.94 + 0.12 * a3) * (1.0 + 0.06 * (1.0 - smoothstep(0.0, 0.55, length(f - 0.5))));   // el vidrio: centro algo más vivo
+  float lejos = smoothstep(0.10, 0.32, max(fw.x, fw.y) * esc);   // teselas de menos de ~4 px: su media
+  alb = mix(alb * varia, GRES_MEDIO * 1.02, lejos);
+  // Cenefa de la línea de agua: teselas oscuras y, al final, una fila clara
+  alb = mix(alb, CENEFA_OSC * mix(0.8 + 0.4 * a1, 1.0, lejos), cenefa.x);
+  alb = mix(alb, CENEFA_CLARA * mix(0.9 + 0.2 * a1, 1.0, lejos), cenefa.y);
 
 #ifdef LOGO_SDF
   // Logo: cada pieza del mosaico (cortada por el contorno) con su esmalte; la variación, por pieza
@@ -534,7 +554,6 @@ Gres gresite(vec2 q, vec2 fw, float pared, float cenefa) {
     }
   }
 #endif
-  alb *= (0.9 + 0.2 * a3) * (1.0 + 0.10 * (1.0 - smoothstep(0.0, 0.55, length(f - 0.5))));   // el vidrio: centro algo más vivo
   r.alb = alb;
 
   // Junta hundida (antialias con el tamaño del píxel) y bisel redondeado del vidrio. Todo en teselas
@@ -546,7 +565,6 @@ Gres gresite(vec2 q, vec2 fw, float pared, float cenefa) {
   float aam = max(aa.x, aa.y);
   vec2 jm = 1.0 - smoothstep(vec2(gw) - aa, vec2(gw) + aa, e);
   float jc = 1.0 - smoothstep(gw - aam, gw + aam, dCorte);
-  float lejos = smoothstep(0.10, 0.32, max(fw.x, fw.y) * esc);   // teselas de menos de ~4 px: su media
   r.junta = mix(max(max(jm.x, jm.y), jc), min(1.0, 4.0 * gw * esc), lejos);
   vec2 bisel = (1.0 - smoothstep(vec2(gw), vec2(gw + bw), e)) * sign(f - 0.5);
   float bc = 1.0 - smoothstep(gw, gw + bw, dCorte);
@@ -653,8 +671,22 @@ void main() {
   vec2 q = mix(vec2(P.x, P.y + uScroll), vec2(P.x, dc), pared) / uTesela;
   vec2 qq = mix(q, vec2(PS.x, uBorde - PS.z) / uTesela, seco);
   vec2 fw = fwidth(qq);
-  float cen = seco > 0.5 ? cenefaFila(uBorde - PS.z) : pared * cenefaFila(dc);
+  vec2 cen = seco > 0.5 ? cenefaCob(uBorde - PS.z, fw.y * uTesela) : pared * cenefaCob(dc, fw.y * uTesela);
   Gres gr = gresite(qq, fw, max(pared, seco), cen);
+
+  // Detrás de los textos (tipo 2 de main.js): el agua se oscurece algo (legible, al final), las cáusticas
+  // pierden contraste (la misma luz media, sin los filamentos más vivos: el texto blanco se lee sin tapar el
+  // agua) y no hay rayos (texto), sin bordes
+  float legible = 0.0, texto = 0.0;
+  for (int i = 0; i < 16; i++) {
+    if (i >= uNumSombras) break;
+    vec4 r = uSombras[i], f = uSombrasF[i];
+    if (f.z < 1.5) continue;
+    vec2 qm = abs(pv - r.xy) - r.zw;
+    float m = 1.0 - smoothstep(-24.0, 64.0, length(max(qm, 0.0)) + min(max(qm.x, qm.y), 0.0));
+    legible = max(legible, f.y * m);
+    texto = max(texto, m);
+  }
 
   // 6. Luz en P: sol (con cáusticas y la sombra de los bordes) y cielo
   vec3 nGeo = pared > 0.5 ? vec3(0.0, -lado, 0.0) : normalize(vec3(0.0, pend, 1.0));
@@ -669,11 +701,11 @@ void main() {
   float flot = uNumSombras > 0 && sombraP > 0.0 ? luzFlotantes(xc0, pen) : 1.0;   // lo que flota
   sombraP *= flot;
 #ifdef CAUS_RT
-  vec3 caus = mix(vec3(sombraP), causticaRT(x0, d, sombraP), uContraste);
+  vec3 caus = mix(vec3(sombraP), causticaRT(x0, d, sombraP), uContraste * (1.0 - uLuzK.w * texto));
   float alSol = smoothstep(0.0, 0.08, dot(nGeo, Ls));
 #else
   float sombra;
-  vec3 caus = mix(vec3(1.0), causticaSol(P.xy, d, tr, sombra), uContraste);
+  vec3 caus = mix(vec3(1.0), causticaSol(P.xy, d, tr, sombra), uContraste * (1.0 - uLuzK.w * texto));
   float alSol = smoothstep(0.0, 0.08, dot(nGeo, Ls)) * sombra * flot;
 #endif
   // En la entrada, el sol sale tras el frente (con las cáusticas de la malla, la luz ya viene recortada)
@@ -684,7 +716,7 @@ void main() {
     luzSol = max(uLuz, trasFrente(P.xy)) * (1.0 + 1.3 * exp(-xF * xF) * step(1.0, uIntroOla.x));
   }
   vec3 Esol = uSolRad * uSolT * exp(-uAbs * d / max(Ls.z, 0.2)) * caus * alSol * luzSol * uGrado;
-  vec3 Ecielo = PI * cielo(vec3(0.0, 0.0, 1.0), 1.0) * 0.9 * exp(-uAbs * d * 1.15) * mix(0.32, 1.0, uLuz) * uGrado;
+  vec3 Ecielo = PI * cielo(vec3(0.0, 0.0, 1.0), 1.0) * uLuzK.x * exp(-uAbs * d * 1.15) * mix(0.32, 1.0, uLuz) * uGrado;
   float r0 = 0.07 * uS;                               // oclusión en las esquinas (7 cm)
   float ao = pared > 0.5
     ? 1.0 - 0.55 * exp(-max(dFondo - d, 0.0) / r0)
@@ -703,7 +735,8 @@ void main() {
   }
   vec3 V = -T;
   vec3 colT = gr.alb / PI * (Esol * max(dot(n, Ls), 0.0) + Ecielo + Eled) + especularGGX(n, V, Ls, gr.rug, vec3(0.016)) * Esol;
-  vec3 colJ = vec3(0.40, 0.52, 0.57) / PI * (Esol * max(dot(nGeo, Ls), 0.0) * 0.8 + Ecielo + Eled) * 0.62;
+  // Junta: pastina gris clara (albedo 0,66), hundida entre los biseles: le llega algo menos de luz
+  vec3 colJ = vec3(0.64, 0.66, 0.66) / PI * (Esol * max(dot(nGeo, Ls), 0.0) * 0.8 + (Ecielo + Eled) * 0.8);
   vec3 colP = mix(colT, colJ, gr.junta);
   if (noche > 0.0 && pared > 0.5 && lado > 0.5 && rLed < 1.4) {
     // La lente del foco (más viva en el centro) y su aro de acero, que coge algo de su luz; muy de canto
@@ -714,19 +747,6 @@ void main() {
     float vis = noche * smoothstep(0.03, 0.08, T.y);
     colP = mix(colP, vec3(0.035, 0.04, 0.045) + 0.15 * cLed, aro * vis);
     colP = mix(colP, cLed * (1.5 + 3.5 * (1.0 - rLed * rLed)), lente * vis);
-  }
-
-  // Detrás de los textos (tipo 2 de main.js): el agua se oscurece algo (legible, al final) y no hay rayos
-  // (texto), sin bordes
-  float legible = 0.0, texto = 0.0;
-  for (int i = 0; i < 16; i++) {
-    if (i >= uNumSombras) break;
-    vec4 r = uSombras[i], f = uSombrasF[i];
-    if (f.z < 1.5) continue;
-    vec2 qm = abs(pv - r.xy) - r.zw;
-    float m = 1.0 - smoothstep(-24.0, 64.0, length(max(qm, 0.0)) + min(max(qm.x, qm.y), 0.0));
-    legible = max(legible, f.y * m);
-    texto = max(texto, m);
   }
 
   // 7. Camino de vuelta por el agua: absorción por canal y luz dispersada
@@ -760,7 +780,7 @@ void main() {
   vec2 xcS = pw + uSolHz * uBorde;
   float solSup = smoothstep(-1.0, 1.0, xcS.y - lineaPared(xcS.x, tr.x, pa.x)) * smoothstep(-1.0, 1.0, lineaPared(xcS.x, tr.y, pa.y) - xcS.y);
   float luzB = uIntro.w > 0.5 ? trasFrente(pw) : uLuz;
-  vec3 brillo = punto > 0.01 ? min(especularGGX(Nf, -v, uSolDir, 0.035, vec3(0.02)) * uSolRad, vec3(7.0)) * 3.0 * punto * solSup : vec3(0.0);
+  vec3 brillo = punto > 0.01 ? min(especularGGX(Nf, -v, uSolDir, 0.035, vec3(0.02)) * uSolRad, vec3(7.0)) * 2.0 * punto * solSup : vec3(0.0);
   // (de noche, el reflejo es el del cielo del anochecer y no hay destellos del sol)
   vec3 col = mix(bajo, cielo(R, 0.05) * mix(vec3(1.0), vec3(0.05, 0.075, 0.16), noche), F) + brillo * luzB * (1.0 - noche);
 
@@ -806,7 +826,7 @@ void main() {
 #endif
     vec3 cS = alb / PI * ((uSolRad * max(dot(nT, uSolDir), 0.0) * alSolS + EcS) * aoS + Er)
             + especularGGX(nT, -vS, uSolDir, mix(gr.rug, 0.05, mojada), vec3(0.04)) * uSolRad * alSolS;
-    vec3 cJ = vec3(0.52, 0.60, 0.63) / PI * ((uSolRad * max(dot(nS, uSolDir), 0.0) * alSolS * 0.8 + EcS) * aoS + Er) * 0.7;
+    vec3 cJ = vec3(0.64, 0.66, 0.66) / PI * ((uSolRad * max(dot(nS, uSolDir), 0.0) * alSolS * 0.8 + EcS) * aoS + Er) * 0.8;
     cS = mix(cS, cJ, gr.junta * (1.0 - 0.5 * mojada));
     // De canto, el vidriado es un espejo: refleja el agua de delante (oscura) y algo de cielo
     float Fs = fresnelSchlick(abs(dot(vS, nT)), 0.04) * mix(0.75, 0.95, mojada);
@@ -828,8 +848,18 @@ void main() {
 
   col *= uExpo;
   vec2 vq = (pv / res - 0.5) * vec2(0.85, 1.15);
-  col *= 1.0 - 0.26 * dot(vq, vq);
-  col = mix(vec3(0.74, 0.86, 0.88), col, dentro);   // la coronación (la tapa el DOM)
+  col *= 1.0 - 0.16 * dot(vq, vq);   // viñeta suave (un 8 % en las esquinas)
+  // Fuera de los vasos (lo tapa el DOM): junto a cada orilla, el color claro de la coronación (el borde
+  // suavizado del DOM no hace raya); más allá, agua honda y oscura, como el nivel 1: si con el scroll rápido
+  // llega tarde un fotograma, bajo el texto blanco del principio de una sección se ve agua, no una franja clara
+  if (dentro < 0.5) {
+    float dl = 1e3;
+    for (int i = 0; i < 4; i++) {
+      if (i >= uNumTramos) break;
+      dl = min(dl, min(abs(pv.y - lineaPared(pv.x, uTramos[i].x, uParedes[i].x)), abs(pv.y - lineaPared(pv.x, uTramos[i].y, uParedes[i].y))));
+    }
+    col = mix(vec3(0.74, 0.86, 0.88), vec3(0.006, 0.050, 0.105), smoothstep(3.0, 6.0, dl));
+  }
   // Grano fino (de película): ruido blanco por píxel y fotograma, multiplicativo y muy suave
   float gn = aqfU01(aqfHash(uvec3(uvec2(gl_FragCoord.xy), uint(uGrano.y))));
   col *= 1.0 + uGrano.x * (gn - 0.5);

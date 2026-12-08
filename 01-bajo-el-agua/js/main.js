@@ -266,15 +266,18 @@
   /* ---------- Lo que flota en el agua: su sombra en el fondo y, detrás del texto, algo más de oscuro ----------
      Solo con el motor 3D (Agua.sombras): la luz que cruza la página donde hay una foto, un panel, la
      corchera o el titular no llega al fondo; y detrás de los textos el agua se oscurece un poco (máscara de
-     legibilidad). [selector, opacidad, tipo: 0 lleno, 1 corchera (flotadores de 14 px), 2 solo máscara] */
+     legibilidad). [selector, opacidad, tipo: 0 lleno, 1 corchera (flotadores de 14 px), 2 solo máscara]
+     Detrás de todo lo de tipo 2 el 3D suaviza además las cáusticas (sin filamentos casi blancos bajo la letra)
+     y no pinta rayos. En la portada, un solo velo: el de CSS (.hero__contenido::before, el de la v1), así que
+     la máscara del titular y la entradilla no oscurece (opacidad 0) */
   const FLOTANTES = [
     ['.agua-sec .foto', 0.85, 0], ['.plan', 0.62, 0], ['.plazos', 0.62, 0], ['.agua-sec .corchera', 0.8, 1],
-    ['.agua-sec .panel-claro', 0.9, 0], ['.hero__titulo', 0.32, 0],
-    ['.hero__titulo', 0.22, 2], ['.hero__entradilla', 0.2, 2], ['.agua-sec .cabeza-sec', 0.2, 2],
-    ['.agua-sec .calle__texto', 0.1, 2],
-    // Solo «aquí hay texto» (sin oscurecer): el 3D no pinta rayos detrás
+    ['.agua-sec .panel-claro', 0.9, 0], ['.hero__titulo', 0.25, 0],
+    ['.agua-sec .cabeza-sec', 0.2, 2], ['.agua-sec .calle__texto', 0.1, 2],
+    ['.agua-sec .piscinas__extras', 0.15, 2], ['.agua-sec .mantenimiento', 0.15, 2], ['.hero__pista', 0.15, 2],
+    // Solo «aquí hay texto» (sin oscurecer)
     ['.hero__flota', 0, 2], ['.agua-sec .pasos', 0, 2], ['.agua-sec .zonas__calle', 0, 2], ['.agua-sec .zonas__resto', 0, 2],
-    ['.agua-sec .faq', 0, 2], ['.agua-sec .preguntas__cabeza', 0, 2], ['.agua-sec .piscinas__extras', 0, 2],
+    ['.agua-sec .faq', 0, 2], ['.agua-sec .preguntas__cabeza', 0, 2],
     ['.agua-sec .contacto__texto', 0, 2]   // (y el halo del foco del final, a menos de la mitad detrás)
   ];
   let flotantes = [];
@@ -291,18 +294,22 @@
     }));
   }
   // Las de cerca de la ventana, en px de la ventana (las sombras caen unos 300 px más abajo: se miran
-  // también las de un poco más arriba). Como mucho 16.
+  // también las de un poco más arriba). Como mucho 16: primero los textos (en Piscinas hay tantas fotos
+  // que llenaban la lista y la máscara de la cabecera no llegaba al 3D), después lo demás.
   function sombrasVisibles(sy) {
     const lista = [];
-    for (const f of flotantes) {
-      let x = f.x, y = f.y - sy, w = f.w, h = f.h;
-      if (f.fijo) {
-        const r = f.el.getBoundingClientRect();
-        x = r.left + r.width / 2; y = r.top + r.height / 2; w = r.width / 2; h = r.height / 2;
+    for (const textos of [true, false]) {
+      for (const f of flotantes) {
+        if ((f.tipo === 2) !== textos) continue;
+        let x = f.x, y = f.y - sy, w = f.w, h = f.h;
+        if (f.fijo) {
+          const r = f.el.getBoundingClientRect();
+          x = r.left + r.width / 2; y = r.top + r.height / 2; w = r.width / 2; h = r.height / 2;
+        }
+        if (y + h < (textos ? -60 : -520) || y - h > M.vh + 60) continue;   // los textos, solo en la ventana
+        lista.push([x, y, w, h, f.radio, f.opacidad, f.tipo]);
+        if (lista.length >= 16) return lista;
       }
-      if (y + h < (f.tipo === 2 ? -60 : -520) || y - h > M.vh + 60) continue;   // los textos, solo en la ventana
-      lista.push([x, y, w, h, f.radio, f.opacidad, f.tipo]);
-      if (lista.length >= 16) break;
     }
     return lista;
   }

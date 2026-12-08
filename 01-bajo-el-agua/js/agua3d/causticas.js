@@ -23,7 +23,7 @@ import {
 import { GLSL_ONDAS, GLSL_SIM, GLSL_PAREDES, GLSL_INTRO, VERT_CAUSTICA, FRAG_CAUSTICA } from './glsl.js';
 
 const IOR = 1.333;
-const DISP = 0.006;   // ±: el doble de la dispersión real del agua entre el rojo y el azul, para que se vea
+const DISP = 0.003;   // ±: la dispersión real del agua entre el rojo y el azul (con el doble salían tintes lila)
 
 /** opciones: { texels (1024² o 512²), vertices (de la malla), aspecto (ancho / alto típico del dominio),
     dispersion, sim (bool), uniformes: objeto con los uniformes compartidos con la vista

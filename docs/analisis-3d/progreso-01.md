@@ -135,6 +135,12 @@ Memoria entre etapas de la mejora 3D (rama `mejora-3d`). Lo escriben y lo leen l
   un iPhone («Pendiente», para el usuario) y lo compartido («Peticiones al coordinador»: capturas del índice,
   `linkcheck.mjs`, el selector al imprimir).
 - **8 de diciembre de 2026 · arreglado en el núcleo común** (`assets/3d/nucleo3d.js`). (1) Los iPhone y iPad ya no bajan al nivel 1: `detectarCalidad()` no usa los núcleos ni la memoria que da WebKit (los recorta a 4 o menos) y los deja en el nivel 2 de partida; si no llegan, baja el gobernador. Probado con `tools/verificacion/p1/pw/extra.mjs iphone` en las tres: nivel 2 con 4, 6 y 8 núcleos. (2) Al restaurar el contexto WebGL, el núcleo rehace en su sitio el PMREM de cada cielo de `cargarCielo()` y avisa a quien se apunte con `alRecuperarContexto(renderer, fn)`. Con `tools/verificacion/nucleo/contexto.mjs` (SwiftShader, 1440, `?calidad=alta`): la 1, luma 104,5 → 104,5 y con el reflejo del cielo (antes −20,5 %); la 3, imagen igual y de unos 40 avisos `INVALID_OPERATION` a 3; la 5 en tiempo real, +0,4 % (antes −13,2 %), y con el reloj fijo vuelve a pintar en 1,3 s con la misma luma (antes no repintaba en 60 s: +48,7 %). (3) La guarda de NaN e Inf del tono y del bloom mira los bits del float (`floatBitsToUint`): con D3D/ANGLE (Chrome en Windows) `isnan()` se podía optimizar y no hacía nada (aviso X3577 al compilar). En la 1, `js/agua3d/motor.js` da 4 s de gracia al gobernador tras restaurar. Quedan 4 avisos `INVALID_OPERATION` al restaurar (de la simulación y del compositor), que no cambian la imagen.
+- **Corrección, ronda 1 (8 de diciembre de 2026): en curso.** 25 hallazgos de dos revisores (visual y
+  técnico). Hecho hasta ahora: color y exposición del agua, cáusticas, gresite en escorzo, juntas, acentos,
+  logo sin aspecto de neón, dispersión real, coronación oscura fuera de los vasos, un solo velo en la
+  portada y máscaras de texto con prioridad (detalle en «Hecho por etapa · Corrección, ronda 1»). Siguiente:
+  arranque sin tirones y la intro en 3D desde la primera visita, logo del nivel 1 desde el SVG, menisco,
+  espuma y los leves baratos.
 
 ## Hecho por etapa
 
@@ -311,6 +317,42 @@ Memoria entre etapas de la mejora 3D (rama `mejora-3d`). Lo escriben y lo leen l
 - **`info().dibujo`**: llamadas de dibujo y triángulos del último fotograma completo (el renderer ya no
   pone las cuentas a cero en cada `render()`, sino al empezar cada fotograma), para la tabla de coste.
 - **Revisión completa:** ver «Coste y peso por nivel» y el cierre de «Estado y siguiente paso».
+
+### Corrección, ronda 1 · hallazgos de la revisión visual y técnica
+
+Medidas con `tools/nube/captura.sh … --gpu` (RX 9060 XT), `?calidad=alta&t=7.3&limpio` a 1440, luma Rec. 709
+por zonas de la captura (p50), pasa-altos (desviación de la imagen menos su desenfoque de 6 px) y varianza
+del laplaciano. Antes → después.
+
+1. **Color y exposición (grave 3).** Absorción de agua de piscina limpia (0,38; 0,062; 0,024 por m; antes
+   0,42; 0,13; 0,115), gresite más claro (albedo lineal 0,30-0,40 en verde y 0,56-0,66 en azul), un 5 % de
+   acentos al 40 % hacia un azul medio (antes un 16 % casi azul marino) y un 2,5 % de teselas claras,
+   exposición 1,4 (`?expo=`), la luz del cielo del HDR al 50 % (`?cielo=`; el de Kloofendal está medio nublado
+   y daba tanta luz como el sol), uGrado con un mínimo de 0,75, viñeta del 8 % en las esquinas (antes 13 %) y
+   el sol a 76° (el de mediodía en junio en Málaga) desde arriba a la derecha: la sombra de la pared de
+   arriba es una franja de unos 190 px (con 70° tapaba casi media portada y era lo que la oscurecía).
+   Portada: agua abierta al sol 89,5 → 123,9 (`hueco`), bajo el titular 53,7 → 93,6, la franja de sombra de
+   la pared 56,6 → 79,2; Piscinas, a la derecha, 42,7 → 116; Método 37,7 → 133,6 (con el texto).
+2. **Cáusticas (grave 4).** Realce no lineal c^1,8 normalizado (`?causgamma=`), borrosidad base 0,8 px más
+   0,0016 px por px de profundidad (lod ≈ 1,3 en la portada y ≈ 2 en lo hondo; antes 0,0045), halo 0,05,
+   uContraste de 0,88 como mínimo, y la malla de alta de 320² a 448² vértices (filamentos más finos). Pasa-altos
+   del agua abierta de la portada 9,4 → 12,8; en Piscinas, 18,1 y laplaciano 470. Detrás de los bloques de
+   texto (tipo 2 de main.js) las cáusticas pierden un 60 % de su contraste (`?textocaus=`): la luz media es la
+   misma y la letra blanca no queda sobre un filamento casi blanco.
+3. **Gresite en escorzo (medio 5) y juntas (leve 10).** Las teselas de menos de unos 4 px usan el albedo medio
+   de la zona (también en la variación del vidrio) y la cenefa se filtra con el tamaño del píxel (cobertura de
+   la banda oscura y de la fila clara): la banda de arriba es un azul liso con la cenefa nítida. Juntas de
+   pastina gris clara (albedo 0,66, sin el 0,62) con algo menos de luz por estar hundidas.
+4. **Logo (medio 7).** Ninguna pieza pasa de un albedo de 0,66 (se escala el color entero, sin cambiar el
+   tono; antes hasta 0,88) y el bloom solo florece por encima de 1,8 (antes 1,15). El destello del revelado
+   ya solo existía en la entrada.
+5. **Dispersión (leve 12).** ±0,003 en la malla (la real; antes el doble) y ±1 % en las cáusticas analíticas.
+6. **Coronación (medio 17).** Fuera de los vasos el 3D pinta agua honda y oscura; solo en una franja de 3-6 px
+   junto a cada orilla queda el color claro (el borde suavizado del DOM no hace raya).
+7. **Velos (leve 9) y máscaras (leve 19).** En la portada, un solo velo (el radial de la v1): fuera la banda
+   oscura de los datos y la máscara del titular y la entradilla no oscurece. `.piscinas__extras` (0,15),
+   `.mantenimiento` (0,15) y `.hero__pista` (0,15) entran en la máscara, y la lista que va al 3D pone
+   primero los textos (en Piscinas las fotos la llenaban y la cabecera se quedaba sin máscara).
 
 ## Decisiones
 

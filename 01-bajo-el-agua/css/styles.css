@@ -336,18 +336,8 @@ main:focus { outline: none; }
 .hero__promesa, .hero__entradilla, .hero__datos {
   text-shadow: 0 1px 2px rgba(2, 22, 36, .6), 0 0 10px rgba(2, 22, 36, .4), 0 2px 22px rgba(2, 22, 36, .5);
 }
-/* Los datos quedan al pie del bloque, donde la sombra del titular ya se apaga y, junto a la pared de la
-   piscina 3D, el fondo puede traer una franja de cáusticas: una sombra propia en banda, de bordes suaves */
-@media (min-width: 640px) {
-  .hero__datos { position: relative; }
-  .hero__datos::before {
-    content: ''; position: absolute; z-index: -1; pointer-events: none;
-    inset: -34px -72px -38px -72px;
-    background: linear-gradient(rgba(3, 28, 45, 0), rgba(3, 28, 45, .4) 38%, rgba(3, 28, 45, .4) 62%, rgba(3, 28, 45, 0));
-    -webkit-mask-image: linear-gradient(90deg, transparent, #000 16%, #000 84%, transparent);
-    mask-image: linear-gradient(90deg, transparent, #000 16%, #000 84%, transparent);
-  }
-}
+/* (Los datos no llevan banda oscura propia: con el 3D, detrás de todo el bloque las cáusticas pierden sus
+   filamentos más claros; un solo velo, el del titular) */
 .hero__datos li { display: inline-flex; align-items: center; gap: 10px; }
 .hero__datos li::before {
   content: ''; width: 8px; height: 8px; flex: none;

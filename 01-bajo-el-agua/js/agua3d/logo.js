@@ -183,8 +183,13 @@ export function crearCampoLogo(svg, { pxPorUnidad = 3, margen = 8, rango = 14 } 
   const textura = new DataTexture(datos, W, H, RGBAFormat, HalfFloatType);
   Object.assign(textura, { minFilter: LinearFilter, magFilter: LinearFilter, wrapS: ClampToEdgeWrapping, wrapT: ClampToEdgeWrapping,
     generateMipmaps: false, flipY: false, needsUpdate: true });
-  // El esmalte se ve bajo el agua: los colores del SVG (pensados para la pantalla) se aclaran un poco
-  const esmalte = (c, k) => c.map((x) => Math.min(0.88, x * k + 0.01));
+  // El esmalte se ve bajo el agua: los colores del SVG (pensados para la pantalla) se aclaran un poco, pero
+  // ninguna pieza pasa del albedo de un esmalte blanco (0,66; se escala el color entero, sin cambiar el tono):
+  // con más, el logo parecía un rótulo retroiluminado
+  const esmalte = (c, k) => {
+    const v = c.map((x) => x * k + 0.01), m = Math.max(...v);
+    return m > 0.66 ? v.map((x) => x * 0.66 / m) : v;
+  };
   return {
     textura,
     caja: [vb.x - margen, vb.y - margen, W / ppu, H / ppu],
