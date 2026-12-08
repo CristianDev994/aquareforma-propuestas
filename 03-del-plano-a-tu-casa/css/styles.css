@@ -354,6 +354,12 @@ html.menu-abierto [data-propuesta-nav] { display: none; }
 .step__card p { font-size: 17px; }
 .step__card p:last-child { margin-bottom: 0; }
 .step__dato { font-size: 15px !important; color: var(--tinta-2); padding-top: 12px; border-top: 1px dashed var(--junta); }
+/* La fase de la obra en la tarjeta 2: número, nombre y, si la tiene, la definición de las fichas */
+.step__ahora { margin: 10px 0 0; font-size: 14px !important; line-height: 1.45; color: var(--tinta-2); min-height: 4.35em; }
+.step__ahora strong { color: var(--tinta); }
+.step__ahora-n { font: 400 11.5px/1 var(--f-mono); font-stretch: 75%; padding: 3px 5px; margin-right: 4px; color: #fff; background: var(--plano); vertical-align: 1px; }
+.step__ahora-def { display: block; margin-top: 3px; }
+.step__ahora-def b { font-weight: 600; color: var(--tinta); }
 .step--fin .step__card { top: calc(var(--hdr) + 40px); width: min(470px, 100%); }
 .fichas-lista { list-style: none; margin: 14px 0 0; padding: 0; display: grid; grid-template-columns: repeat(3, minmax(0, 1fr)); gap: 6px; }
 .fichas-lista button {
@@ -1061,6 +1067,7 @@ input[type="range"]:focus-visible { outline: 3px solid var(--piscina); outline-o
   .step__card h2 { font-size: 34px; margin-bottom: 8px; }
   .step__card p { font-size: 15.5px; line-height: 1.45; }
   .step__dato { font-size: 14px !important; padding-top: 8px; }
+  .step__ahora { display: none; }   /* (en el móvil la fase va en la línea compacta bajo los botones) */
   .fichas-lista { grid-template-columns: repeat(3, minmax(0, 1fr)); gap: 5px; }
   .fichas-lista button { font-size: 13.5px; padding: 6px 7px; }
   .hotspot__txt { font-size: 13px; padding: 5px 7px 6px; }

@@ -230,18 +230,19 @@
      (aria-pressed y .is-terminado), los puntos de la maqueta (.is-on), el cielo (--sky), los tramos del scroll
      y la coreografía 3D (js/maqueta.js la lee de AQF.FASES). t: dónde empieza cada fase en el recorrido de la
      maqueta (0 plano, 1 casa terminada); cada una dura hasta la siguiente. paso: la tarjeta de la página que
-     la acompaña (1 plano, 2 obra, 3 final). Solo el orden de los trabajos: ni días ni semanas. */
+     la acompaña (1 plano, 2 obra, 3 final). Solo el orden de los trabajos: ni días ni semanas. glosa: términos
+     del «Así lo llamamos en obra» de las fichas que explican la fase (la línea de la tarjeta 2 los copia de ahí). */
   const FASES = [
     { id: 'plano', t: 0, paso: 1, hud: 'Fase: plano' },
-    { id: 'replanteo', t: 0.035, paso: 1, hud: 'Fase: replanteo' },
-    { id: 'excavacion', t: 0.1, paso: 2, hud: 'Fase: excavación' },
-    { id: 'ferralla', t: 0.165, paso: 2, hud: 'Fase: ferralla' },
-    { id: 'gunitado', t: 0.235, paso: 2, hud: 'Fase: gunitado' },
+    { id: 'replanteo', t: 0.035, paso: 1, hud: 'Fase: replanteo', glosa: ['Replanteo'] },
+    { id: 'excavacion', t: 0.1, paso: 2, hud: 'Fase: excavación', glosa: ['Vaso'] },
+    { id: 'ferralla', t: 0.165, paso: 2, hud: 'Fase: ferralla', glosa: ['Ferralla'] },
+    { id: 'gunitado', t: 0.235, paso: 2, hud: 'Fase: gunitado', glosa: ['Gunitado'] },
     { id: 'estructura', t: 0.3, paso: 2, hud: 'Fase: pilares y forjados' },
     { id: 'cerramientos', t: 0.41, paso: 2, hud: 'Fase: cerramientos' },
-    { id: 'revoco', t: 0.52, paso: 2, hud: 'Fase: enfoscado y revoco', terminado: true },
+    { id: 'revoco', t: 0.52, paso: 2, hud: 'Fase: enfoscado y revoco', terminado: true, glosa: ['Enfoscado', 'Revoco'] },
     { id: 'carpinteria', t: 0.6, paso: 2, hud: 'Fase: carpintería' },
-    { id: 'exteriores', t: 0.66, paso: 2, hud: 'Fase: solado y jardín', cielo: true },
+    { id: 'exteriores', t: 0.66, paso: 2, hud: 'Fase: solado y jardín', cielo: true, glosa: ['Solado', 'Coronación'] },
     { id: 'llenado', t: 0.78, paso: 3, hud: 'Fase: llenado de la piscina' },
     { id: 'terminado', t: 0.9, paso: 3, hud: 'Fase: terminado', puntos: true }
   ];
@@ -336,6 +337,23 @@
     if (!stage) return;
     const hot = $('#hotspots');
     const faseTxt = $('#fase-txt');
+    /* Línea de la fase en la tarjeta 2 (el tramo de la obra es largo y la tarjeta no cambiaba): «4/10 Gunitado:» y,
+       si la fase tiene glosa, la definición tal cual sale en las fichas. En el móvil la fase va bajo los botones. */
+    const ahora = $('#obra-ahora');
+    const OBRA = FASES.filter((f) => f.paso === 2 || f.id === 'replanteo' || f.id === 'llenado');
+    const definicion = (nombre) => { for (const k in FICHAS) { const o = FICHAS[k].oficio.find((x) => x[0] === nombre); if (o) return o[1]; } return ''; };
+    let ahoraId = '';
+    function pintarAhora(f) {
+      if (!ahora || f.id === ahoraId) return;
+      ahoraId = f.id;
+      const i = OBRA.indexOf(f);
+      if (i < 0) { ahora.hidden = true; return; }
+      const nombre = f.hud.replace(/^Fase: /, ''), glosas = (f.glosa || []).map((g) => [g, definicion(g)]).filter((g) => g[1]);
+      let h = '<span class="step__ahora-n">' + (i + 1) + '/' + OBRA.length + '</span> <strong>' + esc(nombre.charAt(0).toUpperCase() + nombre.slice(1)) + '</strong>';
+      if (glosas.length) h += '<span class="step__ahora-def">' + glosas.map((g) => '<b>' + esc(g[0]) + ':</b> ' + esc(g[1]) + '.').join(' ') + '</span>';
+      ahora.innerHTML = h;
+      ahora.hidden = false;
+    }
     const btnModo = $$('.hud__btn');
     const pasos = $$('.step', stage);
     // Tramos de scroll (px desde el inicio del escenario) → t de la maqueta, con los cortes de AQF.FASES:
@@ -391,6 +409,7 @@
       stage.style.setProperty('--sky', AQF.cielo(t).toFixed(3));
       const fase = faseDe(t).hud;
       if (faseTxt && faseTxt.textContent !== fase) faseTxt.textContent = fase;
+      pintarAhora(faseDe(t));
       const term = t >= T_TERMINADO;
       btnModo.forEach((b) => b.setAttribute('aria-pressed', String((b.dataset.modo === 'terminado') === term)));
       stage.classList.toggle('is-terminado', term);

@@ -981,14 +981,14 @@
     const ventana = (a, b) => { annOrd.push(a, b); };
     let nCota = 0;
     function cota(a, b, off, texto) {
-      const A = a.clone().add(off), B = b.clone().add(off), M0 = A.clone().add(B).multiplyScalar(0.5);
+      const A = a.clone().add(off), B = b.clone().add(off), M0 = A.clone().add(B).multiplyScalar(0.5), p0 = annPts.length;
       const w0 = 0.6 + nCota * 0.06, W = (x) => w0 + x * 0.14; nCota++;
       const ext = off.clone().normalize().multiplyScalar(0.25);
       annPts.push(a.clone().add(ext), A.clone().add(ext), b.clone().add(ext), B.clone().add(ext)); ventana(W(0), W(0.3)); ventana(W(0), W(0.3));
       annPts.push(M0, A, M0.clone(), B); ventana(W(0.25), W(0.75)); ventana(W(0.25), W(0.75));
       const d = B.clone().sub(A).normalize(); const tk = d.clone().add(off.clone().normalize()).normalize().multiplyScalar(0.32);
       annPts.push(A.clone().sub(tk), A.clone().add(tk), B.clone().sub(tk), B.clone().add(tk)); ventana(W(0.7), W(0.85)); ventana(W(0.7), W(0.85));
-      cotasRep.push({ o0: W(0), o1: W(1), lbl: LABELS.length });
+      cotasRep.push({ o0: W(0), o1: W(1), lbl: LABELS.length, p0, p1: annPts.length });
       LABELS.push({ pos: M0, texto, cls: 'lbl--cota', plot: [W(0.55), W(0.95)] });
     }
     cota(P(-13, 0, 9), P(13, 0, 9), P(0, 0, 1.6), '26,00 m');
@@ -1017,6 +1017,20 @@
     // pisaba la cota de 4,00 m y un olivo, y en móvil los rótulos del plano)
     const annMat = matSimple('#7fe0ea', 1);
     const ann = crearLineas(pts2segs(annPts), annMat, { orden: new Float32Array(annOrd) }); ann.renderOrder = 6; capa.add(ann);
+    /* Anotaciones del final: al señalar un punto (con el puntero, con el foco o con su botón de la tarjeta) sale su
+       cota del plano, sin animación, como el rótulo del punto: la piscina con sus medidas y el jardín con las de la
+       parcela (líneas y rótulo), y la terraza y la fachada con sus niveles. Así la casa terminada no pierde del todo
+       el plano (la revisión lo echaba en falta) sin volver a llenarla de rótulos. Una llamada más, solo al señalar. */
+    const ANOTA = { piscina: { cotas: [2, 3] }, jardin: { cotas: [0, 1] }, terraza: { lbl: ['▽ +3,50', '▽ +6,80'] }, fachada: { lbl: ['▽ +6,80'] } };
+    for (const id in ANOTA) {
+      const A = ANOTA[id], cs = A.cotas || [];
+      A.lbls = cs.map((c) => cotasRep[c].lbl).concat((A.lbl || []).map((tx) => LABELS.findIndex((L) => L.texto === tx)).filter((i) => i >= 0));
+      if (!cs.length) continue;
+      const pts = []; for (const c of cs) pts.push(...annPts.slice(cotasRep[c].p0, cotasRep[c].p1));
+      A.mat = matSimple('#7fe0ea', 1.4);   // (algo más gruesas que en el plano: van sobre la foto)
+      A.lin = crearLineas(pts2segs(pts), A.mat); A.lin.renderOrder = 6; A.lin.visible = false; capa.add(A.lin);
+    }
+    let anotaId = null;
 
     /* Planta de arquitecto (solo en el plano): cada hueco con su símbolo —puerta abatible con la hoja y el arco
        de su barrido, corredera con sus dos hojas, ventana con el vidrio entre las caras del alféizar— y el muro
@@ -1309,7 +1323,8 @@
     const PLANO_LIN = [10, 61, 92].map((x) => lin(x / 255));
     // Tapas de sección con los colores del plano (fondo azul, trama cian y contorno claro), exactos tras el tono
     function tapasCorte() {
-      for (const [u, hex] of [['uRelleno', '#0c4466'], ['uTrama', '#3fc3d3'], ['uBorde', '#e9fbfc']]) {
+      for (const [u, hex] of [['uRelleno', '#0c4466'], ['uTrama', '#3fc3d3'], ['uBorde', '#e9fbfc'],
+        ['uRellenoV', '#6e6c66'], ['uTramaV', '#86837c'], ['uBordeV', '#b3afa5']]) {   // (el vaso: hormigón cortado)
         const c = C(hex), L = desrevelar([c.r, c.g, c.b]);
         M.corte.uniforms[u].value.setRGB(L[0], L[1], L[2], THREE.LinearSRGBColorSpace);
       }
@@ -1376,6 +1391,10 @@
       return { el, txt: el.querySelector('.hotspot__txt'), izq0: izq, izq, tw: 0, id: el.dataset.ficha, pos: new V3(...HOT[el.dataset.ficha]), behind: false };
     });
     const ray = new THREE.Raycaster();
+    // (las anotaciones del final salen al señalar un punto o su botón de la tarjeta: hace falta un fotograma)
+    ['pointerover', 'pointerout', 'focusin', 'focusout'].forEach((ev) => document.addEventListener(ev, (e) => {
+      if (e.target instanceof Element && e.target.closest('.hotspot, .fichas-lista')) pedir();
+    }, { passive: true }));
 
     /* ───────── Tamaño y resolución ───────── */
     let W = 1, H = 1, dprActual = cal.dpr, dLin = 1;
@@ -1909,6 +1928,10 @@
       primera = false;
       // (con árboles, el viento: a 30 fps en reposo, como el agua)
       const animado = !rm && !N.congelado && (water.visible || v.gunitaChorro > 0.01 || derivaViva || treeGroups[0].visible || PA.fuera.visible);
+      const sen = hotWrap.classList.contains('is-on') && !fichaId && kFi < 0.01
+        ? hotWrap.querySelector('.hotspot:hover, .hotspot:focus-visible, .hotspot.is-resalta') : null;
+      anotaId = sen && ANOTA[sen.dataset.ficha] ? sen.dataset.ficha : null;
+      for (const id in ANOTA) { const A = ANOTA[id]; if (A.lin) { A.lin.visible = id === anotaId; A.mat.uniforms.uAlpha.value = id === anotaId ? 0.95 : 0; } }
       return { moviendo, animado, rm, annA: annA * iGrid, plot: uPlot.uPlot.value, band, bandY, rect, nivAgua };
     }
 
@@ -1919,7 +1942,7 @@
       lblWrap.style.opacity = '1';
       for (let i = 0; i < LABELS.length; i++) {
         const L = LABELS[i];
-        const a = annA * sm(L.plot[0], L.plot[1], plot);
+        const a = anotaId && ANOTA[anotaId].lbls.includes(i) ? 1 : annA * sm(L.plot[0], L.plot[1], plot);
         L.el.style.opacity = a.toFixed(3);
         L.el.classList.toggle('is-repaso', i === repLbl);
         if (a <= 0.01) continue;
@@ -2193,6 +2216,10 @@
       // en el mismo render target: el de antes se perdió con el contexto, y liberarlo solo daba ~40 avisos
       // INVALID_OPERATION (sus objetos eran del contexto perdido)
       if (datosEntorno) { envActual = pmremDe(datosEntorno, envActual); scene.environment = envActual.texture; }
+      // El mapa de sombras también era del contexto perdido. three rehace su WebGLShadowMap con el tipo por
+      // defecto y, al ver el nuestro (BasicShadowMap de las PCSS), «cambia de tipo» y libera el mapa viejo:
+      // eran los 3 avisos «INVALID_OPERATION: delete» que quedaban. Se suelta sin liberarlo y three hace otro.
+      sun.shadow.map = null;
       sombrasSucias = true;
       stage.classList.remove('no-webgl');
       stage.classList.add('is-3d');

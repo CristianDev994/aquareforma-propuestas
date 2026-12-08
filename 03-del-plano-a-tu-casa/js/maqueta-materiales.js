@@ -790,7 +790,11 @@ function crearCorte(clip, U) {
     name: 'corteP3', side: THREE.BackSide, clipping: true, clippingPlanes: [clip], fog: false,
     uniforms: {
       uCortes: { value: new THREE.Vector3(99, 99, 99) }, uMuro: U.uMuro, uRelleno: { value: new THREE.Color(0.02, 0.1, 0.18) },
-      uTrama: { value: new THREE.Color(0.1, 0.6, 0.7) }, uBorde: { value: new THREE.Color(0.8, 0.95, 0.95) }
+      uTrama: { value: new THREE.Color(0.1, 0.6, 0.7) }, uBorde: { value: new THREE.Color(0.8, 0.95, 0.95) },
+      // el vaso (grupo 2) se corta solo mientras se gunita y se ve de cerca: su tapa es del hormigón de la
+      // gunita, más oscuro y con la trama suave (en azul se leía como una franja de gresite)
+      uRellenoV: { value: new THREE.Color(0.2, 0.2, 0.19) }, uTramaV: { value: new THREE.Color(0.27, 0.26, 0.25) },
+      uBordeV: { value: new THREE.Color(0.45, 0.44, 0.41) }
     },
     vertexShader: `
       #include <common>
@@ -808,7 +812,7 @@ function crearCorte(clip, U) {
       #include <common>
       #include <clipping_planes_pars_fragment>
       uniform mat4 projectionMatrix;
-      uniform vec3 uCortes, uRelleno, uTrama, uBorde; uniform vec4 uMuro;
+      uniform vec3 uCortes, uRelleno, uTrama, uBorde, uRellenoV, uTramaV, uBordeV; uniform vec4 uMuro;
       varying vec4 vCaja, vLadoA, vLadoB; varying vec2 vAltura; varying vec3 vP; varying float vGrupo;
       void main() {
         #include <clipping_planes_fragment>
@@ -845,8 +849,9 @@ function crearCorte(clip, U) {
         vec4 sigue = step(vLadoA, vec4(uCorte)) * step(vec4(uCorte), vLadoB);
         dL += sigue * 1e4;
         float borde = clamp(1.5 - min(min(dL.x, dL.y), min(dL.z, dL.w)), 0.0, 1.0);
-        vec3 col = mix(uRelleno, uTrama, trama * 0.75);
-        col = mix(col, uBorde, borde);
+        bool vaso = vGrupo > 1.5;
+        vec3 col = vaso ? mix(uRellenoV, uTramaV, trama * 0.5) : mix(uRelleno, uTrama, trama * 0.75);
+        col = mix(col, vaso ? uBordeV : uBorde, borde);
         gl_FragColor = vec4(col, 1.0);
         #include <tonemapping_fragment>
         #include <colorspace_fragment>
