@@ -357,17 +357,18 @@ export function crearMateriales(datos) {
   // donde pega el chorro, la gunita recién proyectada: una mancha más húmeda (oscura y brillante) que lo sigue
   { vec3 aqfDi = vAqfP - uImpacto.xyz; aqfHum = max(aqfHum, uImpacto.w * exp(-dot(aqfDi, aqfDi) / 0.22) * (1.0 - aqfK)); }
   vec3 aqfGun = texture(uGCol, aqfUvG).rgb * 1.05 * (1.0 - 0.35 * aqfHum);
-  // en seco, el gresite es un cian más apagado (sin agua encima el vidrio no satura); el color vivo llega con
-  // el agua (uPisc.z: su nivel), y justo por encima de la lámina queda mojado: más oscuro y con más brillo
+  // En seco, el gresite es un gris azulado claro y mate, con la llaga a la vista (sin agua encima el vidrio no
+  // satura); el turquesa vivo es el del agua (uPisc.z: su nivel, que lo traza bajo la lámina) y justo por encima
+  // de ella queda una banda mojada de unos 6 cm, más oscura y brillante: la línea de agua mientras se llena
   vec3 aqfTes = texture(uTCol, aqfUv).rgb;
-  float aqfSeco = smoothstep(uPisc.z + 0.02, uPisc.z + 0.1, vAqfP.y);
-  aqfTes = mix(aqfTes, mix(vec3(dot(aqfTes, vec3(0.2126, 0.7152, 0.0722))), aqfTes, 0.62) * 1.06, aqfSeco) * (1.0 - 0.18 * (1.0 - aqfSeco));
+  float aqfSeco = smoothstep(uPisc.z + 0.015, uPisc.z + 0.07, vAqfP.y);
+  aqfTes = mix(aqfTes * 0.62, mix(vec3(dot(aqfTes, vec3(0.2126, 0.7152, 0.0722))), aqfTes, 0.34) * 1.24, aqfSeco);
   diffuseColor.rgb = mix(aqfGun, aqfTes, aqfK);`);
-    DESPUES(sh, '#include <roughnessmap_fragment>', '  roughnessFactor = mix(mix(0.93, 0.38, aqfHum), mix(0.12, 0.8, aqfArm.g), aqfK);');
+    DESPUES(sh, '#include <roughnessmap_fragment>', '  roughnessFactor = mix(mix(0.93, 0.38, aqfHum), mix(0.12, 0.8, aqfArm.g) + 0.22 * aqfSeco, aqfK);');
     DESPUES(sh, '#include <normal_fragment_maps>', `
   normal = normalize((viewMatrix * vec4(normalize(mix(conRelieve(texture(uGNor, aqfUvG).xyz, aqfTG, aqfBG, aqfN, 1.0),
     conRelieve(texture(uTNor, aqfUv).xyz, aqfT, aqfB, aqfN, 1.0), aqfK)), 0.0)).xyz);`);
-    DESPUES(sh, '#include <lights_physical_fragment>', '  material.clearcoat *= aqfK;');
+    DESPUES(sh, '#include <lights_physical_fragment>', '  material.clearcoat *= aqfK * mix(1.0, 0.4, aqfSeco);');
   };
 
   /* Madera de las tumbonas (listones a lo largo de la pieza) */

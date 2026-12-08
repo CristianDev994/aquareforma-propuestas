@@ -1349,13 +1349,13 @@
       replanteo: [[28, 72, 10.6, -2.8, 0, 0.6, 30, 0], [44, 62, 9.8, -2.4, 0, 1.0, 30, 0]],
       excavacion: [[118, 15, 5.0, -0.6, -0.5, 4.9, 30, 0], [100, 25, 4.8, -0.5, -0.6, 4.9, 30, 0]],
       ferralla: [[2, 41, 2.8, 1.5, -1.0, 4.7, 32, 0], [26, 33, 2.4, 1.3, -1.1, 4.9, 32, 0]],
-      gunitado: [[-6, 30, 4.8, -1.2, -0.8, 5.8, 30, 0], [-32, 25, 4.4, -1.8, -0.8, 5.8, 30, 0]],
+      gunitado: [[-6, 37, 4.8, -1.2, -0.8, 5.6, 30, 0], [-32, 32, 4.4, -1.8, -0.8, 5.6, 30, 0]],
       estructura: [[4, -2, 3.7, -5.4, 2.4, 1.0, 36, 0], [30, 6, 4.9, -4.4, 2.6, 0.0, 36, 0]],
       cerramientos: [[16, 6, 4.8, -0.8, 1.4, 0.2, 32, 0], [36, 13, 4.9, -0.8, 4.7, -1.6, 32, 0]],
       revoco: [[44, 8, 4.5, -0.4, 2.7, 0.6, 32, 0], [22, 12, 4.9, -1.8, 3.1, 0.0, 32, 0]],
       carpinteria: [[-8, 10, 5.0, -1.0, 1.6, 0.4, 30, 0], [-3, 7, 3.3, -1.0, 1.45, 0.4, 30, 0]],
       exteriores: [[36, 40, 11.6, 0.2, 0, 2.2, 28, 0], [24, 31, 11.2, -0.6, 0.6, 2.0, 30, 0.02]],
-      llenado: [[14, 16, 4.7, -0.6, -0.1, 5.6, 30, 0], [30, 13, 4.2, -0.2, -0.2, 5.9, 30, 0]],
+      llenado: [[14, 34, 5.0, -0.8, -0.4, 5.7, 30, 0], [30, 30, 4.6, -0.4, -0.4, 5.9, 30, 0]],
       terminado: [[30, 11, 10.2, -1.7, 2.7, 1.0, 32, 0.06], [22, 8, 9.5, -1.7, 3.0, 0.8, 34, 0.08]]
     };
     // En vertical (móvil y tableta), el final se ve más alto: la parcela, el agua y el jardín llenan la pantalla
@@ -1578,13 +1578,15 @@
       annMat.uniforms.uAlpha.value = 0.75 * annA * iGrid;
       gridMat.uniforms.uA.value = iGrid * (1 - 0.35 * sm(F.replanteo.t, F.excavacion.t, t)) * (1 - sm(F.carpinteria.t, en('exteriores', 0.3), t));
       cordelMat.uniforms.uAlpha.value = 0.9 * v.cordeles;
-      // Nivel de obra (rectángulo y banda amarilla): excavación, gunitado, estructura y cerramientos
+      // Nivel de obra (rectángulo y banda amarilla): excavación, gunitado, estructura y cerramientos; en el llenado, el nivel del agua
       let band = 0, bandY = -9, bandG = 2, rect = RECT_NIVEL.vaso;
-      const bE = trapecio('excavacion', t), bG = trapecio('gunitado', t), bS = trapecio('estructura', t), bM = trapecio('cerramientos', t);
+      const bE = trapecio('excavacion', t), bG = trapecio('gunitado', t), bS = trapecio('estructura', t), bM = trapecio('cerramientos', t), bL = trapecio('llenado', t);
+      let nivAgua = false;
       if (bE > 0.001) { band = bE; bandY = -0.03 - Math.min(2.35 * v.excav, 2.04); }
       else if (bG > 0.001) { band = bG; bandY = nPisc; }
       else if (bS > 0.001) { band = bS; bandY = Math.max(nEstr, 0); bandG = 1; rect = RECT_NIVEL.casa; }
       else if (bM > 0.001) { band = bM; bandY = nMuroC; bandG = 0; rect = RECT_NIVEL.casa; }
+      else if (bL > 0.001 && v.llenado > 0.0005) { band = bL * 0.85; bandY = nAgua; bandG = 2; nivAgua = true; }   // el nivel del agua que sube
       band *= kTilt;
       uLin.uBuild.value = bandY; uLin.uBandA.value = band; uLin.uGrupoA.value = bandG;
       nivMat.uniforms.uAlpha.value = band * 0.95;
@@ -1692,12 +1694,12 @@
       primera = false;
       // (con árboles, el viento: a 30 fps en reposo, como el agua)
       const animado = !rm && !N.congelado && (water.visible || v.gunitaChorro > 0.01 || t < F.replanteo.t || treeGroups[0].visible || PA.fuera.visible);
-      return { moviendo, animado, rm, annA: annA * iGrid, plot: uPlot.uPlot.value, band, bandY, rect };
+      return { moviendo, animado, rm, annA: annA * iGrid, plot: uPlot.uPlot.value, band, bandY, rect, nivAgua };
     }
 
     // Rótulos HTML y puntos: solo en los fotogramas que se dibujan
     function actualizarDom(est) {
-      const { moviendo, rm, annA, plot, band, bandY, rect } = est;
+      const { moviendo, rm, annA, plot, band, bandY, rect, nivAgua } = est;
       // Etiquetas de cota: cada una aparece cuando la plumilla termina su cota
       lblWrap.style.opacity = '1';
       for (const L of LABELS) {
@@ -1712,7 +1714,7 @@
       }
       if (band > 0.01) {
         tmp.set(rect[1], bandY, rect[3]).project(camera);
-        const txt = 'Nivel de obra ' + fmtNivel(bandY) + ' m';
+        const txt = (nivAgua ? 'Nivel de agua ' : 'Nivel de obra ') + fmtNivel(bandY) + ' m';
         if (nivLbl.textContent !== txt) { nivLbl.textContent = txt; if (txt.length !== nivLbl._n) { nivLbl._n = txt.length; nivLbl._w = nivLbl.offsetWidth; } }
         nivLbl.style.opacity = band.toFixed(3);
         // a la derecha de la esquina del nivel, sin salirse de la pantalla (en móvil la esquina queda al borde)

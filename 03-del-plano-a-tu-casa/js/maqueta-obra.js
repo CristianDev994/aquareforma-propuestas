@@ -106,12 +106,35 @@ export function crearObra(d) {
 
   // Montón de la excavación: tierra suelta (la del jardín, más oscura y rojiza por recién sacada), mate y sin
   // las marcas del cazo, que son del corte del talud (con ellas brillaba y se veía una estrella en la cima)
+  // (proyectada por el eje de la normal, como el talud: desde arriba se estiraba en las laderas hacia la cima;
+  // el pie, más oscuro y rojizo por la humedad de la tierra recién sacada)
   const matMonton = std({ color: '#ffffff', roughness: 1 });
   matMonton.onBeforeCompile = (sh) => {
     Object.assign(sh.uniforms, { uTie: T.tierra.col });
     conMundo(sh);
+    sh.fragmentShader = 'uniform sampler2D uTie;\n' + GLSL_MARCO + sh.fragmentShader;
+    DESPUES(sh, '#include <map_fragment>', `{ vec2 aqfUv; vec3 aqfT, aqfB; marcoEje(vAqfP / 1.3, normalize(vAqfN), aqfUv, aqfT, aqfB);
+    float aqfPie = 1.0 - smoothstep(0.0, 0.32, vAqfP.y);
+    diffuseColor.rgb *= texture(uTie, aqfUv).rgb * mix(vec3(0.8, 0.68, 0.58), vec3(0.58, 0.45, 0.37), aqfPie); }`);
+  };
+  // Sección del terreno (el canto de la parcela): horizontes de suelo en vez del talud del cazo, que repetido
+  // cada 2 m se leía como un tablero. Tierra vegetal oscura (≈ 40 cm, con la frontera ondulada), arcilla rojiza
+  // hasta ≈ 1,1 m y gravas y caliza más claras con piedras; el grano, de la textura de tierra; más oscuro abajo.
+  const matFalda = std({ color: '#ffffff', roughness: 0.97 });
+  matFalda.onBeforeCompile = (sh) => {
+    Object.assign(sh.uniforms, { uTie: T.tierra.col });
+    conMundo(sh);
     sh.fragmentShader = 'uniform sampler2D uTie;\n' + sh.fragmentShader;
-    DESPUES(sh, '#include <map_fragment>', '  diffuseColor.rgb *= texture(uTie, vAqfP.xz / 1.3).rgb * vec3(0.8, 0.68, 0.58);');
+    DESPUES(sh, '#include <map_fragment>', `{ float s = vAqfP.x + vAqfP.z, prof = -vAqfP.y;
+    float b1 = 0.38 + 0.05 * sin(s * 1.7) + 0.03 * sin(s * 4.3 + 1.1), b2 = 1.1 + 0.12 * sin(s * 0.63 + 2.0) + 0.05 * sin(s * 2.9);
+    vec3 c = mix(vec3(0.12, 0.092, 0.068), vec3(0.4, 0.25, 0.155), smoothstep(b1 - 0.05, b1 + 0.05, prof));
+    c = mix(c, vec3(0.5, 0.43, 0.34), smoothstep(b2 - 0.1, b2 + 0.1, prof));
+    vec2 uvS = vec2(s, vAqfP.y);
+    float g = dot(texture(uTie, uvS / 1.1).rgb, vec3(0.2126, 0.7152, 0.0722)) / 0.127;
+    c *= mix(0.72, 1.22, clamp(g * 0.5, 0.0, 1.0));
+    float pd = dot(texture(uTie, uvS * 0.43 + 0.37).rgb, vec3(0.2126, 0.7152, 0.0722)) / 0.127;
+    c = mix(c, vec3(0.6, 0.56, 0.48), smoothstep(1.35, 1.6, pd) * smoothstep(b1, b2 + 0.2, prof) * 0.85);
+    diffuseColor.rgb = c * (1.0 - 0.28 * smoothstep(0.6, 2.3, prof)); }`);
   };
 
   /* ───────── Replanteo: yeso en el suelo y camillas ───────── */
@@ -242,8 +265,11 @@ export function crearObra(d) {
     const NR = 14, NA = 44, pos = [], idx = [];
     for (let j = 0; j <= NR; j++) for (let i = 0; i < NA; i++) {
       const r = j / NR, a = (i / NA) * Math.PI * 2;
+      // relieve a dos escalas (lomos de cada vertido del cazo y terrones), sumas de senos con fases fijas
       const irr = 1 + 0.08 * Math.sin(a * 5 + 1.3) + 0.05 * Math.sin(a * 11 + 0.4) + 0.03 * Math.sin(a * 23 + r * 9.0);
-      const h = Math.pow(Math.max(0, 1 - Math.pow(r, 1.7)), 1.1) * (1 + 0.04 * Math.sin(a * 17 + r * 13));
+      const lomo = 0.09 * Math.sin(a * 3 + r * 4.1 + 0.7) * Math.sin(r * 3.1) + 0.05 * Math.sin(a * 7 - r * 6.3 + 2.1) * r;
+      const grano = 0.025 * Math.sin(a * 29 + r * 31) + 0.02 * Math.sin(a * 41 - r * 23 + 1.7);
+      const h = Math.max(0, Math.pow(Math.max(0, 1 - Math.pow(r, 1.7)), 1.1) * (1 + 0.04 * Math.sin(a * 17 + r * 13)) + (lomo + grano) * (1 - r * r));
       pos.push(Math.cos(a) * r * irr, h, Math.sin(a) * r * irr);
     }
     for (let j = 0; j < NR; j++) for (let i = 0; i < NA; i++) {
@@ -260,6 +286,17 @@ export function crearObra(d) {
     return me;
   })();
   grupo.add(monton); ocultos.push(monton);
+  // terrones sueltos al pie del montón (derrame irregular)
+  const NT = 60, terrones = (() => {
+    const g = new THREE.IcosahedronGeometry(1, 0), p = g.attributes.position;
+    for (let i = 0; i < p.count; i++) { const k = 0.75 + 0.5 * azar(); p.setXYZ(i, p.getX(i) * k, p.getY(i) * k * 0.7, p.getZ(i) * k); }
+    g.computeVertexNormals();
+    const im = new THREE.InstancedMesh(g, matMonton, NT);
+    im.userData.t = Array.from({ length: NT }, () => ({ a: azar() * Math.PI * 2, r: 0.88 + 0.35 * azar() * azar(), s: 0.05 + 0.11 * azar() * azar(), rot: azar() * 6.283 }));
+    im.castShadow = true; im.receiveShadow = true; im.visible = false;
+    return im;
+  })();
+  grupo.add(terrones); ocultos.push(terrones);
 
   /* Canto de la parcela: la tierra cortada hasta 2,6 m, como el zócalo de una maqueta. Tapa lo enterrado
      (el talud del vaso, la losa) cuando se mira por fuera del borde y aún no hay mundo alrededor. */
@@ -276,7 +313,7 @@ export function crearObra(d) {
     g.setAttribute('position', new THREE.Float32BufferAttribute(pos, 3));
     g.setAttribute('normal', new THREE.Float32BufferAttribute(nor, 3));
     g.setIndex(idx);
-    const me = new THREE.Mesh(g, matTalud);
+    const me = new THREE.Mesh(g, matFalda);
     me.receiveShadow = true; me.visible = false;
     return me;
   })();
@@ -667,7 +704,14 @@ export function crearObra(d) {
     if (vis(monton, v.monton > 0.001) && v.monton.toFixed(4) !== claveMonton) {   // en reposo no rehace la sombra cada fotograma
       const k = v.monton; claveMonton = k.toFixed(4);
       monton.scale.set(2.7 * Math.sqrt(k), 1.55 * k, 2.3 * Math.sqrt(k)); cambio = true;
+      const [mx, my, mz] = d.monton.pos, sk = Math.sqrt(k);
+      terrones.userData.t.forEach((q, i) => {
+        _q.setFromAxisAngle(_y, q.rot);
+        terrones.setMatrixAt(i, _m.compose(_p.set(mx + Math.cos(q.a) * 2.7 * sk * q.r, my + q.s * 0.25, mz + Math.sin(q.a) * 2.3 * sk * q.r), _q, _s.setScalar(q.s * sk)));
+      });
+      terrones.instanceMatrix.needsUpdate = true;
     }
+    vis(terrones, monton.visible);
     // Ferralla
     ferralla.userData.u.uFerr.value = v.ferralla * 1.06;
     ferralla.userData.u.uPxMundo.value = 2 * Math.tan(THREE.MathUtils.degToRad(camara.fov / 2)) / Math.max(1, alto);

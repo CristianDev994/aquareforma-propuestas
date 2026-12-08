@@ -200,6 +200,11 @@ export function crearAgua({ pisc, coronacionY, vuelo = 0, gresite, U, escalera =
       .replace('#include <normal_fragment_maps>', `#include <normal_fragment_maps>
   vec2 aqfG; vec3 aqfHs; olas(vAqfP.xz, uTiempo, aqfG, aqfHs);
   if (uTurb > 0.0) aqfG += turbulencia(vAqfP.xz, uTiempo) * uTurb;
+  // Anillos de ondas que salen de donde cae el chorro del llenado (λ ≈ 12 cm; se amortiguan en ≈ 1 m)
+  if (uChorro.w > 0.0) {
+    vec2 aqfDc = vAqfP.xz - uChorro.xy; float aqfR = length(aqfDc) + 1e-4;
+    aqfG += sin(aqfR * 52.0 - uTiempo * 9.0) * exp(-aqfR * 1.6) * smoothstep(0.04, 0.18, aqfR) * uChorro.w * 0.12 * aqfDc / aqfR;
+  }
   aqfG += rizos(vAqfP.xz, uTiempo) * uOlaK;
   vec3 aqfNW = normalize(vec3(-aqfG.x, 1.0, -aqfG.y));
   normal = normalize((viewMatrix * vec4(aqfNW, 0.0)).xyz);`)
