@@ -269,16 +269,18 @@
      legibilidad). [selector, opacidad, tipo: 0 lleno, 1 corchera (flotadores de 14 px), 2 solo máscara]
      Detrás de todo lo de tipo 2 el 3D suaviza además las cáusticas (sin filamentos casi blancos bajo la letra)
      y no pinta rayos. En la portada, un solo velo: el de CSS (.hero__contenido::before, el de la v1), así que
-     la máscara del titular y la entradilla no oscurece (opacidad 0) */
+     la máscara del titular y la entradilla no oscurece (opacidad 0). Con el agua clara de la ronda 1 de
+     correcciones, detrás de cada bloque de texto el agua pierde el 70 % de su luz (con un borde suave de
+     ~90 px): así la letra blanca cumple el contraste AA (4,5:1) con la luminancia mediana del fondo */
   const FLOTANTES = [
     ['.agua-sec .foto', 0.85, 0], ['.plan', 0.62, 0], ['.plazos', 0.62, 0], ['.agua-sec .corchera', 0.8, 1],
     ['.agua-sec .panel-claro', 0.9, 0], ['.hero__titulo', 0.25, 0],
-    ['.agua-sec .cabeza-sec', 0.2, 2], ['.agua-sec .calle__texto', 0.1, 2],
-    ['.agua-sec .piscinas__extras', 0.15, 2], ['.agua-sec .mantenimiento', 0.15, 2], ['.hero__pista', 0.15, 2],
-    // Solo «aquí hay texto» (sin oscurecer)
-    ['.hero__flota', 0, 2], ['.agua-sec .pasos', 0, 2], ['.agua-sec .zonas__calle', 0, 2], ['.agua-sec .zonas__resto', 0, 2],
-    ['.agua-sec .faq', 0, 2], ['.agua-sec .preguntas__cabeza', 0, 2],
-    ['.agua-sec .contacto__texto', 0, 2]   // (y el halo del foco del final, a menos de la mitad detrás)
+    ['.agua-sec .cabeza-sec', 0.7, 2], ['.agua-sec .calle__texto', 0.7, 2],
+    ['.agua-sec .piscinas__extras', 0.7, 2], ['.agua-sec .mantenimiento', 0.7, 2], ['.hero__pista', 0.3, 2],
+    ['.agua-sec .pasos', 0.7, 2], ['.agua-sec .zonas__calle', 0.7, 2], ['.agua-sec .zonas__resto', 0.7, 2],
+    ['.agua-sec .faq', 0.7, 2], ['.agua-sec .preguntas__cabeza', 0.7, 2],
+    ['.agua-sec .contacto__texto', 0.7, 2], ['.agua-sec .nota-precio', 0.7, 2],   // (y el halo del foco del final, a menos de la mitad detrás)
+    ['.hero__flota', 0, 2]   // solo «aquí hay texto» (sin oscurecer: ya está el velo de CSS)
   ];
   let flotantes = [];
   function medirFlotantes(sy) {
@@ -416,7 +418,8 @@
   const ahora = () => (T_CONGELADO !== null ? T_CONGELADO
     : Agua.ok && Agua.ahora ? Agua.ahora() : (performance.now() / 1000) % 3600);
 
-  // Misma ola que el shader de agua.js (no cambiar una sin la otra)
+  // La ola de las orillas: 4 copias iguales (esta, que dibuja el SVG; el GLSL de js/agua.js; el del 3D en
+  // js/agua3d/glsl.js, y js/agua3d/particulas.js). No cambiar una sin las demás.
   function ola(x, t, ol, s) {
     return 5 * Math.sin(x * 0.016535 + t * 1.1 + s)
       + 2.6 * Math.sin(x * 0.041888 - t * 1.7 + s * 2)
@@ -539,7 +542,10 @@
       if (ultimoRaf) intervaloRaf += (Math.min(100, ms - ultimoRaf) - intervaloRaf) * 0.1;
       ultimoRaf = ms;
       const reposo = intro === 'hecho' && T_CONGELADO === null && oleaje < 0.05 && ms - actividadMs > REPOSO_MS;
-      if (reposo && ms - ultimoPintado + intervaloRaf / 2 < 1000 / 30) { pedirCuadro(); return; }
+      // Tope de fotogramas: 30 fps en reposo y, en pantallas de 90-120 Hz (cuadros de menos de 12 ms), 60 fps
+      // también con scroll o puntero: el doble de fotogramas no se nota en el agua y es el doble de GPU
+      const minimo = reposo ? 1000 / 30 : intervaloRaf < 12 ? 1000 / 60 : 0;
+      if (minimo && ms - ultimoPintado + intervaloRaf / 2 < minimo) { pedirCuadro(); return; }
       ultimoPintado = ms;
       pintar(ahora(), sy, ms, true, reposo);
       pedirCuadro();
@@ -670,7 +676,10 @@
     const caer = anims.find((a) => a.animationName === 'caer');
     if (caer && caer.finished) caer.finished.then(impacto, impacto);
     else gota.addEventListener('animationend', (e) => { if (e.animationName === 'caer') impacto(); });
-    setTimeout(impacto, 2600);                   // por si la animación no llega a correr
+    // Por si la animación no llega a correr (contando desde que se suelta la entrada: ver index.html)
+    const entrada = window.AQF_ENTRADA;
+    if (entrada) entrada.alSoltar(() => setTimeout(impacto, 2300));
+    else setTimeout(impacto, 2600);
   })();
 
   /* ---------- Tocar el agua: ondas ---------- */

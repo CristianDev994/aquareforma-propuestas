@@ -34,7 +34,8 @@ function azar(semilla) {
 }
 const sembrar = (t0, x, y) => Math.imul(Math.round(t0 * 1000), 0x9e3779b1) ^ Math.imul(Math.round(x), 73856093) ^ Math.imul(Math.round(y), 19349663);
 
-/** La ola de las orillas (la misma que GLSL_PAREDES y main.js) */
+/** La ola de las orillas: 4 copias iguales (js/main.js, que dibuja el SVG; el GLSL de js/agua.js; el del
+    3D en agua3d/glsl.js, y esta). No cambiar una sin las demás. */
 function ola(x, t, oleaje, s) {
   return 5 * Math.sin(x * 0.016535 + t * 1.1 + s) + 2.6 * Math.sin(x * 0.041888 - t * 1.7 + s * 2) + oleaje * Math.sin(x * 0.008976 + t * 2.2 + s * 3);
 }
@@ -114,15 +115,35 @@ export function crearParticulas({ movil = false, uniformes, conCausticas = false
     impacto(x, y, fuerza, t0) {
       const f = Math.max(0.3, Math.min(1.6, fuerza || 0.6)), r = azar(sembrar(t0, x, y));
       const mm = S / 1000;
-      // Corona: el borde de la cavidad se rompe en gotas que salen hacia fuera y hacia arriba
-      // (casi todas despacio, cerca del borde de la corona, y unas pocas lejos; muchas pequeñas y pocas grandes)
+      // Corona: el borde de la cavidad se rompe en dedos (de 6 a 10, a ángulos irregulares), y cada dedo, en
+      // gotas que salen hacia fuera y hacia arriba con la velocidad de su dedo: la de la punta, la más grande y
+      // rápida; las de detrás, más pequeñas (tamaños de cola larga: muchas pequeñas y pocas grandes)
       const n = Math.round(14 + 22 * f), r0 = (0.012 + 0.012 * f) * S;
+      const nd = 6 + Math.floor(r() * 5), base = 2 * Math.PI * r();
+      const dedos = [];
+      for (let k = 0; k < nd; k++) {
+        dedos.push({ th: base + 2 * Math.PI * (k + 0.75 * (r() - 0.5)) / nd, largo: 0.55 + 0.9 * r() * r(), vz: 0.8 + 1.4 * r() });
+      }
       for (let i = 0; i < n; i++) {
-        const th = 2 * Math.PI * (i + 0.8 * r()) / n, u1 = r();
-        const vh = (0.22 + 0.85 * u1 * u1) * S * (0.45 + 0.55 * f), vz = (0.8 + 1.5 * r()) * S * (0.5 + 0.5 * f);
-        const z0 = 0.006 * S, ti = t0 + 0.012 + 0.09 * r();
+        const d = dedos[i % nd], orden = Math.floor(i / nd), u1 = r();
+        const th = d.th + (r() - 0.5) * 0.12;
+        const k = Math.pow(0.8, orden) * (0.85 + 0.3 * u1);       // la punta del dedo, la más rápida
+        const vh = (0.25 + 0.8 * d.largo * k) * S * (0.45 + 0.55 * f), vz = d.vz * (0.75 + 0.35 * k) * S * (0.5 + 0.5 * f);
+        const z0 = 0.006 * S, ti = t0 + 0.012 + 0.03 * orden + 0.03 * r();
         const c = Math.cos(th), sn = Math.sin(th), ra = r();
-        poner(x + c * r0, y + sn * r0, z0, ti, c * vh, sn * vh, vz, vuelo(vz, z0), 0, (1.0 + 4.6 * ra * ra * ra) * mm * (0.5 + 0.5 * f), r(), 1);
+        const tam = (0.8 + 3.2 * ra * ra * ra * ra + (orden === 0 ? 1.2 * d.largo : 0)) * mm * (0.5 + 0.5 * f);
+        poner(x + c * r0, y + sn * r0, z0, ti, c * vh, sn * vh, vz, vuelo(vz, z0), 0, tam, r(), 1);
+      }
+      // Dos o tres gotas grandes que se sueltan tarde de los dedos más largos y caen más lejos
+      if (f >= 0.6) {
+        const ng = f >= 1.1 ? 3 : 2;
+        for (let i = 0; i < ng; i++) {
+          const d = dedos.reduce((a, b) => (b.largo > a.largo && !b.usado ? b : a), dedos.find((x) => !x.usado) || dedos[0]);
+          d.usado = true;
+          const vh = (0.5 + 0.5 * d.largo) * S * (0.45 + 0.55 * f), vz = (1.5 + 0.5 * r()) * S * (0.5 + 0.5 * f);
+          const z0 = 0.012 * S, c = Math.cos(d.th), sn = Math.sin(d.th);
+          poner(x + c * r0, y + sn * r0, z0, t0 + 0.09 + 0.05 * r(), c * vh, sn * vh, vz, vuelo(vz, z0), 0, (3.6 + 1.6 * r()) * mm * (0.5 + 0.5 * f), r(), 1.15);
+        }
       }
       // Chorro central (Worthington): sube cuando se cierra la cavidad
       if (f >= 0.8) {

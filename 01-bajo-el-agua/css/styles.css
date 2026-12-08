@@ -420,6 +420,8 @@ main:focus { outline: none; }
   }
   .js .hero__flota { animation: emerger 1.3s var(--ease-agua) .86s both; }
   .js .hero__pista { animation: aparecer .8s ease 2.4s both; }
+  /* Entrada en espera (ver index.html): todo en pausa en su primer instante hasta que llega el agua 3D */
+  .js.entrada-espera .hero__gota-caida, .js.entrada-espera .hero__flota, .js.entrada-espera .hero__pista { animation-play-state: paused; }
   /* El titular "bajo el agua": refracción sutil (la anima main.js). Solo con ratón y pantalla densa:
      Chrome desplaza los píxeles sin suavizar y a 1x los bordes de la letra salen dentados */
   @media (hover: hover) and (pointer: fine) and (min-resolution: 1.5dppx) {
@@ -435,10 +437,12 @@ main:focus { outline: none; }
   from { opacity: 1; transform: scale(1.3, .55); }
   to { opacity: 0; transform: scale(1.9, .15); }
 }
+/* Sin filter: blur(): desenfocar un titular tan grande en cada fotograma (y compilar sus sombreadores la
+   primera vez) daba saltos de 50 a 150 ms en la primera visita, también en la v1 */
 @keyframes emerger {
-  from { clip-path: circle(0% at 9% 26%); transform: translateY(12px); filter: blur(6px); opacity: .4; }
-  55% { filter: blur(0); opacity: 1; }
-  to { clip-path: circle(160% at 9% 26%); transform: none; filter: none; opacity: 1; }
+  from { clip-path: circle(0% at 9% 26%); transform: translateY(12px); opacity: .4; }
+  55% { opacity: 1; }
+  to { clip-path: circle(160% at 9% 26%); transform: none; opacity: 1; }
 }
 @keyframes aparecer { from { opacity: 0; } to { opacity: 1; } }
 @keyframes onda { from { transform: scale(1); opacity: .9; } to { transform: scale(2.5); opacity: 0; } }
@@ -986,7 +990,7 @@ main:focus { outline: none; }
 .datos-contacto { list-style: none; margin: 30px 0; padding: 0; display: grid; gap: 18px; }
 .datos-contacto li { display: flex; align-items: flex-start; gap: 14px; }
 .datos-contacto .icono { width: 22px; height: 22px; margin-top: 3px; color: var(--turquesa); }
-.datos-contacto__rotulo { display: block; font-size: .875rem; font-weight: 600; color: #A8DCE5; }
+.datos-contacto__rotulo { display: block; font-size: .875rem; font-weight: 600; color: var(--espuma); }   /* (con #A8DCE5, 3,5:1 sobre el agua clara) */
 .datos-contacto a { color: #fff; font-size: 1.125rem; font-weight: 650; text-decoration: none; display: inline-flex; align-items: center; min-height: 44px; }
 .datos-contacto a:hover { text-decoration: underline; }
 .contacto__idioma { font-size: .9375rem; color: var(--espuma); }
@@ -1184,6 +1188,10 @@ html.visor-abierto { overflow: hidden; }
 @media print {
   .agua, .albardilla, .profundimetro, .gota-wa, .menu-movil, .orilla, .hero__pista, .hero__mosaico, .saltar { display: none !important; }
   .agua-sec, .agua-sec .titulo, .agua-sec h3, .agua-sec p { color: #000 !important; text-shadow: none !important; }
+  /* La portada también: el titular, los datos y el botón claro eran blancos sobre el papel (sin el agua ni el velo) */
+  .hero__titulo, .hero__datos, .hero__ctas .boton--claro { color: #000 !important; text-shadow: none !important; }
+  .hero__ctas .boton--claro { border-color: #000 !important; }
+  .hero__contenido::before { display: none !important; }
   /* (la hoja impresa es estrecha: sin el hueco del logo del móvil, que no se imprime) */
   .hero { min-height: 0; padding-top: 24px; padding-bottom: 132px; }
 }

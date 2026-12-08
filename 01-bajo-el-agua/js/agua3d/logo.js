@@ -2,7 +2,8 @@
    agua3d/logo.js — el logo del fondo de la piscina, como campo de distancias con signo.
    Se genera al arrancar desde los <path> del SVG del logo de la cabecera (.marca__gota): el mosaico
    del fondo SIEMPRE es el logo de la cabecera. LOGO PROVISIONAL: cuando llegue el definitivo de
-   Diego, basta con cambiar ese SVG (y assets/logo-aquareforma.svg); el mosaico se rehace solo.
+   Diego, basta con cambiar ese SVG (y el del pie y assets/logo-aquareforma.svg); el mosaico se rehace
+   solo en los dos niveles: el nivel 1 (js/agua.js, datosLogo) lo lee con estas mismas reglas.
    Reglas para que el SVG se lea bien: la forma (lo que va relleno y no está recortado) es la silueta
    del mosaico, con su degradado vertical o su color; los demás trazos o rellenos, agrupados por
    color y opacidad en orden de pintado, son las capas de detalle (como mucho 3; las que sobren se

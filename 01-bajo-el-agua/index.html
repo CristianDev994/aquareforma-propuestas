@@ -31,7 +31,42 @@
 <link rel="stylesheet" href="css/styles.css">
 <!-- Mapa de módulos 3D (three y el núcleo común): antes de cualquier módulo -->
 <script src="../assets/3d/importmap.js"></script>
-<script>document.documentElement.classList.add('js');</script>
+<script>
+document.documentElement.classList.add('js');
+/* Entrada en espera: la gota no cae hasta que el agua 3D está lista, para que la entrada la haga ella también
+   en la primera visita; js/agua3d.js la suelta en cuanto sabe que no habrá 3D o cuando ya pinta. Tope: 1,5 s
+   desde que se ve la página (primer pintado; 1 s en móvil) y, por si no llega ese aviso, 3 s desde que se
+   pidió. Sin espera con movimiento reducido, con file:// y en las capturas con el tiempo fijo (?t=, ?intro=,
+   ?congelar) o sin 3D pedido en la URL. */
+(function () {
+  var r = document.documentElement, q = new URLSearchParams(location.search), cbs = [];
+  var E = window.AQF_ENTRADA = { suelta: true, motivo: '', alSoltar: function (f) { if (E.suelta) f(); else cbs.push(f); },
+    soltar: function (motivo) {
+      if (E.suelta) return;
+      E.suelta = true; E.motivo = motivo || ''; E.ms = Math.round(performance.now());
+      r.classList.remove('entrada-espera');
+      cbs.splice(0).forEach(function (f) { try { f(); } catch (e) { /* nada */ } });
+    } };
+  var sinTresD = q.get('nivel') === '0' || q.get('nivel') === '1' || q.get('calidad') === 'baja';
+  if (!matchMedia('(prefers-reduced-motion: no-preference)').matches || !/^https?:$/.test(location.protocol) ||
+      q.has('t') || q.has('intro') || q.has('congelar') || sinTresD) return;
+  E.suelta = false;
+  r.classList.add('entrada-espera');
+  var movil = matchMedia('(pointer: coarse)').matches && Math.min(screen.width, screen.height) < 900;
+  var tope = movil ? 1000 : 1500, soltar = function () { E.soltar('tope'); };
+  try {
+    var po = new PerformanceObserver(function (l) {
+      l.getEntries().forEach(function (e) {
+        if (e.name !== 'first-contentful-paint') return;
+        po.disconnect();
+        setTimeout(soltar, Math.max(0, e.startTime + tope - performance.now()));
+      });
+    });
+    po.observe({ type: 'paint', buffered: true });
+  } catch (e) { /* sin Paint Timing: el tope de abajo */ }
+  setTimeout(soltar, Math.max(0, 3000 - performance.now()));
+})();
+</script>
 <script type="application/ld+json">
 {
   "@context": "https://schema.org",
@@ -1130,7 +1165,7 @@
 
 <script src="js/agua.js" defer></script>
 <script src="js/main.js" defer></script>
-<script src="js/agua3d.js" defer></script>
+<script src="js/agua3d.js" async></script>
 <script src="../assets/propuesta-nav.js" defer></script>
 </body>
 </html>

@@ -57,7 +57,8 @@ export const GLSL_PAREDES = `
 uniform float uT;            // s
 uniform float uOleaje;       // amplitud de la 3.ª onda de ola() (la de main.js)
 uniform vec4  uParedes[4];   // por vaso: semilla de ola() de la pared de arriba y de la de abajo (< 0: recta), nivel del agua junto a cada una (px)
-// Misma ola que dibuja main.js en las orillas (SVG): no cambiar una sin la otra
+// La ola de las orillas: 4 copias iguales (js/main.js, que dibuja el SVG; el GLSL del nivel 1 en js/agua.js;
+// esta, y js/agua3d/particulas.js). No cambiar una sin las demás.
 float ola(float x, float t, float oleaje, float s) {
   return 5.0 * sin(x * 0.016535 + t * 1.1 + s) + 2.6 * sin(x * 0.041888 - t * 1.7 + s * 2.0) + oleaje * sin(x * 0.008976 + t * 2.2 + s * 3.0);
 }
@@ -251,6 +252,7 @@ uniform vec4  uNoche;        // final de Contacto: noche (0..1), y de la pared d
 uniform vec3  uLed;          // irradiancia de un foco LED a 1 m, de frente (lineal)
 #ifdef CON_CIELO
 uniform samplerCube envMap;  // PMREM del HDR (three 0.187: cubo con mipmaps)
+uniform float uCieloLods;    // su último nivel de mipmap (uniforme: la piscina se compila antes de tener el cielo)
 #endif
 #ifdef CAUS_RT
 uniform sampler2D uCausTex;  // cáusticas de la malla (agua3d/causticas.js)
@@ -275,7 +277,7 @@ vec3 aCielo(vec3 d) {        // mundo (z arriba) → convenio de three (y arriba
 vec3 cielo(vec3 d, float rug) {
 #ifdef CON_CIELO
   float r = clamp(rug, 0.0, 1.0);
-  return textureLod(envMap, aCielo(d), CIELO_LODS * r * (2.0 - r)).rgb;
+  return textureLod(envMap, aCielo(d), uCieloLods * r * (2.0 - r)).rgb;
 #else
   float z = clamp(d.z, 0.0, 1.0);   // sin el HDR: degradado de mediodía
   return mix(vec3(1.7, 1.85, 2.0), vec3(0.32, 0.58, 1.15), sqrt(z)) * mix(1.0, 0.55, rug * rug);
@@ -356,7 +358,8 @@ vec3 causticaRT(vec2 x0, float d, float sombraP) {
 // enfocan las ondas (suman) y la sombra de la coronación y de lo que flota (restan). RAYOS muestras entre la
 // superficie (W) y el fondo (W + tH·T); cada una lee la textura de cáusticas por donde entró la luz que la
 // alumbra, más borrosa cuanto más lejos del fondo (allí la luz aún no se ha enfocado), con lo que se absorbe
-// a la ida y a la vuelta, y desfasadas con el ruido azul del núcleo (otro en cada fotograma). Devuelve
+// a la ida y a la vuelta, y desfasadas con el ruido azul del núcleo (fijo: si cambia en cada fotograma, sin
+// acumulación temporal, se ve un punteado que parpadea). Devuelve
 // ∫ (luz del sol − 1)·transmitancia a lo largo del rayo (px).
 uniform sampler2D uRuidoAzul;
 uniform vec4 uRayos;         // dispersión (1/m, con la fase), fotograma del ruido, borrosidad por px sobre el fondo, -
@@ -574,20 +577,37 @@ Gres gresite(vec2 q, vec2 fw, float pared, vec2 cenefa) {
   return r;
 }
 
+// ----- Ruido para la espuma: dos octavas escritas a mano del ruido de valor del núcleo (0..1), que se
+// deforman con el tiempo. Antes, fbm 3D: su bucle de 12 octavas costaba ~0,45 s de compilación con D3D11
+// (Chrome en Windows) y el 3D llegaba tarde a la entrada -----
+float ruido2(vec2 p, float t) {
+  return 0.64 * ruidoValor(p + vec2(0.31 * t, -0.17 * t)) + 0.36 * ruidoValor(2.13 * p + vec2(-0.43 * t, 0.29 * t) + 17.0);
+}
+// Burbujas de espuma (celdas de Worley de 9 px, de 6 a 12 px, y otras de 4 px entre ellas): una masa
+// blanca translúcida con grano, no una red. La película entre dos burbujas, más clara (refleja el cielo),
+// de ~2 px y ya suavizada (F2 - F1 crece ~0,2 por px); un brillo pequeño junto al punto de cada celda.
+// Sin derivadas (fwidth dentro de un if da problemas con D3D11). Devuelve la opacidad (0,4 a 1).
+float burbujas(vec2 p) {
+  vec3 c = celular(p / 9.0);
+  float pelicula = 1.0 - smoothstep(0.02, 0.45, c.y - c.x);
+  float brillo = 1.0 - smoothstep(0.06, 0.2, c.x / (0.75 + 0.5 * c.z));   // cada burbuja, de su tamaño
+  vec3 c2 = celular(p / 4.0 + 17.0);
+  float peq = 1.0 - smoothstep(0.02, 0.35, c2.y - c2.x);
+  return min(1.0, 0.4 + 0.42 * pelicula + 0.18 * peq + 0.3 * brillo);
+}
+
 // ----- Espuma junto a una pared (en la superficie). Solo con el agua movida (oleaje del scroll, chapoteo):
-// manchas irregulares (fbm) pegadas a la pared que se deshacen al alejarse de ella y derivan despacio; dentro,
-// burbujas (ruido celular: las películas entre ellas, claras; el centro, más transparente).
-// dist: px de agua desde la pared; cantidad: 0 (calma: nada) a 1. Devuelve la opacidad (0..1).
-float espuma(vec2 p, float dist, float cantidad) {
-  if (cantidad < 0.04 || dist > 70.0) return 0.0;
-  float deriva = uT * uEspuma.y;
-  float f = fbm(vec3((p.x + deriva) / 16.0, p.y / 11.0, uT * 0.35), 3) * 0.5 + 0.5;
-  float umbral = mix(0.8, 0.44, cantidad) + 0.35 * max(dist, 0.0) / mix(18.0, 70.0, cantidad);
-  float cubre = smoothstep(umbral, umbral + 0.07, f);
-  if (cubre <= 0.0) return 0.0;
-  vec3 c1 = celular(vec2(p.x + deriva, p.y) / 2.4);
-  float burbujas = mix(0.45, 1.0, 1.0 - smoothstep(0.03, 0.2, c1.y - c1.x));
-  return cubre * burbujas * smoothstep(0.04, 0.3, cantidad);
+// manchas irregulares pegadas a la pared que se deshacen al alejarse de ella (borde suave), hechas de
+// burbujas, y que se mueven con las ondas (el gradiente de la superficie las empuja) además de derivar.
+// dist: px de agua desde la pared; cantidad: 0 (calma: nada) a 1; g: pendiente de la superficie.
+// Devuelve cuánto cubre (como mucho 0,6) y en q, dónde mirar las burbujas (main() llama a burbujas() una
+// sola vez para esta espuma y la del anillo de la entrada: su ruido celular es lo más caro de compilar).
+float espuma(vec2 p, float dist, float cantidad, vec2 g, out vec2 q) {
+  q = p + vec2(uT * uEspuma.y, 0.0) - 60.0 * g;
+  if (cantidad < 0.04 || dist > 80.0) return 0.0;
+  float f = ruido2(q / vec2(20.0, 14.0), uT * 0.6);
+  float umbral = mix(0.78, 0.40, cantidad) + 0.32 * max(dist, 0.0) / mix(18.0, 80.0, cantidad);
+  return 0.6 * smoothstep(umbral - 0.06, umbral + 0.26, f) * smoothstep(0.04, 0.3, cantidad);
 }
 
 void main() {
@@ -623,9 +643,14 @@ void main() {
     ladoS = dy >= 0.0 ? 1.0 : -1.0;
     float yP0 = ladoS > 0.0 ? tr.y : tr.x, sem = ladoS > 0.0 ? pa.y : pa.x, nivel = ladoS > 0.0 ? pa.w : pa.z;
     float ady = max(abs(dy), 0.5) * ladoS;
-    float yP = lineaPared(pv.x, yP0, sem);
-    float s = max((yP - pv.y) / ady, 0.0);
-    yP = lineaPared(pv.x + s * (pv.x - E.x), yP0, sem);          // la pared, en la x donde choca
+    // La pared, en la x donde choca el rayo: punto fijo s = (yP(x + s·dx) − y) / dy. Con dos pasos (antes) no
+    // convergía donde la orilla se ondula y la línea de agua salía en escalones; cinco bastan (la pendiente
+    // de la ola por dx/dy es pequeña: cada paso divide el error por 5 o más)
+    float yP = lineaPared(pv.x, yP0, sem), s = 0.0;
+    for (int k = 0; k < 5; k++) {
+      s = max((yP - pv.y) / ady, 0.0);
+      yP = lineaPared(pv.x + s * (pv.x - E.x), yP0, sem);
+    }
     s = max((yP - pv.y) / ady, 0.0);
     float z = uBorde - s * Hef;                                    // altura del choque sobre el agua
     float yWL = E.y + (yP - E.y) * Hef / (Hw - nivel);             // la línea de agua de esa pared, en la ventana
@@ -787,22 +812,26 @@ void main() {
   // 9. Espuma junto a las paredes, en la superficie (con el oleaje y el chapoteo)
   vec3 luzSup = (uSolRad * uSolDir.z * solSup * luzB + PI * cielo(vec3(0.0, 0.0, 1.0), 1.0) * mix(0.32, 1.0, uLuz)) / PI * mix(1.0, 0.12, noche);
   // La gota de la entrada: un anillo de espuma y burbujas que se abre desde el impacto y se deshace
+  float cobEsp = 0.0;
+  vec2 qEsp = vec2(0.0);
   if (uIntroAnillo.w > 0.01 && dentro > 0.5) {
     vec2 va = pw - uIntroAnillo.xy;
     float xa = (length(va) - uIntroAnillo.z) / (0.24 * uIntroAnillo.z + 2.5);
     float banda = exp(-xa * xa);
     if (banda > 0.02) {
-      vec3 cb = celular(va / 2.1 + 31.0);
-      float burb = mix(0.35, 1.0, 1.0 - smoothstep(0.03, 0.2, cb.y - cb.x));
-      float roto = smoothstep(0.3, 0.62, fbm(vec3(va / 7.0, uIntroAnillo.z * 0.03), 2) * 0.5 + 0.5 + 0.25 * banda);
-      col = mix(col, vec3(0.82, 0.92, 0.95) * luzSup, banda * burb * roto * uIntroAnillo.w);
+      // Roto en jirones (ruido que se abre con el anillo) y hecho de burbujas, como la espuma de las paredes
+      float roto = smoothstep(0.32, 0.6, ruido2(va / 9.0 + 31.0, uIntroAnillo.z * 0.02) + 0.22 * banda);
+      cobEsp = 0.7 * banda * roto * uIntroAnillo.w;
+      qEsp = va + 310.0;
     }
   }
   if (dentro > 0.5 && seco < 0.5 && uEspuma.x > 0.03) {
     float dmin = min(pw.y - yTw - max(pa.z, 0.0) * 0.4, yBw - pw.y - max(pa.w, 0.0) * 0.4);
-    float m = espuma(vec2(pw.x, pw.y + uScroll), dmin, uEspuma.x);
-    col = mix(col, vec3(0.80, 0.90, 0.93) * luzSup, m * 0.85);
+    vec2 q;
+    float m = espuma(vec2(pw.x, pw.y + uScroll), dmin, uEspuma.x, g, q);
+    if (m > cobEsp) { cobEsp = m; qEsp = q; }
   }
+  if (cobEsp > 0.004) col = mix(col, vec3(0.86, 0.9, 0.92) * luzSup, cobEsp * burbujas(qEsp));
 
   // 10. La pared seca (sobre el agua): vidriado al sol o a la sombra, que de canto refleja el agua
   if (seco > 0.5) {
@@ -835,14 +864,15 @@ void main() {
   }
 
   // 11. Menisco: donde el agua toca la pared sube y se curva; refleja el cielo en una línea fina (de un px
-  // del dispositivo) y, justo delante, la curva desvía la vista hacia la pared (algo más oscuro)
+  // del dispositivo) y, justo delante, la curva desvía la vista hacia la pared (algo más oscuro). El brillo
+  // no es un trazo continuo: se enciende a tramos donde la ola sube contra la pared y vibra con ella
   float wpx = wlPant * uPx;
   float men = exp(-(wpx + 0.35) * (wpx + 0.35) / 0.55) * dentro;
   float menO = exp(-(wpx + 2.2) * (wpx + 2.2) / 2.0) * dentro * (1.0 - seco);
-  vec3 cMen = cielo(vec3(0.0, 0.0, 1.0), 0.3);
-  cMen = (mix(vec3(dot(cMen, vec3(0.3, 0.5, 0.2))), cMen, 0.5) * 0.6 + 0.1 * luzSup) * mix(1.0, 0.2, noche);
+  float tramos = smoothstep(0.42, 0.68, ruido2(vec2(pv.x / 23.0, 3.7 * ladoS), uT * 1.4) + 6.0 * dot(g, vec2(0.0, ladoS)));
+  vec3 cMen = (cielo(vec3(0.0, 0.0, 1.0), 0.3) * 0.6 + 0.1 * luzSup) * mix(1.0, 0.2, noche);
   col *= 1.0 - 0.22 * menO;
-  col = mix(col, cMen, men * 0.6);
+  col = mix(col, cMen, men * (0.06 + 0.19 * tramos));
 
   col *= 1.0 - legible;   // máscara de legibilidad (arriba)
 

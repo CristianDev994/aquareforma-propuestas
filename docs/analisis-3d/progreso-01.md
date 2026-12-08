@@ -135,12 +135,13 @@ Memoria entre etapas de la mejora 3D (rama `mejora-3d`). Lo escriben y lo leen l
   un iPhone («Pendiente», para el usuario) y lo compartido («Peticiones al coordinador»: capturas del índice,
   `linkcheck.mjs`, el selector al imprimir).
 - **8 de diciembre de 2026 · arreglado en el núcleo común** (`assets/3d/nucleo3d.js`). (1) Los iPhone y iPad ya no bajan al nivel 1: `detectarCalidad()` no usa los núcleos ni la memoria que da WebKit (los recorta a 4 o menos) y los deja en el nivel 2 de partida; si no llegan, baja el gobernador. Probado con `tools/verificacion/p1/pw/extra.mjs iphone` en las tres: nivel 2 con 4, 6 y 8 núcleos. (2) Al restaurar el contexto WebGL, el núcleo rehace en su sitio el PMREM de cada cielo de `cargarCielo()` y avisa a quien se apunte con `alRecuperarContexto(renderer, fn)`. Con `tools/verificacion/nucleo/contexto.mjs` (SwiftShader, 1440, `?calidad=alta`): la 1, luma 104,5 → 104,5 y con el reflejo del cielo (antes −20,5 %); la 3, imagen igual y de unos 40 avisos `INVALID_OPERATION` a 3; la 5 en tiempo real, +0,4 % (antes −13,2 %), y con el reloj fijo vuelve a pintar en 1,3 s con la misma luma (antes no repintaba en 60 s: +48,7 %). (3) La guarda de NaN e Inf del tono y del bloom mira los bits del float (`floatBitsToUint`): con D3D/ANGLE (Chrome en Windows) `isnan()` se podía optimizar y no hacía nada (aviso X3577 al compilar). En la 1, `js/agua3d/motor.js` da 4 s de gracia al gobernador tras restaurar. Quedan 4 avisos `INVALID_OPERATION` al restaurar (de la simulación y del compositor), que no cambian la imagen.
-- **Corrección, ronda 1 (8 de diciembre de 2026): en curso.** 25 hallazgos de dos revisores (visual y
-  técnico). Hecho hasta ahora: color y exposición del agua, cáusticas, gresite en escorzo, juntas, acentos,
-  logo sin aspecto de neón, dispersión real, coronación oscura fuera de los vasos, un solo velo en la
-  portada y máscaras de texto con prioridad (detalle en «Hecho por etapa · Corrección, ronda 1»). Siguiente:
-  arranque sin tirones y la intro en 3D desde la primera visita, logo del nivel 1 desde el SVG, menisco,
-  espuma y los leves baratos.
+- **Corrección, ronda 1 (8 de diciembre de 2026): hecha.** 25 hallazgos de dos revisores (visual y técnico):
+  arreglados los 4 graves, las 6 medias y 13 de los 15 leves; descartados en parte el 23 (se queda
+  `high-performance` en el nivel 3) y el criterio literal del 2 (tareas largas antes de la entrada, con la
+  página quieta); pendientes el 14 (foco LED) y el 15 (rayos y dolly). Detalle, medidas y descartes en «Hecho por etapa · Corrección, ronda 1». Lo más visible: en la
+  primera visita la entrada ya la hace el 3D (con caché fría, a 1440 y a 390, y sin tirones durante la
+  entrada); el agua es clara y las cáusticas nítidas, con el texto a 4,5:1 o más; el nivel 1 lee el logo
+  del SVG. Siguiente: lo de «Pendiente» (GPU real en el PC y el móvil del usuario).
 
 ## Hecho por etapa
 
@@ -353,6 +354,89 @@ del laplaciano. Antes → después.
    oscura de los datos y la máscara del titular y la entradilla no oscurece. `.piscinas__extras` (0,15),
    `.mantenimiento` (0,15) y `.hero__pista` (0,15) entran en la máscara, y la lista que va al 3D pone
    primero los textos (en Piscinas las fotos la llenaban y la cabecera se quedaba sin máscara).
+8. **La entrada en 3D desde la primera visita (grave 1) y sin congelados (grave 2).** Medido con caché fría
+   (`arranque.mjs`: perfil nuevo de Chrome en cada pasada, GPU real, D3D11). Antes, el 3D llegaba a los 4-5,5 s
+   con la entrada ya hecha por el nivel 1 y fundía dos piscinas delante de quien miraba.
+   - `agua3d.js` es `async` y, al llegar (unos 300 ms), pide todo el 3D a la vez (`modulepreload` de three, el
+     núcleo, postprocessing, el motor y sus módulos, y `preload` del HDR, con `fetchpriority=low`) salvo donde
+     ya se sabe sin WebGL que no habrá 3D (file://, nivel pedido, ahorro de datos, móvil justo). El motor se
+     crea en DOMContentLoaded (antes, tras `load` y el tiempo ocioso). La sonda de WebGL2 de la comprobación
+     previa (lee `UNMASKED_RENDERER_WEBGL`: con `RENDERER` Chrome y Safari dicen «WebKit WebGL» y nunca se
+     detectaba el WebGL por software, leve 20) se pasa a `detectarCalidad({ gl })`: un contexto menos (~150 ms).
+   - La entrada espera en su primer instante (`AQF_ENTRADA` en el `<head>`, clase `entrada-espera` que pausa
+     las animaciones CSS) hasta que el 3D pinta, con un tope de 1,5 s desde el primer pintado (1 s en móvil;
+     3 s desde la petición si no llega el aviso). Sin espera con movimiento reducido, file://, `?t=`,
+     `?intro=`, `?congelar` o sin 3D pedido. Si el 3D llega a tiempo, relevo con el agua aún a oscuras
+     (fundido de 0,45 s) y suelta la entrada; si no, la hace el nivel 1 y el relevo espera a que la portada
+     deje de verse (scroll, otra sección o pestaña oculta; fundido de 0,7 s). Antes de salir el sol, el
+     nivel 1 apenas pinta cáusticas (como el 3D): el fundido de la espera casi no se nota.
+   - Compilación: `compilarTodo()` compila con `compileAsync` cada programa en la variante en que se pinta
+     (destino lineal o pantalla) y la piscina, la más cara (~0,6 s con D3D11), empieza nada más crear el
+     renderer, con los defines previstos, mientras llegan el cielo y el logo (`CIELO_LODS` pasa a uniforme
+     para poder preverlos). Fuera el fbm 3D de la espuma (su bucle de 12 octavas: ~0,45 s de compilación) y
+     una sola llamada al ruido celular de las burbujas. El nivel 1 compila en segundo plano
+     (`KHR_parallel_shader_compile`). Sin `filter: blur()` en la emergencia del titular (leve 16): saltos de
+     50-150 ms en cada primera visita, también en la v1.
+   - Resultado (1440, sin parámetros, dos pasadas en frío): primer pintado ~0,7 s, 3D compilado a 1,77-1,82 s,
+     primer fotograma 3D a 1,80-1,86 s y la entrada sale entonces (antes del tope, ~2,2 s). Con
+     `?calidad=alta`, 1,74 s; a 390 con `?calidad=media`, 1,61 s. Grabación de la entrada (CDP screencast):
+     ningún salto de más de 50 ms desde que sale la gota; el único, de ~70 ms, es el primer fotograma 3D, con
+     la escena quieta. Quedan tareas largas antes de la entrada, con la página quieta: crear el primer
+     contexto WebGL (~360 ms, el nivel 1; en la v1, 635 ms), el PMREM del cielo en `cargarCielo` (~200 ms,
+     núcleo: ver «Peticiones») y la evaluación de three (~50-70 ms). Por eso no se cumple al pie de la letra
+     «ninguna tarea de más de 50 ms»: ninguna cae ya durante la animación.
+   - Gobernador (leve 22): sin el corte de 3 s; el 3D se queda al mínimo hasta que el nivel 1 recupera su
+     contexto (`webglcontextrestored`) y entonces le pasa el relevo (anotado con `?debug`). 90/120 Hz (leve
+     23): tope de 60 fps cuando el intervalo medio de `requestAnimationFrame` baja de 12 ms, y
+     `powerPreference: 'default'` en el nivel 2 (en el 3 sigue `high-performance`: ver descartes). HDR (leve
+     21): el de 512 (380 KB) también en escritorio; el reflejo no cambia (el PMREM lo emborrona igual).
+9. **Espuma (medio 8).** Burbujas de 6 a 12 px (celdas de Worley de 9 px) y otras de 4 px entre ellas, con
+   la película entre burbujas más clara y suavizada (~2 px, sin derivadas) y un brillo junto al punto de
+   cada celda: una masa blanca translúcida con grano en lugar de manchas de sal y pimienta. Cobertura con
+   caída suave (smoothstep de 0,32 de ancho), opacidad de 0,6 como mucho, blanco neutro × la luz de la
+   superficie, y la mancha se desplaza con la pendiente de la superficie (las ondas la empujan) además de
+   derivar. El anillo de la entrada, igual, roto en jirones por un ruido que se abre con el anillo.
+10. **Línea de agua y menisco (medio 6).** El choque del rayo con la pared se resuelve con 5 pasos de punto
+    fijo (antes 2: la línea de agua salía en escalones donde la orilla se ondula). El brillo del menisco ya
+    no es un trazo continuo: opacidad de 0,06 a 0,25, encendido a tramos donde la ola sube contra la pared,
+    con el color del cielo sin desaturar.
+11. **Logo del nivel 1 desde el SVG (medio 18).** `agua.js` (`datosLogo`) lee el SVG de la cabecera con las
+    mismas reglas que `agua3d/logo.js` (forma con su degradado, hasta 3 capas de detalle por color y
+    opacidad, clip-path, grosor, remates), lo rasteriza con Path2D a 1 px por unidad (R forma; G, B, A
+    detalle) y el GLSL pinta cada tesela con el color de su centro (los trazos finos, engordados con 9
+    muestras a ±0,37 teselas; el borde oscuro, con las 8 vecinas). Si no se puede leer, el dibujado a mano.
+    Comparado con la v1 a 1440: el mismo mosaico. Cambiar el logo = cambiar el SVG (cabecera, pie y
+    `assets/logo-aquareforma.svg`); los dos niveles se rehacen solos.
+12. **Contraste AA (leve 19) con el agua clara.** Medido con `contraste-gpu.mjs` (texto transparente, la
+    luminancia del fondo bajo cada línea, sin contar el halo de la letra). Tras aclarar el agua, 101 de 172
+    bloques bajaban de 4,5:1 a 1440 (Piscinas, Método, Zonas, Preguntas, Contacto). Ahora detrás de cada
+    bloque de texto (tipo 2) el agua pierde el 70 % de su luz con un borde suave de ~90 px, y las cáusticas
+    el 80 % de su contraste (`?textocaus=0.8`); los rótulos de contacto pasan de #A8DCE5 a `--espuma`.
+    Resultado: 0 bloques por debajo de 4,5:1 (mediana) a 1440 con `?calidad=alta` (172 bloques, el peor
+    4,55) y a 390 con `?calidad=media` (161, el peor 4,71). Contra el 10 % más claro del fondo siguen
+    bajando 36 y 60 bloques (las crestas de las cáusticas): ahí ayuda el halo de la letra.
+13. **Corona (leve 13).** Las gotas salen en 6 a 10 dedos a ángulos irregulares; en cada dedo, la de la punta
+    la más grande y rápida y las de detrás más pequeñas (tamaños de cola larga), y 2 o 3 gotas grandes se
+    sueltan tarde de los dedos más largos.
+14. **Leves baratos.** Impresión (24): titular, datos y botón claro de la portada en negro y sin el velo
+    `::before`. La ola de las orillas (25): los cuatro comentarios citan las cuatro copias. Ruido de los
+    rayos (12, la otra mitad): fijo, sin el punteado que parpadeaba. Logo de
+    `logo.js` y del motor: documentación al día (los dos niveles leen el SVG).
+
+Descartes y lo que queda a medias:
+
+- **Hallazgo 23, en parte:** `powerPreference` sigue en `high-performance` en el nivel 3. El nivel 3 solo lo
+  tienen equipos de escritorio con GPU dedicada (el núcleo deja en el 2 las integradas, los móviles y los
+  equipos justos); en un portátil con dos GPU, la dedicada es la que da los 60 fps que pide el traspaso.
+  En el nivel 2, `default`, como proponía el hallazgo.
+- **Hallazgo 2, en parte:** «ninguna tarea de más de 50 ms en los primeros 6 s» no se puede cumplir con
+  WebGL: crear el primer contexto cuesta ~360 ms en el hilo principal en esta máquina (en la v1, 635 ms) y
+  el PMREM del núcleo ~200 ms. Las dos caen antes de la entrada, con la página quieta; durante la animación
+  ya no hay ninguna (comprobado con la grabación).
+- **Hallazgo 14 (foco LED de noche) y 15 (rayos y dolly):** pendientes (ver «Pendiente»).
+- **Hallazgo 1, punto 5** (igualar tesela, logo y exposición entre niveles): ya no hace falta para la portada
+  (el relevo es a oscuras o con la portada fuera de la vista); en un relevo tardío, al hacer scroll, el
+  fundido de 0,7 s aún enseña dos rejillas un instante.
 
 ## Decisiones
 
@@ -459,7 +543,8 @@ Servidor en la raíz (`python3 -m http.server 8000`). Todas las URL con `&limpio
 | Borde y dolly | `?borde=0.15` (m del agua bajo la página) · `?dolly=0.6` (0: sin dolly) |
 | Nivel 1 / sin WebGL | `?nivel=1&t=7.3` / `?nivel=0` |
 | file:// | `file:///…/01-bajo-el-agua/index.html?t=7.3` (se queda en nivel 1, motivo «file://») |
-| Ajustes | `?debug` (panel con nivel, modo, tamaño, DPR, fps, S, H, vasos, simulación y cáusticas), `?tono=agx\|neutral\|aces`, `?expo=1.25`, `?vista=0.42`, `?grano=0.035`, `?simvista=1`, `?caushondo=0.009`, `?caushalo=0.3` |
+| Ajustes | `?debug` (panel con nivel, modo, tamaño, DPR, fps, S, H, vasos, simulación y cáusticas), `?tono=agx\|neutral\|aces`, `?expo=1.4`, `?vista=0.42`, `?grano=0.035`, `?simvista=1`, `?caushondo=0.0016`, `?caushalo=0.05`, `?causgamma=1.8`, `?cielo=0.5`, `?solelev=76`, `?textocaus=0.8` |
+| Arranque en frío | `scripts/arranque.mjs` de la carpeta temporal de la corrección (marcas `aqf1:*` con `performance.mark`: `agua3d`, `nucleo`, `modulos`, `renderer`, `piscina-compilando`, `cielo`, `logo`, `escena`, `compilar`, `compilado`, `primer-fotograma`) |
 | Escalones del gobernador | `?recortes=n` (n escalones ya recortados; 99: el agua vuelve al nivel 1) |
 | Final de Contacto (noche) | `&ir=99999` con `ir.js` (el final: de noche del todo, el halo saliendo de debajo de la coronación); `&ir=17440` a 1440 y `&ir=25417` a 390 (la pared del pie al 75 % de la ventana: anochece y se ve la lente); `&noche=0` (sin el final), `&noche=0.8` (fija), `&led=10` (luz del foco) |
 | Respaldo sin WebGL | `?nivel=0` (imagen del motor y logo por CSS) |
@@ -546,6 +631,18 @@ en el móvil:
 6. **Batería y temperatura** en el móvil con la página abierta un rato (el reposo a 30 fps ayuda).
 7. **Lectores de pantalla reales** (VoiceOver, TalkBack): aquí solo se ha comprobado el orden del teclado y
    que el lienzo y lo decorativo no se anuncian.
+
+**Abierto tras la corrección, ronda 1:**
+
+- Foco LED del modo noche (leve 14): lente con reflector facetado y aro, y un destello solo para el foco.
+- Rayos de sol y dolly (leve 15): rediseñarlos para que se vean o quitarlos y dar ese presupuesto a las
+  cáusticas.
+- La corona no deja anillos propios donde caen las gotas grandes tardías (haría falta pasar sus puntos de
+  caída a la simulación).
+- Con un relevo tardío (equipo lento o red lenta), el fundido al hacer scroll enseña un instante dos
+  rejillas: igualar tesela y exposición entre niveles.
+- Medir el arranque en el móvil real del usuario (el tope de la espera allí es de 1 s desde el primer
+  pintado: en un móvil medio la entrada la hará casi siempre el nivel 1).
 
 **Abierto de etapas anteriores** (decisiones conscientes o detalles menores):
 
@@ -643,3 +740,12 @@ final: `<ancho>-00.jpg` sale donde dejó la página `--eval-file` (`tools/nube/i
   pintar sin texto; si interesa, pasarlas a `tools/`.
 - Etapa 4: sigue en pie **medir con GPU real** (PC y móvil con `?debug`) y probar en iPhone/Safari: lista en
   «Pendiente».
+- Corrección, ronda 1 (núcleo, sin tocarlo): (1) **PMREM horneado o precompilado**: `cargarCielo` hace
+  `pmrem.fromEquirectangular` en el hilo principal y compila sus sombreadores de golpe (~200 ms de tarea
+  larga en el arranque, con D3D11); un cielo ya prefiltrado en un archivo pequeño, o compilar antes con
+  `compileAsync` los materiales del PMREM, lo quitaría. (2) **`fbm(vec3, n)` del núcleo**: su bucle de 12
+  octavas con `break` cuesta ~0,45 s de compilación con D3D11 aunque se pidan 2 o 3; una versión con el
+  número de octavas fijo (por ejemplo `fbm2`, `fbm3`) compilaría en una fracción. (3) **`detectarCalidad` en
+  un módulo sin three**, para decidir el nivel antes de descargar ~800 KB (en la propuesta 1 se repiten en
+  `agua3d.js` las comprobaciones baratas). (4) El primer contexto WebGL cuesta ~360 ms síncronos en Chrome
+  con D3D11: conviene crearlo una sola vez por página (la sonda de `detectarCalidad` acepta `{ gl }`).

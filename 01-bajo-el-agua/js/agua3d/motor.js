@@ -48,6 +48,29 @@ import { crearParticulas } from './particulas.js';
 
 const qs = new URLSearchParams(location.search);
 const num = (n, def) => { const v = parseFloat(qs.get(n)); return Number.isFinite(v) ? v : def; };
+// Marcas del arranque (panel Performance y tools: aqf1:…)
+const marca = (n) => { try { performance.mark('aqf1:' + n); } catch (e) { /* nada */ } };
+// Ceder el hilo entre los pasos pesados del arranque (la página sigue animando mientras se prepara el 3D)
+const ceder = () => (globalThis.scheduler && scheduler.yield ? scheduler.yield() : new Promise((r) => setTimeout(r, 0)));
+/* Los materiales que cuelgan de un objeto (los pases del posproceso y los de dentro de cada efecto: bloom,
+   SMAA…), para compilarlos antes del primer fotograma. Recorre sus propiedades sin entrar en texturas,
+   geometrías, destinos ni el renderer. */
+function materialesDe(raiz) {
+  const out = new Set(), vistos = new Set();
+  (function mirar(o, prof) {
+    if (!o || typeof o !== 'object' || vistos.has(o) || prof > 7) return;
+    vistos.add(o);
+    if (o.isMaterial) { out.add(o); return; }
+    // Las escenas, no: la de la RenderPass es la de la piscina (se compila aparte, para su destino)
+    if (o.isScene || o.isTexture || o.isBufferGeometry || o.isRenderTarget || o.isWebGLRenderer || o.isCamera || ArrayBuffer.isView(o)) return;
+    for (const k of Object.keys(o)) {
+      let v;
+      try { v = o[k]; } catch (e) { continue; }
+      mirar(v, prof + 1);
+    }
+  })(raiz, 0);
+  return [...out];
+}
 
 /* ───────────── Constantes de la piscina ───────────── */
 const N_AGUA = 1.333;
@@ -75,7 +98,7 @@ const CIELO_K = Math.max(0, num('cielo', 0.5));
 const CAUS_GAMMA = Math.max(0.5, Math.min(3, num('causgamma', 1.8))), CAUS_NORM = 1 / (1 + 0.42 * (CAUS_GAMMA - 1));
 // Detrás de los bloques de texto (los de tipo 2 de main.js), las cáusticas pierden esta parte de su contraste:
 // la luz media no cambia y el texto blanco no queda encima de un filamento casi blanco (?textocaus=0 lo quita)
-const CAUS_TEXTO = Math.max(0, Math.min(1, num('textocaus', 0.6)));
+const CAUS_TEXTO = Math.max(0, Math.min(1, num('textocaus', 0.8)));
 const TONO = /^(agx|neutral|aces)$/.test(qs.get('tono') || '') ? qs.get('tono') : 'neutral';
 const AMP_FINAS = 0.00055;          // m: amplitud de la onda fina de 11 cm (∝ λ^1,6)
 const VEL_FINAS = 0.25;             // fracción de la velocidad física (calma de piscina)
@@ -151,7 +174,7 @@ export async function crearMotor({ Agua, cal, avisarListo, quedarseEnNivel1, not
   lienzo.id = 'agua-lienzo-3d';
   viejo.parentNode.appendChild(lienzo);
 
-  let renderer = null, post = null, cielo = null, material = null, matNitidez = null, geo = null;
+  let renderer = null, post = null, cielo = null, material = null, matNitidez = null, geo = null, rtCompilar = null;
   let sim = null, caus = null, campo = null, rtEscena = null, pantalla = null, fisico = false, part = null;
   let errorSombreador = null, liberado = false;
   const escena = new Scene(), escenaRT = new Scene(), camara = new OrthographicCamera(-1, 1, 1, -1, 0, 1);
@@ -160,6 +183,7 @@ export async function crearMotor({ Agua, cal, avisarListo, quedarseEnNivel1, not
     const pasos = [() => post && post.liberar(), () => sim && sim.liberar(), () => caus && caus.liberar(), () => part && part.liberar(),
       () => campo && campo.liberar(), () => rtEscena && rtEscena.dispose(), () => material && material.dispose(),
       () => matNitidez && matNitidez.dispose(), () => geo && geo.dispose(), () => cielo && cielo.liberar(),
+      () => rtCompilar && rtCompilar.dispose(),
       () => u.uRuidoAzul.value && u.uRuidoAzul.value.dispose(),
       () => { if (renderer) { renderer.dispose(); renderer.forceContextLoss(); } }];
     for (const f of pasos) { try { f(); } catch (e) { /* nada */ } }
@@ -180,7 +204,7 @@ export async function crearMotor({ Agua, cal, avisarListo, quedarseEnNivel1, not
     uLogo: { value: V4() }, uOrillas: { value: new Float32Array(16) }, uNumOrillas: { value: 0 },
     uTesela: { value: 25 }, uJunta: { value: 2 }, uS: { value: 1000 }, uT: { value: 0 }, uExpo: { value: EXPO },
     uGiro: { value: V2(1, 0) }, uVistaFinas: { value: VISTA_FINAS }, uGrado: { value: 1 }, uContraste: { value: 1 },
-    uGrano: { value: V2(GRANO, 0) }, envMap: { value: null },
+    uGrano: { value: V2(GRANO, 0) }, envMap: { value: null }, uCieloLods: { value: 3 },
     uSimTex: { value: null }, uSimDom: { value: V4() }, uSimPeso: { value: SIM_VISTA },
     uCausTex: { value: null }, uCausDom: { value: V4() }, uCausLod: { value: V4() },
     uLogoSdf: { value: null }, uLogoCaja: { value: V4() }, uLogoVB: { value: V4() },
@@ -197,35 +221,70 @@ export async function crearMotor({ Agua, cal, avisarListo, quedarseEnNivel1, not
   let conDisp = false;
 
   try {
-    renderer = new WebGLRenderer({ canvas: lienzo, antialias: false, alpha: false, depth: false, stencil: false, powerPreference: 'high-performance' });
+    marca('motor');
+    // En el nivel 2 (portátiles con dos GPU, móviles) la GPU que elija el sistema: 'high-performance'
+    // encendía la dedicada en los portátiles
+    renderer = new WebGLRenderer({ canvas: lienzo, antialias: false, alpha: false, depth: false, stencil: false,
+      powerPreference: cal.nivel >= 3 ? 'high-performance' : 'default' });
     renderer.debug.onShaderError = (gl, programa, vs, fs) => {
       errorSombreador = String(gl.getShaderInfoLog(fs) || gl.getShaderInfoLog(vs) || gl.getProgramInfoLog(programa) || 'error de compilación').slice(0, 600);
     };
     if (!renderer.capabilities.isWebGL2) throw new Error('sin WebGL2');
+    marca('renderer');
     renderer.info.autoReset = false;   // las cuentas de dibujo, de todo el fotograma (info().dibujo)
     fisico = !qs.has('analitico') && mediaRenderizable(renderer);
     conDisp = fisico && (qs.has('disp') ? qs.get('disp') !== '0' : cal.nivel >= 3 && !cal.movil);
 
-    try { cielo = await N.cargarCielo(renderer, CIELO, { resolucion: cal.movil ? '512' : '1k' }); } catch (e) { cielo = null; }
-    // El mosaico del fondo es el logo de la cabecera (cambiar ese SVG basta para cambiarlo)
-    try { campo = crearCampoLogo(document.querySelector('#cabecera .marca__gota') || document.querySelector('.marca__gota')); } catch (e) { campo = null; nota('logo: SVG ilegible', e); }
+    // La piscina es, con mucho, el programa más caro de compilar (~0,6 s con D3D11 en Windows): se empieza
+    // ya, en segundo plano (KHR_parallel_shader_compile) mientras llegan el cielo y el logo, con los defines
+    // que casi seguro tendrá. Si al final cambia alguno (sin cielo, sin logo), compilarTodo() la recompila.
+    const svgLogo = document.querySelector('#cabecera .marca__gota') || document.querySelector('.marca__gota');
+    const definesDe = ({ conCielo, rayos, logo }) => {
+      const d = {};
+      if (conCielo) d.CON_CIELO = 1;
+      if (fisico) { d.SIM = 1; d.CAUS_RT = 1; if (qs.has('vercaus')) d.VER_CAUS = 1; }
+      if (rayos) d.RAYOS = cal.movil ? 6 : cal.nivel >= 3 ? 12 : 8;   // muestras por píxel según el equipo
+      if (logo) d.LOGO_SDF = 1;
+      return d;
+    };
+    geo = new BufferGeometry();
+    geo.setAttribute('position', new Float32BufferAttribute([-1, -1, 0, 3, -1, 0, -1, 3, 0], 3));
+    material = new ShaderMaterial({
+      name: 'piscinaAQF', defines: definesDe({ conCielo: true, rayos: fisico && RAYOS_F > 0, logo: !!svgLogo }), uniforms: u,
+      vertexShader: VERT_TRI,
+      fragmentShader: N.glsl('hash', 'fresnel', 'ggx', 'celular', 'ruidoValor', 'ruidoAzul') + '\n' + GLSL_ONDAS + GLSL_SIM + GLSL_PAREDES + GLSL_INTRO + FRAG_PISCINA,
+      depthTest: false, depthWrite: false, toneMapped: false
+    });
+    rtCompilar = new WebGLRenderTarget(4, 4, { type: HalfFloatType, depthBuffer: false });
+    compilarEn(rtCompilar, [material]).catch(() => { /* compilarTodo() lo vuelve a intentar y da el error */ });
+    marca('piscina-compilando');
 
-    const defines = {};
+    // El cielo solo se ve en el reflejo del agua (2-4 % de Fresnel) y el PMREM lo emborrona: el HDR de 512
+    // (380 KB) en todos los equipos; el de 1k pesaba 1,4 MB. agua3d.js lo pide antes (preload).
+    try { cielo = await N.cargarCielo(renderer, CIELO, { resolucion: '512' }); } catch (e) { cielo = null; }
+    marca('cielo');
+    await ceder();
+    // El mosaico del fondo es el logo de la cabecera (en el nivel 1 también: agua.js lo rasteriza del mismo SVG)
+    try { campo = svgLogo ? crearCampoLogo(svgLogo) : null; } catch (e) { campo = null; nota('logo: SVG ilegible', e); }
+    marca('logo');
+    await ceder();
+
     if (cielo && cielo.entorno) {
       const tex = cielo.entorno, img = Array.isArray(tex.image) ? tex.image[0] : tex.image;
-      const lods = tex.mipmaps && tex.mipmaps.length ? tex.mipmaps.length - 1 : Math.log2((img && img.width) || 256);
-      defines.CON_CIELO = 1;
-      defines.CIELO_LODS = lods.toFixed(1);
+      u.uCieloLods.value = tex.mipmaps && tex.mipmaps.length ? tex.mipmaps.length - 1 : Math.log2((img && img.width) || 256);
       u.envMap.value = tex;
     }
-    if (fisico) { defines.SIM = 1; defines.CAUS_RT = 1; if (qs.has('vercaus')) defines.VER_CAUS = 1; }
-    // Rayos (in-scattering con la textura de cáusticas): muestras por píxel según el equipo
+    // Rayos (in-scattering con la textura de cáusticas)
     if (fisico && RAYOS_F > 0) {
       try { u.uRuidoAzul.value = await N.cargarRuidoAzul(renderer); } catch (e) { u.uRuidoAzul.value = null; }
-      if (u.uRuidoAzul.value) defines.RAYOS = cal.movil ? 6 : cal.nivel >= 3 ? 12 : 8;
+    }
+    const defines = definesDe({ conCielo: !!(cielo && cielo.entorno), rayos: !!u.uRuidoAzul.value, logo: !!campo });
+    if (JSON.stringify(defines) !== JSON.stringify(material.defines)) {
+      nota('piscina: defines distintos de los previstos, se recompila', defines);
+      material.defines = defines;
+      material.needsUpdate = true;
     }
     if (campo) {
-      defines.LOGO_SDF = 1;
       u.uLogoSdf.value = campo.textura;
       u.uLogoCaja.value.fromArray(campo.caja);
       u.uLogoVB.value.fromArray(campo.vb);
@@ -235,15 +294,8 @@ export async function crearMotor({ Agua, cal, avisarListo, quedarseEnNivel1, not
       u.uLogoCapas.value = Math.min(3, campo.capas.length);
     }
 
-    material = new ShaderMaterial({
-      name: 'piscinaAQF', defines, uniforms: u, vertexShader: VERT_TRI,
-      fragmentShader: N.glsl('hash', 'fresnel', 'ggx', 'celular', 'fbm', 'ruidoAzul') + '\n' + GLSL_ONDAS + GLSL_SIM + GLSL_PAREDES + GLSL_INTRO + FRAG_PISCINA,
-      depthTest: false, depthWrite: false, toneMapped: false
-    });
     matNitidez = new ShaderMaterial({ name: 'nitidezAQF', uniforms: un, vertexShader: VERT_TRI, fragmentShader: FRAG_NITIDEZ,
       depthTest: false, depthWrite: false, toneMapped: false });
-    geo = new BufferGeometry();
-    geo.setAttribute('position', new Float32BufferAttribute([-1, -1, 0, 3, -1, 0, -1, 3, 0], 3));
     pantalla = new Mesh(geo, material);
     pantalla.frustumCulled = false;
     escena.add(pantalla);
@@ -282,6 +334,8 @@ export async function crearMotor({ Agua, cal, avisarListo, quedarseEnNivel1, not
       });
       escena.add(part.malla);
     }
+    marca('escena');
+    await ceder();
 
     post = await N.crearPosproceso(renderer, escena, camara, {
       nivel: cal.nivel, ao: false, smaa: conSmaa, msaa: 0, fondoDirecto: false, tonemapping: TONO, exposicion: 1,
@@ -706,7 +760,8 @@ export async function crearMotor({ Agua, cal, avisarListo, quedarseEnNivel1, not
     if (part) part.actualizar({ s: S, cssW, cssH, pxSalida: bufW / cssW, visible: !sinParalaje && !recortado.particulas });
     // Grano: otro en cada fotograma; fijo en las capturas y con movimiento reducido
     u.uGrano.value.set(GRANO, congelado || !e.medir ? 7 : fotogramas % 509);
-    u.uRayos.value.set(recortado.rayos ? 0 : RAYOS_F, congelado || !e.medir ? 3 : fotogramas % 64, RAYOS_BORROSO, 0);
+    // El ruido azul de los rayos, fijo (antes, otro en cada fotograma: un punteado que parpadeaba)
+    u.uRayos.value.set(recortado.rayos ? 0 : RAYOS_F, 3, RAYOS_BORROSO, 0);
 
     if (rtEscena) {   // resolución reducida: la piscina en su textura y el pase de nitidez al lienzo
       const previo = renderer.getRenderTarget();
@@ -731,8 +786,11 @@ export async function crearMotor({ Agua, cal, avisarListo, quedarseEnNivel1, not
 
   /* ----- Relevo: el 3D aparece encima del nivel 1 y después se libera el contexto viejo ----- */
   const alInstante = congelado || N.movimientoReducido();
+  let relevo = { fundidoMs: 1250, alPrimerFotograma: null };
   function primerFotograma() {
     if (errorSombreador) { falloEnMarcha('sombreador: ' + errorSombreador); return; }
+    marca('primer-fotograma');
+    if (relevo.alPrimerFotograma) { try { relevo.alPrimerFotograma(); } catch (e) { /* nada */ } }
     const estadoListo = { nivel: cal.nivel, modo: fisico ? 'fisico' : 'analitico', dpr: cal.dpr, tono: TONO, cielo: !!cielo,
       logo: campo ? 'svg' : 'a mano', motivos: cal.motivos };
     const terminar = () => {
@@ -747,8 +805,9 @@ export async function crearMotor({ Agua, cal, avisarListo, quedarseEnNivel1, not
     };
     if (alInstante) { lienzo.classList.add('al-instante', 'lista'); terminar(); return; }
     fundiendo = true;
+    lienzo.style.transitionDuration = (relevo.fundidoMs / 1000).toFixed(2) + 's';
     lienzo.classList.add('lista');
-    setTimeout(terminar, 1250);
+    setTimeout(terminar, relevo.fundidoMs + 50);
   }
   function falloEnMarcha(motivo) {
     // Un sombreador no compiló: se devuelve todo al nivel 1, que sigue intacto
@@ -781,7 +840,8 @@ export async function crearMotor({ Agua, cal, avisarListo, quedarseEnNivel1, not
   /* ----- Último escalón: el agua vuelve al nivel 1 (el equipo no llega ni con lo mínimo) -----
      El nivel 1 recupera su contexto (lo había soltado con la extensión WEBGL_lose_context) y rehace su
      programa; cuando está, sus métodos vuelven a window.Agua (el mismo objeto), el 3D se funde encima de
-     él con su último fotograma y se libera. Si el contexto no vuelve, el 3D sigue con lo mínimo. */
+     él con su último fotograma y se libera. Mientras el contexto no vuelve, el 3D sigue con lo mínimo, sin
+     tope: el caso real (una GPU saturada) es justo el que más tarda en devolverlo (con ?debug, una nota). */
   let bajando = false;
   function bajarANivel1(motivo) {
     if (bajando || !vivo) return;
@@ -791,16 +851,12 @@ export async function crearMotor({ Agua, cal, avisarListo, quedarseEnNivel1, not
     const e1 = nivel1.estado();
     if (e1.gotas && e1.gotas.length === gotas.length) e1.gotas.set(gotas);   // las ondas vivas siguen
     viejo.style.display = '';
-    let cancelada = false;
-    const tope = setTimeout(() => {   // si el contexto no vuelve en 3 s, sigue el 3D con lo mínimo
-      cancelada = true;
-      viejo.style.display = 'none';
-      nota('el nivel 1 no ha vuelto: sigue el 3D con lo mínimo');
-      if (RECORTES_URL) avisarListo({ nivel: cal.nivel, bajada: 'sin contexto' });
+    const aviso = setTimeout(() => {
+      nota('el nivel 1 aún no ha vuelto: sigue el 3D con lo mínimo hasta que llegue su contexto');
+      if (RECORTES_URL) avisarListo({ nivel: cal.nivel, bajada: 'esperando el contexto del nivel 1' });
     }, 3000);
     nivel1.recuperar((ok) => {
-      if (cancelada) { if (ok) nivel1.soltar(); return; }   // llegó tarde: se vuelve a soltar
-      clearTimeout(tope);
+      clearTimeout(aviso);
       if (!ok || !vivo) {
         viejo.style.display = 'none';
         nota('el nivel 1 no ha vuelto: sigue el 3D con lo mínimo');
@@ -916,21 +972,47 @@ export async function crearMotor({ Agua, cal, avisarListo, quedarseEnNivel1, not
     captura(e, tipo, calidad) { frame(e); return lienzo.toDataURL(tipo || 'image/jpeg', calidad || 0.86); }
   };
 
+  /* ----- Compilación de todos los programas sin parar la página -----
+     Con KHR_parallel_shader_compile, N.compilar (compileAsync) los compila en paralelo fuera del hilo
+     principal y espera sin bloquear. Cada uno en la variante con que se va a pintar: la piscina, la nitidez,
+     las partículas, la simulación y las cáusticas pintan en texturas (salida lineal); los pases del
+     posproceso, en textura y el último en pantalla (se compilan las dos). Antes solo se compilaba la escena
+     principal, y para la pantalla, que no se usa: el primer fotograma lo compilaba todo (~1,1 s parado). */
+  /* Compila (sin esperar: devuelve la promesa) los materiales dados para pintar en rt (salida lineal) o, con
+     null, en pantalla. compileAsync compila al llamarlo, con el destino de ese momento, y luego solo espera. */
+  function compilarEn(rt, lista) {
+    const s = new Scene();
+    lista.forEach((m) => { const x = new Mesh(geo, m); x.frustumCulled = false; s.add(x); });
+    renderer.setRenderTarget(rt);
+    try { return N.compilar(renderer, s, camara); } finally { renderer.setRenderTarget(null); }
+  }
+  async function compilarTodo() {
+    const mats = new Set([material, matNitidez]);
+    if (part) mats.add(part.malla.material);
+    if (sim) sim.materiales().forEach((m) => mats.add(m));
+    if (caus) caus.materiales().forEach((m) => mats.add(m));
+    const matsPost = materialesDe(post.composer.passes).filter((m) => !mats.has(m));
+    try {
+      await compilarEn(rtCompilar, [...mats, ...matsPost]);   // la piscina ya iba (si no cambió: el mismo programa)
+      await compilarEn(null, matsPost);
+    } finally { rtCompilar.dispose(); rtCompilar = null; }
+    // Las texturas de datos, subidas ya (si no, en el primer fotograma)
+    [campo && campo.textura, u.uRuidoAzul.value].forEach((t) => { if (t) renderer.initTexture(t); });
+  }
   redimensionar();
   try {
-    await N.compilar(renderer, escena, camara);
-    renderer.compile(escenaRT, camara);
-    const prueba = new Scene(), mallaN = new Mesh(geo, matNitidez);
-    mallaN.frustumCulled = false;
-    prueba.add(mallaN);
-    renderer.compile(prueba, camara);
-    if (sim) sim.compilar();
-    if (caus) caus.compilar();
+    marca('compilar');
+    await compilarTodo();
+    marca('compilado');
   } catch (err) { limpiar(); throw err; }
   if (errorSombreador) { limpiar(); throw new Error('sombreador: ' + errorSombreador); }
 
   return {
-    relevar() {
+    /** Toma el relevo del nivel 1. fundidoMs: lo que dura el fundido (1250 por defecto; corto si el agua aún
+        está a oscuras, antes de la entrada); alPrimerFotograma: aviso cuando el 3D ya pinta (agua3d.js suelta
+        entonces la entrada en espera). */
+    relevar({ fundidoMs = 1250, alPrimerFotograma = null } = {}) {
+      relevo = { fundidoMs, alPrimerFotograma };
       // Las gotas vivas del nivel 1 se reproducen en la simulación desde que cayeron
       if (sim) {
         const t = Agua.ahora();

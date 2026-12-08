@@ -58,6 +58,12 @@ uniform float uTesela;       // tamaño de la tesela de gresite (px CSS)
 uniform float uCalidad;      // 1 = dispersión cromática en las cáusticas
 uniform vec4  uGotas[16];    // x, y (coordenadas de superficie), t0, fuerza
 uniform vec4  uLogo;         // cx, cy (coordenadas del fondo), alto, opacidad
+uniform sampler2D uLogoTex;  // el logo de la cabecera (SVG), cobertura por capas: R forma; G, B, A detalle
+uniform vec4  uLogoVB;       // su viewBox (x, y, ancho, alto); alto 0: no se pudo leer (va el dibujado a mano)
+uniform vec4  uLogoCaja;     // lo que cubre esa textura (unidades del SVG): origen y tamaño
+uniform vec4  uLogoArriba;   // color de la forma arriba (rgb) y su y (unidades del SVG)
+uniform vec4  uLogoAbajo;    // ídem abajo
+uniform vec4  uLogoCapa[3];  // color y opacidad de cada capa de detalle
 uniform vec4  uOrillas[4];   // y en pantalla, lado (+1 agua debajo / -1 agua encima), oleaje, semilla
 uniform float uNumOrillas;
 uniform sampler2D uAzar;     // 256 × 256 × 4 bytes de azar (lowbias32, ver arriba)
@@ -89,7 +95,8 @@ vec3 hessFinas(vec2 p) {     // (xx, xy, yy)
   return h;
 }
 
-// Misma ola que dibuja main.js en las orillas (SVG).
+// La ola de las orillas: 4 copias iguales (js/main.js, que dibuja el SVG; este GLSL; el del 3D en
+// js/agua3d/glsl.js, y js/agua3d/particulas.js). No cambiar una sin las demás.
 float ola(float x, float t, float oleaje, float s) {
   return 5.0 * sin(x * 0.016535 + t * 1.1 + s)
        + 2.6 * sin(x * 0.041888 - t * 1.7 + s * 2.0)
@@ -133,7 +140,9 @@ vec2 gradSuperficie(vec2 p, float t, out float cresta, out vec2 gg, out vec3 hg)
   return g + gg;
 }
 
-// ----- Mosaico del logo en el fondo (gota + casa + olas), por teselas -----
+// ----- Mosaico del logo en el fondo, por teselas: el SVG de la cabecera (textura uLogoTex) o, si no se
+// pudo leer, el logo provisional dibujado a mano (gota + casa + olas: enGota, trazosCasa, olaLogo) -----
+vec4 logoTex(vec2 q) { return texture2D(uLogoTex, (q - uLogoCaja.xy) / uLogoCaja.zw); }
 float dSeg(vec2 p, vec2 a, vec2 b) {
   vec2 pa = p - a; vec2 ba = b - a;
   float h = clamp(dot(pa, ba) / dot(ba, ba), 0.0, 1.0);
@@ -192,30 +201,52 @@ void main() {
 
   if (uLogo.w > 0.0) {
     vec2 centro = (celda + 0.5) * T;
-    float esc = uLogo.z / 126.0;
-    vec2 q = (centro - uLogo.xy) / esc + vec2(50.0, 63.0);
-    if (q.x > -8.0 && q.x < 108.0 && q.y > -8.0 && q.y < 134.0) {
+    bool svg = uLogoVB.w > 0.0;                          // el logo de la cabecera (si no, el dibujado a mano)
+    vec4 vb = svg ? uLogoVB : vec4(0.0, 0.0, 100.0, 126.0);
+    float esc = uLogo.z / vb.w;
+    vec2 q = (centro - uLogo.xy) / esc + vb.xy + 0.5 * vb.zw;
+    if (q.x > vb.x - 8.0 && q.x < vb.x + vb.z + 8.0 && q.y > vb.y - 8.0 && q.y < vb.y + vb.w + 8.0) {
       float paso = T / esc;
-      float dentro = enGota(q);
-      float vecinas = enGota(q + vec2(paso, 0.0)) + enGota(q - vec2(paso, 0.0))
-                    + enGota(q + vec2(0.0, paso)) + enGota(q - vec2(0.0, paso))
-                    + enGota(q + vec2(paso, paso)) + enGota(q - vec2(paso, paso))
-                    + enGota(q + vec2(paso, -paso)) + enGota(q - vec2(paso, -paso));
+      float dentro, vecinas;
+      vec3 cL = vec3(0.0);
+      vec2 dx = vec2(paso, 0.0), dy = vec2(0.0, paso);
+      if (svg) {
+        dentro = step(0.5, logoTex(q).r);
+        vecinas = step(0.5, logoTex(q + dx).r) + step(0.5, logoTex(q - dx).r) + step(0.5, logoTex(q + dy).r)
+                + step(0.5, logoTex(q - dy).r) + step(0.5, logoTex(q + dx + dy).r) + step(0.5, logoTex(q - dx - dy).r)
+                + step(0.5, logoTex(q + dx - dy).r) + step(0.5, logoTex(q - dx + dy).r);
+        if (dentro > 0.5) {
+          // Los trazos finos (de menos de una tesela) se engordan: una tesela es de una capa si la toca cerca
+          // de su centro (9 muestras a ±0,37 teselas)
+          vec3 det = vec3(0.0);
+          for (int i = -1; i <= 1; i++) {
+            for (int j = -1; j <= 1; j++) det = max(det, logoTex(q + vec2(float(i), float(j)) * (0.37 * paso)).gba);
+          }
+          cL = mix(uLogoArriba.rgb, uLogoAbajo.rgb, clamp((q.y - uLogoArriba.w) / (uLogoAbajo.w - uLogoArriba.w), 0.0, 1.0));
+          if (det.x > 0.5) cL = mix(cL, uLogoCapa[0].rgb, uLogoCapa[0].a);
+          if (det.y > 0.5) cL = mix(cL, uLogoCapa[1].rgb, uLogoCapa[1].a);
+          if (det.z > 0.5) cL = mix(cL, uLogoCapa[2].rgb, uLogoCapa[2].a);
+        }
+      } else {
+        dentro = enGota(q);
+        vecinas = enGota(q + dx) + enGota(q - dx) + enGota(q + dy) + enGota(q - dy)
+                + enGota(q + dx + dy) + enGota(q - dx - dy) + enGota(q + dx - dy) + enGota(q - dx + dy);
+        if (dentro > 0.5) {
+          vec3 cG = mix(vec3(0.33, 0.90, 0.95), vec3(0.08, 0.50, 0.70), clamp((q.y - 3.0) / 121.0, 0.0, 1.0));
+          float umbral = max(3.0, paso * 0.74);
+          vec3 cT = vec3(0.93, 0.985, 0.99);
+          cL = cG;
+          if (olaLogo(q, 111.0) < umbral) cL = mix(cG, cT, 0.6);
+          if (trazosCasa(q) < umbral || olaLogo(q, 99.0) < umbral) cL = cT;
+        }
+      }
+      // La entrada: cada tesela aparece cuando pasa el frente (con su retraso) y destella un momento
+      float rev = 1.0;
+      if (uFrente.w > 0.5) rev = smoothstep(0.0, 34.0, uFrente.z - 30.0 - length(centro - vec2(0.0, uScrollFondo) - uFrente.xy) - h2 * 110.0);
       if (dentro > 0.5) {
-        vec3 cG = mix(vec3(0.33, 0.90, 0.95), vec3(0.08, 0.50, 0.70), clamp((q.y - 3.0) / 121.0, 0.0, 1.0));
-        float umbral = max(3.0, paso * 0.74);
-        vec3 cT = vec3(0.93, 0.985, 0.99);
-        vec3 cL = cG;
-        if (olaLogo(q, 111.0) < umbral) cL = mix(cG, cT, 0.6);
-        if (trazosCasa(q) < umbral || olaLogo(q, 99.0) < umbral) cL = cT;
         cL *= 0.93 + 0.12 * h1;
-        // La entrada: cada tesela aparece cuando pasa el frente (con su retraso) y destella un momento
-        float rev = 1.0;
-        if (uFrente.w > 0.5) rev = smoothstep(0.0, 34.0, uFrente.z - 30.0 - length(centro - vec2(0.0, uScrollFondo) - uFrente.xy) - h2 * 110.0);
         tesela = mix(tesela, cL * (1.0 + 2.2 * rev * (1.0 - rev)), uLogo.w * rev);
       } else if (vecinas > 0.5) {
-        float rev = 1.0;
-        if (uFrente.w > 0.5) rev = smoothstep(0.0, 34.0, uFrente.z - 30.0 - length(centro - vec2(0.0, uScrollFondo) - uFrente.xy) - h2 * 110.0);
         tesela = mix(tesela, vec3(0.025, 0.21, 0.35), uLogo.w * 0.92 * rev);
       }
     }
@@ -261,7 +292,9 @@ void main() {
   caus = 2.0 * caus / (2.0 + caus);                     // los filamentos saturan suave
 
   col *= vec3(0.56, 0.86, 0.95);                       // el agua tiñe el fondo
-  float ganancia = 0.85 * pow(1.0 - prof, 1.3) * (1.0 - 0.3 * pend);   // más hondo, menos luz
+  // Antes de que salga el sol (la entrada en espera), casi sin cáusticas: como el 3D, que puede tomar el
+  // relevo en ese momento (el fundido apenas se nota)
+  float ganancia = 0.85 * pow(1.0 - prof, 1.3) * (1.0 - 0.3 * pend) * mix(0.25, 1.0, luzF);   // más hondo, menos luz
   col += caus * vec3(0.78, 0.96, 1.0) * ganancia;
 
   float rayos = sin(dot(pf, vec2(0.0046, 0.0019)) + tc * 0.6 + sin(pf.y * 0.0021 + tc * 0.4) * 1.8);
@@ -302,15 +335,14 @@ void main() {
   gl_FragColor = vec4(clamp(col, 0.0, 1.0), 1.0);
 }`;
 
+  // Con KHR_parallel_shader_compile el programa se compila fuera del hilo principal: con D3D11 (Chrome en
+  // Windows) tardaba ~0,5 s y paraba la página justo al cargar. Mientras tanto el lienzo no pinta (se ve el
+  // degradado del CSS); 'agua-lista' llega con el primer fotograma. El estado se pregunta al pintar.
+  var paralelo = gl.getExtension('KHR_parallel_shader_compile');
   function compilar(tipo, fuente) {
     var s = gl.createShader(tipo);
     gl.shaderSource(s, fuente);
     gl.compileShader(s);
-    if (!gl.getShaderParameter(s, gl.COMPILE_STATUS)) {
-      var log = gl.getShaderInfoLog(s);
-      gl.deleteShader(s);
-      throw new Error('Shader: ' + log);
-    }
     return s;
   }
 
@@ -345,14 +377,152 @@ void main() {
   }
   var ondas = new Float32Array(N_ONDAS * 4);
 
-  var prog, u = {}, buffer, texAzar;
-  function preparar() {
+  var prog, u = {}, buffer, texAzar, texLogo = null, sombreadores = [], programaListo = false;
+
+  /* ---------- El logo del fondo, leído del SVG de la cabecera (.marca__gota) ----------
+     Con las mismas reglas que el 3D (agua3d/logo.js): la forma es la primera pieza rellena y sin recortar
+     (con su degradado vertical o su color); el resto, agrupado por color y opacidad en orden de pintado, son
+     hasta 3 capas de detalle (las que sobren, en la última). Se respetan clip-path, grosor, remates, uniones
+     y opacidad. La cobertura de cada una va a un canal (R forma; G, B, A detalle) de una textura de 1 px por
+     unidad del SVG, rasterizada con Path2D. Así, al cambiar el logo de la cabecera cambia también el mosaico
+     del nivel 1. Si no se puede (sin Path2D, sin piezas), el provisional dibujado a mano en el GLSL. */
+  var datosLogo = (function () {
+    var hecho = false, res = null;
+    function colorCss(css) {   // 'rgb(…)' / '#rrggbb' → [r, g, b] (0..1, espacio de la pantalla), o null
+      if (!css || css === 'none') return null;
+      var m = /rgba?\(\s*([\d.]+)[\s,]+([\d.]+)[\s,]+([\d.]+)/i.exec(css);
+      if (m) return [m[1] / 255, m[2] / 255, m[3] / 255];
+      m = /^#([0-9a-f]{6})$/i.exec(css.trim());
+      if (m) { var v = parseInt(m[1], 16); return [(v >> 16) / 255, ((v >> 8) & 255) / 255, (v & 255) / 255]; }
+      return null;
+    }
+    function idUrl(css) { var m = /url\(\s*["']?#([^"')]+)["']?\s*\)/.exec(css || ''); return m ? m[1] : null; }
+    function opacidad(el, svg) {
+      var o = 1;
+      for (var e = el; e && e !== svg.parentNode; e = e.parentNode) {
+        if (e.nodeType !== 1) continue;
+        var v = parseFloat(getComputedStyle(e).opacity);
+        if (isFinite(v)) o *= v;
+      }
+      return o;
+    }
+    function recorte(el, svg) {   // los d del clipPath (de la propia pieza o de un grupo que la contenga)
+      for (var e = el; e && e !== svg.parentNode; e = e.parentNode) {
+        if (e.nodeType !== 1) continue;
+        var id = idUrl(e.getAttribute('clip-path') || getComputedStyle(e).clipPath);
+        var cp = id && document.getElementById(id);
+        if (!cp) continue;
+        var ds = [].slice.call(cp.querySelectorAll('path')).map(function (p) { return p.getAttribute('d'); }).filter(Boolean);
+        if (ds.length) return ds;
+      }
+      return null;
+    }
+    function degradado(id, pieza) {   // { arriba, abajo, y0, y1 } de un linearGradient (vertical)
+      var g = document.getElementById(id);
+      var stops = g ? [].slice.call(g.querySelectorAll('stop')) : [];
+      if (!stops.length) return null;
+      var col = function (s) { return colorCss(getComputedStyle(s).stopColor || s.getAttribute('stop-color')); };
+      var a = col(stops[0]) || [0.17, 0.76, 0.83], b = col(stops[stops.length - 1]) || a;
+      var num = function (n, def) { var v = g.getAttribute(n); return v == null ? def : /%\s*$/.test(v) ? parseFloat(v) / 100 : parseFloat(v); };
+      var y0 = num('y1', 0), y1 = num('y2', 0);
+      if (g.getAttribute('gradientUnits') !== 'userSpaceOnUse') {
+        var bb = { y: 0, height: 1 };
+        try { bb = pieza.getBBox(); } catch (e) { /* sin caja */ }
+        y0 = bb.y + y0 * bb.height; y1 = bb.y + y1 * bb.height;
+      }
+      if (Math.abs(y1 - y0) < 1e-3) y1 = y0 + 1;
+      return { arriba: a, abajo: b, y0: y0, y1: y1 };
+    }
+    // Bajo el agua, el esmalte algo más claro que el color de la pantalla (como el provisional a mano)
+    function esmalte(c, k) {
+      var v = c.map(function (x) { return x * k + 0.02; }), m = Math.max(v[0], v[1], v[2]);
+      return m > 0.95 ? v.map(function (x) { return x * 0.95 / m; }) : v;
+    }
+    function leer() {
+      var svg = document.querySelector('#cabecera .marca__gota') || document.querySelector('.marca__gota');
+      if (!svg || typeof Path2D === 'undefined') return null;
+      var vbA = svg.viewBox && svg.viewBox.baseVal;
+      var vb = vbA && vbA.width ? [vbA.x, vbA.y, vbA.width, vbA.height] : [0, 0, 100, 126];
+      var piezas = [].slice.call(svg.querySelectorAll('path')).filter(function (p) {
+        return !p.closest('defs, clipPath, mask, symbol, pattern') && p.getAttribute('d');
+      });
+      var forma = null, capas = [];
+      piezas.forEach(function (p) {
+        var cs = getComputedStyle(p), op = opacidad(p, svg), clip = recorte(p, svg);
+        var relleno = cs.fill && cs.fill !== 'none' ? cs.fill : null;
+        var trazo = cs.stroke && cs.stroke !== 'none' && parseFloat(cs.strokeWidth) > 0 ? cs.stroke : null;
+        var dib = { d: p.getAttribute('d'), clip: clip, relleno: !!relleno, trazo: !!trazo, grosor: parseFloat(cs.strokeWidth) || 1,
+          remate: cs.strokeLinecap || 'butt', union: cs.strokeLinejoin || 'miter' };
+        if (relleno && !clip && !forma) {
+          var id = idUrl(relleno), g = id ? degradado(id, p) : null, c = g ? null : colorCss(relleno) || [0.04, 0.37, 0.55];
+          forma = { dibujos: [{ d: dib.d, relleno: true }], col: g || { arriba: c, abajo: c, y0: vb[1], y1: vb[1] + vb[3] } };
+          if (trazo && colorCss(trazo)) {
+            capas.push({ clave: trazo + '|' + op.toFixed(3), color: colorCss(trazo), opacidad: op,
+              dibujos: [{ d: dib.d, trazo: true, grosor: dib.grosor, remate: dib.remate, union: dib.union }] });
+          }
+          return;
+        }
+        var css = trazo || relleno, clave = css + '|' + op.toFixed(3), capa = null;
+        capas.forEach(function (c) { if (c.clave === clave) capa = c; });
+        if (!capa) {
+          if (capas.length >= 3) capa = capas[capas.length - 1];
+          else { capa = { clave: clave, color: colorCss(css) || [1, 1, 1], opacidad: op, dibujos: [] }; capas.push(capa); }
+        }
+        capa.dibujos.push(dib);
+      });
+      if (!forma) return null;
+      var M = 8, W = Math.ceil(vb[2] + 2 * M), H = Math.ceil(vb[3] + 2 * M);
+      var lienzo = document.createElement('canvas');
+      lienzo.width = W; lienzo.height = H;
+      var ctx = lienzo.getContext('2d', { willReadFrequently: true });
+      if (!ctx) return null;
+      var datos = new Uint8Array(W * H * 4);
+      [forma.dibujos].concat(capas.map(function (c) { return c.dibujos; })).forEach(function (dibujos, k) {
+        ctx.setTransform(1, 0, 0, 1, 0, 0);
+        ctx.clearRect(0, 0, W, H);
+        ctx.setTransform(1, 0, 0, 1, M - vb[0], M - vb[1]);
+        ctx.fillStyle = '#fff'; ctx.strokeStyle = '#fff';
+        dibujos.forEach(function (d) {
+          var camino = new Path2D(d.d);
+          ctx.save();
+          if (d.clip) { var c = new Path2D(); d.clip.forEach(function (x) { c.addPath(new Path2D(x)); }); ctx.clip(c); }
+          if (d.relleno) ctx.fill(camino);
+          if (d.trazo) { ctx.lineWidth = d.grosor; ctx.lineCap = d.remate; ctx.lineJoin = d.union; ctx.stroke(camino); }
+          ctx.restore();
+        });
+        var px = ctx.getImageData(0, 0, W, H).data;
+        for (var i = 0; i < W * H; i++) datos[i * 4 + k] = px[i * 4 + 3];
+      });
+      var capasU = new Float32Array(12);
+      capas.forEach(function (c, i) { var e = esmalte(c.color, 1); capasU.set([e[0], e[1], e[2], c.opacidad], i * 4); });
+      var ar = esmalte(forma.col.arriba, 1.3), ab = esmalte(forma.col.abajo, 1.3);
+      return { w: W, h: H, datos: datos, vb: new Float32Array(vb), caja: new Float32Array([vb[0] - M, vb[1] - M, W, H]),
+        arriba: new Float32Array([ar[0], ar[1], ar[2], forma.col.y0]), abajo: new Float32Array([ab[0], ab[1], ab[2], forma.col.y1]),
+        capas: capasU };
+    }
+    return function () {
+      if (!hecho) { hecho = true; try { res = leer(); } catch (e) { res = null; } }
+      return res;
+    };
+  })();
+  /* enSegundoPlano: no espera a la compilación (programaPreparado() la remata al pintar) */
+  function preparar(enSegundoPlano) {
+    programaListo = false;
     prog = gl.createProgram();
-    gl.attachShader(prog, compilar(gl.VERTEX_SHADER, VERT));
-    gl.attachShader(prog, compilar(gl.FRAGMENT_SHADER, FRAG));
+    sombreadores = [compilar(gl.VERTEX_SHADER, VERT), compilar(gl.FRAGMENT_SHADER, FRAG)];
+    gl.attachShader(prog, sombreadores[0]);
+    gl.attachShader(prog, sombreadores[1]);
     gl.bindAttribLocation(prog, 0, 'aPos');
     gl.linkProgram(prog);
-    if (!gl.getProgramParameter(prog, gl.LINK_STATUS)) throw new Error('Programa: ' + gl.getProgramInfoLog(prog));
+    if (!(enSegundoPlano && paralelo)) rematar();
+  }
+  function rematar() {
+    if (!gl.getProgramParameter(prog, gl.LINK_STATUS)) {
+      sombreadores.forEach(function (s) {
+        if (!gl.getShaderParameter(s, gl.COMPILE_STATUS)) throw new Error('Shader: ' + gl.getShaderInfoLog(s));
+      });
+      throw new Error('Programa: ' + gl.getProgramInfoLog(prog));
+    }
     gl.useProgram(prog);
     buffer = gl.createBuffer();
     gl.bindBuffer(gl.ARRAY_BUFFER, buffer);
@@ -360,7 +530,8 @@ void main() {
     gl.enableVertexAttribArray(0);
     gl.vertexAttribPointer(0, 2, gl.FLOAT, false, 0, 0);
     ['uRes', 'uPx', 'uTiempo', 'uScrollSup', 'uScrollFondo', 'uProf', 'uLuz', 'uTesela', 'uCalidad',
-      'uGotas', 'uLogo', 'uOrillas', 'uNumOrillas', 'uAzar', 'uRuido', 'uOndas', 'uFoco', 'uFrente'].forEach(function (n) {
+      'uGotas', 'uLogo', 'uOrillas', 'uNumOrillas', 'uAzar', 'uRuido', 'uOndas', 'uFoco', 'uFrente',
+      'uLogoTex', 'uLogoVB', 'uLogoCaja', 'uLogoArriba', 'uLogoAbajo', 'uLogoCapa'].forEach(function (n) {
       u[n] = gl.getUniformLocation(prog, n);
     });
     texAzar = gl.createTexture();
@@ -373,9 +544,48 @@ void main() {
     gl.texParameteri(gl.TEXTURE_2D, gl.TEXTURE_WRAP_S, gl.REPEAT);
     gl.texParameteri(gl.TEXTURE_2D, gl.TEXTURE_WRAP_T, gl.REPEAT);
     gl.uniform1i(u.uAzar, 0);
+    // El logo de la cabecera, en la unidad 1 (si no se pudo leer, uLogoVB.w = 0: el dibujado a mano)
+    var L = datosLogo();
+    gl.uniform4f(u.uLogoVB, 0, 0, 0, 0);
+    if (L) {
+      texLogo = gl.createTexture();
+      gl.activeTexture(gl.TEXTURE1);
+      gl.bindTexture(gl.TEXTURE_2D, texLogo);
+      gl.texImage2D(gl.TEXTURE_2D, 0, gl.RGBA, L.w, L.h, 0, gl.RGBA, gl.UNSIGNED_BYTE, L.datos);
+      gl.texParameteri(gl.TEXTURE_2D, gl.TEXTURE_MIN_FILTER, gl.LINEAR);
+      gl.texParameteri(gl.TEXTURE_2D, gl.TEXTURE_MAG_FILTER, gl.LINEAR);
+      gl.texParameteri(gl.TEXTURE_2D, gl.TEXTURE_WRAP_S, gl.CLAMP_TO_EDGE);
+      gl.texParameteri(gl.TEXTURE_2D, gl.TEXTURE_WRAP_T, gl.CLAMP_TO_EDGE);
+      gl.activeTexture(gl.TEXTURE0);
+      gl.uniform1i(u.uLogoTex, 1);
+      gl.uniform4fv(u.uLogoVB, L.vb);
+      gl.uniform4fv(u.uLogoCaja, L.caja);
+      gl.uniform4fv(u.uLogoArriba, L.arriba);
+      gl.uniform4fv(u.uLogoAbajo, L.abajo);
+      gl.uniform4fv(u.uLogoCapa, L.capas);
+    }
+    programaListo = true;
+  }
+  // ¿Se puede pintar ya? Al acabar la compilación en segundo plano se remata el programa y se le dan el
+  // tamaño, las gotas y el logo que hayan llegado mientras
+  function programaPreparado() {
+    if (programaListo) return true;
+    if (paralelo && !gl.getProgramParameter(prog, paralelo.COMPLETION_STATUS_KHR)) return false;
+    try {
+      rematar();
+      redimensionar(true);
+      gotasSucias = true;
+      ponerLogo(logo[0], logo[1], logo[2], logo[3]);
+      return true;
+    } catch (err) {
+      Agua.ok = false;
+      raiz.classList.add('sin-webgl');
+      if (window.console) console.warn('Agua: sin WebGL, se usa la imagen fija.', err && err.message);
+      return false;
+    }
   }
 
-  try { preparar(); } catch (err) {
+  try { preparar(true); } catch (err) {
     raiz.classList.add('sin-webgl');
     if (window.console) console.warn('Agua: sin WebGL, se usa la imagen fija.', err && err.message);
     return;
@@ -407,6 +617,7 @@ void main() {
   Agua.ahora = ahora;
 
   function redimensionar(forzar) {
+    if (!programaListo) { tamanoSucio = true; return false; }
     var w = lienzo.clientWidth || window.innerWidth;
     var h = lienzo.clientHeight || window.innerHeight;
     var ratio = Math.min(window.devicePixelRatio || 1, ratioMax) * escala;
@@ -456,6 +667,7 @@ void main() {
   var reducidoLogo = window.matchMedia ? matchMedia('(prefers-reduced-motion: reduce)') : { matches: false };
   function ponerLogo(cx, cyPagina, alto, opacidad) {
     logo = [cx, cyPagina, alto, opacidad];
+    if (!programaListo) return;
     var d0 = reducidoLogo.matches ? 0 : 0.2 * Math.max(0, cyPagina - window.innerHeight / 2);
     gl.uniform4f(u.uLogo, cx, cyPagina - d0, alto, opacidad);
   }
@@ -475,7 +687,7 @@ void main() {
 
   var cuentaFotogramas = 0;
   Agua.frame = function (e) {
-    if (!Agua.ok) return;
+    if (!Agua.ok || !programaPreparado()) return;
     if (tamanoSucio) { tamanoSucio = false; redimensionar(false); }
     var t = e.t != null ? e.t : ahora();
     ultimoScroll = e.scrollY || 0;
@@ -598,7 +810,7 @@ void main() {
     relevado = false;
     var ok = false;
     try {
-      preparar();
+      preparar(false);
       redimensionar(true);
       gotasSucias = true;
       ponerLogo(logo[0], logo[1], logo[2], logo[3]);
@@ -609,7 +821,6 @@ void main() {
     if (alRecuperar) { var f = alRecuperar; alRecuperar = null; f(ok); }
   });
 
-  redimensionar(true);
-  gl.uniform4f(u.uLogo, 0, 0, 0, 0);
+  if (programaListo) { redimensionar(true); gl.uniform4f(u.uLogo, 0, 0, 0, 0); }
   Agua.ok = true;
 })();

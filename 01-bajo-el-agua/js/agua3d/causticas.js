@@ -152,7 +152,9 @@ export function crearCausticas(renderer, { texels, vertices, aspecto = 1, disper
     get pxTexel() { return Math.sqrt((dom[2] / rtW) * (dom[3] / rtH)); },
     ponerDispersion, ponerLigera,
     /** Compila los programas antes del primer fotograma. */
-    compilar() { mallas.forEach((m) => { m.visible = true; }); renderer.compile(escena, cam); ponerDispersion(conDispersion); },
+    /** Sus materiales (la pasada blanca y, con dispersión, las tres de color), para compilarlos antes del
+        primer fotograma (agua3d/motor.js, en paralelo). */
+    materiales() { return materiales.slice(); },
     info() {
       return { rt: rtW + '×' + rtH, malla: ligera ? (lx + 1) + '×' + (ly + 1) + ' (ligera)' : mx + '×' + my, paso: +paso.toFixed(2),
         pasadas: conDispersion ? 3 : 1 };

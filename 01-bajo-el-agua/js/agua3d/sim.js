@@ -253,7 +253,8 @@ export function crearSimulacion(renderer, { celdas = 65536, maxPasos = 4, congel
   return {
     medir, avanzar,
     /** Compila el programa antes del primer fotograma. */
-    compilar() { renderer.compile(escena, cam); },
+    /** Sus materiales, para compilarlos antes del primer fotograma (agua3d/motor.js, en paralelo). */
+    materiales() { return [mat]; },
     get textura() { return rtA ? rtA.texture : null; },
     /** Dominio en px de la ventana: [x0, y0, ancho, alto]. */
     dominio(sy) { return [ox, (oyIdx ?? Math.floor((sy - extArriba) / dx)) * dx - sy, nx * dx, ny * dx]; },
