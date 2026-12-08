@@ -34,7 +34,10 @@ A.mundo([{ id: 'respaldo', top: -4000, bottom: 12000, prof: fondo, seco: false }
   { orillas: [{ y: -4000, arriba: false, semilla: -1 }], pie: 12000, profMax: 3 });
 A.sombras([]);
 A.logo(0, 0, 0, 0);
-A.mundo = () => {}; A.sombras = () => {}; A.logo = () => {};
+// Sin la máscara de legibilidad de los renglones de la página (un lienzo negro de 1 px): con ella, el agua
+// salía plana y sin cáusticas detrás de donde está el texto de la portada
+if (A.mascaraTexto) { const c = document.createElement('canvas'); c.width = c.height = 1; A.mascaraTexto(c, 1); }
+A.mundo = () => {}; A.sombras = () => {}; A.logo = () => {}; A.mascaraTexto = () => {};
 const cuadro = () => new Promise((res) => requestAnimationFrame(() => res()));
 await cuadro(); await cuadro();
 const e = (prof) => ({ t, scrollY: 0, scrollFondo: null, prof, luz: 1, intro: null, orillas: [], medir: false,

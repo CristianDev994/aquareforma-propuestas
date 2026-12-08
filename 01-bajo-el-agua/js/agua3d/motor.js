@@ -217,7 +217,7 @@ export async function crearMotor({ Agua, cal, avisarListo, quedarseEnNivel1, not
   const V2 = (x = 0, y = 0) => new Vector2(x, y), V3 = (x = 0, y = 0, z = 0) => new Vector3(x, y, z), V4 = () => new Vector4();
   const u = {
     uRes: { value: V2(1, 1) }, uPx: { value: 1 }, uScroll: { value: 0 }, uOjo: { value: V3(0, 0, 2000) },
-    uTramos: { value: new Float32Array(16) }, uOjosY: { value: new Float32Array(4) }, uNumTramos: { value: 0 },
+    uTramos: { value: new Float32Array(16) }, uOjosY: { value: new Float32Array(4) }, uTramoId: { value: new Float32Array(4) }, uNumTramos: { value: 0 },
     uOlas: { value: new Float32Array(12) }, uOndas: { value: new Float32Array(40) },
     uGotas: { value: new Float32Array(64) }, uNumGotas: { value: 0 },
     uGotaForma: { value: V4() }, uGotaAmp: { value: V3() },
@@ -695,7 +695,7 @@ export async function crearMotor({ Agua, cal, avisarListo, quedarseEnNivel1, not
     const Hef = H * (1 + 1.2 * (1 - luz) * (1 - luz)) * (sinParalaje ? 1.5 : 1);   // en la entrada, la piscina «se ahonda»
     const borde = u.uBorde.value;
     u.uOjo.value.set(cssW / 2, cssH / 2, Hef);
-    const ut = u.uTramos.value, uo = u.uOjosY.value, uz = u.uOjosZ.value, upa = u.uParedes.value;
+    const ut = u.uTramos.value, uo = u.uOjosY.value, uz = u.uOjosZ.value, upa = u.uParedes.value, uid = u.uTramoId.value;
     // Nivel del agua junto a las paredes (chapoteo) y espuma: con el oleaje de main.js y el chapoteo
     const { nivel, espuma } = nivelChapoteo(tc);
     const oleajeDom = e.orillas && e.orillas.length ? e.orillas[0][2] : 0;
@@ -724,6 +724,7 @@ export async function crearMotor({ Agua, cal, avisarListo, quedarseEnNivel1, not
       upa[k * 4] = tr.semT; upa[k * 4 + 1] = tr.semB; upa[k * 4 + 2] = -nivel; upa[k * 4 + 3] = nivel;
       const ey = (sinParalaje ? (tr.yT + tr.yB) / 2 - sy : cssH / 2) - (tr === ult ? OJO_NOCHE * noche * cssH : 0);
       uo[k] = ey;
+      uid[k] = i;   // qué vaso es (cada uno tiene lo suyo en el fondo y en las paredes: glsl.js, elementos())
       // «Se hace más hondo»: el vaso que entra por abajo empieza con el ojo más alto
       const hz = Hef * (1 + (sinParalaje ? 0 : DOLLY * suave((tr.yT - sy - 0.15 * cssH) / (0.8 * cssH))));
       uz[k] = hz;

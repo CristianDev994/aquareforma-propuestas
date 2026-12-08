@@ -290,11 +290,13 @@
   /* Con el motor 3D, la máscara de legibilidad va por renglón (no por bloque): una textura en px de página
      (1/8, como mucho 4096 de alto) con cada renglón de texto de esos bloques (Range.getClientRects), algo
      ensanchado y difuminado. R: cuánto se oscurece el agua justo detrás (letra de menos de 24 px, un 78 %;
-     la grande, un 38 %; en la portada, que ya lleva su velo, algo más de la mitad); G: dónde hay texto, más
-     ancho (las cáusticas y el mosaico se desenfocan y se aplanan). Así el agua solo se oscurece pegada a la
-     letra, como una sombra suave, y el resto del vaso sigue con su luz; la tabla de arriba queda para el
-     modo sin textura */
-  const MASCARA = { escala: 1 / 8, pequena: 0.78, grande: 0.38, portada: 0.55, halo: 10, texto: 44 };
+     la grande, un 52 %, que con un 38 % se quedaba en 2,75:1 de mediana en Piscinas con movimiento
+     reducido; en la portada, que ya lleva su velo, algo más de la mitad, y la grande al 38 %), con un
+     difuminado que crece con la letra (10 px en la de 16 px; ~29 px en un titular de 64 px); G: dónde hay
+     texto, más ancho (las cáusticas y el mosaico se desenfocan y se aplanan). Así el agua solo se oscurece
+     pegada a la letra, como una sombra suave, y el resto del vaso sigue con su luz; la tabla de arriba queda
+     para el modo sin textura */
+  const MASCARA = { escala: 1 / 8, pequena: 0.78, grande: 0.52, grandePortada: 0.38, portada: 0.55, halo: 10, texto: 44 };
   let lienzoMascara = null, lienzoRenglones = null;
   function mascaraTexto(sy) {
     if (!Agua.mascaraTexto) return;
@@ -306,19 +308,26 @@
     for (const l of [c, a]) if (l.width !== cw || l.height !== ch) { l.width = cw; l.height = ch; }
     const x = c.getContext('2d'), xa = a.getContext('2d');
     if (!x || !xa) return;
-    // Con ctx.filter (Chrome, Firefox, Safari 18): los renglones nítidos en un lienzo y, en el otro, ese
-    // lienzo dos veces, con el halo corto (R) y con el ancho (G): el máximo por canal. Sin filter: cada
-    // renglón con la sombra de su rectángulo (shadowBlur), dibujado fuera del lienzo para que solo caiga la sombra
+    // Con ctx.filter (Chrome, Firefox, Safari 18): R, cada renglón difuminado con su radio en el lienzo de la
+    // máscara; G, los renglones nítidos en otro lienzo que luego se pasa difuminado: el máximo por canal. Sin
+    // filter: cada renglón con la sombra de su rectángulo (shadowBlur), dibujado fuera del lienzo para que solo
+    // caiga la sombra
     const conFiltro = typeof x.filter === 'string';
-    const destino = conFiltro ? xa : x;
     for (const z of [x, xa]) {
       z.globalCompositeOperation = 'source-over'; z.shadowColor = 'transparent'; z.filter = 'none';
       z.fillStyle = '#000'; z.fillRect(0, 0, cw, ch);
+      z.globalCompositeOperation = 'lighten';   // máximo por canal: R y G no se pisan
     }
-    destino.globalCompositeOperation = 'lighten';   // máximo por canal: R y G no se pisan
     const FUERA = cw + 64;
-    const pinta = (l, t, w, h, color, radio) => {
-      if (conFiltro) { xa.fillStyle = color; xa.fillRect(l * k, t * k, Math.max(w * k, 1), Math.max(h * k, 1)); return; }
+    // Cada renglón, con su propio difuminado (radio en px de la página). Con filter: R directamente en el lienzo
+    // de la máscara, difuminado renglón a renglón; G, nítido en el de renglones (luego se difumina entero)
+    const pinta = (l, t, w, h, color, radio, verde) => {
+      if (conFiltro) {
+        const z = verde ? xa : x;
+        z.filter = verde ? 'none' : `blur(${(radio * k).toFixed(2)}px)`;
+        z.fillStyle = color; z.fillRect(l * k, t * k, Math.max(w * k, 1), Math.max(h * k, 1));
+        return;
+      }
       x.shadowColor = color; x.shadowBlur = Math.max(1, radio * k * 2); x.shadowOffsetX = FUERA; x.shadowOffsetY = 0;
       x.fillStyle = color;
       x.fillRect((l - FUERA / k) * k, t * k, Math.max(w * k, 1), Math.max(h * k, 1));
@@ -334,26 +343,29 @@
         for (let n = tw.nextNode(); n; n = tw.nextNode()) {
           const pe = n.parentElement;
           if (!pe || pe.closest('[hidden], .solo-lector')) continue;
+          // (la respuesta de una pregunta cerrada no se ve: con su renglón medido igual, detrás de la pregunta
+          // siguiente salía una banda oscura del ancho de la respuesta)
+          if (pe.closest('details:not([open])') && !pe.closest('summary')) continue;
           const cs = getComputedStyle(pe);
           if (cs.visibility === 'hidden' || cs.display === 'none') continue;
           const fs = parseFloat(cs.fontSize) || 16, grande = fs >= 24 || (fs >= 18.66 && (parseInt(cs.fontWeight, 10) || 400) >= 700);
-          const r = (portada ? MASCARA.portada : 1) * (grande ? MASCARA.grande : MASCARA.pequena);
+          const r = portada ? MASCARA.portada * (grande ? MASCARA.grandePortada : MASCARA.pequena) : (grande ? MASCARA.grande : MASCARA.pequena);
+          // El difuminado crece con la letra: el de la pequeña (10 px) detrás de un titular de 64 px dejaba una caja
+          // de bordes casi rectos; con ~0,45 de la letra es una sombra que se apaga lejos de los renglones
+          const radio = Math.max(MASCARA.halo, 0.45 * fs);
           const rg = document.createRange();
           rg.selectNodeContents(n);
           for (const b of rg.getClientRects()) {
             if (b.width < 2 || b.height < 4) continue;
             // (algo más ancho que el renglón y solapado con el de al lado: un párrafo queda sin rayas)
             const l = b.left - 0.6 * fs, t = b.top + sy - 0.6 * fs, w = b.width + 1.2 * fs, h = b.height + 1.2 * fs;
-            if (conFiltro) { pinta(l, t, w, h, `rgb(${Math.round(255 * r)},255,0)`); continue; }
-            if (r > 0) pinta(l, t, w, h, `rgb(${Math.round(255 * r)},0,0)`, MASCARA.halo);
-            pinta(l, t, w, h, 'rgb(0,255,0)', MASCARA.texto);
+            if (r > 0) pinta(l, t, w, h, `rgb(${Math.round(255 * r)},0,0)`, radio);
+            pinta(l, t, w, h, 'rgb(0,255,0)', MASCARA.texto, true);
           }
         }
       });
     });
     if (conFiltro) {
-      x.globalCompositeOperation = 'lighten';
-      x.filter = `blur(${(MASCARA.halo * k).toFixed(2)}px)`; x.drawImage(a, 0, 0);
       x.filter = `blur(${(MASCARA.texto * k).toFixed(2)}px)`; x.drawImage(a, 0, 0);
       x.filter = 'none';
     }

@@ -148,9 +148,11 @@ Memoria entre etapas de la mejora 3D (rama `mejora-3d`). Lo escriben y lo leen l
   (a) 3de04b0 cáusticas sin neón, hondura por tramo, destellos, logo y gresite; (b) 9fc18fc máscara de legibilidad
   por renglón; (c) 95df7aa la entrada no espera al 3D y carga diferida de verdad; (d) ed80aad gobernador a 75-144 Hz,
   logo del móvil en la primera pantalla, máscara suave del texto, foco LED, espuma, fotograma tardío, X4000, logo con
-  formas básicas e impresión. Detalle en «Hecho por etapa · Corrección, ronda 2». **Siguiente:** lo que queda de esa
-  sección (monotonía entre vasos, pared del pie, nivel 1 con el logo del SVG completo, contexto WebGL, respaldos
-  `agua-estatica.*` rehechos con el aspecto final) y la QA de cierre.
+  formas básicas e impresión; (e) 9773f3f nivel 1 con las mismas reglas del SVG y contexto WebGL sin avisos.
+  (f, 9 de diciembre) cada vaso con lo suyo (calle en Método, rosa de los vientos en mosaico en Zonas, sumidero en
+  Preguntas, boquillas y skimmer), máscara de los titulares sin cajas y sin las respuestas cerradas de Preguntas,
+  destellos más escasos y vivos. Detalle en «Hecho por etapa · Corrección, ronda 2». **Siguiente:** respaldos
+  `agua-estatica.*` rehechos con el aspecto final, contraste medido otra vez y la QA de cierre.
 
 ## Hecho por etapa
 

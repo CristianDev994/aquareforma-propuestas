@@ -218,6 +218,7 @@ uniform float uScroll;       // scroll de la página (px CSS)
 uniform vec3  uOjo;          // ojo: x, y (px CSS de la ventana), altura sobre el agua (px)
 uniform vec4  uTramos[4];    // vasos visibles: y de la pared de arriba y de abajo (ventana), profundidad arriba y abajo (px)
 uniform float uOjosY[4];     // y del ojo por vaso (movimiento reducido: un ojo fijo en cada vaso, sin paralaje)
+uniform float uTramoId[4];   // qué vaso de la página es (0 la portada, 1 Piscinas, 2 Método, 3 Zonas, 4 Preguntas, 5 Contacto)
 uniform int   uNumTramos;
 uniform vec4  uGotas[16];    // gotas activas (modo analítico): x, y (ventana), edad (s), fuerza
 uniform int   uNumGotas;
@@ -623,6 +624,123 @@ Gres gresite(vec2 q, vec2 fw, float pared, vec2 cenefa) {
   return r;
 }
 
+// ----- Lo propio de cada vaso (que no empiecen todos igual): elementos de una piscina de verdad -----
+// Método (vaso 2): una línea de calle de gresite oscuro de 20 cm, con su T de 1 m a 50 cm de cada pared; Zonas
+// (vaso 3): una rosa de los vientos en mosaico, con las teselas cortadas por el dibujo;
+// Preguntas (vaso 4): el sumidero de fondo, una rejilla blanca de 25 cm con su marco, en lo hondo (a 30 cm de la pared
+// del fondo; en el escritorio, en la columna del titular, que abajo queda libre); en las paredes, boquillas de
+// impulsión cada 2,4 m a 40 cm de la coronación (con un desfase por vaso y por pared: cada vaso las tiene en
+// otro sitio) y, en la pared de arriba de Piscinas (vaso 1), la boca del skimmer. En px de página (el fondo)
+// o a lo largo de la pared y hacia abajo desde la coronación (las paredes), con los bordes de la línea en las
+// juntas y todo filtrado con el tamaño del píxel. Propio.
+float caja(vec2 p, vec2 b, vec2 fw) {   // cobertura de un rectángulo centrado de semilados b
+  vec2 c = clamp((b - abs(p)) / max(fw, vec2(1e-3)) + 0.5, 0.0, 1.0);
+  return c.x * c.y;
+}
+void pieza(inout Gres gr, vec3 col, float cob, float rug) {   // una pieza lisa encima del gresite (sin juntas)
+  gr.alb = mix(gr.alb, col, cob);
+  gr.junta *= 1.0 - cob;
+  gr.incl *= 1.0 - cob;
+  gr.rug = mix(gr.rug, rug, cob);
+}
+// Lo que está a d px de hondo se ve más cerca del centro de la ventana (el ojo): x en la ventana = ojo + (x - ojo)·k.
+// Para poner cada cosa en un hueco libre de la maqueta, se elige su sitio en la ventana y se lleva al fondo con 1/k
+float kHondo(float d) { return uOjo.z / (uOjo.z + uBorde + d / N_AGUA); }
+void elementos(inout Gres gr, vec2 pp, float pared, float lado, float id, vec4 trv, vec2 fwp) {
+  float te = uTesela, ancho = uOjo.x > 500.0 ? 1.0 : 0.0;
+  if (pared < 0.5) {
+    if (abs(id - 2.0) < 0.5) {
+      // (en el escritorio, en el hueco entre los pasos y «Plazos reales», al 56 % del ancho)
+      float xc = floor((uOjo.x + ancho * 0.125 * uOjo.x / kHondo(0.5 * (trv.z + trv.w))) / te + 0.5) * te;
+      float y0 = floor((trv.x + uScroll + 0.5 * uS) / te + 0.5) * te, y1 = floor((trv.y + uScroll - 0.5 * uS) / te + 0.5) * te;
+      float hw = 4.0 * te, tw = 20.0 * te, larga = step(y0 + 4.0 * hw, y1);
+      float cob = larga * caja(vec2(pp.x - xc, pp.y - 0.5 * (y0 + y1)), vec2(hw, 0.5 * (y1 - y0)), fwp);
+      cob = max(cob, larga * caja(vec2(pp.x - xc, pp.y - y0 - hw), vec2(tw, hw), fwp));
+      cob = max(cob, larga * caja(vec2(pp.x - xc, pp.y - y1 + hw), vec2(tw, hw), fwp));
+      // (cada tesela conserva su variación: el azul marino, escalado con el brillo de la pieza)
+      float k = clamp(dot(gr.alb, vec3(0.3, 0.4, 0.3)) / dot(GRES_MEDIO, vec3(0.3, 0.4, 0.3)), 0.7, 1.3);
+      gr.alb = mix(gr.alb, vec3(0.014, 0.045, 0.15) * k, cob);
+    }
+    if (abs(id - 3.0) < 0.5) {
+      // Zonas (vaso 3): una rosa de los vientos en mosaico, como las de las piscinas mediterráneas, de 48 cm (36 en
+      // el móvil): cuatro puntas largas delante, cuatro cortas detrás y un aro, cada punta mitad crema y mitad azul
+      // marino (la mitad clara, la de la derecha mirando hacia la punta: gira como un molinillo). Como en el logo,
+      // las teselas se cortan por las líneas del dibujo: el color va por píxel y la junta sigue el corte (con
+      // teselas enteras, de 2,5 cm, la rosa era una mancha de cuadros que no se leía). En la ventana, a la derecha
+      // del texto (al 77 % del ancho; en el móvil, al 75 %), a 50 cm de la pared de arriba: casi entera fuera de la
+      // franja de sombra de la coronación
+      float R = mix(0.18, 0.24, ancho) * uS, y = 0.5 * uS;
+      float k = kHondo(trv.z + (trv.w - trv.z) * y / max(trv.y - trv.x, 1.0));
+      vec2 c = vec2(uOjo.x + mix(0.5, 0.54, ancho) * uOjo.x / k, trv.x + uScroll + y);
+      vec2 l = pp - c;
+      float r = length(l);
+      if (r < 1.06 * R) {
+        float aa = max(max(fwp.x, fwp.y), 1e-3);
+        // Distancia con signo (px) al borde de un rombo de semidiagonales a (a lo largo) y b (a lo ancho):
+        // |u|/a + |v|/b = 1 → (|u|·b + |v|·a − a·b)/√(a² + b²)
+        vec2 al = abs(l), ld = vec2(l.x + l.y, l.y - l.x) * 0.70710678, ad = abs(ld);
+        float aL = R, bL = 0.19 * R, aC = 0.66 * R, bC = 0.15 * R;
+        float iL = inversesqrt(aL * aL + bL * bL), iC = inversesqrt(aC * aC + bC * bC);
+        float dNS = (al.y * bL + al.x * aL - aL * bL) * iL, dEO = (al.x * bL + al.y * aL - aL * bL) * iL;
+        float dD1 = (ad.x * bC + ad.y * aC - aC * bC) * iC, dD2 = (ad.y * bC + ad.x * aC - aC * bC) * iC;
+        float dL = min(dNS, dEO), dC = min(dD1, dD2);
+        float rA = 0.70 * R, wA = 0.045 * R;
+        float dA = abs(r - rA) - wA;
+        // Qué mitad es la clara, con su distancia al eje de la punta (positiva en la clara)
+        bool ns = al.y > al.x, d1 = ad.x > ad.y;
+        float ladoL = ns ? -l.x * sign(l.y) : l.y * sign(l.x);
+        float ladoC = d1 ? ld.y * sign(ld.x) : -ld.x * sign(ld.y);
+        float cL = 1.0 - smoothstep(-aa, aa, dL);
+        float cC = (1.0 - smoothstep(-aa, aa, dC)) * (1.0 - cL);
+        float cA = (1.0 - smoothstep(-aa, aa, dA)) * (1.0 - cL) * (1.0 - cC);
+        float claro = cL * smoothstep(-aa, aa, ladoL) + cC * smoothstep(-aa, aa, ladoC);
+        float cob = cL + cC + cA;
+        // Líneas de corte: el contorno de las puntas largas, el de las cortas por fuera de ellas, los ejes, las
+        // diagonales donde se cruzan las largas y los dos bordes del aro
+        float dj = abs(dL);
+        if (dL > 0.0) dj = min(dj, abs(dC));
+        if (dL < 0.0) dj = min(dj, min(abs(ladoL), max(dNS, dEO) < 0.0 ? abs(al.x - al.y) * 0.70710678 : 1e3));
+        else if (dC < 0.0) dj = min(dj, abs(ladoC));
+        else if (dC > 0.0) dj = min(dj, abs(dA));
+        float kb = clamp(dot(gr.alb, vec3(0.3, 0.4, 0.3)) / dot(GRES_MEDIO, vec3(0.3, 0.4, 0.3)), 0.8, 1.2);
+        gr.alb = mix(gr.alb, mix(vec3(0.012, 0.035, 0.12), vec3(0.64, 0.66, 0.62), claro) * kb, cob);
+        float gw = 0.5 * uJunta;
+        gr.junta = max(gr.junta, 1.0 - smoothstep(gw - aa, gw + aa, dj));
+      }
+    }
+    if (abs(id - 4.0) < 0.5) {
+      vec2 c = vec2(floor((uOjo.x - ancho * 0.56 * uOjo.x / kHondo(trv.w)) / te + 0.5), floor((trv.y + uScroll - 0.3 * uS) / te + 0.5)) * te, l = pp - c;
+      float hb = 5.0 * te;
+      float marco = caja(l, vec2(hb), fwp);
+      if (marco > 0.0) {
+        float dentro = caja(l, vec2(hb - te), fwp);                 // marco de 2,5 cm
+        float per = 0.8 * te, aa = 0.5 * fwp.y / per;
+        float ranura = 1.0 - smoothstep(0.11 - aa, 0.11 + aa, abs(fract(l.y / per) - 0.5));   // ranuras del 22 %
+        ranura = mix(ranura, 0.22, smoothstep(0.15, 0.35, aa));      // de lejos, la media
+        vec3 blanco = vec3(0.76, 0.78, 0.78);
+        pieza(gr, mix(blanco * 0.62, mix(blanco, vec3(0.006, 0.012, 0.02), ranura), dentro), marco, 0.35);   // marco gris
+      }
+    }
+  } else {
+    float aa = max(max(fwp.x, fwp.y), 1e-3);
+    // Boquillas: un cuerpo blanco de 9 cm con la boca gris oscura de 3,6 cm. Muy de canto se funden con la pared
+    // (en el pie de la portada, aplastadas y movidas por las olas, eran una mancha con un ojo negro)
+    float sp = 2.4 * uS, off = fract(0.37 * id + 0.23 * lado + 0.1);
+    float u = pp.x / sp + off;
+    vec2 l = vec2(pp.x - (floor(u) + 0.5 - off) * sp, pp.y - (uBorde + 0.25 * uS));
+    float r = length(l), rb = 0.045 * uS;
+    float vis = 1.0 - smoothstep(0.1, 0.22, aa / rb);
+    float cuerpo = (1.0 - smoothstep(rb - aa, rb + aa, r)) * vis;
+    float boca = 1.0 - smoothstep(0.4 * rb - aa, 0.4 * rb + aa, r);
+    if (cuerpo > 0.0) pieza(gr, mix(vec3(0.62, 0.64, 0.64), vec3(0.05, 0.07, 0.08), boca), cuerpo, 0.3);
+    if (abs(id - 1.0) < 0.5 && lado < 0.0) {
+      vec2 ls = vec2(pp.x - uOjo.x * 0.56, pp.y - (uBorde + 0.075 * uS));
+      float marco = caja(ls, vec2(0.11, 0.065) * uS, fwp) * vis;
+      if (marco > 0.0) pieza(gr, mix(vec3(0.68, 0.70, 0.70), vec3(0.012, 0.02, 0.028), caja(ls, vec2(0.092, 0.047) * uS, fwp)), marco, 0.3);
+    }
+  }
+}
+
 // ----- Ruido para la espuma: dos octavas escritas a mano del ruido de valor del núcleo (0..1), que se
 // deforman con el tiempo. Antes, fbm 3D: su bucle de 12 octavas costaba ~0,45 s de compilación con D3D11
 // (Chrome en Windows) y el 3D llegaba tarde a la entrada -----
@@ -670,11 +788,11 @@ void main() {
   // 1. Vaso bajo este píxel: entre las dos líneas del DOM en esta x (fuera, lo tapa la coronación)
   vec4 tr = vec4(pv.y - 2000.0, pv.y + 2000.0, 1000.0, 1000.0);
   vec4 pa = vec4(-1.0, -1.0, 0.0, 0.0);
-  float ojoY = uOjo.y, ojoZ = uOjo.z, dentro = 0.0;
+  float ojoY = uOjo.y, ojoZ = uOjo.z, dentro = 0.0, vasoId = -1.0;
   for (int i = 0; i < 4; i++) {
     if (i >= uNumTramos) break;
     vec4 q = uTramos[i], w4 = uParedes[i];
-    if (pv.y >= lineaPared(pv.x, q.x, w4.x) && pv.y < lineaPared(pv.x, q.y, w4.y)) { tr = q; pa = w4; ojoY = uOjosY[i]; ojoZ = uOjosZ[i]; dentro = 1.0; }
+    if (pv.y >= lineaPared(pv.x, q.x, w4.x) && pv.y < lineaPared(pv.x, q.y, w4.y)) { tr = q; pa = w4; ojoY = uOjosY[i]; ojoZ = uOjosZ[i]; dentro = 1.0; vasoId = uTramoId[i]; }
   }
   // El vaso del final (Contacto) se queda de noche al acabar la página (uNoche: el de la pared del pie)
   float noche = dentro > 0.5 && abs(tr.y - uNoche.y) < 1.0 ? uNoche.x : 0.0;
@@ -767,6 +885,7 @@ void main() {
   vec2 fw = fwidth(qq);
   vec2 cen = seco > 0.5 ? cenefaCob(uBorde - PS.z, fw.y * uTesela) : pared * cenefaCob(dc, fw.y * uTesela);
   Gres gr = gresite(qq, fw, max(pared, seco), cen);
+  if (seco < 0.5 && fuera < 0.5 && vasoId >= 0.0) elementos(gr, mix(vec2(P.x, P.y + uScroll), vec2(P.x, dc), pared), pared, lado, vasoId, tr, fw * uTesela);
 
   // Detrás de los textos (tipo 2 de main.js): el agua se oscurece algo (legible, al final), las cáusticas
   // pierden contraste (la misma luz media, sin los filamentos más vivos: el texto blanco se lee sin tapar el
@@ -911,13 +1030,15 @@ void main() {
   float nhS = max(dot(N, hS), 0.0), aS = 0.0025;
   float lobulo = aS / (nhS * nhS * (aS - 1.0) + 1.0);
   lobulo *= lobulo;                                                  // D de GGX relativa a su pico (0..1)
-  float enciende = step(gz1, 0.35 * lobulo * (1.0 - 0.65 * pared));   // la fracción de facetas que lo reflejan
+  // (la mitad que antes y el doble de vivos: florecen con el bloom; detrás de la letra, casi ninguno: sobre el
+  // agua oscura de los textos se leían como purpurina)
+  float enciende = step(gz1, 0.18 * lobulo * (1.0 - 0.65 * pared) * (1.0 - 0.8 * texto));   // la fracción de facetas que lo reflejan
   float centella = pow(max(sin(6.2831853 * (gz2 + uT * (0.45 + 0.6 * gz3))), 0.0), 6.0);
   // El sol no llega al agua que queda a la sombra de la coronación
   vec2 xcS = pw + uSolHz * uBorde;
   float solSup = smoothstep(-1.0, 1.0, xcS.y - lineaPared(xcS.x, tr.x, pa.x)) * smoothstep(-1.0, 1.0, lineaPared(xcS.x, tr.y, pa.y) - xcS.y);
   float luzB = uIntro.w > 0.5 ? trasFrente(pw) : uLuz;
-  vec3 brillo = uSolRad * (2.2 * enciende * centella * punto * solSup);
+  vec3 brillo = uSolRad * (4.0 * enciende * centella * punto * solSup);
   // (de noche, el reflejo es el del cielo del anochecer y no hay destellos del sol)
   // (un reflejo que bajaría del horizonte, en las paredes del cráter de una gota o en una cresta muy
   // inclinada, ve el borde claro de la piscina, no el suelo oscuro del HDR: el cráter se leía como un ojo negro)
