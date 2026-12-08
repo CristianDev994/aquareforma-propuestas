@@ -70,6 +70,20 @@
   if (!window.AQF3D_RECURSOS) { respaldo('sin servidor (file://)'); return; }
   if (!hayWebGL2()) { respaldo('sin WebGL2'); return; }
   if (nivelUrl === 0 || (ahorro && !forzado)) { respaldo('nivel 0'); return; }
+  // Con red lenta, los módulos se piden ya y en paralelo (sin esperar a iniciar() ni, en el caso del
+  // posproceso, a que el núcleo los importe tras montar la escena): modulepreload con las direcciones del
+  // mapa de importación. Solo por http(s) (aquí ya lo es); con ?nivel=1 no hay posproceso.
+  try {
+    const mapa = JSON.parse(document.querySelector('script[type="importmap"]').textContent).imports;
+    const urls = [mapa.three, mapa.aqf3d, ...['materiales', 'agua', 'obra', 'maquinas', 'fichas', 'paisaje', 'atrezo'].map((m) => new URL('maqueta-' + m + '.js', BASE).href)];
+    if (nivelUrl !== 1) urls.push(mapa.postprocessing, mapa.n8ao);
+    for (const href of urls) {
+      if (!href) continue;
+      const l = document.createElement('link');
+      l.rel = 'modulepreload'; l.href = href;
+      document.head.appendChild(l);
+    }
+  } catch (e) { /* sin mapa legible: se cargan al importarlos */ }
   const arrancar = () => iniciar().catch((e) => { console.warn('Maqueta 3D: se queda el alzado.', e); respaldo('error'); });
   if ('requestIdleCallback' in window) requestIdleCallback(arrancar, { timeout: 900 }); else setTimeout(arrancar, 120);
 
@@ -546,15 +560,27 @@
        perspectiva (GLSL ES 3.00 no tiene noperspective) se pasa (d·w, w) y se divide en el fragmento. */
     const U = { uRes: { value: new THREE.Vector2(1, 1) }, uProxyZ: { value: proxyRT.depthTexture } };
     const VERT_LINEA = `
-      uniform vec2 uRes; uniform float uAncho, uPlot, uPluma;
+      uniform vec2 uRes; uniform float uAncho, uPlot, uPluma; uniform vec4 uRep;
       attribute vec3 iA; attribute vec3 iB; attribute vec2 iOrd; attribute float iGrupo;
-      varying vec3 vW; varying vec2 vD; varying vec2 vOrd; varying float vGrupo, vU, vLen, vAncho;
+      #ifdef SECCION
+      uniform float uSeccion; attribute float iPlan; varying float vEnc;
+      #endif
+      varying vec3 vW; varying vec2 vD; varying vec2 vOrd; varying float vGrupo, vU, vLen, vAncho, vUw;
       void main() {
         vOrd = iOrd; vGrupo = iGrupo; vU = position.x;
-        // Grosor por tipo de arista, como en un plano: muros (lo que se corta) gruesos, estructura y vaso medios,
-        // el resto (proyección: carpintería, solado, cubierta, escalera, jardín) fino. Las capas de cotas y
-        // niveles van con el grupo 3 (su ancho, tal cual).
-        vAncho = uAncho * (iGrupo < 0.5 ? 1.5 : iGrupo < 1.5 ? 1.2 : iGrupo < 2.5 ? 1.1 : iGrupo < 3.5 ? 1.0 : 0.7);
+        // Grosor por tipo de arista, con las plumas de un plano (0,50, 0,25 y 0,13 mm ≈ 2,2, 1,2 y 0,7 px con
+        // uAncho = 1,5 px): muros (lo que se corta) gruesos, estructura y vaso medios, el resto (proyección:
+        // carpintería, solado, cubierta, escalera, jardín) fino. Las capas de cotas y niveles van con el grupo 3.
+        vAncho = uAncho * (iGrupo < 0.5 ? 1.47 : iGrupo < 2.5 ? 0.8 : iGrupo < 3.5 ? 1.0 : 0.47);
+        #ifdef SECCION
+        // Planta (sección a 1 m de cada suelo): lo que queda por debajo del corte (alféizares), pluma fina; lo de
+        // encima (dinteles), fuera, para que se lean los huecos. Se va al levantarse la casa (uSeccion → 0).
+        // Lo que está por encima del corte de la planta baja (planta alta, forjados, cubierta, tramo alto de la
+        // escalera: iPlan 3) va a trazos y en pluma fina, como la proyección en una planta de arquitecto.
+        vEnc = uSeccion > 0.5 && iPlan > 2.5 ? 1.0 : 0.0;
+        if (uSeccion > 0.5 && iPlan > 1.5 && iPlan < 2.5) { vW = vec3(0.0); vD = vec2(0.0, 1.0); vUw = 0.0; vLen = 0.0; gl_Position = vec4(0.0, 0.0, 2.0, 1.0); return; }
+        vAncho = mix(vAncho, uAncho * 0.47, uSeccion * step(0.5, iPlan));
+        #endif
         vec4 wa = modelMatrix * vec4(iA, 1.0), wb = modelMatrix * vec4(iB, 1.0);
         mat4 vp = projectionMatrix * viewMatrix;
         vec4 a = vp * wa, b = vp * wb;
@@ -570,11 +596,17 @@
         // mientras la plumilla traza este tramo, el cuadrilátero se ensancha para su halo
         float kP = clamp((uPlot - iOrd.x) / max(iOrd.y - iOrd.x, 1e-5), 0.0, 1.0);
         float hw = 0.5 * vAncho + 1.0 + (kP > 0.0 && kP < 1.0 ? uPluma : 0.0);
+        // repaso de una cota en la portada (uRep: ventana del avance, avance y brillo de la plumilla)
+        if (uRep.w > 0.0 && iOrd.x >= uRep.x - 1e-4 && iOrd.y <= uRep.y + 1e-4) {
+          float kR = clamp((uRep.z - iOrd.x) / max(iOrd.y - iOrd.x, 1e-5), 0.0, 1.0);
+          if (kR > 0.0 && kR < 1.0) hw += uRep.w;
+        }
         bool fin = position.x > 0.5;
         vec4 p = fin ? b : a;
         vW = fin ? wb.xyz : wa.xyz;
         p.xy += (nor * position.y * hw + dir * (fin ? 1.0 : -1.0)) * 2.0 / uRes * p.w;
         vD = vec2(position.y * hw * p.w, p.w);
+        vUw = position.x * p.w;   // (/ vD.y en el fragmento: avance lineal en pantalla, para los trazos)
         gl_Position = p;
       }`;
     // Trazo del plotter: el tramo se dibuja de A a B en su ventana del avance; donde va la plumilla, un punto
@@ -588,7 +620,7 @@
         if (kP > 0.0 && kP < 1.0) { float da = (vU - kP) * vLen, dc = vD.x / vD.y; halo = exp(-(da * da + dc * dc) / (2.0 * 3.2 * 3.2)); }`;
     const COBERTURA = 'float cob = clamp(0.5 * vAncho + 0.5 - abs(vD.x / vD.y), 0.0, 1.0);';
     const OCULTA = 'bool oc = gl_FragCoord.z > texelFetch(uProxyZ, ivec2(gl_FragCoord.xy), 0).r;';
-    function crearLineas(segs, material, { orden = null, grupo = null } = {}) {
+    function crearLineas(segs, material, { orden = null, grupo = null, plan = null } = {}) {
       const g = new THREE.InstancedBufferGeometry();
       g.setAttribute('position', new THREE.Float32BufferAttribute([0, -1, 0, 1, -1, 0, 0, 1, 0, 1, 1, 0], 3));
       g.setIndex([0, 1, 2, 2, 1, 3]);
@@ -597,6 +629,7 @@
       g.setAttribute('iB', new THREE.InterleavedBufferAttribute(buf, 3, 3));
       g.setAttribute('iOrd', new THREE.InstancedBufferAttribute(orden || new Float32Array(buf.count * 2), 2));
       g.setAttribute('iGrupo', new THREE.InstancedBufferAttribute(grupo || new Float32Array(buf.count).fill(3), 1));
+      if (plan) g.setAttribute('iPlan', new THREE.InstancedBufferAttribute(plan, 1));
       g.instanceCount = buf.count;
       const m = new THREE.Mesh(g, material);
       m.frustumCulled = false;
@@ -614,21 +647,27 @@
       uBandA: { value: 0 }, uGrupoA: { value: 0 }, uNiv: { value: new THREE.Vector4(-9, -9, -9, -9) },
       uLine: { value: C('#e9fbfc') }, uBuilt: { value: C('#0a3550') }, uBand: { value: C('#ffd43b') } };
     const matLineas = matCapa({
-      uniforms: Object.assign({ uAncho: { value: 1.3 } }, U, uLin, uPlot),
+      defines: { SECCION: '' },
+      uniforms: Object.assign({ uAncho: { value: 1.3 }, uSeccion: { value: 0 } }, U, uLin, uPlot),
       vertexShader: VERT_LINEA,
       fragmentShader: `uniform float uAncho; uniform sampler2D uProxyZ; uniform float uPlot, uPluma;
         uniform float uBuild, uUnder, uPlanA, uPlanAOc, uBuiltA, uBandA, uGrupoA; uniform vec4 uNiv; uniform vec3 uLine, uBuilt, uBand;
-        varying vec3 vW; varying vec2 vD; varying vec2 vOrd; varying float vGrupo, vU, vLen, vAncho;
+        varying vec3 vW; varying vec2 vD; varying vec2 vOrd; varying float vGrupo, vU, vLen, vAncho, vUw, vEnc;
         void main() {
           ${COBERTURA}
           ${PLOTEO}
           if (cob < 0.004 && halo < 0.01) discard;
           ${OCULTA}
-          if (oc && fract((vW.x + vW.y + vW.z) * 2.2) > 0.5 && halo < 0.01) discard;
+          // ocultas (y, en planta, lo de encima del corte) a trazos de 6 px y huecos de 4 px (CSS) a lo largo del
+          // tramo: se leen igual a cualquier distancia (antes, rayas cada 0,45 m del mundo, que de lejos se
+          // volvían un tramado)
+          bool enc = vEnc > 0.5;
+          if ((oc || enc) && mod(vUw / vD.y * vLen * 1.5 / uAncho, 10.0) > 6.0 && halo < 0.01) discard;
           float niv = vGrupo < 0.5 ? uNiv.x : vGrupo < 1.5 ? uNiv.y : vGrupo < 2.5 ? uNiv.z : uNiv.w;
           float above = step(niv, vW.y);
           vec3 c = mix(uBuilt, uLine, above);
           float a = mix(oc ? 0.0 : uBuiltA, oc ? uPlanAOc : uPlanA, above);
+          if (enc) a *= 0.6;
           float band = oc ? 0.0 : (1.0 - smoothstep(0.0, 0.2, abs(vW.y - uBuild))) * uBandA * step(abs(vGrupo - uGrupoA), 0.5);
           c = mix(c, uBand, band); a = max(a, band);
           if (vW.y < -0.02) a *= uUnder;
@@ -644,11 +683,17 @@
     const grupoLineas = new THREE.Group(); capa.add(grupoLineas);   // copia la escala de la casa (intro)
     const lineasCasa = (() => {
       const GR = { muro: 0, estr: 1, gresite: 2 };
-      const pos = [], gru = [], lon = [];
+      const pos = [], gru = [], lon = [], plan = [];
       for (const e of EDGES) {
         const a = e.g.attributes.position.array;
+        // En planta (corte a 1 m de su suelo): 0, muro cortado; 1, por debajo del corte (alféizar); 2, por encima
+        // (dintel: fuera); 3, por encima del corte de la planta baja (planta alta, forjados, cubierta: a trazos)
+        let kp = 0;
+        if (e.k === 'muro' && e.c) { const base = e.c.min[1] >= L1 - 0.05 ? L1 : 0; kp = e.c.min[1] - base > 1.0 ? 2 : e.c.max[1] - base <= 1.05 ? 1 : 0; }
+        if (e.c && e.c.min[1] > 1.05 && (e.k !== 'muro' || e.c.min[1] >= L1 - 0.05)) kp = 3;
         for (let i = 0; i < a.length; i += 6) {
           pos.push(a[i], a[i + 1], a[i + 2], a[i + 3], a[i + 4], a[i + 5]);
+          plan.push(kp);
           gru.push(e.k in GR ? GR[e.k] : 4);   // (4: proyección, trazo fino; ver VERT_LINEA)
           lon.push(Math.hypot(a[i + 3] - a[i], a[i + 5] - a[i + 2]) + 0.04);   // longitud en planta (lo que tarda la plumilla)
         }
@@ -656,24 +701,30 @@
       const total = lon.reduce((x, y) => x + y, 0), ord = new Float32Array(lon.length * 2);
       let acc = 0;
       lon.forEach((l, i) => { ord[i * 2] = 0.8 * acc / total; acc += l; ord[i * 2 + 1] = 0.8 * acc / total; });
-      return crearLineas(new Float32Array(pos), matLineas, { orden: ord, grupo: new Float32Array(gru) });
+      return crearLineas(new Float32Array(pos), matLineas, { orden: ord, grupo: new Float32Array(gru), plan: new Float32Array(plan) });
     })();
     lineasCasa.renderOrder = 4; grupoLineas.add(lineasCasa);
 
     // Cotas, lindero, árboles en planta y nivel de obra: trazo liso que se oculta tras la casa
     const matSimple = (color, ancho) => matCapa({
-      uniforms: Object.assign({ uAncho: { value: ancho }, uColor: { value: C(color) }, uAlpha: { value: 0 } }, U, uPlot),
+      uniforms: Object.assign({ uAncho: { value: ancho }, uColor: { value: C(color) }, uAlpha: { value: 0 }, uRep: { value: new THREE.Vector4() } }, U, uPlot),
       vertexShader: VERT_LINEA,
-      fragmentShader: `uniform float uAncho; uniform sampler2D uProxyZ; uniform vec3 uColor; uniform float uAlpha, uPlot, uPluma;
+      fragmentShader: `uniform float uAncho; uniform sampler2D uProxyZ; uniform vec3 uColor; uniform float uAlpha, uPlot, uPluma; uniform vec4 uRep;
         varying vec3 vW; varying vec2 vD; varying vec2 vOrd; varying float vGrupo, vU, vLen, vAncho;
         void main() {
           ${COBERTURA}
           ${PLOTEO}
-          float a = max(uAlpha * cob, halo * uPluma / 6.0 * step(0.01, uAlpha));
+          // repaso (portada): la plumilla vuelve a pasar por una cota ya dibujada
+          float pluma = uPluma;
+          if (uRep.w > 0.0 && vOrd.x >= uRep.x - 1e-4 && vOrd.y <= uRep.y + 1e-4) {
+            float kR = clamp((uRep.z - vOrd.x) / max(vOrd.y - vOrd.x, 1e-5), 0.0, 1.0);
+            if (kR > 0.0 && kR < 1.0) { float da = (vU - kR) * vLen, dc = vD.x / vD.y; halo = max(halo, exp(-(da * da + dc * dc) / (2.0 * 3.2 * 3.2))); pluma = uRep.w; }
+          }
+          float a = max(uAlpha * cob, halo * pluma / 6.0 * step(0.01, uAlpha));
           if (a < 0.003) discard;
           ${OCULTA}
           if (oc) discard;
-          gl_FragColor = vec4(mix(uColor, vec3(1.0), smoothstep(0.3, 0.9, halo) * uPluma / 6.0), a);
+          gl_FragColor = vec4(mix(uColor, vec3(1.0), smoothstep(0.3, 0.9, halo) * pluma / 6.0), a);
           #include <colorspace_fragment>
         }`
     });
@@ -887,7 +938,7 @@
     grid.position.y = -0.005; grid.renderOrder = 1; capa.add(grid);
 
     /* ───────── Cotas, lindero y símbolos de árbol (anotaciones del plano) ───────── */
-    const annPts = [], annOrd = []; const LABELS = [];
+    const annPts = [], annOrd = []; const LABELS = []; const cotasRep = [];
     const ventana = (a, b) => { annOrd.push(a, b); };
     let nCota = 0;
     function cota(a, b, off, texto) {
@@ -898,6 +949,7 @@
       annPts.push(M0, A, M0.clone(), B); ventana(W(0.25), W(0.75)); ventana(W(0.25), W(0.75));
       const d = B.clone().sub(A).normalize(); const tk = d.clone().add(off.clone().normalize()).normalize().multiplyScalar(0.32);
       annPts.push(A.clone().sub(tk), A.clone().add(tk), B.clone().sub(tk), B.clone().add(tk)); ventana(W(0.7), W(0.85)); ventana(W(0.7), W(0.85));
+      cotasRep.push({ o0: W(0), o1: W(1), lbl: LABELS.length });
       LABELS.push({ pos: M0, texto, cls: 'lbl--cota', plot: [W(0.55), W(0.95)] });
     }
     cota(P(-13, 0, 9), P(13, 0, 9), P(0, 0, 1.6), '26,00 m');
@@ -922,8 +974,60 @@
       for (let i = 0; i < segs; i++) { const a0 = (i / segs) * Math.PI * 2, a1 = ((i + 1) / segs) * Math.PI * 2; annPts.push(P(x + Math.cos(a0) * r, 0.02, z + Math.sin(a0) * r), P(x + Math.cos(a1) * r, 0.02, z + Math.sin(a1) * r)); ventana(o0 + 0.05 * i / segs, o0 + 0.05 * (i + 1) / segs); }
       annPts.push(P(x - r * 0.4, 0.02, z), P(x + r * 0.4, 0.02, z), P(x, 0.02, z - r * 0.4), P(x, 0.02, z + r * 0.4)); ventana(o0 + 0.05, o0 + 0.065); ventana(o0 + 0.05, o0 + 0.065);
     });
+    // (El cajetín de la lámina es el rótulo «Maqueta ilustrativa» de la esquina, en HTML: dentro de la parcela
+    // pisaba la cota de 4,00 m y un olivo, y en móvil los rótulos del plano)
     const annMat = matSimple('#7fe0ea', 1);
     const ann = crearLineas(pts2segs(annPts), annMat, { orden: new Float32Array(annOrd) }); ann.renderOrder = 6; capa.add(ann);
+
+    /* Planta de arquitecto (solo en el plano): cada hueco con su símbolo —puerta abatible con la hoja y el arco
+       de su barrido, corredera con sus dos hojas, ventana con el vidrio entre las caras del alféizar— y el muro
+       cortado de la planta baja con rayado a 45°. Van con la escala de la casa y se apagan con las cotas; el
+       rayado, además, en cuanto se levantan los muros. */
+    const symPts = [], symOrd = [], hatPts = [], hatOrd = [];
+    VANOS.forEach((vn, i) => {
+      if (vn.y0 >= L1 - 0.5) return;   // (la planta es la baja: los huecos de arriba van con la planta alta, a trazos)
+      const base = 0, y = base + 0.03, w = vn.a1 - vn.a0;
+      const o0 = 0.8 + 0.1 * i / VANOS.length, o1 = o0 + 0.03;
+      const dentro = vn.eje === 'x' ? Math.sign(-3.25 - vn.c) || 1 : Math.sign(-3 - vn.c) || 1;   // hacia el centro de la casa
+      const Pp = (sa, n) => vn.eje === 'x' ? [sa, y, vn.c + n * dentro] : [vn.c + n * dentro, y, sa];
+      const seg = (a, b, oa = o0, ob = o1) => { symPts.push(...a, ...b); symOrd.push(oa, ob); };
+      if (vn.y0 - base < 0.05) {
+        if (w <= 1.3) {   // abatible hacia dentro: hoja abierta a 90° y el arco de su barrido
+          const h = T / 2;
+          seg(Pp(vn.a0, h), Pp(vn.a0, h + w));
+          const NA = 14;
+          for (let k = 0; k < NA; k++) {
+            const a0 = (k / NA) * Math.PI / 2, a1 = ((k + 1) / NA) * Math.PI / 2;
+            seg(Pp(vn.a0 + Math.sin(a0) * w, h + Math.cos(a0) * w), Pp(vn.a0 + Math.sin(a1) * w, h + Math.cos(a1) * w), o0 + 0.03 * k / NA, o0 + 0.03 * (k + 1) / NA);
+          }
+        } else {   // corredera: dos hojas que se solapan, cada una en su carril
+          const m = (vn.a0 + vn.a1) / 2;
+          for (const [s0, s1, n] of [[vn.a0, m + 0.06, -0.035], [m - 0.06, vn.a1, 0.035]]) {
+            seg(Pp(s0, n - 0.018), Pp(s1, n - 0.018)); seg(Pp(s0, n + 0.018), Pp(s1, n + 0.018));
+            seg(Pp(s0, n - 0.018), Pp(s0, n + 0.018)); seg(Pp(s1, n - 0.018), Pp(s1, n + 0.018));
+          }
+        }
+      } else {   // ventana: el vidrio entre las dos caras del alféizar (las dibuja el propio muro, en fino)
+        seg(Pp(vn.a0, -0.02), Pp(vn.a1, -0.02)); seg(Pp(vn.a0, 0.02), Pp(vn.a1, 0.02));
+      }
+    });
+    const PASO_R = 0.12 * Math.SQRT2;
+    for (const c of CAJAS) {
+      if (c.k !== 'muro' || !c.solido || c.min[1] > 0.05 || c.max[1] < 1.05) continue;
+      const [x0, , z0] = c.min, [x1, , z1] = c.max;
+      for (let k = Math.ceil((x0 - z1) / PASO_R) * PASO_R; k < x1 - z0; k += PASO_R) {
+        const za = Math.max(z0, x0 - k), zb = Math.min(z1, x1 - k);
+        if (zb - za < 0.01) continue;
+        hatPts.push(za + k, 0.02, za, zb + k, 0.02, zb);
+        const o = 0.78 + 0.08 * clamp((za + k + 9) / 12, 0, 1);   // de oeste a este, como un relleno a mano
+        hatOrd.push(o, o + 0.012);
+      }
+    }
+    const symMat = matSimple('#e9fbfc', 0.75), hatMat = matSimple('#7fe0ea', 0.6);
+    const simbolos = crearLineas(new Float32Array(symPts), symMat, { orden: new Float32Array(symOrd) });
+    const rayado = crearLineas(new Float32Array(hatPts), hatMat, { orden: new Float32Array(hatOrd) });
+    simbolos.renderOrder = 5; rayado.renderOrder = 3;
+    grupoLineas.add(simbolos, rayado);
 
     // Nivel de obra (rectángulo amarillo que sube)
     const nivPts = []; const nv = [P(0, 0, 0), P(1, 0, 0), P(1, 0, 1), P(0, 0, 1)];
@@ -1242,7 +1346,7 @@
       fondoMat.uniforms.uTam.value.copy(b);
       fondoMat.uniforms.uDpr.value = b.x / W;
       const d = b.x / W;
-      matLineas.uniforms.uAncho.value = 1.5 * d; annMat.uniforms.uAncho.value = 1.15 * d; nivMat.uniforms.uAncho.value = 1.8 * d; cordelMat.uniforms.uAncho.value = 0.9 * d;
+      matLineas.uniforms.uAncho.value = 1.5 * d; annMat.uniforms.uAncho.value = 1.15 * d; symMat.uniforms.uAncho.value = 0.75 * d; hatMat.uniforms.uAncho.value = 0.6 * d; nivMat.uniforms.uAncho.value = 1.8 * d; cordelMat.uniforms.uAncho.value = 0.9 * d;
       FI.tamPunta(b.y);
       dLin = d;
     }
@@ -1345,7 +1449,7 @@
        el andamio delante; la carpintería acercándose al gran hueco del salón; los exteriores, el mundo que
        aparece; el llenado junto al agua; y el terminado, con cielo. */
     const PLANOS = {
-      plano: [[36, 42, 13.2, -1.4, 1.2, 0.4, 28, 0]],
+      plano: [[36, 42, 15.6, 0.6, 1.0, 1.0, 28, -0.04]],
       replanteo: [[28, 72, 10.6, -2.8, 0, 0.6, 30, 0], [44, 62, 9.8, -2.4, 0, 1.0, 30, 0]],
       excavacion: [[118, 15, 5.0, -0.6, -0.5, 4.9, 30, 0], [100, 25, 4.8, -0.5, -0.6, 4.9, 30, 0]],
       ferralla: [[2, 41, 2.8, 1.5, -1.0, 4.7, 32, 0], [26, 33, 2.4, 1.3, -1.1, 4.9, 32, 0]],
@@ -1403,6 +1507,9 @@
       }
       return false;
     }
+    // Portada viva: deriva lenta de la cámara, parallax con el ratón y repaso de una cota cada 3,6 s, mientras
+    // haya alguien (30 s desde el último gesto; después, quieta y sin dibujar). Nada con movimiento reducido.
+    let faseDeriva = 0, parX = 0, parY = 0, parXT = 0, parYT = 0, ultimoGesto = performance.now(), derivaViva = false, repLbl = -1;
     let tCur = AQF.stage.t || 0, primera = true, frameN = 0, tSombra = NaN, extSombra = NaN, rayosPend = true, sinIntro = false;
     const fmtNivel = (h) => (h >= 0 ? '+' : '−') + Math.abs(h).toFixed(2).replace('.', ',');
     const tIntro = () => (N.congelado && N.tiempoFijo === null ? 99 : reloj.t);
@@ -1574,8 +1681,22 @@
       uLin.uPlanA.value = lerp(0.92, 0.72, sm(F.replanteo.t, F.excavacion.t, t)) * (1 - 0.25 * kRXl);
       uLin.uPlanAOc.value = Math.max(0.26 * (1 - sm(F.replanteo.t, en('excavacion', 0.5), t)), 0.3 * kRXl);
       uLin.uBuiltA.value = lerp(0.32, 0.12, sm(F.revoco.t, F.exteriores.t, t)) * (1 - 0.7 * sky);
-      const annA = 1 - sm(en('replanteo', 0.3), en('excavacion', 0.2), t);
+      const annA = 1 - sm(en('replanteo', 0.25), en('replanteo', 0.85), t);   // (acaba antes de la excavación: si no, las cotas quedaban a un 10 % sobre la tierra)
       annMat.uniforms.uAlpha.value = 0.75 * annA * iGrid;
+      symMat.uniforms.uAlpha.value = 0.8 * annA * iGrid;
+      hatMat.uniforms.uAlpha.value = 0.4 * annA * iGrid * (1 - sm(0, 0.3, iExt));
+      matLineas.uniforms.uSeccion.value = 1 - sm(0.02, 0.3, iExt);
+      // Portada viva (ver faseDeriva): repaso de una cota tras otra con la plumilla, cada 3,6 s
+      // (empieza en s = 3,9, antes de que acabe la intro a los 4,0 s: con un hueco entre las dos, el bucle bajo demanda
+      // se paraba y la portada se quedaba quieta)
+      derivaViva = !rm && !N.congelado && t < F.replanteo.t && s > 3.9 && performance.now() - ultimoGesto < 30000 && !fichaId;
+      if (derivaViva) faseDeriva += dt;
+      repLbl = -1;
+      const uRep = annMat.uniforms.uRep.value;
+      if (derivaViva && s > 5.5 && cotasRep.length) {
+        const ciclo = faseDeriva / 3.6, cr = cotasRep[Math.floor(ciclo) % cotasRep.length], kR = (ciclo % 1) / 0.5;
+        if (kR < 1) { uRep.set(cr.o0, cr.o1, lerp(cr.o0, cr.o1, easeIO(kR)), 6 * sm(0, 0.08, kR) * (1 - sm(0.85, 1, kR))); repLbl = cr.lbl; } else uRep.w = 0;
+      } else uRep.w = 0;
       gridMat.uniforms.uA.value = iGrid * (1 - 0.35 * sm(F.replanteo.t, F.excavacion.t, t)) * (1 - sm(F.carpinteria.t, en('exteriores', 0.3), t));
       cordelMat.uniforms.uAlpha.value = 0.9 * v.cordeles;
       // Nivel de obra (rectángulo y banda amarilla): excavación, gunitado, estructura y cerramientos; en el llenado, el nivel del agua
@@ -1616,14 +1737,19 @@
       vx += (cx - vx) * kk; vy += (cy - vy) * kk;
       uTh += (uThT - uTh) * (salta ? 1 : Math.min(1, dt * 6));
       const retrato = W / H < 0.9;
-      const sway = rm ? 0 : Math.sin(reloj.t / 4.2) * 2.6 * (1 - sm(0, F.replanteo.t, t)) * kTilt;
+      // deriva de ±3,5° en 20 s (con algo de elevación) y parallax de ±2° con el ratón; solo en la portada
+      const der = rm ? 0 : (1 - sm(0, F.replanteo.t, t)) * kTilt;
+      parX += (parXT - parX) * Math.min(1, dt * 2.5); parY += (parYT - parY) * Math.min(1, dt * 2.5);
+      const wD = faseDeriva * Math.PI * 2 / 20;
+      const sway = der * (3.5 * Math.sin(wD) + parX), swayPh = der * (1.1 * Math.sin(wD + 1.3) + parY);
       const th = lerp(retrato ? 90 : 0, cam[0], kTilt) + sway + uTh;
-      const ph = clamp(lerp(88.5, cam[1], kTilt) + uPh * kTilt, Math.min(6, cam[1]), 89);   // (arrastrando, nunca por debajo del plano)
+      const ph = clamp(lerp(88.5, cam[1], kTilt) + uPh * kTilt + swayPh, Math.min(6, cam[1]), 89);   // (arrastrando, nunca por debajo del plano)
       camera.fov = lerp(9, cam[6], kTilt);
       tgt.set(lerp(0.9, cam[3], kTilt), lerp(0, cam[4], kTilt), lerp(0.8, cam[5], kTilt));
       const tanV = Math.tan(deg(camera.fov / 2)), tanH = tanV * camera.aspect;
       // semiejes del dibujo cenital con sus cotas (girado 90° en vertical) y radio del plano de la fase
-      const ex = retrato ? 10.3 : 14.4, ez = retrato ? 14.4 : 10.3;
+      // (con el rótulo de los 18,00 m y su margen: antes se salía por la derecha y el HUD pisaba la parcela)
+      const ex = retrato ? 10.8 : 15.6, ez = retrato ? 15.2 : 11.3;
       const d0 = Math.max(ez / (tanV * fy), ex / (tanH * fx)), d1 = Math.max(cam[2] / (tanV * fy), cam[2] / (tanH * fx));
       let D = [th, ph, lerp(d0, d1, kTilt), tgt.x, tgt.y, tgt.z, camera.fov];
       const sh = fichaId && SHOTS[fichaId];
@@ -1689,11 +1815,13 @@
 
       // Fichas: despieces, tuberías y placa; sus rótulos
       if (FI.actualizar(kF, { placa }) || kFmov) sombrasSucias = true;
-      const moviendo = Math.abs(target - tCur) > 0.0004 || kTilt < 1 || plot < 1 || iExt < 1 || Math.abs(uThT - uTh) > 0.01 || kFmov || !!camDe || phSube > 0
-        || Math.abs(cx - vx) > 0.001 || Math.abs(cy - vy) > 0.001 || !!drag;
+      // (con el reloj fijo, ?t=1.6, la intro está quieta aunque no haya acabado: si no, no llegaba nunca el «listo»)
+      const introViva = !N.congelado && (kTilt < 1 || plot < 1 || iExt < 1);
+      const moviendo = Math.abs(target - tCur) > 0.0004 || introViva || Math.abs(uThT - uTh) > 0.01 || kFmov || !!camDe || phSube > 0
+        || Math.abs(cx - vx) > 0.001 || Math.abs(cy - vy) > 0.001 || !!drag || (der > 0 && (Math.abs(parXT - parX) > 0.02 || Math.abs(parYT - parY) > 0.02));
       primera = false;
       // (con árboles, el viento: a 30 fps en reposo, como el agua)
-      const animado = !rm && !N.congelado && (water.visible || v.gunitaChorro > 0.01 || t < F.replanteo.t || treeGroups[0].visible || PA.fuera.visible);
+      const animado = !rm && !N.congelado && (water.visible || v.gunitaChorro > 0.01 || derivaViva || treeGroups[0].visible || PA.fuera.visible);
       return { moviendo, animado, rm, annA: annA * iGrid, plot: uPlot.uPlot.value, band, bandY, rect, nivAgua };
     }
 
@@ -1702,9 +1830,11 @@
       const { moviendo, rm, annA, plot, band, bandY, rect, nivAgua } = est;
       // Etiquetas de cota: cada una aparece cuando la plumilla termina su cota
       lblWrap.style.opacity = '1';
-      for (const L of LABELS) {
+      for (let i = 0; i < LABELS.length; i++) {
+        const L = LABELS[i];
         const a = annA * sm(L.plot[0], L.plot[1], plot);
         L.el.style.opacity = a.toFixed(3);
+        L.el.classList.toggle('is-repaso', i === repLbl);
         if (a <= 0.01) continue;
         tmp.copy(L.pos); tmp.y *= casa.scale.y; tmp.project(camera);
         // La cota no se corta en el borde de la pantalla (en móvil la parcela asoma por los lados)
@@ -1782,6 +1912,7 @@
         }
         // Oclusión por rayos cada 8 fotogramas en movimiento y una vez más al pararse
         const rayos = rm || (moviendo ? frameN % 8 === 0 : rayosPend);
+        const velo = AQF.stage.estatico && W >= 768 ? (heroDer + 0.13) * W : 0;   // borde derecho del velo del inicio
         for (const h of hotEls) {
           const { x } = h;
           // Si la etiqueta se saldría de la pantalla (móvil), cambia de lado
@@ -1790,6 +1921,10 @@
             let izq = h.izq0;
             if (!izq && sobraDer < 0 && sobraIzq > sobraDer) izq = true;
             else if (izq && sobraIzq < 0 && sobraDer > sobraIzq) izq = false;
+            // Con movimiento reducido el texto del inicio se queda con su velo claro encima de la maqueta (en
+            // .stage__flow, por delante de los puntos): un rótulo a la izquierda que cayera en el velo se aclaraba
+            // por debajo de 4,5:1. Entonces va a la derecha.
+            if (izq && velo > 0 && x - 14 - h.tw < velo && sobraDer > 0) izq = false;
             let lado = izq ? 'izq' : 'der';
             // Si tapa otro punto: el otro lado, debajo o encima, lo primero que quepa sin tapar nada
             if (tapa(h, lado)) lado = [izq ? 'der' : 'izq', 'abajo', 'arriba'].find((l) => cabe(h, l) && !tapa(h, l)) || lado;
@@ -1937,6 +2072,14 @@
     });
     const endDrag = (e) => { if (drag && e.pointerId === drag.id) { drag = null; canvas.classList.remove('is-drag'); pedir(); } };
     canvas.addEventListener('pointerup', endDrag); canvas.addEventListener('pointercancel', endDrag);
+    // Portada viva: el ratón inclina un poco la maqueta; cualquier gesto la mantiene despierta 30 s
+    addEventListener('pointermove', (e) => {
+      ultimoGesto = performance.now();
+      if (e.pointerType !== 'mouse') return;
+      parXT = (e.clientX / Math.max(1, innerWidth) - 0.5) * 4; parYT = (e.clientY / Math.max(1, innerHeight) - 0.5) * 2.4;
+      if (tCur < F.replanteo.t) pedir();
+    }, { passive: true });
+    for (const ev of ['scroll', 'keydown', 'touchstart', 'wheel']) addEventListener(ev, () => { ultimoGesto = performance.now(); }, { passive: true });
     document.addEventListener('aqf:girar', (e) => { uThT = clamp(uThT + (e.detail || 1) * 25, -75, 75); pedir(); });
     document.addEventListener('aqf:ficha', (e) => {
       fichaId = e.detail && e.detail.id ? e.detail.id : null;
@@ -1968,13 +2111,11 @@
     });
 
     /* ───────── Arranque ─────────
-       El cielo HDR se pide ya (el plano no lo necesita). Antes del primer fotograma se crea el
+       El cielo HDR se pide tras crear el posproceso (el plano no lo necesita). Antes del primer fotograma se crea el
        posproceso y se compilan todos los programas (también lo que aparece más tarde: agua, árboles,
        terreno, vidrio) para su destino real, en paralelo si hay KHR_parallel_shader_compile: así no se
-       compila nada dos veces ni hay tirones al bajar. Mientras, se ve el fondo CSS (.stage__bg), idéntico al
-       primer fotograma de la intro: la rejilla vacía (el alzado dibujado queda para el respaldo sin 3D). */
-    const pCielo = N.cargarCielo(renderer, hora.id, { resolucion: nivel >= 3 ? '1k' : '512', fondo: nivel >= 3 && !movil ? '4k' : '2k', entorno: false });
-    pCielo.catch(() => {});
+       compila nada dos veces ni hay tirones al bajar. Mientras, se ve el póster: el alzado dibujado sobre la
+       rejilla de .stage__bg, que se funde al enseñar el lienzo. */
     resize();
     reloj.tick(performance.now());
     actualizar();
@@ -1992,6 +2133,10 @@
       }
     }
     postListo = true;
+    // (el cielo, después del posproceso: con red lenta le quitaba ancho de banda a postprocessing y N8AO, que sí
+    // retienen el primer fotograma; el plano del inicio no lo necesita)
+    const pCielo = N.cargarCielo(renderer, hora.id, { resolucion: nivel >= 3 ? '1k' : '512', fondo: nivel >= 3 && !movil ? '4k' : '2k', entorno: false });
+    pCielo.catch(() => {});
     {
       const paralelo = renderer.extensions.has('KHR_parallel_shader_compile');
       const ocultos = [];

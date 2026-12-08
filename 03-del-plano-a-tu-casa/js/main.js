@@ -390,6 +390,7 @@
       const term = t >= T_TERMINADO;
       btnModo.forEach((b) => b.setAttribute('aria-pressed', String((b.dataset.modo === 'terminado') === term)));
       stage.classList.toggle('is-terminado', term);
+      stage.classList.toggle('is-plano', t < FASES[1].t);   // (el rótulo de la maqueta hace de cajetín del plano)
       const on = t >= T_PUNTOS && stage.classList.contains('is-3d');
       if (on !== onPrev && hot) { onPrev = on; hot.classList.toggle('is-on', on); hot.inert = !on; }
       emit('aqf:stage');

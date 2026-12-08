@@ -168,9 +168,11 @@ html.menu-abierto [data-propuesta-nav] { display: none; }
   width: min(58vw, 1040px); height: auto; overflow: visible;
   opacity: calc(1 - var(--sky));
 }
-/* Mientras carga la maqueta 3D, el póster es su primer fotograma (la rejilla vacía de .stage__bg): el alzado
-   dibujado solo se ve en el respaldo sin 3D (.no-webgl) o sin JavaScript (<noscript> del <head>) */
-.stage:not(.no-webgl) .alzado { visibility: hidden; }
+/* Mientras carga la maqueta 3D: si llega pronto (red normal, < 1,2 s), la intro empieza en su primer fotograma
+   (la rejilla vacía y la plumilla); si tarda (red lenta), aparece el alzado dibujado, que ya está en el HTML, y
+   se funde al llegar el lienzo (.is-3d). Sin WebGL o sin JavaScript, el alzado se ve desde el principio. */
+.stage:not(.no-webgl):not(.is-3d) .alzado { animation: alzado-tarde .7s ease 1.2s both; }
+@keyframes alzado-tarde { from { opacity: 0; } to { opacity: 1; } }
 .alzado .alz-linea, .alzado .alz-fino, .alzado .alz-cota, .alzado .alz-vidrio { fill: none; stroke-linejoin: round; }
 .alzado .alz-linea { stroke: #e9fbfc; stroke-width: 1.6; }
 .alzado .alz-linea rect, .alzado .alz-linea path:not(:last-child) { fill: rgba(10, 61, 92, .55); }
@@ -192,6 +194,9 @@ html.menu-abierto [data-propuesta-nav] { display: none; }
 .stage .stage__tag3d { display: none; position: absolute; right: var(--gut); top: calc(var(--hdr) + 14px); z-index: 1; opacity: max(var(--sky), .94); pointer-events: none; }
 .stage.is-3d .stage__tag3d { display: inline-block; }
 .stage.is-ficha .stage__tag3d { right: auto; left: var(--gut); opacity: 1; }
+/* En el plano, el rótulo es el cajetín de la lámina: una primera fila con lo que se dibuja (fuera del dibujo, sin pisar cotas) */
+.stage__cajetin { display: none; }
+.stage.is-plano .stage__cajetin { display: block; margin: -3px -8px 3px; padding: 3px 8px; border-bottom: 1px solid var(--junta); }
 /* Sin WebGL y con la foto de fondo: velo oscuro para que el texto se lea */
 .stage.no-webgl.is-terminado.is-static .stage__fallback::after { content: ""; position: absolute; inset: 0; background: linear-gradient(90deg, rgba(5, 48, 74, .88) 0%, rgba(5, 48, 74, .6) 48%, rgba(5, 48, 74, .15) 80%); }
 .stage.is-3d .stage__fallback { opacity: 0; visibility: hidden; }
@@ -216,6 +221,9 @@ html.menu-abierto [data-propuesta-nav] { display: none; }
 /* Como en un plano de CAD: cada rótulo lleva su máscara de fondo y las líneas del modelo no lo cruzan */
 .lbl--nivel { color: var(--rotulador); background: rgba(10, 61, 92, .86); padding: 2px 4px; }
 .lbl--nota { color: var(--espuma); background: rgba(10, 61, 92, .86); padding: 2px 5px; }
+/* Portada viva: la cota por la que vuelve a pasar la plumilla se marca un momento */
+.lbl--cota { transition: background-color .5s ease, color .5s ease; }
+.lbl--cota.is-repaso { background: var(--traza); color: var(--abismo); }
 .lbl--obra { color: var(--abismo); background: var(--rotulador); font-weight: 600; opacity: 0; padding: 4px 6px; }
 /* Rótulos de las fichas en la maqueta (capas del despiece, aparatos): los de capa salen a la derecha de su punto */
 .lbl--ficha { opacity: 0; }
