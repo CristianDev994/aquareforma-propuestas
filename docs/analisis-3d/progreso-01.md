@@ -143,6 +143,15 @@ Memoria entre etapas de la mejora 3D (rama `mejora-3d`). Lo escriben y lo leen l
   entrada); el agua es clara y las cáusticas nítidas, con el texto a 4,5:1 o más; el nivel 1 lee el logo
   del SVG. Siguiente: lo de «Pendiente» (GPU real en el PC y el móvil del usuario).
 
+- **Corrección, ronda 2 (8 de diciembre de 2026): en curso.** 31 hallazgos (18 del revisor visual y 13 del técnico;
+  lista y evidencias en `aqf-bloc/p01/hallazgos.json` de la carpeta temporal). Hecho y guardado en cuatro commits:
+  (a) 3de04b0 cáusticas sin neón, hondura por tramo, destellos, logo y gresite; (b) 9fc18fc máscara de legibilidad
+  por renglón; (c) 95df7aa la entrada no espera al 3D y carga diferida de verdad; (d) ed80aad gobernador a 75-144 Hz,
+  logo del móvil en la primera pantalla, máscara suave del texto, foco LED, espuma, fotograma tardío, X4000, logo con
+  formas básicas e impresión. Detalle en «Hecho por etapa · Corrección, ronda 2». **Siguiente:** lo que queda de esa
+  sección (monotonía entre vasos, pared del pie, nivel 1 con el logo del SVG completo, contexto WebGL, respaldos
+  `agua-estatica.*` rehechos con el aspecto final) y la QA de cierre.
+
 ## Hecho por etapa
 
 ### Etapa 1 · Base, piscina trazada y óptica

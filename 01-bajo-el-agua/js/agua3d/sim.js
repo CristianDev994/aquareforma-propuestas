@@ -287,6 +287,9 @@ export function crearSimulacion(renderer, { celdas = 65536, maxPasos = 4, congel
       const r = (v) => +v.toFixed(4);
       return { hMin: r(hMin), hMax: r(hMax), gMax: r(gMax), rms: r(Math.sqrt(e2 / (nx * ny))) };
     },
-    liberar() { rtA?.dispose(); rtB?.dispose(); mat.dispose(); geo.dispose(); }
+    liberar() { rtA?.dispose(); rtB?.dispose(); mat.dispose(); geo.dispose(); },
+    /** Tras restaurar el contexto WebGL: suelta los RT del contexto perdido sin dispose() (borrarlos en el nuevo
+        daba «INVALID_OPERATION: delete: object does not belong to this context»); el próximo tamaño los rehace */
+    olvidar() { rtA = null; rtB = null; }
   };
 }

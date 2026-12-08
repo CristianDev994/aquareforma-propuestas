@@ -411,30 +411,77 @@ void main() {
       }
       return o;
     }
-    function recorte(el, svg) {   // los d del clipPath (de la propia pieza o de un grupo que la contenga)
+    // Las formas que se leen (las mismas reglas que agua3d/logo.js): además de <path>, las básicas, con el
+    // transform de cada pieza y de sus grupos (un SVG exportado de Illustrator o Inkscape suele traerlos)
+    var FORMAS = 'path, circle, ellipse, rect, polygon, polyline, line';
+    function trazado(el) {   // el «d» de cualquier forma, en sus propias unidades (sin su transform), o null
+      var t = el.tagName.toLowerCase();
+      var n = function (a) { var v = el[a] && el[a].baseVal; return v && typeof v.value === 'number' ? v.value : parseFloat(el.getAttribute(a)) || 0; };
+      if (t === 'path') return el.getAttribute('d') || null;
+      if (t === 'circle' || t === 'ellipse') {
+        var cx = n('cx'), cy = n('cy'), rx = t === 'circle' ? n('r') : n('rx'), ry = t === 'circle' ? n('r') : n('ry');
+        if (!(rx > 0 && ry > 0)) return null;
+        return 'M' + (cx - rx) + ' ' + cy + 'A' + rx + ' ' + ry + ' 0 1 0 ' + (cx + rx) + ' ' + cy +
+          'A' + rx + ' ' + ry + ' 0 1 0 ' + (cx - rx) + ' ' + cy + 'Z';
+      }
+      if (t === 'rect') {
+        var x = n('x'), y = n('y'), w = n('width'), h = n('height');
+        if (!(w > 0 && h > 0)) return null;
+        var qx = el.hasAttribute('rx') ? n('rx') : n('ry'), qy = el.hasAttribute('ry') ? n('ry') : qx;
+        qx = Math.min(qx, w / 2); qy = Math.min(qy, h / 2);
+        if (!(qx > 0 && qy > 0)) return 'M' + x + ' ' + y + 'h' + w + 'v' + h + 'h' + (-w) + 'Z';
+        return 'M' + (x + qx) + ' ' + y + 'h' + (w - 2 * qx) + 'a' + qx + ' ' + qy + ' 0 0 1 ' + qx + ' ' + qy + 'v' + (h - 2 * qy) +
+          'a' + qx + ' ' + qy + ' 0 0 1 ' + (-qx) + ' ' + qy + 'h' + (2 * qx - w) + 'a' + qx + ' ' + qy + ' 0 0 1 ' + (-qx) + ' ' + (-qy) +
+          'v' + (2 * qy - h) + 'a' + qx + ' ' + qy + ' 0 0 1 ' + qx + ' ' + (-qy) + 'Z';
+      }
+      if (t === 'line') return 'M' + n('x1') + ' ' + n('y1') + 'L' + n('x2') + ' ' + n('y2');
+      if (t === 'polygon' || t === 'polyline') {
+        var v = (el.getAttribute('points') || '').trim().split(/[\s,]+/).map(Number).filter(isFinite);
+        if (v.length < 4) return null;
+        var d = 'M' + v[0] + ' ' + v[1];
+        for (var i = 2; i + 1 < v.length; i += 2) d += 'L' + v[i] + ' ' + v[i + 1];
+        return t === 'polygon' ? d + 'Z' : d;
+      }
+      return null;
+    }
+    function matriz(el, hasta) {   // de las unidades de la pieza a las de «hasta» (su transform y los de sus grupos)
+      if (typeof DOMMatrix === 'undefined') return undefined;
+      var m = new DOMMatrix();
+      for (var e = el; e && e !== hasta && e.nodeType === 1; e = e.parentNode) {
+        var t = e.transform && e.transform.baseVal && e.transform.baseVal.consolidate();
+        if (t) { var q = t.matrix; m = new DOMMatrix([q.a, q.b, q.c, q.d, q.e, q.f]).multiply(m); }
+      }
+      return m;
+    }
+    function recorte(el, svg) {   // [{ d, m }] del clipPath (de la propia pieza o de un grupo que la contenga)
       for (var e = el; e && e !== svg.parentNode; e = e.parentNode) {
         if (e.nodeType !== 1) continue;
         var id = idUrl(e.getAttribute('clip-path') || getComputedStyle(e).clipPath);
         var cp = id && document.getElementById(id);
         if (!cp) continue;
-        var ds = [].slice.call(cp.querySelectorAll('path')).map(function (p) { return p.getAttribute('d'); }).filter(Boolean);
+        var me = matriz(e, svg);
+        var ds = [].slice.call(cp.querySelectorAll(FORMAS)).map(function (p) {
+          var mp = matriz(p, cp);
+          return { d: trazado(p), m: me && mp ? me.multiply(mp) : undefined };
+        }).filter(function (x) { return x.d; });
         if (ds.length) return ds;
       }
       return null;
     }
-    function degradado(id, pieza) {   // { arriba, abajo, y0, y1 } de un linearGradient (vertical)
+    function degradado(id, pieza, m) {   // { arriba, abajo, y0, y1 } de un linearGradient (vertical), en el viewBox
       var g = document.getElementById(id);
       var stops = g ? [].slice.call(g.querySelectorAll('stop')) : [];
       if (!stops.length) return null;
       var col = function (s) { return colorCss(getComputedStyle(s).stopColor || s.getAttribute('stop-color')); };
       var a = col(stops[0]) || [0.17, 0.76, 0.83], b = col(stops[stops.length - 1]) || a;
       var num = function (n, def) { var v = g.getAttribute(n); return v == null ? def : /%\s*$/.test(v) ? parseFloat(v) / 100 : parseFloat(v); };
-      var y0 = num('y1', 0), y1 = num('y2', 0);
+      var y0 = num('y1', 0), y1 = num('y2', 0), x0 = 0;
       if (g.getAttribute('gradientUnits') !== 'userSpaceOnUse') {
-        var bb = { y: 0, height: 1 };
+        var bb = { x: 0, y: 0, width: 1, height: 1 };
         try { bb = pieza.getBBox(); } catch (e) { /* sin caja */ }
-        y0 = bb.y + y0 * bb.height; y1 = bb.y + y1 * bb.height;
+        y0 = bb.y + y0 * bb.height; y1 = bb.y + y1 * bb.height; x0 = bb.x + bb.width / 2;
       }
+      if (m) { y0 = m.transformPoint({ x: x0, y: y0 }).y; y1 = m.transformPoint({ x: x0, y: y1 }).y; }
       if (Math.abs(y1 - y0) < 1e-3) y1 = y0 + 1;
       return { arriba: a, abajo: b, y0: y0, y1: y1 };
     }
@@ -448,22 +495,23 @@ void main() {
       if (!svg || typeof Path2D === 'undefined') return null;
       var vbA = svg.viewBox && svg.viewBox.baseVal;
       var vb = vbA && vbA.width ? [vbA.x, vbA.y, vbA.width, vbA.height] : [0, 0, 100, 126];
-      var piezas = [].slice.call(svg.querySelectorAll('path')).filter(function (p) {
-        return !p.closest('defs, clipPath, mask, symbol, pattern') && p.getAttribute('d');
+      var piezas = [].slice.call(svg.querySelectorAll(FORMAS)).filter(function (p) {
+        return !p.closest('defs, clipPath, mask, symbol, pattern') && trazado(p);
       });
       var forma = null, capas = [];
       piezas.forEach(function (p) {
-        var cs = getComputedStyle(p), op = opacidad(p, svg), clip = recorte(p, svg);
+        var cs = getComputedStyle(p), op = opacidad(p, svg), clip = recorte(p, svg), m = matriz(p, svg);
+        var esc = m ? Math.sqrt(Math.abs(m.a * m.d - m.b * m.c)) || 1 : 1;   // el grosor, con el transform
         var relleno = cs.fill && cs.fill !== 'none' ? cs.fill : null;
         var trazo = cs.stroke && cs.stroke !== 'none' && parseFloat(cs.strokeWidth) > 0 ? cs.stroke : null;
-        var dib = { d: p.getAttribute('d'), clip: clip, relleno: !!relleno, trazo: !!trazo, grosor: parseFloat(cs.strokeWidth) || 1,
+        var dib = { d: trazado(p), m: m, clip: clip, relleno: !!relleno, trazo: !!trazo, grosor: (parseFloat(cs.strokeWidth) || 1) * esc,
           remate: cs.strokeLinecap || 'butt', union: cs.strokeLinejoin || 'miter' };
         if (relleno && !clip && !forma) {
-          var id = idUrl(relleno), g = id ? degradado(id, p) : null, c = g ? null : colorCss(relleno) || [0.04, 0.37, 0.55];
-          forma = { dibujos: [{ d: dib.d, relleno: true }], col: g || { arriba: c, abajo: c, y0: vb[1], y1: vb[1] + vb[3] } };
+          var id = idUrl(relleno), g = id ? degradado(id, p, m) : null, c = g ? null : colorCss(relleno) || [0.04, 0.37, 0.55];
+          forma = { dibujos: [{ d: dib.d, m: m, relleno: true }], col: g || { arriba: c, abajo: c, y0: vb[1], y1: vb[1] + vb[3] } };
           if (trazo && colorCss(trazo)) {
             capas.push({ clave: trazo + '|' + op.toFixed(3), color: colorCss(trazo), opacidad: op,
-              dibujos: [{ d: dib.d, trazo: true, grosor: dib.grosor, remate: dib.remate, union: dib.union }] });
+              dibujos: [{ d: dib.d, m: m, trazo: true, grosor: dib.grosor, remate: dib.remate, union: dib.union }] });
           }
           return;
         }
@@ -488,9 +536,10 @@ void main() {
         ctx.setTransform(1, 0, 0, 1, M - vb[0], M - vb[1]);
         ctx.fillStyle = '#fff'; ctx.strokeStyle = '#fff';
         dibujos.forEach(function (d) {
-          var camino = new Path2D(d.d);
+          var camino = new Path2D();
+          camino.addPath(new Path2D(d.d), d.m);
           ctx.save();
-          if (d.clip) { var c = new Path2D(); d.clip.forEach(function (x) { c.addPath(new Path2D(x)); }); ctx.clip(c); }
+          if (d.clip) { var c = new Path2D(); d.clip.forEach(function (x) { c.addPath(new Path2D(x.d), x.m); }); ctx.clip(c); }
           if (d.relleno) ctx.fill(camino);
           if (d.trazo) { ctx.lineWidth = d.grosor; ctx.lineCap = d.remate; ctx.lineJoin = d.union; ctx.stroke(camino); }
           ctx.restore();
@@ -554,6 +603,8 @@ void main() {
     gl.uniform1i(u.uAzar, 0);
     // El logo de la cabecera, en la unidad 1 (si no se pudo leer, uLogoVB.w = 0: el dibujado a mano)
     var L = datosLogo();
+    // (con ?debug, avisa si el SVG de la cabecera no se pudo leer: el mosaico usa entonces el provisional a mano)
+    if (!L && /[?&]debug/.test(location.search)) console.info('[agua] logo: sin silueta legible en el SVG de la cabecera; el mosaico usa el provisional dibujado a mano');
     gl.uniform4f(u.uLogoVB, 0, 0, 0, 0);
     if (L) {
       texLogo = gl.createTexture();
