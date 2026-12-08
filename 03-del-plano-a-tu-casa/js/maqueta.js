@@ -259,8 +259,15 @@
       box(k, sx, sy, sz, x, y, z, { edges: false, proxy: false });
       MUEBLES.push({ min: CAJAS[CAJAS.length - 1].min, max: CAJAS[CAJAS.length - 1].max, color });
     };
-    mueble('interior', '#cbc4b8', 2.6, 0.9, 0.9, -0.3, 0.12, -2.3);      // isla de cocina
-    mueble('encimera', '#2b3034', 2.7, 0.05, 1.0, -0.3, 1.02, -2.3);
+    mueble('lacado', '#e9e7e2', 2.6, 0.9, 0.7, -0.3, 0.12, -2.45);       // isla de cocina (vuelo de 25 cm para sentarse)
+    mueble('encimera', '#4d4a46', 2.7, 0.04, 1.0, -0.3, 1.02, -2.35);
+    // dos taburetes de barra: asiento de roble, patas y reposapiés de acero negro
+    for (const x of [-0.85, 0.25]) {
+      const z = -1.66, fino = { edges: false, proxy: false };
+      box('roble', 0.36, 0.04, 0.36, x, 0.75, z, fino);
+      for (const [dx, dz] of [[-0.14, -0.14], [0.14, -0.14], [-0.14, 0.14], [0.14, 0.14]]) box('junta', 0.024, 0.63, 0.024, x + dx, 0.12, z + dz, fino);
+      for (const d of [-0.14, 0.14]) { box('junta', 0.3, 0.016, 0.016, x, 0.4, z + d, fino); box('junta', 0.016, 0.016, 0.3, x + d, 0.4, z, fino); }
+    }
     mueble('interior', '#a89e90', 2.6, 0.42, 0.9, -6.8, 0.12, -2.7);     // sofá
     mueble('interior', '#a89e90', 2.6, 0.45, 0.2, -6.8, 0.54, -3.05);
     // Planta primera
@@ -279,11 +286,43 @@
     mueble('interior', '#8a735c', 1.8, 1.1, 0.08, -7.0, L1, -6.71);
     /* Estancias que enseñan los cortes de las fichas (cocina abajo; baño y tabiques de pladur arriba). Los
        muebles entran también en el trazado de los vidrios (MUEBLES). */
-    mueble('lacado', '#e9e7e2', 4.75, 0.86, 0.6, 0.375, 0.12, -6.45);      // cocina: muebles bajos
-    mueble('encimera', '#2b3034', 4.75, 0.04, 0.64, 0.375, 0.98, -6.43);   //   encimera
-    mueble('lacado', '#e9e7e2', 1.8, 0.7, 0.35, -1.05, 1.45, -6.575);      //   muebles altos
-    mueble('plato', '#5d6163', 0.8, 0.012, 0.42, 1.0, 1.02, -6.45);          //   fregadero (bajo la ventana)
-    box('vitro', 0.62, 0.008, 0.52, -1.05, 1.02, -6.43, { edges: false, proxy: false });   //   placa de cocina
+    /* Cocina (muro norte de la planta baja): un kit de poco detalle pero que se lee de cerca. Cuerpos oscuros
+       (se ven en las juntas de 1 cm entre frentes lacados, en la gola bajo la encimera y en el zócalo),
+       encimera de piedra con el fregadero bajo encimera y su grifo, placa de inducción (las zonas, dibujadas
+       en su vidrio), campana integrada bajo los altos y columna de horno. */
+    {
+      const fino = { edges: false, proxy: false }, ZF = -6.15;   // frente de los bajos
+      const frente = (x0, x1, y0, y1, z = ZF, k = 'lacado') => box(k, x1 - x0 - 0.01, y1 - y0 - 0.01, 0.02, (x0 + x1) / 2, y0 + 0.005, z - 0.01, fino);
+      mueble('junta', '#e9e7e2', 4.15, 0.86, 0.58, 0.075, 0.12, -6.46);    // cuerpo de los bajos (x −2…2,15)
+      for (const [x0, x1, n] of [[-2.0, -1.4, 1], [-1.4, -0.7, 3], [-0.7, 0.0, 1], [0.0, 0.45, 1], [0.45, 0.85, 1], [0.85, 1.25, 1], [1.25, 1.85, 1], [1.85, 2.15, 1]]) {
+        if (n === 1) frente(x0, x1, 0.22, 0.93);
+        else for (const [y0, y1] of [[0.22, 0.43], [0.43, 0.68], [0.68, 0.93]]) frente(x0, x1, y0, y1);   // cajones bajo la placa
+      }
+      // encimera con el hueco del fregadero (x 0,52…1,18, z −6,62…−6,26)
+      box('encimera', 2.52, 0.04, 0.64, -0.74, 0.98, -6.43, fino); box('encimera', 0.97, 0.04, 0.64, 1.665, 0.98, -6.43, fino);
+      box('encimera', 0.66, 0.04, 0.13, 0.85, 0.98, -6.685, fino); box('encimera', 0.66, 0.04, 0.15, 0.85, 0.98, -6.185, fino);
+      // fregadero bajo encimera (18 cm de fondo), su desagüe y el grifo de caño alto
+      box('acero', 0.66, 0.01, 0.36, 0.85, 0.83, -6.44, fino);
+      box('acero', 0.01, 0.18, 0.36, 0.525, 0.84, -6.44, fino); box('acero', 0.01, 0.18, 0.36, 1.175, 0.84, -6.44, fino);
+      box('acero', 0.66, 0.18, 0.01, 0.85, 0.84, -6.615, fino); box('acero', 0.66, 0.18, 0.01, 0.85, 0.84, -6.265, fino);
+      box('junta', 0.06, 0.003, 0.06, 0.85, 0.84, -6.44, fino);
+      box('acero', 0.03, 0.34, 0.03, 0.85, 1.02, -6.69, fino); box('acero', 0.026, 0.026, 0.24, 0.85, 1.335, -6.58, fino);
+      box('acero', 0.026, 0.05, 0.026, 0.85, 1.29, -6.47, fino); box('acero', 0.08, 0.012, 0.012, 0.9, 1.25, -6.69, fino);
+      box('vitro', 0.62, 0.008, 0.52, -1.05, 1.02, -6.43, fino);           // placa de inducción
+      // altos (x −1,95…−0,15): cuerpo, tres puertas y la campana integrada sobre la placa
+      mueble('junta', '#e9e7e2', 1.8, 0.7, 0.33, -1.05, 1.45, -6.585);
+      for (const [x0, x1] of [[-1.95, -1.35], [-1.35, -0.75], [-0.75, -0.15]]) frente(x0, x1, 1.45, 2.15, -6.4);
+      box('acero', 0.6, 0.04, 0.35, -1.05, 1.41, -6.575, fino);
+      // costados y techos vistos, lacados como los frentes (desde arriba, el cuerpo oscuro parecía una caja negra)
+      box('lacado', 1.8, 0.02, 0.35, -1.05, 2.15, -6.575, fino); box('lacado', 0.02, 0.7, 0.35, -1.96, 1.45, -6.575, fino); box('lacado', 0.02, 0.7, 0.35, -0.14, 1.45, -6.575, fino);
+      box('lacado', 0.02, 0.86, 0.6, -2.01, 0.12, -6.45, fino);
+      // columna de horno (x 2,15…2,75): cajón, horno (marco de acero, vidrio y tirador) y puerta de despensa
+      mueble('junta', '#e9e7e2', 0.6, 2.08, 0.58, 2.45, 0.12, -6.46);
+      frente(2.15, 2.75, 0.22, 0.6); frente(2.15, 2.75, 1.18, 2.2);
+      box('acero', 0.58, 0.57, 0.025, 2.45, 0.6, -6.155, fino); box('vitro', 0.46, 0.3, 0.004, 2.45, 0.7, -6.141, fino);
+      box('acero', 0.5, 0.02, 0.02, 2.45, 1.1, -6.125, fino);
+      box('lacado', 0.6, 0.02, 0.6, 2.45, 2.2, -6.45, fino); box('lacado', 0.02, 1.18, 0.6, 2.14, 1.02, -6.45, fino);
+    }
     box('suelo1', 6.5, 0.012, 5.3, -5.5, L1, -4.1, { edges: false, proxy: false });  // suelo de la planta primera
     // Baño (x −3,95…−2,25, z −6,75…−3,9): tabiques de pladur con su estructura metálica (montantes cada 60 cm)
     const tabique = (k, sx, sy, sz, x, y, z) => { box(k, sx, sy, sz, x, y, z, { edges: false, proxy: false }); MUEBLES.push({ min: CAJAS[CAJAS.length - 1].min, max: CAJAS[CAJAS.length - 1].max, color: '#e4e0d8' }); };
@@ -304,10 +343,28 @@
     const PLACA = { min: [-4.0, L1, -6.75], max: [-3.985, L2, -5.55] };      // la placa que se aparta en la ficha de pladur
     mueble('sanitario', '#f2f1ee', 1.55, 0.008, 0.9, -3.1, L1 + 0.012, -6.27);  // plato de ducha a ras de suelo
     box('mampara', 0.9, 2.0, 0.01, -3.45, L1, -5.82, { edges: false, proxy: false, orden: 0.95 });   // mampara
-    mueble('lacado', '#8a735c', 0.48, 0.45, 0.8, -2.51, L1 + 0.4, -5.0);     // mueble de lavabo
-    mueble('sanitario', '#f2f1ee', 0.5, 0.05, 0.82, -2.5, L1 + 0.85, -5.0); //   lavabo
-    mueble('sanitario', '#f2f1ee', 0.38, 0.42, 0.56, -3.56, L1, -4.23);     // inodoro
-    mueble('sanitario', '#f2f1ee', 0.38, 0.32, 0.17, -3.56, L1 + 0.42, -4.035);
+    {
+      const fino = { edges: false, proxy: false };
+      box('acero', 0.8, 0.003, 0.05, -3.1, L1 + 0.02, -6.64, fino);                 // rejilla del sumidero lineal
+      box('acero', 0.02, 2.0, 0.03, -3.89, L1 + 0.02, -5.82, fino);                 // perfil de pared de la mampara…
+      box('acero', 0.015, 0.015, 0.93, -3.3, L1 + 2.0, -6.285, fino);               // …y su brazo estabilizador
+      box('acero', 0.02, 0.02, 0.35, -3.1, L1 + 2.18, -6.575, fino); box('acero', 0.25, 0.012, 0.25, -3.1, L1 + 2.16, -6.4, fino);   // rociador
+      box('acero', 0.08, 0.12, 0.04, -3.1, L1 + 1.05, -6.73, fino);                 // mezclador
+      // lavabo en el tabique oeste (de frente a la cámara de la ficha): mueble suspendido de roble, encimera,
+      // lavabo sobre encimera, grifo de pared y espejo con tira de luz
+      mueble('roble', '#8a735c', 0.46, 0.4, 0.8, -3.67, L1 + 0.45, -5.25);
+      box('sanitario', 0.48, 0.02, 0.82, -3.66, L1 + 0.85, -5.25, fino);
+      box('sanitario', 0.36, 0.012, 0.46, -3.62, L1 + 0.87, -5.25, fino);
+      box('sanitario', 0.012, 0.12, 0.46, -3.794, L1 + 0.87, -5.25, fino); box('sanitario', 0.012, 0.12, 0.46, -3.446, L1 + 0.87, -5.25, fino);
+      box('sanitario', 0.336, 0.12, 0.012, -3.62, L1 + 0.87, -5.474, fino); box('sanitario', 0.336, 0.12, 0.012, -3.62, L1 + 0.87, -5.026, fino);
+      box('acero', 0.22, 0.022, 0.022, -3.79, L1 + 1.06, -5.25, fino); box('acero', 0.012, 0.05, 0.05, -3.893, L1 + 1.14, -5.25, fino);
+      box('espejo', 0.008, 0.8, 0.7, -3.894, L1 + 1.18, -5.25, fino);
+      box('led', 0.01, 0.012, 0.66, -3.886, L1 + 1.166, -5.25, fino);
+      // inodoro suspendido (contra el tabique sur) y su pulsador
+      mueble('sanitario', '#f2f1ee', 0.34, 0.16, 0.48, -3.56, L1 + 0.22, -4.21);
+      box('sanitario', 0.37, 0.04, 0.54, -3.56, L1 + 0.38, -4.24, fino);
+      box('acero', 0.24, 0.16, 0.012, -3.56, L1 + 1.0, -3.956, fino);
+    }
     // Barandillas de vidrio
     barandilla(-2, 0.5, 3, 0.5, L1); barandilla(3, -5.5, 3, 0.5, L1);
     barandilla(-9, 3.0, -2.5, 3.0, L1); barandilla(-9, 0.5, -9, 3.0, L1); barandilla(-2.5, 0.5, -2.5, 3.0, L1);
@@ -371,14 +428,30 @@
       solado: { x0: CX0, z0: CZ0 },
       pelo: movil ? 0 : nivel >= 3 ? 10 : nivel >= 2 ? 6 : 0    // pasos del pelo del césped (0: sin pelo)
     });
-    M.encimera = M.perfil;
     const stdC = (o) => new THREE.MeshStandardMaterial(Object.assign({ roughness: 0.85, metalness: 0, clippingPlanes: [clipMuro, clip], clipShadows: true }, o));
+    // Interiores (cocina y baño): piedra de la encimera (cuarzo gris cálido, satinado), cuerpos y acero negro,
+    // acero inoxidable, roble, espejo y la tira de luz del espejo (sin bloom: queda por debajo del umbral)
+    Object.assign(M, { encimera: stdC({ color: '#4d4a46', roughness: 0.26 }), junta: stdC({ color: '#2a2b2c', roughness: 0.6 }),
+      acero: stdC({ color: '#c9cdd0', roughness: 0.3, metalness: 0.9 }), roble: stdC({ color: '#a07d5a', roughness: 0.6 }),
+      espejo: stdC({ color: '#e6ecee', roughness: 0.03, metalness: 1 }),
+      led: stdC({ color: '#000000', emissive: '#fff0da', emissiveIntensity: 5 }) });
     Object.assign(M, { lacado: stdC({ color: '#ecebe7', roughness: 0.35 }), sanitario: stdC({ color: '#f4f3f0', roughness: 0.18, clippingPlanes: [clip] }),
       plato: stdC({ color: '#5d6163', roughness: 0.55, clippingPlanes: [clip] }), pladur: stdC({ color: '#efeeea', roughness: 0.9 }),
       montante: stdC({ color: '#99a1a7', roughness: 0.3, metalness: 0.85 }),
       // mampara: vidrio claro sin interior trazado (el de las ventanas «ve» una sala detrás)
       mampara: stdC({ color: '#f2fafa', roughness: 0.04, transparent: true, opacity: 0.14, depthWrite: false }), suelo1: M.sueloInterior([clipEstr, clip]),
       alicatado: M.crearAlicatado([clipMuro, clip], L1), vitro: stdC({ color: '#0e1012', roughness: 0.06 }) });
+    // Placa de inducción: cuatro zonas serigrafiadas en el vidrio (aros finos, solo en la cara de arriba)
+    M.vitro.onBeforeCompile = (sh) => {
+      MAT.conMundo(sh);
+      sh.fragmentShader = sh.fragmentShader.replace('#include <map_fragment>', `#include <map_fragment>
+  { vec2 q = vAqfP.xz; float aa = fwidth(q.x) * 1.5, z = 0.0;
+    z = max(z, 1.0 - smoothstep(0.003, 0.003 + aa, abs(length(q - vec2(-1.2, -6.57)) - 0.085)));
+    z = max(z, 1.0 - smoothstep(0.003, 0.003 + aa, abs(length(q - vec2(-0.88, -6.57)) - 0.1)));
+    z = max(z, 1.0 - smoothstep(0.003, 0.003 + aa, abs(length(q - vec2(-1.2, -6.29)) - 0.1)));
+    z = max(z, 1.0 - smoothstep(0.003, 0.003 + aa, abs(length(q - vec2(-0.88, -6.29)) - 0.085)));
+    diffuseColor.rgb = mix(diffuseColor.rgb, vec3(0.38), z * step(0.5, vAqfN.y) * step(vAqfP.y, 1.1)); }`);
+    };
     for (const k of ['ventana', 'perfil', 'cristal', 'interior']) M[k].clippingPlanes = [clipMuro, clip];
 
     // Biseles de 1-1,5 cm solo en las aristas exteriores (ver maqueta-materiales.js)
@@ -655,10 +728,11 @@
           g = mix(g, L, 0.07 * uRejilla * cubre(css.x, 120.0, px));
           g = mix(g, L, 0.07 * uRejilla * cubre(css.y, 120.0, px));
           vec3 plano = eotf(g);
-          // Banda de calima sobre el horizonte; por debajo, la calima entera (el color de la niebla del terreno)
+          // Banda de calima sobre el horizonte (≈ 2°, que se aclara hasta ≈ 8°: el azul ya asoma en el plano final,
+          // que solo ve unos grados de cielo); por debajo, la calima entera (el color de la niebla del terreno)
           vec3 d = normalize(vDir), dc = normalize(vec3(d.x, max(d.y, 0.061), d.z));
           vec3 cielo = uHayCielo > 0.5 ? texture2D(uCielo, uvCielo(dc, uGiro)).rgb * uIntens : cieloProc(dc);
-          cielo = mix(cielo, uCalima, exp(-max(d.y - 0.061, 0.0) * 9.0));
+          cielo = mix(cielo, uCalima, exp(-max(d.y - 0.035, 0.0) * 14.0));
           gl_FragColor = vec4(mix(plano, cielo, uSky), 1.0);
           #include <colorspace_fragment>
         }`
@@ -703,10 +777,10 @@
       Object.assign(sh.uniforms, uTerr, { uTTie: M.texturas.tierra.col });
       sh.vertexShader = 'varying vec3 vAqfP;\n' + sh.vertexShader.replace('#include <project_vertex>',
         '#include <project_vertex>\n  vAqfP = (modelMatrix * vec4(transformed, 1.0)).xyz;');
-      sh.fragmentShader = 'varying vec3 vAqfP;\nuniform float uRev, uRimA;\nuniform vec3 uRim;\nuniform sampler2D uTTie;\n' + GLSL_TERRENO + '\n' + sh.fragmentShader
+      sh.fragmentShader = 'varying vec3 vAqfP;\nuniform float uRev, uRimA;\nuniform vec3 uRim;\nuniform sampler2D uTTie;\n' + GLSL_TERRENO + PAI.GLSL_SD + '\n' + sh.fragmentShader
         // (las derivadas, antes del discard)
-        .replace('#include <clipping_planes_fragment>', '#include <clipping_planes_fragment>\n  float aqfD = sdCaja(vAqfP.xz, vec2(13.0, 9.0));\n'
-          + '  vec2 aqfFw = vec2(max(fwidth(vAqfP.x), fwidth(vAqfP.z)), fwidth(aqfD));\n  if (aqfD > uRev) discard;')
+        .replace('#include <clipping_planes_fragment>', '#include <clipping_planes_fragment>\n  float aqfD = sdCaja(vAqfP.xz, vec2(13.0, 9.0)), aqfDR = aqfSdP(vAqfP.xz);\n'
+          + '  vec2 aqfFw = vec2(max(fwidth(vAqfP.x), fwidth(vAqfP.z)), fwidth(aqfDR));\n  if (aqfDR > uRev) discard;')
         // Cerca de la parcela, el grano de la tierra seca de verdad (textura CC0 «tierra», la misma del jardín en
         // obra: solo su luminancia y a medias, en dos escalas giradas para que no se vea la repetición)
         .replace('#include <map_fragment>', `#include <map_fragment>
@@ -715,8 +789,7 @@
   float aqfT2 = dot(texture(uTTie, mat2(0.6, 0.8, -0.8, 0.6) * vAqfP.xz / 3.7 + 0.31).rgb, vec3(0.2126, 0.7152, 0.0722));
   float aqfDet = mix(aqfT1, aqfT2, smoothstep(-0.3, 0.3, fbm(vAqfP.xz * 0.13 + 2.0, 2))) / 0.127;
   float aqfCerca = (1.0 - smoothstep(3.0, 26.0, aqfD)) * (1.0 - smoothstep(0.03, 0.09, aqfFw.x));
-  diffuseColor.rgb *= mix(1.0, clamp(1.0 + 0.5 * (aqfDet - 1.0), 0.6, 1.45), aqfCerca);`)
-        .replace('#include <emissivemap_fragment>', '#include <emissivemap_fragment>\n  totalEmissiveRadiance += uRim * uRimA * (1.0 - smoothstep(0.0, aqfFw.y * 1.6 + 0.02, uRev - aqfD));');
+  diffuseColor.rgb *= mix(1.0, clamp(1.0 + 0.5 * (aqfDet - 1.0), 0.6, 1.45), aqfCerca);`);
     };
     // La parcela, llana con el hueco del vaso, y alrededor el relieve del campo (js/maqueta-paisaje.js)
     const terrGeo = PAI.geometriaTerreno([CX0, CX1, CZ0, CZ1]);
@@ -1046,18 +1119,31 @@
       }
     };
     // Radiancia que, con el tono y la exposición actuales, se ve como «d» (lineal). Iteración multiplicativa.
+    let expoAct = exposicion;   // la exposición del momento (en el final se abre un poco: ver fijarExpo)
     function desrevelar(d) {
       const Tf = TONO_JS[tono], obj = d.map((x) => clamp(x, 0.003, 0.9));
-      let L = obj.map((x) => x / exposicion);
-      for (let i = 0; i < 40; i++) { const r = Tf(L, exposicion); L = L.map((x, k) => x * Math.pow(obj[k] / Math.max(r[k], 1e-6), 0.85)); }
+      let L = obj.map((x) => x / expoAct);
+      for (let i = 0; i < 40; i++) { const r = Tf(L, expoAct); L = L.map((x, k) => x * Math.pow(obj[k] / Math.max(r[k], 1e-6), 0.85)); }
       return L;
     }
     const lin = (c) => (c <= 0.04045 ? c / 12.92 : Math.pow((c + 0.055) / 1.055, 2.4));
     const PLANO_LIN = [10, 61, 92].map((x) => lin(x / 255));
     // Tapas de sección con los colores del plano (fondo azul, trama cian y contorno claro), exactos tras el tono
-    for (const [u, hex] of [['uRelleno', '#0c4466'], ['uTrama', '#3fc3d3'], ['uBorde', '#e9fbfc']]) {
-      const c = C(hex), L = desrevelar([c.r, c.g, c.b]);
-      M.corte.uniforms[u].value.setRGB(L[0], L[1], L[2], THREE.LinearSRGBColorSpace);
+    function tapasCorte() {
+      for (const [u, hex] of [['uRelleno', '#0c4466'], ['uTrama', '#3fc3d3'], ['uBorde', '#e9fbfc']]) {
+        const c = C(hex), L = desrevelar([c.r, c.g, c.b]);
+        M.corte.uniforms[u].value.setRGB(L[0], L[1], L[2], THREE.LinearSRGBColorSpace);
+      }
+    }
+    tapasCorte();
+    /* Exposición: como haría un fotógrafo, se abre algo (+20 %) para el plano final, con el sol ya de tarde y la
+       casa vista más de frente; con la contraluz de la ficha de la piscina se cierra un poco. El cielo (fondo
+       sin tono) no cambia: la niebla y las tapas se recalculan para seguir casando con él. */
+    function fijarExpo(e) {
+      // (crearPosproceso vuelve a poner la exposición base: por eso se mira también la del renderer)
+      if (Math.abs(e - expoAct) < 0.0005 && renderer.toneMappingExposure === expoAct) return;
+      expoAct = e; renderer.toneMappingExposure = e;
+      tapasCorte(); nieblaClave = '';
     }
     let horizonte = null;   // 256 colores (lineales) del horizonte del JPG, a +2..+5°
     function leerHorizonte(img) {
@@ -1211,31 +1297,38 @@
         return (2 * u3 - 3 * u2 + 1) * ys[i] + (u3 - 2 * u2 + u) * h * m[i] + (-2 * u3 + 3 * u2) * ys[i + 1] + (u3 - u2) * h * m[i + 1];
       };
     }
-    /* Plano de cada fase: [th, ph] (grados: giro y elevación), R (radio que se encaja en pantalla), objetivo
-       (x, y, z) y fov. Se sostiene en el centro de la fase (con un leve giro y acercamiento mientras dura) y
-       viaja entre fases; los «planos bonitos»: replanteo desde arriba, ferralla y gunitado a ras del vaso,
-       hiladas con andamio, carpintería casi frontal, llenado junto al agua. */
+    /* Plano de cada fase: [th, ph] (grados: giro y elevación; ph < 0, contrapicado), R (radio que se encaja en
+       pantalla), objetivo (x, y, z), fov y dy (cuánto baja la maqueta en pantalla, en escritorio: deja ver el
+       cielo). Cada fase tiene su plano con intención y su propio movimiento, de A (al 22 % de la fase) a B (al
+       78 %), con el sol de esa hora de lado o de 3/4 (nunca de espaldas a la cara que se ve):
+       replanteo casi cenital sobre yesos, camillas y cordeles; la excavación a ras, desde el borde del vaso,
+       que se eleva mientras baja el fondo; la ferralla de cerca en una esquina; el gunitado girando con la
+       lanza; la estructura en contrapicado, con los puntales bajo el porche; los cerramientos a la altura de
+       la hilada (la cámara sube con los muros hasta los palés de la terraza); el revoco a ras de fachada con
+       el andamio delante; la carpintería acercándose al gran hueco del salón; los exteriores, el mundo que
+       aparece; el llenado junto al agua; y el terminado, con cielo. */
     const PLANOS = {
-      plano: [36, 42, 13.2, -1.4, 1.2, 0.4, 28],
-      replanteo: [22, 58, 12.4, -2.4, 0, 1.2, 28],
-      excavacion: [44, 34, 8.2, 0.2, -0.6, 5.0, 28],
-      ferralla: [64, 25, 4.9, -1.0, -0.9, 5.7, 30],
-      gunitado: [16, 31, 5.1, -0.9, -0.8, 5.8, 30],
-      estructura: [40, 27, 10.4, -3.1, 2.0, -2.4, 28],
-      cerramientos: [54, 21, 9.6, -2.8, 2.5, -2.0, 28],
-      revoco: [26, 17, 9.8, -3.0, 2.8, -1.8, 28],
-      carpinteria: [10, 11, 8.6, -3.0, 2.3, -0.8, 28],
-      exteriores: [36, 40, 11.6, 0.2, 0, 2.2, 28],
-      llenado: [12, 24, 6.4, -0.9, -0.1, 5.4, 30],
-      terminado: [25, 22, 11.6, -1.7, 2.0, 1.5, 28]
+      plano: [[36, 42, 13.2, -1.4, 1.2, 0.4, 28, 0]],
+      replanteo: [[28, 72, 10.6, -2.8, 0, 0.6, 30, 0], [44, 62, 9.8, -2.4, 0, 1.0, 30, 0]],
+      excavacion: [[118, 15, 4.6, -1.4, -0.7, 5.8, 30, 0], [100, 25, 4.4, -1.3, -0.8, 5.8, 30, 0]],
+      ferralla: [[2, 41, 2.8, 1.5, -1.0, 4.7, 32, 0], [26, 33, 2.4, 1.3, -1.1, 4.9, 32, 0]],
+      gunitado: [[-6, 30, 4.8, -1.2, -0.8, 5.8, 30, 0], [-32, 25, 4.4, -1.8, -0.8, 5.8, 30, 0]],
+      estructura: [[4, -2, 3.7, -5.4, 2.4, 1.0, 36, 0], [22, 4, 4.5, -4.4, 2.6, 0.0, 36, 0]],
+      cerramientos: [[16, 6, 4.8, -0.8, 1.4, 0.2, 32, 0], [36, 13, 4.9, -0.8, 4.7, -1.6, 32, 0]],
+      revoco: [[44, 8, 4.5, -0.4, 2.7, 0.6, 32, 0], [22, 12, 4.9, -1.8, 3.1, 0.0, 32, 0]],
+      carpinteria: [[-8, 10, 5.0, -1.0, 1.6, 0.4, 30, 0], [-3, 7, 3.3, -1.0, 1.45, 0.4, 30, 0]],
+      exteriores: [[36, 40, 11.6, 0.2, 0, 2.2, 28, 0], [24, 31, 11.2, -0.6, 0.6, 2.0, 30, 0.02]],
+      llenado: [[14, 16, 4.7, -0.6, -0.1, 5.6, 30, 0], [30, 13, 4.2, -0.2, -0.2, 5.9, 30, 0]],
+      terminado: [[30, 17, 11.6, -1.7, 2.0, 1.2, 32, 0.05], [22, 13.5, 11.4, -1.7, 2.2, 1.0, 34, 0.075]]
     };
-    const camKeys = [[], [], [], [], [], [], [], []];
-    const clave = (t, v, dth = 0, kR = 1) => { camKeys[0].push(t); v.forEach((x, i) => camKeys[i + 1].push(i === 0 ? x + dth : i === 2 ? x * kR : x)); };
+    const camKeys = [[], [], [], [], [], [], [], [], []];
+    const clave = (t, v) => { camKeys[0].push(t); v.forEach((x, i) => camKeys[i + 1].push(x)); };
     for (const f of FASES) {
-      const v = PLANOS[f.id] || PLANOS.terminado;
-      if (f.id === 'plano') { clave(0, v); clave(en('plano', 0.6), v, 1, 0.99); }
-      else if (f.id === 'terminado') { clave(en(f.id, 0.35), v, -1.5, 1.01); clave(1, v, 1.5, 1); }
-      else { clave(en(f.id, 0.32), v, -2.5, 1.025); clave(en(f.id, 0.68), v, 2.5, 0.975); }
+      const [A, B0] = PLANOS[f.id] || PLANOS.terminado;
+      const B = B0 || A.map((x, i) => (i === 0 ? x + 2.5 : i === 2 ? x * 0.975 : x));   // sin B: deriva lenta
+      if (f.id === 'plano') { clave(0, A); clave(en('plano', 0.6), B); }
+      else if (f.id === 'terminado') { clave(en(f.id, 0.3), A); clave(1, B); }
+      else { clave(en(f.id, 0.22), A); clave(en(f.id, 0.78), B); }
     }
     const camInterp = camKeys.slice(1).map((ys) => monotona(camKeys[0], ys));
 
@@ -1357,8 +1450,12 @@
       // Con un corte de ficha el vidrio de las ventanas sobra: «traza» una sala o un exterior y lo de verdad ya se
       // ve por el corte (quedan los perfiles, como en un plano de sección)
       let kCorte = 0; for (const id in kF) if (SHOTS[id].corte) kCorte = Math.max(kCorte, kF[id]);
-      vis(mallas.ventana, v.carp > 0 && kCorte < 0.35); vis(mallas.perfil, v.carp > 0); vis(mallas.cristal, v.carp > 0);
-      for (const k of ['interior', 'encimera', 'lacado', 'sanitario', 'plato', 'pladur', 'montante', 'alicatado', 'vitro', 'mampara']) vis(mallas[k], t >= F.carpinteria.t);
+      // (y los perfiles, que sin vidrio ni muro alrededor quedaban flotando en los huecos cortados)
+      vis(mallas.ventana, v.carp > 0 && kCorte < 0.35); vis(mallas.perfil, v.carp > 0 && kCorte < 0.35); vis(mallas.cristal, v.carp > 0);
+      // Relleno de las estancias cortadas (cocina, baño, pladur): algo más de luz de cielo, como la que rebota
+      // dentro de una habitación de verdad; sin otra luz (no cambia ningún programa)
+      scene.environmentIntensity = factorIbl * (1 + 0.35 * easeIO(Math.max(kF.cocina || 0, kF.bano || 0, kF.pladur || 0)));
+      for (const k of ['interior', 'encimera', 'lacado', 'sanitario', 'pladur', 'montante', 'alicatado', 'vitro', 'mampara', 'junta', 'acero', 'roble', 'espejo', 'led']) if (mallas[k]) vis(mallas[k], t >= F.carpinteria.t);
       vis(mallas.suelo, t >= F.revoco.t); vis(mallas.suelo1, t >= F.revoco.t); vis(mallas.clima, t >= F.carpinteria.t);
       vis(placa, t >= F.carpinteria.t);
       vis(mallas.base, v.base > 0.5); vis(mallas.cesped, v.base > 0.5); vis(mallas.coronacion, v.coron > 0);
@@ -1396,7 +1493,10 @@
       vis(lomas, kMundo > 0.97); vis(PA.fuera, kMundo > 0.001);
       const sky = AQF.cielo ? AQF.cielo(t) : sm(F.exteriores.t, F.terminado.t, t);   // el mismo --sky de main.js
       fondoMat.uniforms.uSky.value = sky;
-      solDe(t, v.tarde);
+      // La tarde: en el plano final, solo un poco (el sol sigue de 3/4 por delante, la fachada se lee blanca y
+      // la casa tiene volumen); la puesta (21°, girado 30°) solo con la ficha de la piscina, que va a contraluz
+      solDe(t, Math.max(0.35 * v.tarde, easeIO(kF.piscina || 0)));
+      fijarExpo(exposicion * (1 + 0.2 * sm(en('llenado', 0.4), en('terminado', 0.4), t)) * (1 - 0.1 * easeIO(kF.piscina || 0)));
 
       /* Líneas del plano: lo que falta por construir de cada grupo (por encima de su nivel) es plano y brilla;
          lo construido, trazo fino de maqueta que se apaga al final. Las cotas se van con el replanteo. */
@@ -1430,15 +1530,16 @@
       const tab = !desk && W >= 768;
       const p = AQF.stage.p || 0;
       const heroK = sm(0.06, 0.3, p);
+      const cam = camInterp.map((f) => f(t));
       let cx = 0.5, cy = 0.56, fx = 0.6, fy = 0.8;
       // En el inicio, el plano (con sus cotas) empieza a la derecha del texto y no pasa por debajo de él
-      if (desk) { const izq = clamp(heroDer + 0.015, 0.36, 0.5); cx = lerp((izq + 0.975) / 2, 0.64, heroK); cy = 0.56; fx = lerp(0.975 - izq, 0.6, heroK); fy = 0.8; }
+      if (desk) { const izq = clamp(heroDer + 0.015, 0.36, 0.5); cx = lerp((izq + 0.975) / 2, 0.64, heroK); cy = 0.56 + cam[7]; fx = lerp(0.975 - izq, 0.6, heroK); fy = 0.8; }
       // Móvil y tableta en vertical: al inicio la maqueta se encaja en el hueco entre el texto y los botones de abajo
       const fondoV = tab ? 0.9 : 0.88;
       // En tableta se deja más hueco bajo los datos del inicio para que no los pise la cota de la cubierta
       const fy0 = clamp((fondoV - heroBajo - (tab ? 0.06 : 0.03)) * 1.29, 0.3, 0.6), cy0 = Math.max(fondoV - fy0 * 0.39, heroBajo + 0.02 + fy0 * 0.39); // en pantallas bajas asoma por abajo en vez de tapar los botones
       if (!desk) { const fin = sm(0, 1, AQF.stage.k3 || 0); cx = 0.5; cy = lerp(lerp(cy0, 0.69, heroK), 0.54, fin); fx = lerp(0.98, 1.22, fin); fy = lerp(fy0, 0.5, heroK); }
-      if (AQF.stage.estatico) { cx = desk ? 0.66 : 0.5; cy = desk ? 0.56 : cy0; }
+      if (AQF.stage.estatico) { cx = desk ? 0.66 : 0.5; cy = desk ? 0.56 + cam[7] : cy0; }
       if (fichaId) {
         if (W >= 768) { const libre = Math.max(0.25, (W - Math.min(480, W)) / W); cx = libre / 2; cy = 0.56; fx = libre * 0.9; fy = 0.8; } // ficha: panel lateral de 480 px
         else { cx = 0.5; cy = 0.17; fy = 0.4; } // ficha: hoja inferior
@@ -1446,11 +1547,10 @@
       const kk = salta ? 1 : Math.min(1, dt * 4);
       vx += (cx - vx) * kk; vy += (cy - vy) * kk;
       uTh += (uThT - uTh) * (salta ? 1 : Math.min(1, dt * 6));
-      const cam = camInterp.map((f) => f(t));
       const retrato = W / H < 0.9;
       const sway = rm ? 0 : Math.sin(reloj.t / 4.2) * 2.6 * (1 - sm(0, F.replanteo.t, t)) * kTilt;
       const th = lerp(retrato ? 90 : 0, cam[0], kTilt) + sway + uTh;
-      const ph = clamp(lerp(88.5, cam[1], kTilt) + uPh * kTilt, 6, 89);
+      const ph = clamp(lerp(88.5, cam[1], kTilt) + uPh * kTilt, Math.min(6, cam[1]), 89);   // (arrastrando, nunca por debajo del plano)
       camera.fov = lerp(9, cam[6], kTilt);
       tgt.set(lerp(0.9, cam[3], kTilt), lerp(0, cam[4], kTilt), lerp(0.8, cam[5], kTilt));
       const tanV = Math.tan(deg(camera.fov / 2)), tanH = tanV * camera.aspect;
@@ -1484,18 +1584,19 @@
         const thR = deg(D[0]), phR = deg(phC);
         camera.position.set(Math.sin(thR) * Math.cos(phR), Math.sin(phR), Math.cos(thR) * Math.cos(phR)).multiplyScalar(dist).add(tgt);
         const q = camera.position;
-        if (!(q.x > CASA_CAJA[0] && q.x < CASA_CAJA[1] && q.z > CASA_CAJA[2] && q.z < CASA_CAJA[3] && q.y < CASA_CAJA[4]) || phC >= 85) break;
+        if ((!(q.x > CASA_CAJA[0] && q.x < CASA_CAJA[1] && q.z > CASA_CAJA[2] && q.z < CASA_CAJA[3] && q.y < CASA_CAJA[4]) && q.y > 0.5) || phC >= 85) break;
         phC = Math.min(85, phC + 4);
       }
       camera.lookAt(tgt);
       camera.setViewOffset(W, H, -(vx - 0.5) * W, -(vy - 0.5) * H, W, H);
       if (VISTA) { camera.position.set(VISTA[0], VISTA[1], VISTA[2]); camera.lookAt(VISTA[3], VISTA[4], VISTA[5]); camera.setViewOffset(W, H, 0, 0, W, H); }
       camera.updateMatrixWorld();
-      // La parcela queda limpia; lo lejano, en calima. En las fichas la calima se acerca (fondo suave, como una
-      // foto con poco fondo de campo): lo que hay fuera de la parcela no compite con el detalle
-      let kFi = 0, lejos = 62; for (const id in kF) if (kF[id] > kFi) { kFi = kF[id]; lejos = SHOTS[id].niebla || 62; }
+      // La parcela queda limpia; lo lejano, en calima (a más de 300 m: el olivar se ve hasta el fondo). En las
+      // fichas de fuera, algo más cerca (≈ 250 m: el campo sigue siendo campo, no un velo gris a 20 m); en las de
+      // dentro (baño, pladur: SHOTS.niebla), cerca, porque por la ventana solo debe verse luz
+      let kFi = 0, lejos = 250; for (const id in kF) if (kF[id] > kFi) { kFi = kF[id]; lejos = SHOTS[id].niebla || 250; }
       kFi = easeIO(kFi);
-      scene.fog.near = dist + lerp(5, 2, kFi); scene.fog.far = dist + lerp(100, lejos, kFi);
+      scene.fog.near = dist + lerp(10, 4, kFi); scene.fog.far = dist + lerp(320, lejos, kFi);
       colorNiebla(sky);
 
       // La obra (js/maqueta-obra.js), con la luz de la escena para sus partículas

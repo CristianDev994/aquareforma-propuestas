@@ -111,6 +111,20 @@ export function crearAgua({ pisc, coronacionY, vuelo = 0, gresite, U, escalera =
       hs -= a * sin(f) * vec3(o.x * o.x, o.x * o.y, o.y * o.y);
     }
   }
+  // Rizos capilares (λ ≈ 11 y 5 cm): parten el reflejo del sol en muchos destellos pequeños en vez de una mancha;
+  // se apagan cuando el píxel ya no los resuelve (fwidth fuera del bucle), para que de lejos no centelleen
+  vec2 rizos(vec2 p, float t) {
+    float w = length(fwidth(p));
+    vec2 g = vec2(0.0);
+    const float e = 0.03;
+    for (int i = 0; i < 2; i++) {
+      float f = i == 0 ? 9.0 : 21.0, a = (i == 0 ? 0.03 : 0.02) * (1.0 - smoothstep(0.12, 0.35, w * f));
+      vec3 q = vec3(p * f, t * (i == 0 ? 1.3 : 2.1)) + float(i) * 17.0;
+      float n0 = ruidoGradiente(q);
+      g += a * vec2(ruidoGradiente(q + vec3(e, 0.0, 0.0)) - n0, ruidoGradiente(q + vec3(0.0, e, 0.0)) - n0) / e;
+    }
+    return g;
+  }
   // Turbulencia del llenado: gradiente de dos octavas de ruido 3D (x, z, tiempo) por diferencias
   vec2 turbulencia(vec2 p, float t) {
     const float e = 0.08;
@@ -186,12 +200,16 @@ export function crearAgua({ pisc, coronacionY, vuelo = 0, gresite, U, escalera =
       .replace('#include <normal_fragment_maps>', `#include <normal_fragment_maps>
   vec2 aqfG; vec3 aqfHs; olas(vAqfP.xz, uTiempo, aqfG, aqfHs);
   if (uTurb > 0.0) aqfG += turbulencia(vAqfP.xz, uTiempo) * uTurb;
+  aqfG += rizos(vAqfP.xz, uTiempo) * uOlaK;
   vec3 aqfNW = normalize(vec3(-aqfG.x, 1.0, -aqfG.y));
   normal = normalize((viewMatrix * vec4(aqfNW, 0.0)).xyz);`)
       .replace('#include <emissivemap_fragment>', `#include <emissivemap_fragment>
   { vec3 aqfV = normalize(cameraPosition - vAqfP);
     float aqfF = 0.02 + 0.98 * pow(1.0 - saturate(dot(aqfV, aqfNW)), 5.0);
     totalEmissiveRadiance += bajoAgua(vec3(vAqfP.x, uNivel, vAqfP.z), aqfV, aqfNW) * (1.0 - aqfF) * 0.5625 * (1.0 - aqfEsp); }`)
+      // Tope del brillo directo del sol en cada destello: brilla blanco igual, pero el bloom ya no los funde en
+      // una mancha (el pico GGX con rugosidad 0,06 pasaba de 1000)
+      .replace('#include <aomap_fragment>', '  reflectedLight.directSpecular = min(reflectedLight.directSpecular, vec3(24.0));\n#include <aomap_fragment>')
       .replace('#include <lights_fragment_maps>', `#include <lights_fragment_maps>
   if (uReflejoA > 0.0) {   // reflejo plano de la casa (escritorio, nivel alto), deformado por las olas
     vec4 aqfQ = uReflejoMat * vec4(vAqfP.x + aqfNW.x * 3.0, uNivel, vAqfP.z + aqfNW.z * 3.0, 1.0);

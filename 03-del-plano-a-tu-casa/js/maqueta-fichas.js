@@ -174,7 +174,7 @@ export function crearFichas(d) {
 
   // Rótulos de los cortes (con las palabras de la ficha)
   etiquetas.push({ ficha: 'bano', pos: new V3(-3.1, L1 + 0.05, -6.27), texto: 'Plato extraplano' });
-  etiquetas.push({ ficha: 'bano', pos: new V3(-3.88, L1 + 1.1, -5.0), texto: 'Alicatado' });
+  etiquetas.push({ ficha: 'bano', pos: new V3(-3.88, L1 + 1.5, -6.35), texto: 'Alicatado' });   // en la ducha (el lavabo y su espejo, en el mismo tabique)
   etiquetas.push({ ficha: 'pladur', pos: new V3(-4.25, L1 + 1.2, -6.0), texto: 'Estructura metálica' });
   etiquetas.push({ ficha: 'pladur', pos: new V3(-4.13, L1 + 1.5, -6.15), texto: 'Placa de pladur', placa: true });
   for (const e of etiquetas) if (!e.base) e.base = e.pos.clone();

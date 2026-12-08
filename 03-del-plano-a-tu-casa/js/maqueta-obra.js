@@ -176,7 +176,14 @@ export function crearObra(d) {
     const prev = matTalud.onBeforeCompile;
     m.onBeforeCompile = (sh) => {
       prev(sh);
-      Object.assign(sh.uniforms, uE);
+      Object.assign(sh.uniforms, uE, { uTie: T.tierra.col });
+      sh.fragmentShader = 'uniform sampler2D uTie;\n' + sh.fragmentShader.replace('#include <roughnessmap_fragment>', `{
+    // el fondo: tierra compactada (la del jardín, más oscura) con las rodadas de la máquina; las paredes, cortadas
+    float aqfSu = smoothstep(0.55, 0.8, aqfN.y);
+    float aqfRod = smoothstep(0.16, 0.04, abs(fract(vAqfP.z / 1.15 + 0.08 * sin(vAqfP.x * 0.9)) - 0.5) - 0.18);
+    diffuseColor.rgb = mix(diffuseColor.rgb, texture(uTie, vAqfP.xz / 1.7).rgb * vec3(0.82, 0.8, 0.78) * (1.0 - 0.14 * aqfRod), aqfSu);
+  }
+#include <roughnessmap_fragment>`);
       sh.vertexShader = 'attribute float aFondo;\nuniform float uExcav;\n' + sh.vertexShader;
       VERTICE(sh, '  if (aFondo > 0.5) transformed.y = max(transformed.y, -0.03 - uExcav);');
     };
@@ -350,9 +357,26 @@ export function crearObra(d) {
 
   /* ───────── Estructura: encofrados y puntales ───────── */
   const uEnc = d.clipEnc;
+  /* Encofrado de pilar: cuatro tableros fenólicos de 21 mm (film marrón rojizo, satinado) y tres yugos de acero
+     alrededor, en coordenadas de una caja unidad que la instancia escala a 0,34 × alto × 0,34 */
+  const geoEncofrado = (() => {
+    const e = 0.021 / 0.34, P = [], col = new THREE.Color('#7b3f2b'), acero = new THREE.Color('#5d6266');
+    const b = (sx, sy, sz, x, y, z, c) => {
+      const g = new THREE.BoxGeometry(sx, sy, sz).translate(x, y + sy / 2, z).toNonIndexed();
+      const n = g.getAttribute('position').count, cs = new Float32Array(n * 3);
+      for (let i = 0; i < n; i++) cs.set([c.r, c.g, c.b], i * 3);
+      g.setAttribute('color', new THREE.BufferAttribute(cs, 3));
+      return g;
+    };
+    for (const s of [-1, 1]) { P.push(b(1, 1, e, 0, 0, s * (0.5 - e / 2), col)); P.push(b(e, 1, 1 - 2 * e, s * (0.5 - e / 2), 0, 0, col)); }
+    for (const y of [0.14, 0.46, 0.78]) for (const s of [-1, 1]) {
+      P.push(b(1.12, 0.022, 0.05, 0, y, s * 0.535, acero)); P.push(b(0.05, 0.022, 1.12, s * 0.535, y, 0, acero));
+    }
+    return mergeGeometries(P);
+  })();
   const encofrado = (() => {
     const n = d.pilares.length;
-    const im = new THREE.InstancedMesh(new THREE.BoxGeometry(1, 1, 1).translate(0, 0.5, 0), madera([uEnc, clip], 1.15), n);
+    const im = new THREE.InstancedMesh(geoEncofrado, std({ color: '#ffffff', vertexColors: true, roughness: 0.45, clippingPlanes: [uEnc, clip] }), n);
     im.castShadow = true; im.receiveShadow = true; im.visible = false;
     return im;
   })();
@@ -467,7 +491,8 @@ export function crearObra(d) {
 
   /* ───────── Llenado: manguera, chorro curvo y salpicaduras ───────── */
   const ll = d.llenado;
-  const mangueraL = new THREE.Mesh(new THREE.TubeGeometry(new THREE.CatmullRomCurve3(ll.manguera.map((p) => new V3(...p))), 60, 0.02, 7), std({ color: '#2f6a3b', roughness: 0.45 }));
+  // manguera de jardín de 25 mm de diámetro exterior
+  const mangueraL = new THREE.Mesh(new THREE.TubeGeometry(new THREE.CatmullRomCurve3(ll.manguera.map((p) => new V3(...p))), 60, 0.0125, 7), std({ color: '#2f6a3b', roughness: 0.45 }));
   mangueraL.castShadow = true; mangueraL.visible = false;
   grupo.add(mangueraL); ocultos.push(mangueraL);
   const clipAgua = new THREE.Plane(new V3(0, 1, 0), 2);   // deja lo que está por encima de la lámina
@@ -481,7 +506,9 @@ export function crearObra(d) {
     uniforms: uJ, transparent: true, depthWrite: false, clipping: true, clippingPlanes: [clipAgua, clip], fog: false,
     vertexShader: `#include <clipping_planes_pars_vertex>
       varying vec2 vUv; varying vec3 vN; varying vec3 vV;
-      void main() { vUv = uv; vec4 mvPosition = modelViewMatrix * vec4(position, 1.0); vN = normalize(normalMatrix * normal); vV = -mvPosition.xyz;
+      // el chorro sale de 3 cm por la boca y se abre hasta 6 cm (el tubo se hizo con radio 0,04: se rehace)
+      void main() { vUv = uv; vec3 p = position - normal * 0.04 + normal * mix(0.015, 0.03, uv.x);
+        vec4 mvPosition = modelViewMatrix * vec4(p, 1.0); vN = normalize(normalMatrix * normal); vV = -mvPosition.xyz;
         gl_Position = projectionMatrix * mvPosition;
         #include <clipping_planes_vertex>
       }`,
@@ -493,6 +520,9 @@ export function crearObra(d) {
         float veta = 0.5 + 0.5 * sin(vUv.x * 90.0 - uT * 38.0 + sin(vUv.y * 6.2832 * 3.0) * 2.0);
         float f = pow(1.0 - abs(dot(normalize(vN), normalize(vV))), 2.0);
         float a = uOn * (0.35 + 0.45 * f + 0.2 * veta) * smoothstep(0.0, 0.04, vUv.x);
+        // al final se rompe: huecos que crecen y corren con el agua (ondas, sin azar)
+        float rompe = 0.5 + 0.25 * sin(vUv.x * 71.0 - uT * 24.0 + vUv.y * 12.566) + 0.25 * sin(vUv.x * 37.0 - uT * 15.0 - vUv.y * 18.85);
+        if (rompe < (vUv.x - 0.6) * 1.6) discard;
         gl_FragColor = vec4(uLuz * (0.75 + 0.5 * veta + 0.6 * f), a);
         #include <tonemapping_fragment>
         #include <colorspace_fragment>

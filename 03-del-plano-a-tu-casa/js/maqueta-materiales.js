@@ -236,7 +236,9 @@ export function crearMateriales(datos) {
   float aqfR = smoothstep(aqfF - 0.006, aqfF + 0.006, uAcab.y);
   float aqfHum = clamp(aqfE * (1.0 - smoothstep(0.0, 0.08, uAcab.x - aqfF)) * (1.0 - aqfR)
     + aqfR * (1.0 - smoothstep(0.0, 0.08, uAcab.y - aqfF)), 0.0, 1.0);
-  vec3 aqfBase = texture(uBCol, aqfUvB).rgb${esMuro ? ' * vec3(1.06, 0.97, 0.9)' : ' * 1.08'};
+  // (el hormigón, gris de obra casi neutro, ≈ #9b9a96: la textura CC0 tira a amarillo; se desatura al 25 %)
+  vec3 aqfBase = texture(uBCol, aqfUvB).rgb;
+  aqfBase = ${esMuro ? 'aqfBase * vec3(1.06, 0.97, 0.9)' : 'mix(vec3(lumi(aqfBase)), aqfBase, 0.25) * 1.36 * vec3(1.0, 0.995, 0.975)'};
   vec3 aqfEnf = vec3(0.37, 0.36, 0.34) * (0.8 + 0.4 * lumi(texture(uTCol, aqfUv * 1.9).rgb));
   vec3 aqfCol = mix(mix(aqfBase, aqfEnf, aqfE), diffuseColor.rgb * aqfVar, aqfR);
   diffuseColor.rgb = aqfCol * (1.0 - 0.3 * aqfHum);`);

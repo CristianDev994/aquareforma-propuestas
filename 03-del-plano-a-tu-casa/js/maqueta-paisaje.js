@@ -535,7 +535,16 @@ function mata({ k = 3, W = 0.7, H = 0.75, celdas = 2, centro = 0.3 } = {}) {
 }
 
 /* ───────── Materiales ───────── */
-const GLSL_SD = 'float aqfSdP(vec2 p) { vec2 q = abs(p) - vec2(13.0, 9.0); return length(max(q, 0.0)) + min(max(q.x, q.y), 0.0); }\n';
+/* Frente del mundo (uRev): la distancia a la parcela, deformada fuera de ella por ondas suaves alrededor (que
+   giran un poco con la distancia), para que el campo aparezca con un borde orgánico y no como un rectángulo que
+   crece. Proporcional a la distancia: igual de irregular de cerca que a 1 km. maqueta.js usa la misma. */
+export const GLSL_SD = `float aqfSdP(vec2 p) {
+  vec2 q = abs(p) - vec2(13.0, 9.0); float d = length(max(q, 0.0)) + min(max(q.x, q.y), 0.0);
+  float a = atan(p.y, p.x) + 0.004 * d;
+  float w = 0.55 * sin(3.0 * a + 0.7) + 0.3 * sin(7.0 * a + 2.1) + 0.15 * sin(13.0 * a + 4.4);
+  return d > 0.0 ? d * (1.0 + 0.24 * w) : d;
+}
+`;
 function ranura(r, g, b, a, srgb = true) {
   const t = new THREE.DataTexture(new Uint8Array([r, g, b, a]), 1, 1);
   if (srgb) t.colorSpace = THREE.SRGBColorSpace;
@@ -724,11 +733,12 @@ export function crearPaisaje({ U, uRev, nivel, movil, conPost, arboles, renderer
   const TX = { olivo: ranura(0, 0, 0, 0), cipres: ranura(0, 0, 0, 0), bug: ranura(0, 0, 0, 0), lavanda: ranura(0, 0, 0, 0), matas: ranura(0, 0, 0, 0) };
   const TC = { col: ranura(150, 146, 140, 255), nor: ranura(128, 128, 255, 255, false) };
   const mats = {
-    olivo: materialFollaje(TX.olivo, comun, U, { tinte: [0.84, 1.12] }),
+    // (el olivo, gris plata al sol: algo más claro y con menos oscuridad en el interior de la copa que el resto)
+    olivo: materialFollaje(TX.olivo, comun, U, { tinte: [0.9, 1.18], aoMin: 0.44 }),
     cipres: materialFollaje(TX.cipres, comun, U, { tinte: [0.8, 1.08], transluc: 0.3, aoMin: 0.3 }),
     bug: materialFollaje(TX.bug, comun, U, { tinte: [0.9, 1.08], transluc: 0.45 }),
     lavanda: materialFollaje(TX.lavanda, comun, U, { tinte: [0.9, 1.06], transluc: 0.3, aoMin: 0.45 }),
-    olivar: materialFollaje(TX.olivo, comun, U, { frente: true, tinte: [0.84, 1.12] }),
+    olivar: materialFollaje(TX.olivo, comun, U, { frente: true, tinte: [0.9, 1.18], aoMin: 0.44 }),
     matas: materialFollaje(TX.matas, comun, U, { frente: true, tinte: [0.85, 1.1], transluc: 0.4, aoMin: 0.55, rugosidad: 0.9 }),
     corteza: materialCorteza(TC, comun),
     cortezaFuera: materialCorteza(TC, comun, { frente: true }),
