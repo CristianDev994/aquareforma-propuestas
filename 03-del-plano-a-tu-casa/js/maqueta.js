@@ -517,6 +517,18 @@
     escalera.visible = false; casa.add(escalera);
     const proxy = new THREE.Mesh(BGU.mergeGeometries(PROXY, false), new THREE.MeshBasicMaterial());
     proxy.layers.set(1); casa.add(proxy);
+    // Mientras no hay vidrio, por los huecos se veía el fondo azul del plano a través de la casa (un decorado
+    // hueco). Una caja por planta vista por dentro (BackSide), metida 6 cm en el grueso de los muros y en el
+    // forjado y recortada como ellos: detrás de cada hueco queda un interior en penumbra. Fuera de los huecos la
+    // tapan los muros; con el vidrio, el propio vidrio traza la sala.
+    const matHueco = new THREE.MeshBasicMaterial({ color: '#43484c', side: THREE.BackSide, clippingPlanes: [clipMuro, clip] });
+    const cajaHueco = (x0, y0, z0, x1, y1, z1) => {
+      const g = new THREE.BoxGeometry(x1 - x0, y1 - y0, z1 - z0); g.translate((x0 + x1) / 2, (y0 + y1) / 2, (z0 + z1) / 2);
+      return g;
+    };
+    const huecos = new THREE.Mesh(BGU.mergeGeometries([cajaHueco(-9 + T - 0.06, 0.11, -7 + T - 0.06, 3 - T + 0.06, H1 + 0.06, 0.5 - T + 0.06),
+      cajaHueco(-9 + T - 0.06, L1 - 0.01, -7 + T - 0.06, -2 - T + 0.06, L2 + 0.06, -1.2 - T + 0.06)], false), matHueco);
+    huecos.visible = false; casa.add(huecos);
 
     /* Tapas de sección: las cajas rectas de muros, forjados y vaso con su planta (aCaja: centro y semilados
        en x, z), sus alturas (aAltura) y, por cada lado de la planta (−x, +x, −z, +z), entre qué alturas
@@ -869,7 +881,10 @@
     reflectedLight.directDiffuse *= 1.0 - 0.62 * aqfNb; reflectedLight.directSpecular *= 1.0 - 0.62 * aqfNb; }`)
         // (las derivadas, antes del discard)
         .replace('#include <clipping_planes_fragment>', '#include <clipping_planes_fragment>\n  float aqfD = sdCaja(vAqfP.xz, vec2(13.0, 9.0)), aqfDR = aqfSdP(vAqfP.xz);\n'
-          + '  vec2 aqfFw = vec2(max(fwidth(vAqfP.x), fwidth(vAqfP.z)), fwidth(aqfDR));\n  if (aqfDR > uRev) discard;')
+          + '  vec2 aqfFw = vec2(max(fwidth(vAqfP.x), fwidth(vAqfP.z)), fwidth(aqfDR));\n'
+          // frente del mundo con el borde irregular (se retrasa hasta ≈ 0,5 m a manchas), no un recorte limpio;
+          // solo fuera de la parcela, que sigue siendo un rectángulo exacto sobre el plano durante la obra
+          + '  float aqfFr = aqfDR + 1.1 * abs(fbm(vAqfP.xz * 0.3 + 5.0, 2)) * smoothstep(0.0, 1.5, aqfDR);\n  if (aqfFr > uRev) discard;')
         // Cerca de la parcela, el grano de la tierra seca de verdad (textura CC0 «tierra», la misma del jardín en
         // obra: solo su luminancia y a medias, en dos escalas giradas para que no se vea la repetición)
         .replace('#include <map_fragment>', `#include <map_fragment>
@@ -878,7 +893,12 @@
   float aqfT2 = dot(texture(uTTie, mat2(0.6, 0.8, -0.8, 0.6) * vAqfP.xz / 3.7 + 0.31).rgb, vec3(0.2126, 0.7152, 0.0722));
   float aqfDet = mix(aqfT1, aqfT2, smoothstep(-0.3, 0.3, fbm(vAqfP.xz * 0.13 + 2.0, 2))) / 0.127;
   float aqfCerca = (1.0 - smoothstep(3.0, 55.0, aqfD)) * (1.0 - smoothstep(0.03, 0.09, aqfFw.x));
-  diffuseColor.rgb *= mix(1.0, clamp(1.0 + 0.5 * (aqfDet - 1.0), 0.6, 1.45), aqfCerca);`);
+  diffuseColor.rgb *= mix(1.0, clamp(1.0 + 0.5 * (aqfDet - 1.0), 0.6, 1.45), aqfCerca);
+  // detrás del frente, una banda de tierra más clara (aún sin asentar) que se funde en 2,5 m
+  diffuseColor.rgb *= 1.0 + 0.22 * uRimA * (1.0 - smoothstep(0.0, 2.5, uRev - aqfFr));`)
+        // y en el propio frente, el trazo cian del plano que «dibuja» el terreno mientras aparece
+        .replace('#include <emissivemap_fragment>', `#include <emissivemap_fragment>
+  totalEmissiveRadiance += uRim * uRimA * (1.0 - smoothstep(0.0, 0.12 + 1.5 * aqfFw.y, uRev - aqfFr));`);
     };
     // La parcela, llana con el hueco del vaso, y alrededor el relieve del campo (js/maqueta-paisaje.js)
     const terrGeo = PAI.geometriaTerreno([CX0, CX1, CZ0, CZ1]);
@@ -1662,6 +1682,7 @@
       for (const k of ['interior', 'encimera', 'lacado', 'sanitario', 'pladur', 'montante', 'alicatado', 'vitro', 'mampara', 'junta', 'acero', 'roble', 'espejo', 'led', 'ledC']) if (mallas[k]) vis(mallas[k], t >= F.carpinteria.t);
       vis(mallas.suelo, t >= F.revoco.t); vis(mallas.suelo1, t >= F.revoco.t); vis(mallas.clima, t >= F.carpinteria.t);
       vis(placa, t >= F.carpinteria.t);
+      vis(huecos, t >= F.cerramientos.t && t < F.exteriores.t);
       vis(mallas.base, v.base > 0.5); vis(mallas.cesped, v.base > 0.5); vis(mallas.coronacion, v.coron > 0);
       vis(solado, v.solado > 0); vis(atrezo, v.tumbonas > 0.5);
       if (vis(escalera, v.escalera > 0.001)) escalera.position.y = 1.25 * (1 - v.escalera);
@@ -1821,7 +1842,12 @@
         const tv = Math.tan(deg(sh.fov / 2)), ds = Math.max(sh.R / (tv * fy), sh.R / (tv * camera.aspect * fx));
         D = [sth, sph, ds, sh.tgt[0], sh.tgt[1], sh.tgt[2], sh.fov];   // el plano exacto (con el diálogo abierto no se arrastra)
       }
-      if (fichaId !== fichaCam) { fichaCam = fichaId; if (!salta) { camDe = camAct.slice(); camK = 0; } }
+      if (fichaId !== fichaCam) {
+        fichaCam = fichaId; if (!salta) { camDe = camAct.slice(); camK = 0; }
+        // Al abrir la piscina, un anillo de onda sale de su punto cuando la cámara ya casi ha llegado (nada con
+        // movimiento reducido ni con el reloj fijo)
+        if (fichaId === 'piscina' && !rm && !N.congelado && !salta) lamina.u.uAnillo.value.set(HOT.piscina[0], HOT.piscina[2], reloj.t + 1.1, 1);
+      }
       if (camDe) {
         camK = Math.min(1, camK + dt / 1.6);
         const e = easeIO(camK), arco = Math.sin(Math.PI * camK);

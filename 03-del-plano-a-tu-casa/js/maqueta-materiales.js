@@ -514,8 +514,9 @@ export function crearMateriales(datos) {
   };
   mats.clima = std({ color: '#dcddd9', roughness: 0.42, metalness: 0.1 });
 
-  // Colocación ventana a ventana: aparece el vidrio y lo cruza un reflejo ancho y suave en diagonal, como el
-  // del cielo que resbala por el paño al moverlo (×1,4-1,8: por debajo del umbral del bloom, sin brillo de icono)
+  // Colocación ventana a ventana: aparece el vidrio y lo cruza en diagonal un reflejo estrecho, como el del
+  // cielo que resbala por el paño al moverlo, con otro más fino detrás (≈ 25 % de un muro al sol: antes era una
+  // mancha blanca ancha, ×1,4-1,8, que tapaba el vidrio)
   const GLSL_CARP = `
   float aqfDestello(vec3 p) {
     float g = (uCarp - (vAqfOrd * 0.7 + 0.1)) / 0.22;
@@ -523,8 +524,8 @@ export function crearMateriales(datos) {
     vec3 c = 0.5 * (vAqfMin + vAqfMax), h = max(0.5 * (vAqfMax - vAqfMin), vec3(0.02));
     float a = h.x >= h.z ? (p.x - c.x) / h.x : (p.z - c.z) / h.z;
     float s = 0.5 * (a + (p.y - c.y) / h.y);
-    float e = (s - mix(-1.6, 1.6, g)) / 0.32;
-    return exp(-e * e) * sin(3.14159 * g);
+    float e = (s - mix(-1.6, 1.6, g)) / 0.07, e2 = (s - mix(-1.6, 1.6, g) + 0.26) / 0.03;
+    return (exp(-e * e) + 0.45 * exp(-e2 * e2)) * sin(3.14159 * g);
   }`;
 
   /* Barandillas de vidrio: el reflejo entero y lo de detrás un poco atenuado (mezcla premultiplicada) */
@@ -537,7 +538,7 @@ export function crearMateriales(datos) {
     ANTES(sh, '#include <opaque_fragment>', `
   float aqfF = pow(1.0 - saturate(dot(normal, geometryViewDir)), 5.0);
   diffuseColor.a = aqfKv * (opacity * (0.1 + 0.9 * aqfF) + opacity * 0.05);
-  outgoingLight = totalDiffuse * diffuseColor.a + totalSpecular * opacity * aqfKv + vec3(1.0, 0.97, 0.9) * 1.4 * aqfDestello(vAqfP);`);
+  outgoingLight = totalDiffuse * diffuseColor.a + totalSpecular * opacity * aqfKv + vec3(1.0, 0.97, 0.9) * 0.5 * aqfDestello(vAqfP);`);
     sh.fragmentShader = sh.fragmentShader.replace('#include <premultiplied_alpha_fragment>', '');
   };
 
@@ -765,7 +766,7 @@ function crearVentana(datos, U, clip, GLSL_CARP) {
     vec3 aqfTela = vec3(0.85, 0.83, 0.79) / 3.14159265 * (uIrrCielo * 0.45 + uSolCol * max(dot(aqfNVid, uSolDir), 0.0) * 0.7);
     aqfIn = mix(aqfIn, aqfTela, cortina(vAqfP, aqfNVid));
     totalEmissiveRadiance += aqfIn * vec3(0.86, 0.9, 0.88) * (1.0 - aqfR);
-    totalEmissiveRadiance += vec3(1.0, 0.97, 0.9) * 1.8 * aqfDestello(vAqfP); }`);
+    totalEmissiveRadiance += vec3(1.0, 0.97, 0.9) * 0.6 * aqfDestello(vAqfP); }`);
     // reflejo del entorno con las cuatro caras (ver arriba): three ya lo pesa con el Fresnel de una
     DESPUES(sh, '#include <lights_fragment_end>', `
   { float aqfC = abs(dot(normalize(vAqfP - cameraPosition), normalize(vAqfN)));

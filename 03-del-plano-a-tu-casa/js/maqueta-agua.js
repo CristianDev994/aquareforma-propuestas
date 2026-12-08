@@ -49,6 +49,7 @@ export function crearAgua({ pisc, coronacionY, vuelo = 0, gresite, U, escalera =
   const u = {
     uTiempo: { value: 0 }, uNivel: { value: -0.12 }, uTurb: { value: 0 }, uEspuma: { value: 0 },
     uChorro: { value: new THREE.Vector4(PX0 + 0.4, (PZ0 + PZ1) / 2, 0.6, 0) },   // (x, z, radio, fuerza)
+    uAnillo: { value: new THREE.Vector4(0, 0, -99, 0) },                        // (x, z, instante de salida, fuerza)
     uCaus: { value: 1 }, uOlaK: { value: 1 },
     uAbs: { value: new THREE.Vector3(0.32, 0.055, 0.022) },                   // absorción (1/m) del agua de piscina
     uReflejo: { value: null }, uReflejoMat: { value: new THREE.Matrix4() }, uReflejoA: { value: 0 },
@@ -94,6 +95,7 @@ export function crearAgua({ pisc, coronacionY, vuelo = 0, gresite, U, escalera =
   uniform float uTiempo, uNivel, uTurb, uEspuma, uCaus, uOlaK, uReflejoA, uEscalera;
   uniform vec3 uSolDir, uSolCol, uIrrCielo, uAbs;
   uniform vec4 uChorro;
+  uniform vec4 uAnillo;
   uniform sampler2D uGresite, uReflejo;
   uniform mat4 uReflejoMat;
   varying vec3 vAqfP;
@@ -205,6 +207,12 @@ export function crearAgua({ pisc, coronacionY, vuelo = 0, gresite, U, escalera =
     vec2 aqfDc = vAqfP.xz - uChorro.xy; float aqfR = length(aqfDc) + 1e-4;
     aqfG += sin(aqfR * 52.0 - uTiempo * 9.0) * exp(-aqfR * 1.6) * smoothstep(0.04, 0.18, aqfR) * uChorro.w * 0.12 * aqfDc / aqfR;
   }
+  // Un solo anillo al abrir la ficha de la piscina: sale de su punto a ≈ 0,9 m/s y se apaga en 3 s
+  { float aqfTa = uTiempo - uAnillo.z;
+    if (uAnillo.w > 0.0 && aqfTa > 0.0 && aqfTa < 3.0) {
+      vec2 aqfDa = vAqfP.xz - uAnillo.xy; float aqfRa = length(aqfDa) + 1e-4, aqfX = aqfRa - aqfTa * 0.9;
+      aqfG += sin(aqfX * 34.0) * exp(-aqfX * aqfX / 0.03) * (1.0 - aqfTa / 3.0) * smoothstep(0.0, 0.25, aqfTa) * uAnillo.w * 0.2 * aqfDa / aqfRa;
+    } }
   aqfG += rizos(vAqfP.xz, uTiempo) * uOlaK;
   vec3 aqfNW = normalize(vec3(-aqfG.x, 1.0, -aqfG.y));
   normal = normalize((viewMatrix * vec4(aqfNW, 0.0)).xyz);`)
