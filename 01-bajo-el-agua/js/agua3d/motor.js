@@ -754,6 +754,7 @@ export async function crearMotor({ Agua, cal, avisarListo, quedarseEnNivel1, not
     if (liberado || !vivo) return;
     Agua.ok = true;
     raiz.classList.remove('sin-webgl');
+    gob.ignorar(4000);   // la recarga (texturas y programas otra vez) no es el equipo que no llega
     tamSucio = true;
     simW = 0;
     if (Agua.pedirMedida) Agua.pedirMedida();

@@ -17,7 +17,7 @@ const [ruta, argsJson = 'null', modo = 'serios'] = process.argv.slice(2).filter(
 if (!ruta) { console.error('Uso: node tools/relevo/ensayo.mjs <guion.js> [\'<args JSON>\'] [serios|limpio] [--prompts=archivo.json]'); process.exit(2); }
 const salidaPrompts = (opciones.find((o) => o.startsWith('--prompts=')) || '').slice('--prompts='.length);
 
-let src = fs.readFileSync(ruta, 'utf8');
+let src = fs.readFileSync(ruta, 'utf8').replace(/\r\n/g, '\n'); // en Windows git deja los .js con CRLF
 if (!src.startsWith('export const meta = {')) throw new Error('el guion tiene que empezar por «export const meta = {»');
 // meta tiene que ser un literal puro: se evalúa sin ningún identificador a mano
 const finMeta = src.indexOf('\n}\n');

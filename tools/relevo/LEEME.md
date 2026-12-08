@@ -24,6 +24,8 @@ Para quien coja el trabajo sin contexto (otra sesión u otra persona). Empieza p
 
 Los guiones trabajan en `/tmp/aqf-bloc` (capturas, scripts, cuerpo del PR; no se sube) y usan la v1 servida en el puerto 8001 desde una copia de trabajo en `/tmp/aqf-antes`. Las dos rutas se pueden cambiar con `args.bloc` y `args.antes`. Si el clon no está en `/home/user/aquareforma-propuestas`, pasa `args.repo` o cambia la constante `REPO` de cada guion.
 
+**Fuera de la nube** (un PC con Windows y Git Bash, por ejemplo), `mejora-propuesta.js` acepta además `args.entorno`: un texto que se añade al final de todos los encargos y manda sobre lo que digan los documentos del relevo. Sirve para decir a los agentes dónde están de verdad `/tmp/aqf-bloc` y `/tmp/aqf-antes`, que los servidores ya están en marcha, que hay GPU (`--gpu` en `captura.sh`, con los fps medidos solo así y sin otro Chrome abierto) y que los comandos que abren Chrome se lanzan con `tools/nube/turno.sh` en lugar de `flock` (ver «`nube/`» en `tools/README.md`).
+
 ## Preparación (unos 10 minutos)
 
 1. **Rama.** Trabaja en la rama `mejora-3d`, nunca en `main`:

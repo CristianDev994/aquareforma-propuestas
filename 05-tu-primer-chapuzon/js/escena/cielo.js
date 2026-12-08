@@ -436,6 +436,8 @@ export function crearCielo(S) {
   Object.assign(S, { luz, luzPiscina, lucesJardin, mezclador, fondoCielo: fondo });
   S.cielo = {
     fijarHora, actualizar, listo, precargar, cargar, fijarLapso,
+    /** Tras recuperar el contexto WebGL: el entorno mezclado se perdió con él; se compone en el próximo fotograma. */
+    recomponer() { sucio = true; },
     get hora() { return objetivo; }, get fuente() { return B; }, get transicion() { return t; }, estado,
     medidas: () => Object.fromEntries(Object.entries(fuentes).filter(([, f]) => f.medida).map(([n, f]) => [n, f.medida]))
   };

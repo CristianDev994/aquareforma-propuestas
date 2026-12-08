@@ -28,7 +28,7 @@
    ========================================================================== */
 import * as N from 'aqf3d';
 import { crearContexto } from './contexto.js';
-import { crearRender, crearPost, crearGobernador } from './render.js';
+import { crearRender, crearPost, crearGobernador, vigilarContexto } from './render.js';
 import { crearCielo, HORAS } from './cielo.js';
 import { crearMateriales } from './materiales.js';
 import { crearVaso } from './vaso.js';
@@ -135,6 +135,7 @@ export async function iniciar() {
   S.marca('posproceso');
   const bucle = crearBucle(S);
   crearGobernador(S);
+  vigilarContexto(S);   // contexto WebGL perdido y recuperado: póster mientras falta, y se recompone al volver
 
   // estado pedido por la URL: sección, fase de obra y vista del configurador
   if (S.fijo.seccion) {

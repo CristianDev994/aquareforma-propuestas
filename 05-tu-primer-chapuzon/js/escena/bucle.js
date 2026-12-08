@@ -118,7 +118,10 @@ export function crearBucle(S) {
   const chapuzonHace = Math.max(0, parseFloat(new URLSearchParams(location.search).get('chapuzon')) || 0);
   const CHAPUZON_RM = 0.2;   // s tras el impacto: corona arriba, gotas en el aire y el flotador aplastado
   let haceVisto = -1, infAntes = actual.inf, tRebose = -100;
-  function despertar() { if (!raf && activo) raf = requestAnimationFrame(bucle); }
+  // Hasta arrancar() no se pinta: con GPU y caché, texturas, atrezo y jardín llegan (y llaman a despertar) antes
+  // de que escena.js acabe de compilar y defina S.revelar; el primer fotograma tiene que ser el compilado.
+  let arrancado = false;
+  function despertar() { if (!raf && activo && arrancado) raf = requestAnimationFrame(bucle); }
 
   /* Alto de las tarjetas de fase y su hueco inferior (móvil): marcan cuándo cambia la fase */
   let tarjetaAlto = 300, tarjetaAbajo = 130;
@@ -307,5 +310,5 @@ export function crearBucle(S) {
 
   Object.assign(S, { despertar, aplicarColoresGres });
   disponer(8);
-  return { arrancar: despertar };
+  return { arrancar() { arrancado = true; despertar(); } };
 }

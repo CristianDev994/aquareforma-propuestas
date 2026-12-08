@@ -55,6 +55,34 @@ export function crearRender(S) {
   return true;
 }
 
+/* Contexto WebGL perdido (el navegador lo quita por falta de memoria, un fallo del controlador o al suspender
+   la pestaña en el móvil) y recuperado. Mientras falta se ve el póster en vez de un lienzo vacío; al volver,
+   three sube otra vez geometrías y texturas, el núcleo rehace el PMREM de los cielos y aquí se recompone lo
+   que se pinta una sola vez (el entorno mezclado de cielo.js, el mapa de sombras y las ondas congeladas) y se
+   pide un fotograma, que con el reloj fijo o con movimiento reducido nadie más pediría. El gobernador no
+   cuenta los fotogramas de la recarga: se vuelven a compilar todos los programas. */
+export function vigilarContexto(S) {
+  const { lienzo, escenario } = S;
+  let perdido = false, estabaListo = false;
+  lienzo.addEventListener('webglcontextlost', (e) => {
+    e.preventDefault();   // three ya lo hace; sin él, el navegador no devuelve el contexto
+    if (perdido) return;
+    perdido = true;
+    estabaListo = escenario.classList.contains('listo');
+    escenario.classList.remove('listo');
+  });
+  N.alRecuperarContexto(S.renderer, () => {
+    if (!perdido) return;
+    perdido = false;
+    if (S.cielo && S.cielo.recomponer) S.cielo.recomponer();
+    S.sombraSucia = true; S.geoSucia = true; S.olasSucias = true;
+    if (S.gobernador) S.gobernador.ignorar(4000);
+    if (S.despertar) S.despertar();
+    // el lienzo vuelve a fundirse sobre el póster cuando ya tiene el primer fotograma
+    if (estabaListo) requestAnimationFrame(() => requestAnimationFrame(() => escenario.classList.add('listo')));
+  });
+}
+
 /* Posproceso (niveles 2 y 3). AO con radio de escala de jardín; bloom solo para lo que pasa de 1,2
    (destellos del sol en el agua, LED de noche): el cielo no brilla de más. */
 export async function crearPost(S) {

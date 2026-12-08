@@ -12,7 +12,7 @@ Las propuestas con 3D pueden necesitar un servidor (para cargar HDRIs, modelos o
 python3 -m http.server 8000          # desde la raíz del repositorio → http://localhost:8000/
 ```
 
-En el Claude de escritorio (local) hay además `.claude/launch.json` con un servidor en el puerto 5517 para el navegador integrado.
+En el Claude de escritorio (local) hay además `.claude/launch.json` con un servidor en el puerto 5517 para el navegador integrado. Si varios Chrome cargan las páginas a la vez (agentes en paralelo, Playwright), `http.server` puede rechazar conexiones (`ERR_CONNECTION_REFUSED`) porque atiende de una en una; un `ThreadingHTTPServer` con `request_queue_size` alto lo evita.
 
 ## `qa-shot.mjs`: capturas y errores
 
@@ -110,5 +110,8 @@ Qué sale (rutas dentro de `assets/3d/`):
 
 - `tools/nube/guardar.sh "mensaje" ruta…` — commit solo de esas rutas y push de la rama actual, con un cerrojo para que dos agentes no choquen. Se niega a trabajar en `main`. Firma cada commit con las líneas de atribución de la sesión, que lee de `/tmp/aqf-firma.txt` (fuera del repositorio; escríbelo al empezar). Sale con 7 si falta ese archivo y con 8 si el commit se hizo pero no se pudo empujar.
 - `tools/nube/captura.sh <url> <salida> [opciones]` — `qa-shot.mjs` por turnos (un Chrome cada vez) y arranca el servidor del puerto 8000 si no está.
+- `tools/nube/turno.sh <segundos> <comando…>` — cualquier otro comando que abra Chrome (Playwright, `peso.cjs`…) con el mismo cerrojo: espera su turno hasta esos segundos y sale con 75 si no lo consigue. Es la receta `flock -w … /tmp/aqf-chrome.lock` de `docs/relevo-3d.md`, que también funciona donde no hay `flock`.
+
+En un PC con Windows (Git Bash) o macOS no hay `flock`: los tres guiones usan entonces un directorio como cerrojo (`/tmp/aqf-git.lock.d`, `/tmp/aqf-chrome.lock.d`) y toman el relevo si el proceso que lo tenía ya no existe. En Git Bash, `/tmp` es la carpeta temporal de Windows; `AQF_TMP` cambia dónde van los cerrojos, `AQF_FIRMA` el archivo de la firma y `AQF_ESPERA_CHROME` la espera de `captura.sh` (1200 s). El `.gitattributes` de la raíz mantiene los `.sh` con finales de línea LF aunque git convierta a CRLF en Windows. Con una GPU, añade `--gpu` a `captura.sh` para las capturas y los fps de verdad.
 - `tools/nube/esperar-3d.js` — para `--eval-file`: espera a que la escena 3D avise de que está lista (`senalarListo` del núcleo), a las fuentes y a que acaben las transiciones CSS; la captura sale en `<ancho>-eval.jpg`.
 - `tools/nube/ir.js` — igual, pero antes baja a una sección: añade `?ir=1200`, `?ir=piscinas` o `?ir=piscinas:-150` a la URL y usa `--wait=3000` o más. Espera dos fotogramas nuevos del 3D (o seis cuadros del navegador) antes de capturar.

@@ -128,6 +128,8 @@ El detalle completo está en el diario: «Estado y siguiente paso», «Hecho por
 
 ## 4. Hallazgos de la ronda 1
 
+> **8 de diciembre de 2026 · arreglado en el núcleo común** (`assets/3d/nucleo3d.js`). (1) Los iPhone y iPad ya no bajan al nivel 1: `detectarCalidad()` no usa los núcleos ni la memoria que da WebKit (los recorta a 4 o menos) y los deja en el nivel 2 de partida; si no llegan, baja el gobernador. Probado con `tools/verificacion/p1/pw/extra.mjs iphone` en las tres: nivel 2 con 4, 6 y 8 núcleos. (2) Al restaurar el contexto WebGL, el núcleo rehace en su sitio el PMREM de cada cielo de `cargarCielo()` y avisa a quien se apunte con `alRecuperarContexto(renderer, fn)`. Con `tools/verificacion/nucleo/contexto.mjs` (SwiftShader, 1440, `?calidad=alta`): la 1, luma 104,5 → 104,5 y con el reflejo del cielo (antes −20,5 %); la 3, imagen igual y de unos 40 avisos `INVALID_OPERATION` a 3; la 5 en tiempo real, +0,4 % (antes −13,2 %), y con el reloj fijo vuelve a pintar en 1,3 s con la misma luma (antes no repintaba en 60 s: +48,7 %). (3) La guarda de NaN e Inf del tono y del bloom mira los bits del float (`floatBitsToUint`): con D3D/ANGLE (Chrome en Windows) `isnan()` se podía optimizar y no hacía nada (aviso X3577 al compilar). En la 1, `js/agua3d/motor.js` da 4 s de gracia al gobernador tras restaurar. Quedan 4 avisos `INVALID_OPERATION` al restaurar (de la simulación y del compositor), que no cambian la imagen. Los hallazgos medios 1 y 2 están, pues, hechos.
+
 **Revisión técnica** (sobre 68d63e8; código sin cambios desde entonces). Las líneas citadas se han
 comprobado de nuevo en este relevo.
 
@@ -360,8 +362,8 @@ Para cada punto: qué, dónde y cómo comprobarlo.
 
    | Hallazgo | Dónde | Cómo comprobarlo |
    |---|---|---|
-   | 1 · iPhone | `nucleo3d.js:95-100` (compartido) | `pw/extra.mjs iphone`: nivel 2 con 4 núcleos y un UA de iOS |
-   | 2 · Contexto | `nucleo3d.js:338` y `motor.js:747-760` | `pw/extra.mjs contexto`: luma después ≈ antes y sin avisos `INVALID_OPERATION` |
+   | 1 · iPhone · **hecho el 8 de diciembre** | `nucleo3d.js:95-100` (compartido) | `pw/extra.mjs iphone`: nivel 2 con 4 núcleos y un UA de iOS |
+   | 2 · Contexto · **hecho el 8 de diciembre** (quedan 4 avisos) | `nucleo3d.js:338` y `motor.js:747-760` | `pw/extra.mjs contexto`: luma después ≈ antes y sin avisos `INVALID_OPERATION` |
    | 3 · Fotograma tardío | `glsl.js:832` | `pw/congelar.mjs 390 movil 120` y `1440 100`: ≥ 4,5:1 junto al título |
    | 4 · Logo del nivel 1 | `agua.js:136-210` (y los documentos citados) | Cambiar el SVG de la cabecera en una copia y mirar `?nivel=1&t=7.3`; si no se hace, corregir los documentos |
 

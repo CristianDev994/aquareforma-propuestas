@@ -1,0 +1,2 @@
+# Los guiones de bash necesitan LF también en una copia de Windows (core.autocrlf=true los pasaría a CRLF)
+*.sh text eol=lf

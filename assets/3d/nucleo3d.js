@@ -25,7 +25,8 @@ assets/3d/importmap.js, solo por http/https: con file:// la página se queda en 
 
 Calidad: ?calidad=baja|media|alta|ultra (nivel 1|2|3|3 + ultra) o ?nivel=0..3 la fuerzan y bloquean el
   gobernador. Sin forzar, WebGL por software (SwiftShader, llvmpipe) da nivel 1: la QA automática ve la
-  versión ligera. Nivel 0: sin WebGL2 o con ahorro de datos. param(nombre, porDefecto) lee la URL con el
+  versión ligera. Nivel 0: sin WebGL2 o con ahorro de datos. En iPhone y iPad no cuentan los núcleos (WebKit
+  no da los reales): un iPhone es un móvil de nivel 2. param(nombre, porDefecto) lee la URL con el
   tipo de porDefecto; congelado (?t= o ?congelar), tiempoFijo (número de ?t= o null), depurar (?debug).
 Animación: curvas.* (x en 0..1, saturan; ver la lista abajo), tramo(x, a, b), mezcla(a, b, t),
   amortiguar(actual, objetivo, lambda, dt) (número o vector), MuelleCritico (sin rebote, exacto con
@@ -38,6 +39,9 @@ Cielos: cargarCielo() mide el sol en el propio HDR (hdri/soles.json se equivoca 
   tal cual y el posproceso no le vuelve a aplicar el tono (fondoDirecto; tampoco a lo que esté delante del
   cielo sin escribir profundidad). Para oscurecerlo con la exposición, su uniform intensidad. Quien
   prefiltra su propio entorno a partir de cielo.equirect pide { entorno: false } y se ahorra el PMREM.
+Contexto WebGL: si el navegador lo pierde y lo devuelve, el núcleo rehace el PMREM de sus cielos en el mismo
+  render target y después llama a los avisos de alRecuperarContexto(renderer, cb): ahí cada escena recompone
+  lo que pintó una sola vez en render targets (su propio PMREM, entornos mezclados, sombras) y pide fotograma.
 Posproceso: RenderPass → N8AO → [bloom + tono (AgX, Neutral o ACES de three) con exposición] → SMAA (en
   sRGB) o MSAA. renderer.toneMapping queda en NoToneMapping: el tono lo pone el composer. ao, bloom y
   smaa: un objeto configura y decide el nivel (≥ 2, como si se omite); true o false fuerzan. N8AO no
@@ -96,7 +100,12 @@ export function detectarCalidad({ gl } = {}) {
   const software = /swiftshader|llvmpipe|softpipe|lavapipe|software|basic render/i.test(info.renderer);
   let nivel = movil ? 2 : 3;
   if (movil) motivos.push('móvil o tableta');
-  const nucleos = nav.hardwareConcurrency || 0, memoria = nav.deviceMemory || 0;
+  // WebKit no da los núcleos reales (en iPhone y iPad, con cualquier navegador, los limita a 4 o menos) ni la
+  // memoria: ahí esas cifras no dicen nada del equipo y no se usan (si no llega, recorta el gobernador). iPadOS se
+  // presenta como un Mac: se le reconoce por la pantalla táctil.
+  const ua = nav.userAgent || '', ios = /iP(hone|ad|od)/.test(ua) || (/Macintosh/.test(ua) && nav.maxTouchPoints > 1);
+  const nucleos = ios ? 0 : nav.hardwareConcurrency || 0, memoria = ios ? 0 : nav.deviceMemory || 0;
+  if (ios) motivos.push('iPhone o iPad (WebKit no da los núcleos reales)');
   if ((nucleos && nucleos <= (movil ? 4 : 2)) || (memoria && memoria <= (movil ? 3 : 2))) { nivel--; motivos.push(`equipo justo (${nucleos} núcleos, ${memoria || '?'} GB)`); }
   if (!movil && /intel/i.test(info.renderer) && !/\barc\b/i.test(info.renderer)) { nivel = Math.min(nivel, 2); motivos.push('GPU integrada'); }
   if (software) { nivel = 1; motivos.push('WebGL por software'); }
@@ -312,6 +321,37 @@ function medirSol(tex, quitar) {
   return { direccion: dir, color: new Color(c.x, c.y, c.z).multiplyScalar(1 / Math.max(c.x, c.y, c.z, 1e-9)), intensidad, difuso: intensidad === 0 };
 }
 
+/* Contexto WebGL perdido y recuperado (falta de memoria, fallo o cambio del controlador, móvil que suspende la
+   pestaña): three vuelve a subir geometrías y texturas con datos, pero lo pintado en render targets se pierde.
+   El núcleo rehace el PMREM de sus cielos en el mismo render target (materiales y scene.environment siguen
+   apuntando a su textura) y después avisa a quien se apuntó con alRecuperarContexto(renderer, cb), para que
+   recomponga lo suyo (entornos mezclados, mapas pintados una vez, sombras) y pida un fotograma: con el reloj
+   fijo (?t=) o el render bajo demanda, nadie más lo pediría. three atiende el evento antes que el núcleo
+   (escucha desde su constructor), así que su estado ya está rehecho. */
+const _contextos = new WeakMap();
+function contextoDe(renderer) {
+  let c = _contextos.get(renderer);
+  if (!c) {
+    c = { cielos: new Set(), avisos: new Set() };
+    _contextos.set(renderer, c);
+    renderer.domElement.addEventListener('webglcontextrestored', () => {
+      for (const b of c.cielos) {
+        if (!b.rt) continue;
+        try { const g = new PMREMGenerator(renderer); g.fromEquirectangular(b.hdr, b.rt); g.dispose(); } catch (e) { console.error(e); }
+      }
+      for (const cb of [...c.avisos]) { try { cb(); } catch (e) { console.error(e); } }
+    });
+  }
+  return c;
+}
+/** Llama a cb() cuando se recupera el contexto WebGL de renderer, con los cielos del núcleo ya rehechos.
+    Devuelve la función que deja de avisar. */
+export function alRecuperarContexto(renderer, cb) {
+  const c = contextoDe(renderer);
+  c.avisos.add(cb);
+  return () => c.avisos.delete(cb);
+}
+
 const _cielos = new WeakMap(), _fondos = new Map();
 /** Cielo de assets/3d/hdri/: entorno (PMREM), equirect (HDR lineal, ya sin el sol si se quitó), fondo
     (JPG; fondo: '2k' | '4k' | false), rotacion (Euler para environmentRotation) y sol { direccion,
@@ -335,7 +375,10 @@ export async function cargarCielo(renderer, id, { resolucion = '1k', fondo = fal
     f = _fondos.get(urlFondo); f.usos++;
   }
   const [b, tf] = await Promise.all([cache.get(clave), f?.p]);
-  if (entorno && !b.rt) { const pmrem = new PMREMGenerator(renderer); b.rt = pmrem.fromEquirectangular(b.hdr); pmrem.dispose(); }
+  if (entorno && !b.rt) {
+    const pmrem = new PMREMGenerator(renderer); b.rt = pmrem.fromEquirectangular(b.hdr); pmrem.dispose();
+    contextoDe(renderer).cielos.add(b);   // se rehace si se pierde el contexto
+  }
   b.usos++;
   const direccion = b.sol.direccion.clone().applyAxisAngle(new Vector3(0, 1, 0), rotacionY), g = 180 / Math.PI;
   let libre = false;
@@ -345,7 +388,7 @@ export async function cargarCielo(renderer, id, { resolucion = '1k', fondo = fal
       elevacion: Math.asin(direccion.y) * g, azimut: Math.atan2(direccion.z, direccion.x) * g },
     liberar() {
       if (libre) return; libre = true;
-      if (--b.usos <= 0) { b.hdr.dispose(); b.rt?.dispose(); cache.delete(clave); }
+      if (--b.usos <= 0) { b.hdr.dispose(); b.rt?.dispose(); cache.delete(clave); _contextos.get(renderer)?.cielos.delete(b); }
       if (f && --f.usos <= 0) { tf?.dispose(); _fondos.delete(urlFondo); _tex.delete(urlFondo); }
     }
   };
@@ -427,7 +470,9 @@ export async function cargarRuidoAzul(renderer) {
 const FRAG_TONO = `#include <tonemapping_pars_fragment>
 void mainImage(const in vec4 inputColor, const in vec2 uv, const in float depth, out vec4 outputColor) {
   vec3 c = inputColor.rgb;
-  c = any(isnan(c)) ? vec3(0.0) : min(c, vec3(60000.0));   // un píxel con Inf o NaN no ensucia la imagen
+  // un píxel con Inf o NaN no ensucia la imagen. NaN se reconoce por sus bits: con isnan(), el compilador de
+  // Direct3D (ANGLE en Windows) da por hecho que no hay NaN, se salta la prueba y avisa en la consola (X3577)
+  c = any(greaterThan(floatBitsToUint(c) & 0x7fffffffu, uvec3(0x7f800000u))) ? vec3(0.0) : min(c, vec3(60000.0));
 #ifdef FONDO_DIRECTO
   if (depth < 1.0) c = TONO(c);
 #else
@@ -444,7 +489,8 @@ function sanearBloom(fx, tope) {
   const m = fx.luminanceMaterial, leer = 'vec4 texel=texture2D(inputBuffer,vUv);';
   if (!m || typeof m.fragmentShader !== 'string' || !m.fragmentShader.includes(leer)) return false;
   m.defines.TOPE_BLOOM_AQF = Math.max(1, Number(tope) || 256).toFixed(1);
-  m.fragmentShader = m.fragmentShader.replace(leer, `${leer}texel.rgb=any(isnan(texel.rgb))?vec3(0.0):min(texel.rgb,vec3(TOPE_BLOOM_AQF));`);
+  // NaN por sus bits, no con isnan() (ver FRAG_TONO)
+  m.fragmentShader = m.fragmentShader.replace(leer, `${leer}texel.rgb=any(greaterThan(floatBitsToUint(texel.rgb)&0x7fffffffu,uvec3(0x7f800000u)))?vec3(0.0):min(texel.rgb,vec3(TOPE_BLOOM_AQF));`);
   m.needsUpdate = true;
   return true;
 }

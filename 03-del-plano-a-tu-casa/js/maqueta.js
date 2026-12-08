@@ -1007,14 +1007,14 @@
       datosEntorno = { nuevo, w, h };
       return pmremDe(datosEntorno);
     }
-    function pmremDe({ nuevo, w, h }) {
+    function pmremDe({ nuevo, w, h }, destino = null) {   // destino: rehacerlo en ese render target
       const tex = new THREE.DataTexture(nuevo, w, h, THREE.RGBAFormat, THREE.HalfFloatType);
       // flipY como el HDR original (HDRLoader): las filas van del cénit al nadir. Sin él, el entorno quedaba
       // del revés (el suelo arriba y el cielo abajo) y la luz de relleno salía parda.
       Object.assign(tex, { mapping: THREE.EquirectangularReflectionMapping, colorSpace: THREE.LinearSRGBColorSpace,
         minFilter: THREE.LinearFilter, magFilter: THREE.LinearFilter, generateMipmaps: false, flipY: true, needsUpdate: true });
       const pm = new THREE.PMREMGenerator(renderer);
-      const rt = pm.fromEquirectangular(tex);
+      const rt = pm.fromEquirectangular(tex, destino);
       pm.dispose(); tex.dispose();
       return rt;
     }
@@ -1733,7 +1733,9 @@
     // Si el navegador recupera el contexto, three vuelve a subir la escena; el PMREM del cielo se rehace
     canvas.addEventListener('webglcontextrestored', () => {
       perdido = false;
-      if (datosEntorno) { const rt = pmremDe(datosEntorno); if (envActual) envActual.dispose(); envActual = rt; scene.environment = rt.texture; }
+      // en el mismo render target: el de antes se perdió con el contexto, y liberarlo solo daba ~40 avisos
+      // INVALID_OPERATION (sus objetos eran del contexto perdido)
+      if (datosEntorno) { envActual = pmremDe(datosEntorno, envActual); scene.environment = envActual.texture; }
       sombrasSucias = true;
       stage.classList.remove('no-webgl');
       stage.classList.add('is-3d');
