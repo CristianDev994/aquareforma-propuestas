@@ -270,18 +270,98 @@
      Detrás de todo lo de tipo 2 el 3D suaviza además las cáusticas (sin filamentos casi blancos bajo la letra)
      y no pinta rayos. En la portada, un solo velo: el de CSS (.hero__contenido::before, el de la v1), así que
      la máscara del titular y la entradilla no oscurece (opacidad 0). Con el agua clara de la ronda 1 de
-     correcciones, detrás de cada bloque de texto el agua pierde el 70 % de su luz (con un borde suave de
-     ~90 px): así la letra blanca cumple el contraste AA (4,5:1) con la luminancia mediana del fondo */
+     correcciones, detrás de cada bloque de texto el agua perdía el 70 % de su luz con un borde de ~90 px, y
+     se veían cajas oscuras. Ahora es una mancha de esquinas muy redondeadas y caída larga (~190 px) que
+     quita un 42 %: el contraste lo ponen sobre todo las cáusticas desenfocadas y casi planas bajo la letra
+     (sin filamentos claros: el p90 del fondo queda cerca de su mediana), el agua más honda al bajar y la
+     sombra del texto. De noche, sin máscara */
   const FLOTANTES = [
     ['.agua-sec .foto', 0.85, 0], ['.plan', 0.62, 0], ['.plazos', 0.62, 0], ['.agua-sec .corchera', 0.8, 1],
     ['.agua-sec .panel-claro', 0.9, 0], ['.hero__titulo', 0.25, 0],
-    ['.agua-sec .cabeza-sec', 0.7, 2], ['.agua-sec .calle__texto', 0.7, 2],
-    ['.agua-sec .piscinas__extras', 0.7, 2], ['.agua-sec .mantenimiento', 0.7, 2], ['.hero__pista', 0.3, 2],
-    ['.agua-sec .pasos', 0.7, 2], ['.agua-sec .zonas__calle', 0.7, 2], ['.agua-sec .zonas__resto', 0.7, 2],
-    ['.agua-sec .faq', 0.7, 2], ['.agua-sec .preguntas__cabeza', 0.7, 2],
-    ['.agua-sec .contacto__texto', 0.7, 2], ['.agua-sec .nota-precio', 0.7, 2],   // (y el halo del foco del final, a menos de la mitad detrás)
+    ['.agua-sec .cabeza-sec', 0.55, 2], ['.agua-sec .calle__texto', 0.55, 2],
+    ['.agua-sec .piscinas__extras', 0.55, 2], ['.agua-sec .mantenimiento', 0.55, 2], ['.hero__pista', 0.3, 2],
+    ['.agua-sec .pasos', 0.55, 2], ['.agua-sec .zonas__calle', 0.55, 2], ['.agua-sec .zonas__resto', 0.55, 2],
+    ['.agua-sec .faq', 0.55, 2], ['.agua-sec .preguntas__cabeza', 0.55, 2],
+    ['.agua-sec .contacto__texto', 0.55, 2], ['.agua-sec .nota-precio', 0.55, 2],
+    // Los datos de la portada (texto de 15 px, abajo del velo del titular): un poco de máscara propia
+    ['.hero__datos', 0.4, 2],
     ['.hero__flota', 0, 2]   // solo «aquí hay texto» (sin oscurecer: ya está el velo de CSS)
   ];
+  /* Con el motor 3D, la máscara de legibilidad va por renglón (no por bloque): una textura en px de página
+     (1/8, como mucho 4096 de alto) con cada renglón de texto de esos bloques (Range.getClientRects), algo
+     ensanchado y difuminado. R: cuánto se oscurece el agua justo detrás (letra de menos de 24 px, un 78 %;
+     la grande, un 38 %; en la portada, que ya lleva su velo, algo más de la mitad); G: dónde hay texto, más
+     ancho (las cáusticas y el mosaico se desenfocan y se aplanan). Así el agua solo se oscurece pegada a la
+     letra, como una sombra suave, y el resto del vaso sigue con su luz; la tabla de arriba queda para el
+     modo sin textura */
+  const MASCARA = { escala: 1 / 8, pequena: 0.78, grande: 0.38, portada: 0.55, halo: 10, texto: 44 };
+  let lienzoMascara = null, lienzoRenglones = null;
+  function mascaraTexto(sy) {
+    if (!Agua.mascaraTexto) return;
+    const W = Math.ceil(innerWidth), alto = Math.max(document.documentElement.scrollHeight, innerHeight);
+    const k = Math.min(MASCARA.escala, 4096 / alto);
+    const cw = Math.max(1, Math.ceil(W * k)), ch = Math.max(1, Math.ceil(alto * k));
+    if (!lienzoMascara) { lienzoMascara = document.createElement('canvas'); lienzoRenglones = document.createElement('canvas'); }
+    const c = lienzoMascara, a = lienzoRenglones;
+    for (const l of [c, a]) if (l.width !== cw || l.height !== ch) { l.width = cw; l.height = ch; }
+    const x = c.getContext('2d'), xa = a.getContext('2d');
+    if (!x || !xa) return;
+    // Con ctx.filter (Chrome, Firefox, Safari 18): los renglones nítidos en un lienzo y, en el otro, ese
+    // lienzo dos veces, con el halo corto (R) y con el ancho (G): el máximo por canal. Sin filter: cada
+    // renglón con la sombra de su rectángulo (shadowBlur), dibujado fuera del lienzo para que solo caiga la sombra
+    const conFiltro = typeof x.filter === 'string';
+    const destino = conFiltro ? xa : x;
+    for (const z of [x, xa]) {
+      z.globalCompositeOperation = 'source-over'; z.shadowColor = 'transparent'; z.filter = 'none';
+      z.fillStyle = '#000'; z.fillRect(0, 0, cw, ch);
+    }
+    destino.globalCompositeOperation = 'lighten';   // máximo por canal: R y G no se pisan
+    const FUERA = cw + 64;
+    const pinta = (l, t, w, h, color, radio) => {
+      if (conFiltro) { xa.fillStyle = color; xa.fillRect(l * k, t * k, Math.max(w * k, 1), Math.max(h * k, 1)); return; }
+      x.shadowColor = color; x.shadowBlur = Math.max(1, radio * k * 2); x.shadowOffsetX = FUERA; x.shadowOffsetY = 0;
+      x.fillStyle = color;
+      x.fillRect((l - FUERA / k) * k, t * k, Math.max(w * k, 1), Math.max(h * k, 1));
+    };
+    const vistos = new Set();
+    FLOTANTES.forEach(([sel, , tipo]) => {
+      if (tipo !== 2) return;
+      const portada = sel.startsWith('.hero');
+      $$(sel).forEach((el) => {
+        if (vistos.has(el)) return;
+        vistos.add(el);
+        const tw = document.createTreeWalker(el, NodeFilter.SHOW_TEXT, { acceptNode: (n) => (n.nodeValue.trim() ? 1 : 2) });
+        for (let n = tw.nextNode(); n; n = tw.nextNode()) {
+          const pe = n.parentElement;
+          if (!pe || pe.closest('[hidden], .solo-lector')) continue;
+          const cs = getComputedStyle(pe);
+          if (cs.visibility === 'hidden' || cs.display === 'none') continue;
+          const fs = parseFloat(cs.fontSize) || 16, grande = fs >= 24 || (fs >= 18.66 && (parseInt(cs.fontWeight, 10) || 400) >= 700);
+          const r = (portada ? MASCARA.portada : 1) * (grande ? MASCARA.grande : MASCARA.pequena);
+          const rg = document.createRange();
+          rg.selectNodeContents(n);
+          for (const b of rg.getClientRects()) {
+            if (b.width < 2 || b.height < 4) continue;
+            // (algo más ancho que el renglón y solapado con el de al lado: un párrafo queda sin rayas)
+            const l = b.left - 0.6 * fs, t = b.top + sy - 0.6 * fs, w = b.width + 1.2 * fs, h = b.height + 1.2 * fs;
+            if (conFiltro) { pinta(l, t, w, h, `rgb(${Math.round(255 * r)},255,0)`); continue; }
+            if (r > 0) pinta(l, t, w, h, `rgb(${Math.round(255 * r)},0,0)`, MASCARA.halo);
+            pinta(l, t, w, h, 'rgb(0,255,0)', MASCARA.texto);
+          }
+        }
+      });
+    });
+    if (conFiltro) {
+      x.globalCompositeOperation = 'lighten';
+      x.filter = `blur(${(MASCARA.halo * k).toFixed(2)}px)`; x.drawImage(a, 0, 0);
+      x.filter = `blur(${(MASCARA.texto * k).toFixed(2)}px)`; x.drawImage(a, 0, 0);
+      x.filter = 'none';
+    }
+    x.globalCompositeOperation = 'source-over';
+    x.shadowColor = 'transparent';
+    Agua.mascaraTexto(c, k);
+    Agua._mascara = { lienzo: c, k };   // (pruebas)
+  }
   let flotantes = [];
   function medirFlotantes(sy) {
     flotantes = [];
@@ -294,6 +374,7 @@
         x: r.left + r.width / 2, y: r.top + sy + r.height / 2, w: r.width / 2, h: r.height / 2,
         radio: tipo === 1 ? 0 : Math.min(parseFloat(cs.borderTopLeftRadius) || 0, r.width / 2, r.height / 2) });
     }));
+    mascaraTexto(sy);
   }
   // Las de cerca de la ventana, en px de la ventana (las sombras caen unos 300 px más abajo: se miran
   // también las de un poco más arriba). Como mucho 16: primero los textos (en Piscinas hay tantas fotos

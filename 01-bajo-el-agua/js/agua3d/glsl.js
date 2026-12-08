@@ -250,6 +250,8 @@ uniform vec4  uLuzK;         // luz del cielo en el fondo (factor), realce de la
 uniform vec2  uGrano;        // grano fino: amplitud y semilla del fotograma
 uniform vec4  uNoche;        // final de Contacto: noche (0..1), y de la pared del fondo del último vaso (ventana) y x del foco (px)
 uniform vec3  uLed;          // irradiancia de un foco LED a 1 m, de frente (lineal)
+uniform sampler2D uMascara;  // máscara de legibilidad por renglón (main.js), en px de página: R oscurecido, G texto
+uniform vec4  uMascaraDom;   // texel por px de página (x, y); w: 1 si la hay (si no, la de los bloques de uSombras)
 #ifdef CON_CIELO
 uniform samplerCube envMap;  // PMREM del HDR (three 0.187: cubo con mipmaps)
 uniform float uCieloLods;    // su último nivel de mipmap (uniforme: la piscina se compila antes de tener el cielo)
@@ -735,15 +737,33 @@ void main() {
   // pierden contraste (la misma luz media, sin los filamentos más vivos: el texto blanco se lee sin tapar el
   // agua) y no hay rayos (texto), sin bordes
   float legible = 0.0, texto = 0.0;
-  for (int i = 0; i < 16; i++) {
+  if (uMascaraDom.w > 0.5) {
+    // Por renglón: el agua solo se oscurece pegada a la letra (como una sombra suave) y el resto del vaso
+    // conserva su luz
+    vec2 mk = textureLod(uMascara, vec2(pv.x, pv.y + uScroll) * uMascaraDom.xy, 0.0).rg;
+    legible = mk.r; texto = mk.g;
+    if (uMascaraDom.z > 0.5) { gl_FragColor = vec4(mk, 0.0, 1.0); return; }   // ?vermascara (pruebas)
+  } else for (int i = 0; i < 16; i++) {
     if (i >= uNumSombras) break;
     vec4 r = uSombras[i], f = uSombrasF[i];
     if (f.z < 1.5) continue;
-    vec2 qm = abs(pv - r.xy) - r.zw;
-    float m = 1.0 - smoothstep(-24.0, 64.0, length(max(qm, 0.0)) + min(max(qm.x, qm.y), 0.0));
+    // Una mancha, no una caja: esquinas muy redondeadas (como mucho la mitad del lado corto, hasta 140 px) y
+    // una caída larga (de 40 px dentro a 190 px fuera). El agua no da sombras rectangulares: con el borde de
+    // 88 px y el 70 % de oscurecido se veían cajas oscuras de esquinas rectas
+    float rad = min(min(r.z, r.w), 140.0);
+    vec2 qm = abs(pv - r.xy) - r.zw + rad;
+    float m = 1.0 - smoothstep(-40.0, 190.0, length(max(qm, 0.0)) + min(max(qm.x, qm.y), 0.0) - rad);
     legible = max(legible, f.y * m);
     texto = max(texto, m);
   }
+  legible *= 1.0 - noche;   // de noche el agua ya es oscura: sin máscara
+  // Bajo la letra el mosaico también se desenfoca, como fuera de foco (y las cáusticas, abajo): sin juntas
+  // claras ni teselas muy distintas, el fondo de cada renglón queda cerca de su media y el texto pequeño
+  // cumple el contraste también en sus zonas más claras (el p90). El logo no
+  float desenfoque = 0.7 * texto * (1.0 - gr.logo);
+  gr.alb = mix(gr.alb, GRES_MEDIO * 0.97, desenfoque);
+  gr.junta *= 1.0 - desenfoque;
+  gr.incl *= 1.0 - desenfoque;
 
   // 6. Luz en P: sol (con cáusticas y la sombra de los bordes) y cielo
   vec3 nGeo = pared > 0.5 ? vec3(0.0, -lado, 0.0) : normalize(vec3(0.0, pend, 1.0));

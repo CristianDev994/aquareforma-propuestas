@@ -36,7 +36,7 @@
    Código propio. Créditos de las técnicas en agua3d/glsl.js y en el diario.
    ============================================================================= */
 import {
-  BufferGeometry, Color, Float32BufferAttribute, HalfFloatType, LinearFilter, Mesh, OrthographicCamera,
+  BufferGeometry, CanvasTexture, Color, Float32BufferAttribute, HalfFloatType, LinearFilter, Mesh, OrthographicCamera,
   RGBAFormat, Scene, ShaderMaterial, Vector2, Vector3, Vector4, WebGLRenderer, WebGLRenderTarget
 } from 'three';
 import * as N from 'aqf3d';
@@ -111,7 +111,7 @@ const SOL_TINTE = [1.06, 0.99, 0.86];
 const GRADO_LUZ = 0.45, GRADO_AZUL = [0.36, 0.13, 0], GRADO_CONTRASTE = 0.5;
 // Detrás de los bloques de texto (los de tipo 2 de main.js), las cáusticas pierden esta parte de su contraste:
 // la luz media no cambia y el texto blanco no queda encima de un filamento casi blanco (?textocaus=0 lo quita)
-const CAUS_TEXTO = Math.max(0, Math.min(1, num('textocaus', 0.8)));
+const CAUS_TEXTO = Math.max(0, Math.min(1, num('textocaus', 0.9)));
 const TONO = /^(agx|neutral|aces)$/.test(qs.get('tono') || '') ? qs.get('tono') : 'neutral';
 const AMP_FINAS = 0.00055;          // m: amplitud de la onda fina de 11 cm (∝ λ^1,6)
 const VEL_FINAS = 0.25;             // fracción de la velocidad física (calma de piscina)
@@ -206,6 +206,7 @@ export async function crearMotor({ Agua, cal, avisarListo, quedarseEnNivel1, not
       () => matNitidez && matNitidez.dispose(), () => geo && geo.dispose(), () => cielo && cielo.liberar(),
       () => rtCompilar && rtCompilar.dispose(),
       () => u.uRuidoAzul.value && u.uRuidoAzul.value.dispose(),
+      () => u.uMascara.value && u.uMascara.value.dispose(),
       () => { if (renderer) { renderer.dispose(); renderer.forceContextLoss(); } }];
     for (const f of pasos) { try { f(); } catch (e) { /* nada */ } }
     lienzo.remove();
@@ -237,7 +238,8 @@ export async function crearMotor({ Agua, cal, avisarListo, quedarseEnNivel1, not
     uSombras: { value: new Float32Array(64) }, uSombrasF: { value: new Float32Array(64) }, uNumSombras: { value: 0 },
     uIntro: { value: V4() }, uIntroOla: { value: V2() }, uIntroAnillo: { value: V4() },
     uRuidoAzul: { value: null }, uRayos: { value: V4() },
-    uNoche: { value: V4() }, uLed: { value: V3(LED[0] * LED_I, LED[1] * LED_I, LED[2] * LED_I) }
+    uNoche: { value: V4() }, uLed: { value: V3(LED[0] * LED_I, LED[1] * LED_I, LED[2] * LED_I) },
+    uMascara: { value: null }, uMascaraDom: { value: V4() }
   };
   const un = { uEntrada: { value: null }, uTamEntrada: { value: V2(1, 1) }, uTamSalida: { value: V2(1, 1) }, uNitidez: { value: 0.65 } };
   const conSmaa = !cal.movil && cal.nivel >= 3;
@@ -996,6 +998,21 @@ export async function crearMotor({ Agua, cal, avisarListo, quedarseEnNivel1, not
         b[j] = r[4]; b[j + 1] = r[5]; b[j + 2] = r[6]; b[j + 3] = 0;
       }
       u.uNumSombras.value = n;
+    },
+    /** La máscara de legibilidad por renglón (main.js): un lienzo en px de página × k (R: oscurecido detrás
+        de la letra; G: dónde hay texto). Se sube una vez por medida, no en cada fotograma */
+    mascaraTexto(c, k) {
+      if (!c || !c.width || !c.height) return;
+      let tx = u.uMascara.value;
+      if (!tx || tx.image !== c || tx.image.width !== tx.userData.w || tx.image.height !== tx.userData.h) {
+        if (tx) tx.dispose();
+        tx = new CanvasTexture(c);
+        Object.assign(tx, { flipY: false, generateMipmaps: false, minFilter: LinearFilter, magFilter: LinearFilter });
+        tx.userData.w = c.width; tx.userData.h = c.height;
+        u.uMascara.value = tx;
+      }
+      tx.needsUpdate = true;
+      u.uMascaraDom.value.set(k / c.width, k / c.height, qs.has('vermascara') ? 1 : 0, 1);
     },
     mundo: ponerMundo,
     redimensionar() { tamSucio = true; return true; },
