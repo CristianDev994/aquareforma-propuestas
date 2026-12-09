@@ -8,7 +8,7 @@ Al terminar cada punto, cambia su estado en la tabla del apartado 1 y guarda est
 
 ## 1. Lista de comprobación
 
-> **9 de diciembre de 2026 · cambio de plan pedido por el usuario.** La 1 (con sus dos rondas terminadas) y la 3 (parada a mitad de su corrección 2) se han publicado en `main` tal como estaban, «incluidos los fallos», en `3ff4b8e`: sus carpetas, `vendor/` y `assets/3d/`. Su parte de la entrega (capturas y textos del índice, antes y después, peso) se queda sin hacer. Todo el esfuerzo pasa a la 5, que sigue en la rama hasta terminarla: revisión y corrección ronda a ronda hasta que no queden hallazgos graves ni medios. Lo que queda de esta lista vale ahora solo para la 5 y para lo común (índice, `compartir.jpg`, README y el PR con lo que queda de la rama).
+> **9 de diciembre de 2026 · cambio de plan pedido por el usuario.** La 1 (con sus dos rondas terminadas) y la 3 (parada a mitad de su corrección 2) se han publicado en `main` tal como estaban, «incluidos los fallos», en `3ff4b8e`: sus carpetas, `vendor/` y `assets/3d/`. Su parte de la entrega (capturas y textos del índice, antes y después, peso) se queda sin hacer. Todo el esfuerzo pasa a la 5: revisión y corrección ronda a ronda hasta que no queden hallazgos graves ni medios, con el objetivo que pidió el usuario: «lo más espectacular posible y con el mejor rendimiento posible». A petición suya, la 5 también se publicó en `main` tal como estaba ese mismo día (`d85de87`, con la rama en `676f9e3`); sus mejoras posteriores se publican cuando el usuario lo aprueba. Lo que queda de esta lista vale ahora solo para la 5 y para lo común (índice, `compartir.jpg`, README y el PR con lo que queda de la rama).
 
 | # | Entregable | Estado | Cómo se ha comprobado |
 |---|---|---|---|
