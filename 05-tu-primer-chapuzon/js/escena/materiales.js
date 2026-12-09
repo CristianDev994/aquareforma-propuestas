@@ -288,7 +288,10 @@ export function crearMateriales(S) {
     juegoCoronacion = clave;
     const a = pbr.cargar(madera ? 'madera-tecnica' : 'travertino', '512'), b = pbr.cargar(madera ? 'madera-tecnica' : 'caliza-pavimento', '512');
     pbrU.coronacion.uPEsc.value = 1 / (madera ? 1.5 : 1.2); pbrU.suelo.uPEsc.value = 1 / (madera ? 1.5 : 2.0);
-    return (S.promesaCoronacion = Promise.all([a, b]).then(([mc, ms]) => {
+    // ronda 4: al cambiarla en el configurador, las texturas nuevas se suben en reposo antes de asignarse (al
+    // entrar, las sube subirPorPartes antes del primer fotograma)
+    const subir = (ms) => (S.marcas && S.marcas.listo && S.subirTexturas ? S.subirTexturas(ms) : Promise.resolve()).then(() => ms);
+    return (S.promesaCoronacion = Promise.all([a, b]).then(subir).then(([mc, ms]) => {
       if (juegoCoronacion !== clave) return;
       pbr.asignar(pbrU.coronacion, mc); pbr.asignar(pbrU.suelo, ms);
     }));
@@ -316,7 +319,7 @@ export function crearMateriales(S) {
      el material fundiéndose de su color liso a la textura en 0,8 s. En el móvil eran 590 kB de los 1,7 MB de
      texturas y modelos que bajaban antes del primer fotograma. */
   let promesaDiferidas = null;
-  const subirYAsignar = (u) => (m) => (S.subirTexturas ? S.subirTexturas([m]) : Promise.resolve()).then(() => pbr.asignar(u, m, true));
+  const subirYAsignar = (u) => (m) => (S.subirTexturas ? S.subirTexturas([m], true) : Promise.resolve()).then(() => pbr.asignar(u, m, true));
   S.cargarDiferidas = function () {
     if (!S.conTexturas) return Promise.resolve();
     S.marca('diferidas');
@@ -339,6 +342,10 @@ export function crearMateriales(S) {
     const sinObraPBR = S.calidad && S.calidad.movil;
     return (promesaObra ||= Promise.all([sinObraPBR ? null : pbr.cargar('hormigon-proyectado', '512'), sinObraPBR ? null : pbr.cargar('tierra-talud', '512'),
       sinObraPBR ? null : pbr.cargar('tierra', '512'), pbr.cargar('acero-oxidado', '512')])
+      // ronda 4: primero se suben a la GPU (en reposo, de una en una) y luego se asignan; antes se asignaban al
+      // llegar y la tierra del césped, que siempre está a la vista, las subía en el siguiente fotograma (40 ms de
+      // texSubImage2D en pleno scroll a 1440)
+      .then((ms) => (S.subirTexturas ? S.subirTexturas(ms) : Promise.resolve()).then(() => ms))
       .then(([h, t, ti, ac]) => {
         pbr.asignar(pbrU.ferralla, ac);
         if (h && t) {
@@ -347,9 +354,6 @@ export function crearMateriales(S) {
           uV.uObraUsa.value = 1;
         }
         pbr.asignar(pbrU.tierra, ti); pbr.asignar(pbrU.talud, ti); S.texturaTierraCesped(ti);
-        // ronda 3: subida a la GPU y programas nuevos (mapas que antes no había), en reposo y no al primer uso
-        if (S.subirTexturas) S.subirTexturas([h, t, ti, ac]);
-        if (S.precalentar) S.precalentar();
         S.despertar && S.despertar();
       }));
   };

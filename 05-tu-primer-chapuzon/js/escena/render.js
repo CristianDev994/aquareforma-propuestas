@@ -237,8 +237,53 @@ function geoPantalla(S) {
   const p = S.post && S.post.composer.passes.find((x) => x.screen && x.screen.geometry);
   return p ? p.screen.geometry : new THREE.PlaneGeometry(2, 2);
 }
+/* Ronda 4: los programas del mapa de sombras se compilan como los pinta él (WebGLShadowMap, getDepthMaterial): con
+   el material de sombra propio del objeto (customDepthMaterial, como el de la ferralla bajo la gunita) o con uno de
+   profundidad como el de serie de three (los programas se comparten por su clave), con la cara, los mapas y el
+   recorte que three copia del material del objeto, sin niebla (pinta sin escena) y en un objetivo (sin tono ni
+   sRGB). Antes se compilaban la primera vez que el objeto proyectaba sombra, en pleno scroll. Uno por variante. */
+const CARA_SOMBRA = [THREE.BackSide, THREE.FrontSide, THREE.DoubleSide];
+function escenaSombras(raiz) {
+  const esc = new THREE.Scene(), vistas = new Set();
+  raiz.traverse((o) => {
+    const m = o.material;
+    if (!o.isMesh || !o.castShadow || !m || Array.isArray(m)) return;
+    // three copia el mapa (y el de alfa y el de desplazamiento) aunque no haya alphaTest: cambian la clave
+    const propio = o.customDepthMaterial, cara = m.shadowSide !== null && m.shadowSide !== undefined ? m.shadowSide : CARA_SOMBRA[m.side];
+    const firma = [propio ? propio.uuid : '-', o.isInstancedMesh ? 1 : 0, o.instanceColor ? 1 : 0, cara, !!m.map, !!m.alphaMap, m.alphaTest > 0,
+      !!m.displacementMap, m.alphaToCoverage ? 1 : 0, o.geometry.morphAttributes.position ? 1 : 0, o.geometry.attributes.uv1 ? 1 : 0].join();
+    if (vistas.has(firma)) return;
+    vistas.add(firma);
+    const d = propio || new THREE.MeshDepthMaterial();
+    d.side = cara; d.alphaMap = m.alphaMap; d.alphaTest = m.alphaToCoverage ? 0.5 : m.alphaTest; d.map = m.map;
+    d.clipShadows = m.clipShadows; d.clippingPlanes = m.clippingPlanes; d.clipIntersection = m.clipIntersection;
+    d.displacementMap = m.displacementMap; d.displacementScale = m.displacementScale; d.displacementBias = m.displacementBias;
+    const q = o.isInstancedMesh ? new THREE.InstancedMesh(o.geometry, d, 1) : new THREE.Mesh(o.geometry, d);
+    if (o.isInstancedMesh && o.instanceColor) q.instanceColor = o.instanceColor;
+    q.castShadow = true; q.receiveShadow = o.receiveShadow; q.frustumCulled = false;
+    esc.add(q);
+  });
+  return esc;
+}
+/* Compila en paralelo los programas de sombra de un objeto (o de la escena); la promesa se cumple al estar listos */
+function compilarSombras(S, raiz) {
+  const { renderer, scene, camera } = S, esc = escenaSombras(raiz || scene);
+  if (!esc.children.length || !renderer.shadowMap.enabled) return Promise.resolve();
+  const prev = renderer.getRenderTarget(), rt = new THREE.WebGLRenderTarget(1, 1), niebla = scene.fog;
+  let p;
+  try {
+    renderer.setRenderTarget(rt);
+    scene.fog = null;
+    p = renderer.compileAsync(esc, camera, scene).catch(() => {});
+  } finally {
+    scene.fog = niebla;
+    renderer.setRenderTarget(prev);
+  }
+  return p.then(() => rt.dispose());
+}
 export async function compilarPorPartes(S) {
   const { renderer, scene, camera } = S;
+  S.compilarSombras = (raiz) => compilarSombras(S, raiz);
   if (!renderer.extensions.has('KHR_parallel_shader_compile')) { renderer.compile(scene, camera); return; }
   const destino = renderer.getRenderTarget(), promesas = [];
   try {
@@ -248,6 +293,7 @@ export async function compilarPorPartes(S) {
       for (let k = i; k < Math.min(i + 12, hijos.length); k++) promesas.push(renderer.compileAsync(hijos[k], camera, scene).catch(() => {}));
       await cederR();
     }
+    promesas.push(compilarSombras(S));
     if (S.post) {
       const geo = geoPantalla(S), aPantalla = new THREE.Scene(), aTextura = new THREE.Scene();
       materialesDePases(S).forEach(([m, pantalla]) => { const q = new THREE.Mesh(geo, m); q.frustumCulled = false; (pantalla ? aPantalla : aTextura).add(q); });
@@ -295,59 +341,34 @@ export async function subirPorPartes(S) {
 }
 
 /* Ronda 3: lo que se estrena más tarde se compila en reposo tras el revelado, en paralelo y sin pintar
-   (compileAsync con KHR_parallel_shader_compile): las variantes con los focos LED encendidos (apagados no están
-   en la escena), la profundidad de campo del chapuzón y lo que cambió al llegar texturas (la obra). Así ni el
-   primer LED ni el primer chapuzón compilan en el fotograma del impacto (antes, unos 9 programas al tocar el
-   agua). Las texturas nuevas se suben a la GPU de una en una, también en reposo. */
+   (compileAsync con KHR_parallel_shader_compile): la profundidad de campo del chapuzón. Así el primer chapuzón
+   no compila en el fotograma del impacto (antes, unos 9 programas al tocar el agua). Las texturas nuevas se
+   suben a la GPU de una en una, también en reposo. Ronda 4: los focos LED ya no son SpotLight (luces.js) y no
+   tienen variantes que compilar. */
 export function crearPrecalentar(S) {
   const enReposo = window.requestIdleCallback ? (f) => requestIdleCallback(f, { timeout: 2500 }) : (f) => setTimeout(f, 250);
-  let pendiente = false;
-  /* Variantes con los focos LED visibles (luces.js), por partes de doce objetos de primer nivel (ronda 3, TBT: de una
-     vez eran 0,4 s seguidos en un móvil con la CPU × 4); compile() es síncrono y cada parte toma las luces al
-     llamarla. La promesa se cumple cuando todas están listas en la GPU. Ronda 4: luces.js no hace visibles los
-     focos hasta entonces y pide una pasada urgente (una parte por tarea, sin esperar al reposo) en cada
-     encendido: un LED marcado antes de acabar el precalentado, o con materiales que han cambiado después (texturas
-     y modelos que llegan tarde), tampoco compila en pleno fotograma. Lo ya compilado sale de la caché de three
-     (unos ms por pasada); el agua se enciende al momento y los reflejos llegan en cuanto están */
-  let pasoLed = null, urgenteLed = false;
-  S.compilarLed = function (urgente) {
-    if (urgente) urgenteLed = true;
-    if (pasoLed) return pasoLed;
-    const { renderer, scene, camera } = S, focos = S.focosLed ? S.focosLed.luces : [];
-    if (!focos.length) return Promise.resolve();
-    const hijos = scene.children.filter((o) => !o.isLight), promesas = [];
-    let i = 0;
-    pasoLed = new Promise((fin) => {
-      const acabar = () => { pasoLed = null; urgenteLed = false; fin(); };
-      const seguir = () => (urgenteLed ? cederR().then(parte) : enReposo(parte));
-      const parte = () => {
-        if (renderer.getContext().isContextLost()) { acabar(); return; }
-        const prevP = renderer.getRenderTarget(), visP = focos.map((l) => l.visible);
-        try {
-          renderer.setRenderTarget(S.post ? S.post.composer.inputBuffer : null);
-          focos.forEach((l) => { l.visible = true; });
-          for (const tope = Math.min(i + 12, hijos.length); i < tope; i++) promesas.push(renderer.compileAsync(hijos[i], camera, scene).catch(() => {}));
-        } catch (err) {
-          i = hijos.length;
-        } finally {
-          focos.forEach((l, k) => { l.visible = visP[k]; });
-          renderer.setRenderTarget(prevP);
-        }
-        if (i < hijos.length) seguir();
-        else Promise.all(promesas).then(acabar, acabar);
-      };
-      seguir();
-    });
-    return pasoLed;
+  /* Ronda 4: lo que no corre prisa (atrezo extra, texturas que no hacen falta ya) espera a
+     que el usuario lleve 0,7 s sin desplazarse ni tocar: compilar y subir a la GPU con KHR_parallel_shader_compile
+     no ocupa el hilo principal, pero sí la GPU, y en pleno scroll daba fotogramas de 60-75 ms (primera bajada a
+     1440). Tope de 12 s: después se hace igual. */
+  const enCalma = (f) => {
+    const t0 = performance.now();
+    const g = () => { if (performance.now() - (S.ultimaActividad || 0) < 700 && performance.now() - t0 < 12000) setTimeout(() => enReposo(g), 250); else f(); };
+    enReposo(g);
   };
+  S.enCalma = enCalma;
+  let pendiente = false;
+  let compilado = false;
   function compilar() {
     pendiente = false;
     const { renderer, camera } = S;
-    if (renderer.getContext().isContextLost()) return;
+    // una sola vez (ronda 4: la segunda pasada, al llegar la obra, volvía a montar el pase de efectos y la GPU
+    // recompilaba su programa en plena bajada: un fotograma de 75 ms)
+    if (compilado || renderer.getContext().isContextLost()) return;
+    compilado = true;
     S.marca('precalentar');
-    const prev = renderer.getRenderTarget(), focos = S.focosLed ? S.focosLed.luces : [], vis = focos.map((l) => l.visible);
+    const prev = renderer.getRenderTarget();
     try {
-      S.compilarLed();   // lo primero: cubre el LED marcado nada más llegar
       renderer.setRenderTarget(S.post ? S.post.composer.inputBuffer : null);
       if (S.dof) {
         const mats = new Set(), coger = (o) => { if (o && o.isMaterial) mats.add(o); else if (o && o.fullscreenMaterial) mats.add(o.fullscreenMaterial); };
@@ -364,15 +385,21 @@ export function crearPrecalentar(S) {
     } catch (err) {
       if (N.depurar) console.info('[P5] precalentar:', err);
     } finally {
-      focos.forEach((l, i) => { l.visible = vis[i]; });
       renderer.setRenderTarget(prev);
     }
   }
   // ronda 3 (TBT): antes de subirla, la imagen se descodifica fuera del hilo principal (HTMLImageElement.decode;
   // TextureLoader no lo hace y texImage2D la descodificaba en el acto); el lote avisa al terminar
-  const cola = [], avisos = [], enCurso = new Set();
+  const cola = [], avisos = [], enCurso = new Set(), sinPrisa = new WeakSet();
+  let esperando = false;
   function subirUna() {
-    const t = cola.shift();
+    // si solo quedan las que no corren prisa y el usuario se está moviendo, esperan a la calma (las urgentes, no)
+    if (cola.length && cola.every((x) => sinPrisa.has(x)) && performance.now() - (S.ultimaActividad || 0) < 700) {
+      if (!esperando) { esperando = true; enCalma(() => { esperando = false; subirUna(); }); }
+      return;
+    }
+    const i = cola.findIndex((x) => !sinPrisa.has(x));
+    const t = i > 0 ? cola.splice(i, 1)[0] : cola.shift();
     if (t) enCurso.add(t);
     const hecho = () => {
       if (t && !S.renderer.getContext().isContextLost()) S.renderer.initTexture(t);
@@ -384,10 +411,10 @@ export function crearPrecalentar(S) {
     if (img && typeof img.decode === 'function') img.decode().then(() => enReposo(hecho), () => enReposo(hecho));
     else hecho();
   }
-  S.subirTexturas = function (lotes) {
+  S.subirTexturas = function (lotes, calma) {
     const antes = cola.length, ts = [];
-    lotes.forEach((o) => { if (o) Object.values(o).forEach((t) => { if (t && t.isTexture) { ts.push(t); if (!cola.includes(t)) cola.push(t); } }); });
-    if (!antes && !enCurso.size && cola.length) enReposo(subirUna);
+    lotes.forEach((o) => { if (o) Object.values(o).forEach((t) => { if (t && t.isTexture) { ts.push(t); if (calma) sinPrisa.add(t); else sinPrisa.delete(t); if (!cola.includes(t)) cola.push(t); } }); });
+    if (!enCurso.size && cola.length && (!antes || (esperando && !calma))) enReposo(subirUna);
     if (ts.every((x) => !cola.includes(x) && !enCurso.has(x))) return Promise.resolve();
     return new Promise((ok) => avisos.push({ ts, ok }));
   };

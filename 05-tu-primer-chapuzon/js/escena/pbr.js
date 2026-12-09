@@ -15,7 +15,7 @@
    ========================================================================== */
 import * as THREE from 'three';
 import * as N from 'aqf3d';
-import { GLSL_FAROLES, GLSL_PERFIL, U_FAROLES } from './base.js';
+import { GLSL_FAROLES, GLSL_FOCOS, GLSL_PERFIL, U_FAROLES, U_FOCOS } from './base.js';
 
 function pixel(r, g, b, a, srgb) {
   const t = new THREE.DataTexture(new Uint8Array([r, g, b, a]), 1, 1, THREE.RGBAFormat);
@@ -25,14 +25,25 @@ function pixel(r, g, b, a, srgb) {
 }
 export const RELLENO = { col: pixel(255, 255, 255, 255, true), nor: pixel(128, 128, 255, 255, false), arm: pixel(255, 255, 0, 255, false) };
 
-/* Luminancia media (lineal) de una textura de color ya cargada: para que la variación sea ±, no un oscurecido */
-function luminanciaMedia(tex) {
+/* Ronda 4: luminancias medias de los juegos que usa la escena, medidas una vez con luminanciaMedia (a 1440, nivel 3;
+   la de 512 y la de 1k difieren en menos de 0,002): así no se calculan en el hilo principal al llegar cada textura
+   (14-24 ms por textura en pleno scroll). Un juego que no esté aquí se mide como antes. */
+const MEDIAS = {
+  'gresite-mosaico': 0.380, 'revoco-blanco': 0.6468, cesped: 0.1887, 'corteza-palmera': 0.280, travertino: 0.6049,
+  'madera-tecnica': 0.1098, 'caliza-pavimento': 0.4848, 'lona-tecnica': 0.5165, 'corteza-olivo': 0.0936,
+  'hormigon-proyectado': 0.4478, 'tierra-talud': 0.0842, tierra: 0.1104, 'acero-oxidado': 0.0558
+};
+/* Luminancia media (lineal) de una textura de color ya cargada: para que la variación sea ±, no un oscurecido.
+   Ronda 4: la imagen se descodifica antes fuera del hilo principal (HTMLImageElement.decode); drawImage la
+   descodificaba en el acto: 24 ms en pleno scroll a 1440 cuando llegaban las texturas de la obra */
+async function luminanciaMedia(tex) {
   try {
-    const img = tex && tex.image;
-    if (!img || !img.width) return 0.5;
+    const img0 = tex && tex.image;
+    if (!img0 || !img0.width) return 0.5;
+    if (typeof img0.decode === 'function') await img0.decode().catch(() => {});
     const c = document.createElement('canvas'); c.width = c.height = 16;
     const x = c.getContext('2d', { willReadFrequently: true });
-    x.drawImage(img, 0, 0, 16, 16);
+    x.drawImage(img0, 0, 0, 16, 16);
     const d = x.getImageData(0, 0, 16, 16).data, lin = (v) => { v /= 255; return v <= 0.04045 ? v / 12.92 : Math.pow((v + 0.055) / 1.055, 2.4); };
     let s = 0;
     for (let i = 0; i < d.length; i += 4) s += 0.2126 * lin(d[i]) + 0.7152 * lin(d[i + 1]) + 0.0722 * lin(d[i + 2]);
@@ -50,7 +61,7 @@ export function inyectarPlanar(material, { clave, tam = 1, tinte = 1, contraste 
   const previo = material.onBeforeCompile, clavePrevia = material.customProgramCacheKey;
   material.onBeforeCompile = function (sh, r) {
     if (previo && previo !== THREE.Material.prototype.onBeforeCompile) previo.call(this, sh, r);
-    Object.assign(sh.uniforms, u, U_FAROLES);
+    Object.assign(sh.uniforms, u, U_FAROLES, U_FOCOS);
     sh.vertexShader = sh.vertexShader
       .replace('#include <common>', '#include <common>\nvarying vec3 vPosP; varying vec3 vNorP; varying vec2 vDespP;')
       .replace('#include <worldpos_vertex>', [
@@ -70,7 +81,7 @@ export function inyectarPlanar(material, { clave, tam = 1, tinte = 1, contraste 
         '#include <common>',
         'varying vec3 vPosP; varying vec3 vNorP; varying vec2 vDespP;',
         'uniform sampler2D uPCol, uPNor, uPArm; uniform float uPUsa, uPEsc, uPMedia, uPTinte, uPNormal, uPAo, uPPieza, uPContraste; uniform vec2 uPRug;',
-        GLSL_PERFIL, GLSL_FAROLES
+        GLSL_PERFIL, GLSL_FAROLES, GLSL_FOCOS
       ].join('\n'))
       .replace('#include <map_fragment>', [
         '#include <map_fragment>',
@@ -106,9 +117,10 @@ export function inyectarPlanar(material, { clave, tam = 1, tinte = 1, contraste 
         '}',
         '#include <aomap_fragment>'
       ].join('\n'));
-    // luz de los faroles sin PointLight (base.js)
+    // luz de los faroles sin PointLight y de los focos LED sin SpotLight (base.js)
     sh.fragmentShader = sh.fragmentShader.replace('#include <lights_fragment_end>',
-      '#include <lights_fragment_end>\nreflectedLight.directDiffuse += luzFaroles(vPosP, normalize(inverseTransformDirection(normal, viewMatrix))) * BRDF_Lambert(material.diffuseColor);');
+      '#include <lights_fragment_end>\n{ vec3 nLP = normalize(inverseTransformDirection(normal, viewMatrix));\n' +
+      '  reflectedLight.directDiffuse += (luzFaroles(vPosP, nLP) + luzFocos(vPosP, nLP)) * BRDF_Lambert(material.diffuseColor); }');
   };
   material.customProgramCacheKey = function () {
     return (clavePrevia && clavePrevia !== THREE.Material.prototype.customProgramCacheKey ? clavePrevia.call(this) : '') + '|pbr2-' + clave;
@@ -127,9 +139,9 @@ export function crearPBR(S) {
     if (!window.AQF3D_RECURSOS) return Promise.resolve(null);
     const clave = nombre + '|' + resolucion;
     if (!cache.has(clave)) {
-      cache.set(clave, N.cargarMaterial(nombre, { resolucion, renderer: S.renderer }).then((m) => {
+      cache.set(clave, N.cargarMaterial(nombre, { resolucion, renderer: S.renderer }).then(async (m) => {
         if (!m || (!m.map && !m.normalMap && !m.armMap)) return null;
-        m.media = m.map ? luminanciaMedia(m.map) : 0.5;
+        m.media = !m.map ? 0.5 : MEDIAS[nombre] !== undefined ? MEDIAS[nombre] : await luminanciaMedia(m.map);
         return m;
       }).catch((err) => { console.warn('[P5] textura', nombre, err); return null; }));
     }

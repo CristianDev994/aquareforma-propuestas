@@ -27,6 +27,9 @@ export function crearJardin(S) {
   S.texturasArboles = function () {
     if (!S.conTexturas) return Promise.resolve();
     return S.pbr.cargar('corteza-olivo', '512').then(function (t) {
+      // ronda 4: subida en reposo antes de asignarse (llega después del primer fotograma)
+      return t && S.subirTexturas ? S.subirTexturas([t], true).then(function () { return t; }) : t;
+    }).then(function (t) {
       if (!t) return;
       matCorteza.map = t.map || RELLENO.col; matCorteza.normalMap = t.normalMap || RELLENO.nor;
       matCorteza.roughnessMap = matCorteza.aoMap = t.armMap || RELLENO.arm; matCorteza.color.set('#D8D2C8');

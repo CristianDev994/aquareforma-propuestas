@@ -15,7 +15,7 @@
    Código propio.
    ========================================================================== */
 import * as THREE from 'three';
-import { aleatorio } from './base.js';
+import { GLSL_FOCOS, U_FOCOS, aleatorio } from './base.js';
 import { RELLENO } from './pbr.js';
 
 export function crearMaterialesPalmera(S) {
@@ -24,6 +24,17 @@ export function crearMaterialesPalmera(S) {
   // tronco: corteza CC0 cuando llega (hasta entonces, el mismo material con texturas de 1 × 1: no recompila)
   const tronco = new THREE.MeshStandardMaterial({ color: '#C9B79C', roughness: 1, map: RELLENO.col, normalMap: RELLENO.nor, roughnessMap: RELLENO.arm, aoMap: RELLENO.arm });
   tronco.normalScale.set(1.4, 1.4);
+  // ronda 4: de noche, el foco LED que sale del vaso hacia la palmera grande (luces.js, sin SpotLight)
+  tronco.onBeforeCompile = function (sh) {
+    Object.assign(sh.uniforms, U_FOCOS);
+    sh.vertexShader = sh.vertexShader
+      .replace('#include <common>', '#include <common>\nvarying vec3 vPosFoco;')
+      .replace('#include <worldpos_vertex>', '#include <worldpos_vertex>\nvPosFoco = (modelMatrix * vec4(transformed, 1.0)).xyz;');
+    sh.fragmentShader = sh.fragmentShader
+      .replace('#include <common>', '#include <common>\nvarying vec3 vPosFoco;\n' + GLSL_FOCOS)
+      .replace('#include <lights_fragment_end>', '#include <lights_fragment_end>\nreflectedLight.directDiffuse += luzFocos(vPosFoco, normalize(inverseTransformDirection(normal, viewMatrix))) * BRDF_Lambert(material.diffuseColor);');
+  };
+  tronco.customProgramCacheKey = function () { return 'aqf-palmera-tronco'; };
   const hoja = new THREE.MeshStandardMaterial({ vertexColors: true, roughness: 0.55, side: THREE.DoubleSide });
   hoja.onBeforeCompile = function (sh) {
     sh.uniforms.uTime = U.uTime; sh.uniforms.uViento = S.uViento;

@@ -128,6 +128,10 @@ export function crearObra(S) {
     ferralla.frustumCulled = false; ferralla.visible = false; ferralla.count = 0;
     scene.add(ferralla);
   }
+  // ronda 4: la malla existe desde el principio (oculta y vacía) para que su programa (instanciado) y el de su
+  // sombra se compilen con los demás antes del primer fotograma (render.js); antes se creaba al llegar a la
+  // fase 2 y compilaba en pleno scroll (un fotograma de 210 ms a 1440)
+  mallaFerralla(640);
 
   /* ------------------------------------------------- disposición (layout) */
   S.geoSucia = true;

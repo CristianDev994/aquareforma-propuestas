@@ -180,6 +180,40 @@ vec3 luzFaroles(vec3 p, vec3 n) {
   return E;
 }
 `;
+/* Focos LED de noche sin SpotLight (ronda 4, luces.js): tres conos con «cookie» (las cáusticas de la piscina) que
+   alumbran la sombrilla, el pretil y la palmera. Son las mismas cuentas que un SpotLight de three (cono con
+   penumbra en smoothstep, caída 1/d^decay con corte suave al alcance, matriz de proyección de su sombra para el
+   cookie), pero en uniformes: encender o apagar no cambia el número de luces de la escena y no recompila nada.
+   xyz: posición y dirección; w: intensidad (cd) y coseno del cono; K: coseno de la penumbra, decaimiento, alcance. */
+export const U_FOCOS = {
+  uFocos: { value: [new THREE.Vector4(), new THREE.Vector4(), new THREE.Vector4()] },
+  uFocosDir: { value: [new THREE.Vector4(0, -1, 0, 1), new THREE.Vector4(0, -1, 0, 1), new THREE.Vector4(0, -1, 0, 1)] },
+  uFocosK: { value: [new THREE.Vector4(1, 1.6, 14, 0), new THREE.Vector4(1, 1.6, 14, 0), new THREE.Vector4(1, 1.6, 14, 0)] },
+  uFocosMat: { value: [new THREE.Matrix4(), new THREE.Matrix4(), new THREE.Matrix4()] },
+  uFocosMapa: { value: null }, uFocosCol: { value: new THREE.Color(1, 1, 1) }, uFocosOn: { value: 0 }
+};
+export const GLSL_FOCOS = `
+uniform vec4 uFocos[3]; uniform vec4 uFocosDir[3]; uniform vec4 uFocosK[3]; uniform mat4 uFocosMat[3];
+uniform sampler2D uFocosMapa; uniform vec3 uFocosCol; uniform float uFocosOn;
+vec3 luzFocos(vec3 p, vec3 n) {
+  vec3 E = vec3(0.0);
+  if (uFocosOn <= 0.0) return E;
+  for (int i = 0; i < 3; i++) {
+    vec4 F = uFocos[i];
+    if (F.w <= 0.0) continue;
+    vec3 L = F.xyz - p; float d = max(length(L), 1e-3); vec3 l = L / d;
+    float cosT = dot(l, n), cosA = dot(-l, uFocosDir[i].xyz);
+    if (cosT <= 0.0 || cosA <= uFocosDir[i].w) continue;
+    vec4 K = uFocosK[i];
+    float cono = smoothstep(uFocosDir[i].w, K.x, cosA);
+    float r = d / K.z, at = (1.0 / max(pow(d, K.y), 0.01)) * pow(clamp(1.0 - r * r * r * r, 0.0, 1.0), 2.0);
+    vec4 c = uFocosMat[i] * vec4(p, 1.0); vec3 cc = c.xyz / c.w;
+    vec3 galleta = all(lessThan(abs(cc * 2.0 - 1.0), vec3(1.0))) ? texture(uFocosMapa, cc.xy).rgb : vec3(1.0);
+    E += uFocosCol * F.w * cono * at * cosT * galleta;
+  }
+  return E;
+}
+`;
 export const GLSL_PERFIL = `
 float profundidadG(float x, vec3 pr) {
   float L = pr.x, D = pr.y, playa = pr.z;

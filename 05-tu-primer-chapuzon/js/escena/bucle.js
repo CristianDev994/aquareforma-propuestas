@@ -247,7 +247,7 @@ export function crearBucle(S) {
   // El chapuzón entero va a 60 (ronda 4: en el móvil bajaba a 30 a mitad de la corona): mientras viven sus gotas.
   const REPOSO = S.calidad.movil ? [[1500, 30], [12000, 20], [40000, 0]] : [[4000, 30], [60000, 20]];
   let ultimoPintado = -1e9, actividad = 0, aTreinta = false;
-  const marcarActividad = () => { actividad = performance.now(); if (!raf && activo && arrancado) raf = requestAnimationFrame(bucle); };
+  const marcarActividad = () => { actividad = S.ultimaActividad = performance.now(); if (!raf && activo && arrancado) raf = requestAnimationFrame(bucle); };
   ['scroll', 'pointerdown', 'pointermove', 'keydown', 'touchstart'].forEach((ev) => window.addEventListener(ev, marcarActividad, { passive: true }));
   function topeReposo(ahora) {
     const quieto = ahora - actividad;

@@ -21,7 +21,7 @@
    Código propio.
    ========================================================================== */
 import * as THREE from 'three';
-import { GLSL_COMUN, GLSL_FAROLES, U_FAROLES, aleatorio } from './base.js';
+import { GLSL_COMUN, GLSL_FAROLES, GLSL_FOCOS, U_FAROLES, U_FOCOS, aleatorio } from './base.js';
 import { RELLENO } from './pbr.js';
 
 /* Color del césped (albedo lineal) y sus variaciones: compartido por el suelo y las matas */
@@ -88,12 +88,12 @@ export function crearCesped(S, mat) {
   const m = mat.cesped;
   const N_PASOS = S.uPasos.uPasosA.value.length;
   m.onBeforeCompile = function (sh) {
-    Object.assign(sh.uniforms, uC, S.uPasos, U_FAROLES, { uNight: S.U.uNight });
+    Object.assign(sh.uniforms, uC, S.uPasos, U_FAROLES, U_FOCOS, { uNight: S.U.uNight });
     sh.vertexShader = sh.vertexShader
       .replace('#include <common>', '#include <common>\nvarying vec3 vMundoS;')
       .replace('#include <begin_vertex>', '#include <begin_vertex>\nvMundoS = (modelMatrix * vec4(transformed, 1.0)).xyz;');
     sh.fragmentShader = sh.fragmentShader
-      .replace('#include <common>', ['#include <common>', 'varying vec3 vMundoS;', GLSL_COMUN, GLSL_CESPED, GLSL_FAROLES, 'uniform float uNight;',
+      .replace('#include <common>', ['#include <common>', 'varying vec3 vMundoS;', GLSL_COMUN, GLSL_CESPED, GLSL_FAROLES, GLSL_FOCOS, 'uniform float uNight;',
         'uniform sampler2D uCesCol, uCesNor, uCesArm, uTierraC;',
         'uniform float uCesUsa, uCesMedia, uTierraUsa, uTierraMedia, uHuecoT, uPavT; uniform vec3 uTierraTono, uSol;',
         'uniform vec4 uPav, uHueco, uCamA, uPasosCaja, uCamCaja; uniform vec2 uCamC; uniform float uCamOn;',
@@ -182,7 +182,8 @@ export function crearCesped(S, mat) {
         '#include <aomap_fragment>'].join('\n'));
     // faroles sin PointLight y, de noche, la hierba menos saturada (con luz cálida tira a oliva, no a verde vivo)
     sh.fragmentShader = sh.fragmentShader.replace('#include <lights_fragment_end>',
-      '#include <lights_fragment_end>\nreflectedLight.directDiffuse += luzFaroles(vMundoS, normalize(inverseTransformDirection(normal, viewMatrix))) * BRDF_Lambert(material.diffuseColor);')
+      '#include <lights_fragment_end>\n{ vec3 nLC = normalize(inverseTransformDirection(normal, viewMatrix));\n' +
+      '  reflectedLight.directDiffuse += (luzFaroles(vMundoS, nLC) + luzFocos(vMundoS, nLC)) * BRDF_Lambert(material.diffuseColor); }')
       .replace('#include <color_fragment>', '#include <color_fragment>\ndiffuseColor.rgb = mix(diffuseColor.rgb, vec3(dot(diffuseColor.rgb, vec3(0.2126, 0.7152, 0.0722))), 0.35 * uNight);');
   };
   m.customProgramCacheKey = function () { return 'aqf-cesped-9'; };
