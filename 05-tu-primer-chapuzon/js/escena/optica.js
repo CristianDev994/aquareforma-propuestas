@@ -274,7 +274,13 @@ export function crearMatAgua(S, uV) {
           disco *= uFocosOn; discoOn *= uFocosOn;
         }
         vec3 alb = mix(gr.color, vec3(0.82), disco);
-        vec3 Lq = alb * (Esol + Ecielo) * INV_PI + alb * uLedCol * ledQ * 0.32 + uLedCol * discoOn * 9.0;
+        // interreflexión fondo-superficie: de la luz que sube del gresite, la cara de abajo de la lámina devuelve
+        // casi la mitad hacia el fondo (reflexión total interna por encima de 48,6°: 1 - 1/n² = 0,43, más el
+        // Fresnel del resto), que vuelve a subir: la serie geométrica da 1 / (1 - albedo · 0,47 · ida y vuelta).
+        // Es lo que hace luminoso el turquesa de una piscina de verdad (+20-30 % en verde y azul con el gresite
+        // turquesa, más con el blanco; casi nada en rojo, que el agua se come)
+        vec3 interref = 1.0 / (1.0 - alb * 0.47 * exp(-${ABS_LUZ} * 3.0 * max(profQ, 0.2)));
+        vec3 Lq = alb * (Esol + Ecielo) * interref * INV_PI + alb * uLedCol * ledQ * 0.32 + uLedCol * discoOn * 9.0;
 
         // ---- camino por el agua: absorción y luz esparcida
         vec3 Tv = exp(-(${ABS_VISTA} + uTurbio * vec3(5.2, 4.9, 4.6)) * dv);
