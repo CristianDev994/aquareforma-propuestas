@@ -74,7 +74,9 @@ export function crearCamara(S) {
     // portada: mirando al mar (rumbo ~58°), con el mar y la costa detrás del texto y el vaso grande abajo a la
     // derecha, como en la v1 (ronda 3: de lado, a −1,22, el texto caía sobre el llano y a la izquierda se veía
     // dónde se acababa el suelo). El sol de la tarde (160°) entra por la izquierda: sombras largas hacia el vaso
-    portada: { vaso: true, az: -0.56, el: 0.37, fov: 30, ty: -0.3, x0: 0.0, x1: 1.08, y0: -1.0, y1: -0.04, dm: 1.0 },
+    // ronda 4: como la postal de la v1, el vaso entero con la sombrilla y la palmera a su lado (antes se salía por
+    // la derecha y no entraban), algo más alto y con el mar llenando la mitad de arriba
+    portada: { vaso: true, az: -0.50, el: 0.42, fov: 30, ty: -0.3, x0: 0.06, x1: 0.76, y0: -0.7, y1: -0.1, dm: 1.0 },
     // móvil: más cerca y más alta, el mar detrás del texto y la piscina en el tercio de abajo
     portadaM: { vaso: true, az: -0.68, el: 0.54, fov: 50, ty: -0.4, dm: 0.9 },
     obra: { x0: -0.2, x1: 1.0, y0: -0.88, y1: 0.5 }

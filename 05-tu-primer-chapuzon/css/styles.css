@@ -281,13 +281,15 @@ button { cursor: pointer; }
 .es-noche .portada-contacto .ico { color: var(--flotador); }
 
 @media (min-width: 900px) {
-  /* el velo, solo detrás del texto: una elipse fría al 55-58 % que se deshace hacia la piscina (ronda 3: el
-     degradado horizontal al 74 % dejaba media portada lechosa). Con el texto en abismo, ≥ 4,5:1 aunque detrás
-     quede el césped en sombra; el mar y el cielo de arriba se ven a través */
+  /* el velo, solo detrás del texto: una elipse fría que se deshace antes de llegar a la piscina (ronda 4: la de la
+     ronda 3, de 50 × 74 % y al 30 % en su borde, lavaba media pantalla y dejaba gris el césped y el mar). Con el
+     texto en abismo, ≥ 4,5:1 aunque detrás quede el césped; el mar y la piscina se ven limpios. La segunda elipse,
+     baja y ancha, solo refuerza la promesa y los enlaces de contacto, que caen sobre el césped y los pasos */
   .portada::before {
-    background: radial-gradient(ellipse 50% 74% at 21% 52%, rgba(240, 248, 251, .58) 0%, rgba(240, 248, 251, .55) 52%, rgba(240, 248, 251, .3) 76%, rgba(240, 248, 251, 0) 100%);
+    background: radial-gradient(ellipse 34% 18% at 19% 80%, rgba(246, 251, 252, .5) 0%, rgba(246, 251, 252, .4) 55%, rgba(246, 251, 252, 0) 100%),
+      radial-gradient(ellipse 44% 66% at 17% 44%, rgba(246, 251, 252, .66) 0%, rgba(246, 251, 252, .5) 48%, rgba(246, 251, 252, .18) 74%, rgba(246, 251, 252, 0) 100%);
   }
-  .es-noche .portada::before { background: radial-gradient(ellipse 50% 74% at 21% 52%, rgba(3, 22, 39, .66) 0%, rgba(3, 22, 39, .6) 52%, rgba(3, 22, 39, .3) 76%, rgba(3, 22, 39, 0) 100%); }
+  .es-noche .portada::before { background: radial-gradient(ellipse 44% 66% at 17% 44%, rgba(3, 22, 39, .7) 0%, rgba(3, 22, 39, .6) 48%, rgba(3, 22, 39, .26) 74%, rgba(3, 22, 39, 0) 100%); }
   html:not(.es-noche) .portada-promesa { color: var(--abismo); }
   .portada-in { padding-top: calc(var(--cab-alto) + clamp(28px, 7vh, 88px)); }
 }

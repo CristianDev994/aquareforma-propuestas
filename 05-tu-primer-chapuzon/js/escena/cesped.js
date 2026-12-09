@@ -67,7 +67,8 @@ export function crearCesped(S, mat) {
   S.uViento = S.uViento || { value: 1 };
   const uC = S.uCesped = {
     // verano mediterráneo: verde algo más cálido y pajizo más claro (antes, un fieltro verde oscuro uniforme)
-    uCesVerde: { value: new THREE.Color(0.112, 0.172, 0.05) },    // ≈ #5E743E en sRGB
+    // ronda 4: más luminoso y saturado (la portada salía más gris que la v1: 89, 101, 71 fuera del velo)
+    uCesVerde: { value: new THREE.Color(0.17, 0.29, 0.06) },      // ≈ #739147 en sRGB (antes #5E743E)
     uCesSeco: { value: new THREE.Color(0.25, 0.212, 0.088) },     // pajizo
     uCesOscuro: { value: new THREE.Color(0.058, 0.11, 0.032) },
     uCesCol: { value: RELLENO.col }, uCesNor: { value: RELLENO.nor }, uCesArm: { value: RELLENO.arm }, uCesUsa: { value: 0 }, uCesMedia: { value: 0.2 },

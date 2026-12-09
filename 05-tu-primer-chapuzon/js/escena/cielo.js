@@ -45,7 +45,8 @@ export const HORAS = {
   // delante (rumbo 90°, ronda 1) el vaso quedaba a contraluz y el agua salía azul petróleo. En la obra el
   // time-lapse mueve este mismo sol hasta el final de la tarde del primer baño
   tarde: {
-    fisico: { elev: 30 }, azimut: 160, noche: 0,
+    // clave: un 15 % más de luz que la curva del día (ronda 4: la portada salía más gris que la de la v1)
+    fisico: { elev: 30, clave: 1.15 }, azimut: 160, noche: 0,
     proc: { cenit: '#3F79C0', horizonte: '#DCE3E4', suelo: '#7F8C88', brillo: '#FFE2B8', dir: null, ancho: 18, fuerza: 0.8 }
   },
   // hora dorada (?hora=dorada): el sol a 7° sobre el mar, algo a la derecha de la portada, con su camino de oro
@@ -448,7 +449,7 @@ export function crearCielo(S) {
     const H = HORAS[nombre], F = parametrosDia(el), dir = dirDe(az, el);
     const m = medirFisico(F, dir), escE = F.entorno;
     const eTotal = m.eCielo * escE + m.solInt * Math.max(dir.y, 0);
-    const esc = F.clave * Math.PI / Math.max(eTotal * F.exposicion, 1e-6);
+    const esc = F.clave * (H.fisico.clave || 1) * Math.PI / Math.max(eTotal * F.exposicion, 1e-6);
     const hor = new THREE.Color(m.horizonte[0] * esc, m.horizonte[1] * esc, m.horizonte[2] * esc);
     const visto = neutro([hor.r, hor.g, hor.b], F.exposicion);
     const anillo = [], dA = new THREE.Vector3();

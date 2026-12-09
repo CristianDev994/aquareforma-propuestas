@@ -126,7 +126,7 @@ export function crearMateriales(S) {
     farol: std({ color: '#3C4549', roughness: 0.6 }),
     faroLuz: std({ color: '#FFF4D6', emissive: C('#FFC46B'), emissiveIntensity: 0.0, roughness: 0.4 }),
     led: new THREE.MeshBasicMaterial({ color: C('#E8FFFF') }),
-    mar: new THREE.MeshPhysicalMaterial({ color: '#1C5F78', roughness: 0.08, metalness: 0, ior: 1.333 }),
+    mar: new THREE.MeshPhysicalMaterial({ color: '#26718E', roughness: 0.08, metalness: 0, ior: 1.333 }),
     monte: std({ color: '#7F9A93', roughness: 1, flatShading: true }),
     aguaCanal: new THREE.MeshPhysicalMaterial({ color: '#2E8F99', roughness: 0.05, metalness: 0, ior: 1.333 }),
     vertices: std({ vertexColors: true, roughness: 0.6, side: THREE.DoubleSide }),
