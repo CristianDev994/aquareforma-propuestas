@@ -1,7 +1,7 @@
 /* ==========================================================================
    Aquareforma · Propuesta 5 · escena 3D · cesped.js
    Césped de jardín mediterráneo: el material del suelo (MeshStandardMaterial de three con el color, la
-   textura y la luz inyectados) y, en el nivel 3 de escritorio, matas de hierba de verdad en una franja junto
+   textura y la luz inyectados) y, desde el nivel 2 (también en el móvil), matas de hierba de verdad en una franja junto
    al pavimento y al pie del pretil. Lo que delataba «juego barato» era un verde liso y saturado que ocupaba
    un tercio de la pantalla; ahora:
    - Textura CC0 (Grass005, ambientCG) a dos escalas giradas entre sí (0,85 y 2,4 m): no se ve la repetición.
@@ -14,7 +14,7 @@
    - Junto al pavimento, la sombra fina de su canto (va 1,5 cm más alto).
    - Obra: alrededor del hueco de la excavación, hierba pisada y manchas de tierra que se mezclan con el
      césped; la tierra de la obra, además, desborda el hueco con un borde irregular (mat.tierraSuelo).
-   - Matas (nivel 3, escritorio): 6 hojas curvas por mata (tiras de 4 tramos; la forma es la geometría, sin
+   - Matas (nivel 2 y 3; en el móvil, la mitad y hasta 24 m): 6 hojas curvas por mata (tiras de 4 tramos; la forma es la geometría, sin
      texturas ni recorte por alfa), colocadas en el sombreador a partir del rectángulo del pavimento: siguen al
      configurador sin tocar la CPU. Hoja ancha, como la grama (Stenotaphrum) de los jardines de la costa.
      Toman el color del césped en su raíz, más claras en la punta, y se mecen con el viento.
@@ -234,7 +234,7 @@ export function crearCesped(S, mat) {
   };
   mat.tierraSuelo.customProgramCacheKey = function () { return claveT.call(this) + '|borde'; };
 
-  /* ---------------------------------------------------------- matas (nivel 3, escritorio) */
+  /* ---------------------------------------------------------- matas (niveles 2 y 3) */
   // ronda 4: también en el nivel 2 y en el móvil (menos matas y hasta menos distancia: en la pantalla pequeña,
   // a más de 20 m ya no se distinguen)
   S.briznas = S.nivel >= 2 ? crearBriznas(S, uC, S.calidad.movil ? 0.5 : S.nivel >= 3 ? 1 : 0.7) : null;
