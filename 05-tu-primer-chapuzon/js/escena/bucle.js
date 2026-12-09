@@ -6,7 +6,7 @@
    todo salta a su sitio y solo se pinta cuando algo cambia.
    ========================================================================== */
 import * as N from 'aqf3d';
-import { clamp, easeInOut, lerp, suave } from './base.js';
+import { U_FAROLES, clamp, easeInOut, lerp, suave } from './base.js';
 import { HORAS } from './cielo.js';
 
 export function crearBucle(S) {
@@ -69,6 +69,7 @@ export function crearBucle(S) {
     if (S.uDiaV) S.uDiaV.value = 1 - 0.85 * farol;   // la habitación tras el vidrio, con luz de día
     mat.faroLuz.emissiveIntensity = farol * 3.0;
     lucesJardin.forEach(function (l) { l.intensity = farol * 3.2; });
+    U_FAROLES.uFaroles.value.forEach(function (f) { f.w = S.faroles[0].visible ? farol * 3.2 : 0; });   // los dos sin PointLight
     if ((n > 0.5) !== esNoche) { esNoche = n > 0.5; html.classList.toggle('es-noche', esNoche); }
   }
 

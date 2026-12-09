@@ -15,7 +15,7 @@
    ========================================================================== */
 import * as THREE from 'three';
 import * as N from 'aqf3d';
-import { GLSL_PERFIL } from './base.js';
+import { GLSL_FAROLES, GLSL_PERFIL, U_FAROLES } from './base.js';
 
 function pixel(r, g, b, a, srgb) {
   const t = new THREE.DataTexture(new Uint8Array([r, g, b, a]), 1, 1, THREE.RGBAFormat);
@@ -50,7 +50,7 @@ export function inyectarPlanar(material, { clave, tam = 1, tinte = 1, contraste 
   const previo = material.onBeforeCompile, clavePrevia = material.customProgramCacheKey;
   material.onBeforeCompile = function (sh, r) {
     if (previo && previo !== THREE.Material.prototype.onBeforeCompile) previo.call(this, sh, r);
-    Object.assign(sh.uniforms, u);
+    Object.assign(sh.uniforms, u, U_FAROLES);
     sh.vertexShader = sh.vertexShader
       .replace('#include <common>', '#include <common>\nvarying vec3 vPosP; varying vec3 vNorP; varying vec2 vDespP;')
       .replace('#include <worldpos_vertex>', [
@@ -67,7 +67,7 @@ export function inyectarPlanar(material, { clave, tam = 1, tinte = 1, contraste 
         '#include <common>',
         'varying vec3 vPosP; varying vec3 vNorP; varying vec2 vDespP;',
         'uniform sampler2D uPCol, uPNor, uPArm; uniform float uPUsa, uPEsc, uPMedia, uPTinte, uPNormal, uPAo, uPPieza, uPContraste; uniform vec2 uPRug;',
-        GLSL_PERFIL
+        GLSL_PERFIL, GLSL_FAROLES
       ].join('\n'))
       .replace('#include <map_fragment>', [
         '#include <map_fragment>',
@@ -103,9 +103,12 @@ export function inyectarPlanar(material, { clave, tam = 1, tinte = 1, contraste 
         '}',
         '#include <aomap_fragment>'
       ].join('\n'));
+    // luz de los faroles sin PointLight (base.js)
+    sh.fragmentShader = sh.fragmentShader.replace('#include <lights_fragment_end>',
+      '#include <lights_fragment_end>\nreflectedLight.directDiffuse += luzFaroles(vPosP, normalize(inverseTransformDirection(normal, viewMatrix))) * BRDF_Lambert(material.diffuseColor);');
   };
   material.customProgramCacheKey = function () {
-    return (clavePrevia && clavePrevia !== THREE.Material.prototype.customProgramCacheKey ? clavePrevia.call(this) : '') + '|pbr-' + clave;
+    return (clavePrevia && clavePrevia !== THREE.Material.prototype.customProgramCacheKey ? clavePrevia.call(this) : '') + '|pbr2-' + clave;
   };
   material.userData.pbr = u;
   material.needsUpdate = true;

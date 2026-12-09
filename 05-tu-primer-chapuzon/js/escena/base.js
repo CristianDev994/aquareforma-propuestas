@@ -7,6 +7,7 @@
    ========================================================================== */
 import * as THREE from 'three';
 import { glsl } from 'aqf3d';
+import { mergeVertices } from 'three/addons/utils/BufferGeometryUtils.js';
 
 export const clamp = (v, a, b) => (v < a ? a : v > b ? b : v);
 export const lerp = (a, b, t) => a + (b - a) * t;
@@ -42,6 +43,9 @@ export function ruido2(x, y) {
 /* Abolla una geometría: desplaza cada vértice (los que coinciden en posición, a la vez) en su dirección
    desde el origen; formas orgánicas repetibles con la semilla. */
 export function abollar(geo, fuerza, semilla) {
+  // los poliedros de three no van indexados (vértices propios por cara): soldados, la normal sale suave y las
+  // copas dejan de verse como bolas facetadas
+  if (!geo.index) { geo.deleteAttribute('normal'); geo.deleteAttribute('uv'); geo = mergeVertices(geo, 1e-4); }
   const r = aleatorio(semilla), p = geo.attributes.position, v = new THREE.Vector3(), desp = {};
   for (let i = 0; i < p.count; i++) {
     v.fromBufferAttribute(p, i);
@@ -149,6 +153,23 @@ vec3 nieblaRumbo(vec3 pM, vec3 comun) {
   vec3 dv = pM - cameraPosition;
   float f = (atan(dv.z, dv.x) / 6.2831853 + 1.0) * 16.0, fl = floor(f);
   return mix(uNieblaAnillo[int(mod(fl, 16.0))], uNieblaAnillo[int(mod(fl + 1.0, 16.0))], f - fl);
+}
+`;
+/* Faroles del jardín sin PointLight (los dos últimos de cuatro; los otros dos sí la tienen): su luz en el césped y en
+   los suelos con textura planar, con la misma atenuación que una PointLight de three (decay 1,8, alcance 7 m). */
+export const U_FAROLES = { uFaroles: { value: [new THREE.Vector4(), new THREE.Vector4()] }, uFarolCol: { value: new THREE.Color('#FFC46B') } };
+export const GLSL_FAROLES = `
+uniform vec4 uFaroles[2]; uniform vec3 uFarolCol;
+vec3 luzFaroles(vec3 p, vec3 n) {
+  vec3 E = vec3(0.0);
+  for (int i = 0; i < 2; i++) {
+    vec4 F = uFaroles[i];
+    vec3 L = F.xyz - p; float d2 = max(dot(L, L), 1e-3);
+    float cosT = max(dot(L * inversesqrt(d2), n), 0.0);
+    float at = pow(d2, -0.9) * pow(clamp(1.0 - (d2 / 49.0) * (d2 / 49.0), 0.0, 1.0), 2.0);
+    E += uFarolCol * F.w * at * cosT;
+  }
+  return E;
 }
 `;
 export const GLSL_PERFIL = `

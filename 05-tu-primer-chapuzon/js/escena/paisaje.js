@@ -207,7 +207,9 @@ export function crearPaisaje(S) {
         '  float pend = 1.0 - normalize(vNorK).y;',
         '  cK = mix(cK, MONTE, clamp(smoothstep(0.08, 0.22, pend) + smoothstep(1400.0, 2600.0, -pK.y) * 0.5, 0.0, 0.85));',
         '  vec2 fq = fract(qK / tamK); float borde = min(min(fq.x, 1.0 - fq.x) * tamK.x, min(fq.y, 1.0 - fq.y) * tamK.y);',
-        '  cK *= mix(0.78, 1.0, smoothstep(0.0, 3.0 + pxK, borde));',
+        // menos contraste entre parcelas (de lejos se leía como un camuflaje): todas tiran al ocre del verano
+        '  cK = mix(vec3(0.27, 0.22, 0.12), cK, 0.6);',
+        '  cK *= mix(0.88, 1.0, smoothstep(0.0, 3.0 + pxK, borde));',
         '  cK *= 0.88 + 0.24 * ruido(pK / 33.0);',
         // junto a la finca, el prado seco del jardín (sin costura con el césped)
         '  cK = mix(cK, vec3(0.2, 0.19, 0.075), 1.0 - smoothstep(-260.0, -190.0, pK.y));',

@@ -127,7 +127,7 @@ export function crearMateriales(S) {
     led: new THREE.MeshBasicMaterial({ color: C('#E8FFFF') }),
     mar: new THREE.MeshPhysicalMaterial({ color: '#1C5F78', roughness: 0.08, metalness: 0, ior: 1.333 }),
     monte: std({ color: '#7F9A93', roughness: 1, flatShading: true }),
-    aguaCanal: std({ color: '#5CCAD6', roughness: 0.1 }),
+    aguaCanal: new THREE.MeshPhysicalMaterial({ color: '#2E8F99', roughness: 0.05, metalness: 0, ior: 1.333 }),
     vertices: std({ vertexColors: true, roughness: 0.6, side: THREE.DoubleSide }),
     piedraCamino: std({ color: '#DCD4C3', roughness: 0.95 }),
     lavandaHoja: std({ color: '#7E9572', roughness: 1 }),
@@ -325,6 +325,30 @@ export function crearMateriales(S) {
      va el rizado fino de la textura de oleaje. Refleja el cielo real (IBL) con su Fresnel; el sol (o la luna)
      deja su camino de destellos, que a lo lejos se ensancha como en el mar de verdad. Cerca de la costa, más
      turquesa. */
+  /* Agua del canal del desbordante: lámina física (Fresnel del agua, reflejo del cielo) con la brisa de la
+     piscina más una corriente que corre hacia los sumideros, y la línea de espuma donde cae la lámina del rebose */
+  mat.aguaCanal.onBeforeCompile = function (sh) {
+    sh.uniforms.uTime = U.uTime; sh.uniforms.uZCanal = mat.aguaCanal.userData.uZCanal;
+    sh.vertexShader = sh.vertexShader
+      .replace('#include <common>', '#include <common>\nvarying vec3 vMundoC;')
+      .replace('#include <begin_vertex>', '#include <begin_vertex>\nvMundoC = (modelMatrix * vec4(transformed, 1.0)).xyz;');
+    sh.fragmentShader = sh.fragmentShader
+      .replace('#include <common>', ['#include <common>', 'varying vec3 vMundoC; uniform float uTime, uZCanal;', GLSL_COMUN].join('\n'))
+      .replace('#include <map_fragment>', ['#include <map_fragment>',
+        'float dzC = vMundoC.z - uZCanal;',
+        'float espC = (1.0 - smoothstep(0.03, 0.16, dzC)) * (0.55 + 0.45 * ruido(vec2(vMundoC.x * 7.0 - uTime * 0.9, dzC * 14.0 + uTime * 0.4)));',
+        'espC *= smoothstep(0.25, 0.6, ruido(vec2(vMundoC.x * 2.3 + uTime * 0.2, 3.1)) + 0.35);',
+        'diffuseColor.rgb = mix(diffuseColor.rgb, vec3(0.9, 0.95, 0.96), espC * 0.85);'].join('\n'))
+      .replace('#include <roughnessmap_fragment>', '#include <roughnessmap_fragment>\nroughnessFactor = mix(roughnessFactor, 0.6, espC);')
+      .replace('#include <normal_fragment_maps>', ['#include <normal_fragment_maps>',
+        '{ vec2 gC = oleajePiscina(vMundoC.xz, uTime, 0.8).yz;',
+        // la corriente: rizos que corren a lo largo del canal
+        '  float fC = ruido(vec2(vMundoC.x * 3.0 - uTime * 0.7, vMundoC.z * 9.0)) - 0.5;',
+        '  gC += vec2(0.06 * fC, 0.1 * (ruido(vec2(vMundoC.x * 5.0 - uTime * 1.1, vMundoC.z * 12.0 + 4.0)) - 0.5));',
+        '  normal = normalize((viewMatrix * vec4(normalize(vec3(-gC.x, 1.0, -gC.y)), 0.0)).xyz); }'].join('\n'));
+  };
+  mat.aguaCanal.userData.uZCanal = { value: 0 };
+  mat.aguaCanal.customProgramCacheKey = function () { return 'aqf-canal-1'; };
   mat.mar.onBeforeCompile = function (sh) {
     sh.uniforms.uTime = U.uTime; sh.uniforms.uNight = U.uNight; sh.uniforms.uOlas = { value: texOlas }; sh.uniforms.uDetalle = U.uDetalle;
     sh.uniforms.uNieblaAnillo = U.uNieblaAnillo; sh.uniforms.uAnilloOn = U.uAnilloOn;
@@ -376,7 +400,8 @@ export function crearMateriales(S) {
       .replace('#include <roughnessmap_fragment>', [
         '#include <roughnessmap_fragment>',
         'float distMar = length(cameraPosition - vMundoM);',
-        'roughnessFactor = mix(0.05, 0.22, smoothstep(60.0, 2200.0, distMar)) * mix(0.75, 1.35, rachaMar(vMundoM.xz, uTime));'
+        // de noche, algo más rugoso: los destellos de la luna se juntan en una estela en vez de quedarse en puntos
+        'roughnessFactor = mix(0.05, 0.22, smoothstep(60.0, 2200.0, distMar)) * mix(0.75, 1.35, rachaMar(vMundoM.xz, uTime)) * mix(1.0, 1.9, uNight);'
       ].join('\n'))
       .replace('#include <fog_fragment>', [
         '#ifdef USE_FOG',
@@ -405,7 +430,7 @@ export function crearMateriales(S) {
     uTA0: { value: C('#24B3C2') }, uTB0: { value: C('#43C7D3') }, uTC0: { value: C('#158DA0') }, uJunta0: { value: C('#D0EBEE') }, uOlaG: { value: new THREE.Vector4(0, -4, 8, 0) },
     uHorm: { value: 1 }, uImp: { value: 1 }, uGres: { value: 1 }, uSpan: { value: new THREE.Vector2(-4, 4) },
     uLeds: { value: [new THREE.Vector3(), new THREE.Vector3(), new THREE.Vector3(), new THREE.Vector3()] },
-    uTierra: { value: C('#8E6C4B') }, uHormigon: { value: C('#94958F') }, uLamina: { value: C('#8FA9B6') },
+    uTierra: { value: C('#A07C58') }, uHormigon: { value: C('#94958F') }, uLamina: { value: C('#8FA9B6') },
     uGresCol: { value: RELLENO.col }, uGresNor: { value: RELLENO.nor }, uGresArm: { value: RELLENO.arm }, uGresUsa: { value: 0 }, uGresMedia: { value: 0.4 },
     uHormCol: { value: RELLENO.col }, uHormNor: { value: RELLENO.nor }, uTierraCol: { value: RELLENO.col }, uTierraNor: { value: RELLENO.nor },
     uObraUsa: { value: 0 }, uHormMedia: { value: 0.5 }, uTierraMedia: { value: 0.5 },
@@ -425,7 +450,8 @@ export function crearMateriales(S) {
     '  float gun = smoothstep(-0.06, 0.06, uHorm * 1.2 - 0.1 - sxE);',
     '  float hondo = smoothstep(0.0, 0.28, -p.y) * (1.0 - gun) * step(0.001, uExc);',
     '  float a1 = ruido(p.xz * 1.7 + p.y * 2.3), a2 = ruido(p.xz * 4.9 + p.y * 5.1 + 17.0);',
-    '  float a = 0.02 + 0.075 * a1 + 0.03 * a2;',
+    // talud de pala: 4-20 cm de entrantes y salientes y las marcas verticales de los dientes del cazo
+    '  float a = 0.04 + 0.11 * a1 + 0.045 * a2 + 0.025 * max(0.0, sin((p.x + p.z) * 7.0 + a1 * 4.0));',
     '  float ex = sign(p.x) * smoothstep(uMitad.x - 0.45, uMitad.x - 0.01, abs(p.x));',
     '  float zc = p.z - uMitad.z, ez = sign(zc) * smoothstep(uMitad.y - 0.45, uMitad.y - 0.01, abs(zc));',
     '  return p + vec3(ex * a, -(0.012 + 0.05 * a1 * a2 + 0.025 * a2), ez * a) * hondo;',
@@ -477,14 +503,18 @@ export function crearMateriales(S) {
         '  float costura = smoothstep(0.47, 0.5, max(fP.x, fP.y)) * (1.0 - smoothstep(0.0, 0.06, edadG));',   // placa recién puesta: se ve su borde
         '  vec3 hc = texture(uHormCol, uvO / 1.23).rgb, hn = texture(uHormNor, uvO / 1.23).xyz * 2.0 - 1.0;',
         '  vec3 tc = texture(uTierraCol, uvO / 2.0).rgb, tn = texture(uTierraNor, uvO / 2.0).xyz * 2.0 - 1.0;',
-        '  vec3 tierra = mix(uTierra * (0.74 + 0.4 * nz) * (0.88 + 0.24 * nz2), uTierra * tc / uTierraMedia * 0.62, uObraUsa);',
+        // la misma tierra que la de arriba (luminancia de la textura y el tono del solar: la foto del talud tiraba a
+        // naranja), más oscura y húmeda cuanto más hondo
+        '  float hondoT = smoothstep(0.05, 1.4, -vPosV.y);',
+        '  vec3 tonoT = uTierra * mix(vec3(1.0), vec3(0.66, 0.62, 0.6), hondoT);',
+        '  vec3 tierra = mix(tonoT * (0.74 + 0.4 * nz) * (0.88 + 0.24 * nz2), tonoT * clamp(dot(tc, vec3(0.2126, 0.7152, 0.0722)) / uTierraMedia, 0.5, 1.5) * 0.92, uObraUsa);',
         '  vec3 horm = mix(uHormigon * (0.86 + 0.2 * nz2), uHormigon * clamp(dot(hc, vec3(0.2126, 0.7152, 0.0722)) / uHormMedia, 0.6, 1.4), uObraUsa);',
         // gunita: recién proyectada está húmeda (oscura y con brillo) y se seca detrás del frente
         '  float humedo = (1.0 - smoothstep(0.0, 0.2, frH - sx)) * step(uHorm, 0.999);',
-        '  horm *= mix(1.0, 0.6, humedo);',
+        '  horm *= mix(1.0, 0.5, humedo);',
         '  vec3 lam = uLamina * (0.94 + 0.1 * nz);',
         '  baseV = mix(mix(mix(tierra, horm, zH), lam, zI), gV.color * (1.0 - 0.55 * costura), zG);',
-        '  rugV = mix(mix(mix(1.0, mix(0.93, 0.36, humedo), zH), 0.5, zI), rugV, zG);',
+        '  rugV = mix(mix(mix(mix(1.0, 0.82, hondoT), mix(0.93, 0.26, humedo), zH), 0.5, zI), rugV, zG);',
         // la tierra excavada es irregular (excavar() en el vértice): su normal sale de la propia superficie
         '  vec3 nD = normalize(cross(dFdx(vPosV), dFdy(vPosV))); nD *= sign(dot(nD, nV) + 1e-4);',
         '  vec3 nBase = normalize(mix(nV, nD, 0.65 * (1.0 - zH)));',

@@ -5,7 +5,7 @@
    trazo, polvo, boquilla, mangueras) está en faenas.js.
    ========================================================================== */
 import * as THREE from 'three';
-import { abollar, aleatorio, clamp, easeOutBack, lerp, profundidad, suave } from './base.js';
+import { U_FAROLES, abollar, aleatorio, clamp, easeOutBack, lerp, profundidad, ruido2, suave } from './base.js';
 
 export function crearObra(S) {
   const { MAX_PIEZAS, Z_BORDE, actual, actualizarMarco, actualizarRect, actualizarVaso, agua, aguaCanal, bombaCalor, canal, caseta, cesped, colocarJardin, desborde, faroles, focos, grupoCascada, halo, listaPiezas, lucesJardin, luzPiscina, mat, matAgua, matCascada, matDesborde, matHalo, matVaso, mobiliario, muroCen, muroDer, muroIzq, palmera1, palmera2, parcheCesped, pavimento, peldanos, piezas, pretilDer, pretilIzq, scene, sombrilla, tierraObra, trazo, tumbona1, tumbona2, vaso } = S;
@@ -13,8 +13,38 @@ export function crearObra(S) {
   // la tierra de la obra desborda el hueco del césped con un borde irregular (cesped.js)
   tierraObra.material = mat.tierraSuelo;
   S.uCesped.uZBorde.value = Z_BORDE;
+  /* Montón de tierra suelta: campo de alturas polar con el talud de reposo de la tierra (unos 35° con la escala
+     de abajo), pie algo cóncavo, cresta redondeada con varios picos de las cazadas de la pala, terrones, surcos
+     de los dientes y un contorno irregular. Unitario: radio 1 y alto 1 (lo escala disponer()). */
+  function geoMonton() {
+    var NR = 22, NS = 72, pos = [], idx = [], i, j;
+    var smin = function (a, b, k) { var h = Math.max(k - Math.abs(a - b), 0) / k; return Math.min(a, b) - h * h * k / 4; };
+    for (i = 0; i <= NR; i++) {
+      var r = i / NR;
+      for (j = 0; j < NS; j++) {
+        var th = j / NS * Math.PI * 2, c = Math.cos(th), sn = Math.sin(th);
+        var R = 1 + 0.13 * (ruido2(c * 1.7 + 4, sn * 1.7 + 1) - 0.5) + 0.05 * (ruido2(c * 5 + 2, sn * 5 + 9) - 0.5);
+        var cono = Math.pow(Math.max(1 - r, 0), 1.22);
+        // cresta: dos o tres cazadas (picos) en vez de un vértice
+        var picos = 0.86 + 0.12 * ruido2(c * r * 3.2 + 7, sn * r * 3.2 + 3);
+        var h = smin(cono, picos, 0.16);
+        var terron = 0.07 * (ruido2(c * r * 9 + 11, sn * r * 9 + 5) - 0.5) + 0.03 * (ruido2(c * r * 23, sn * r * 23 + 17) - 0.5);
+        var surco = -0.035 * Math.max(0, Math.sin(th * 9 + 2.4 * ruido2(r * 3, th))) * r * (1 - r) * 4;
+        h = Math.max(0, h * (1 + terron) + surco * (1 - r));
+        pos.push(c * r * R, i === NR ? -0.02 : h, sn * r * R);
+      }
+    }
+    for (i = 0; i < NR; i++) for (j = 0; j < NS; j++) {
+      var a = i * NS + j, b = i * NS + (j + 1) % NS, c2 = (i + 1) * NS + j, d = (i + 1) * NS + (j + 1) % NS;
+      idx.push(a, b, c2, b, d, c2);   // en sentido antihorario visto desde arriba: la cara (y la normal) hacia fuera
+    }
+    var g = new THREE.BufferGeometry();
+    g.setAttribute('position', new THREE.Float32BufferAttribute(pos, 3));
+    g.setIndex(idx); g.computeVertexNormals();
+    return g;
+  }
   /* Obra: montón de tierra y ferralla */
-  var monton = new THREE.Mesh(abollar(new THREE.SphereGeometry(1, 20, 12, 0, Math.PI * 2, 0, Math.PI / 2), 0.18, 77), mat.tierra);
+  var monton = new THREE.Mesh(geoMonton(), mat.tierra);
   monton.castShadow = true; monton.receiveShadow = true; scene.add(monton);
   // ferralla: redondos instanciados (cilindro unitario a lo largo de x, estirado en cada tramo); se rehace si
   // cambia el vaso. Cada barra lleva su turno de colocación (aRev): la armadura avanza como una ola.
@@ -98,8 +128,10 @@ export function crearObra(S) {
     // montón de tierra
     var mt = suave(0.1, 0.9, f(1)) * (1 - suave(0.2, 0.7, f(5)));
     monton.visible = mt > 0.01;
-    monton.scale.set(1.6 * (0.4 + 0.6 * mt), 0.95 * mt + 0.001, 1.3 * (0.4 + 0.6 * mt));
-    monton.position.set(x1 + 2.6, -0.02, Math.min(z1, Z_BORDE - 0.6) - 0.9);
+    // crece con lo excavado y con el tamaño del vaso (lo que se queda para el relleno; el resto se lo lleva el camión)
+    var escVol = Math.min(Math.max(Math.cbrt(L * W * D / 50), 0.8), 1.35);
+    monton.scale.set(1.75 * escVol * (0.45 + 0.55 * mt), 1.0 * escVol * mt + 0.001, 1.4 * escVol * (0.45 + 0.55 * mt));
+    monton.position.set(x1 + 1.0 + 1.75 * escVol, -0.02, Math.min(z1, Z_BORDE - 0.6) - 0.9);
     S.marco.monton = (S.marco.monton || new THREE.Vector3()).set(monton.position.x, 0.95 * mt * 0.8, monton.position.z);
 
     // ferralla
@@ -154,6 +186,7 @@ export function crearObra(S) {
     matDesborde.uniforms.uOpac.value = vd; matDesborde.uniforms.uAncho.value = L; matDesborde.uniforms.uAlto.value = 1.06;
     canal.scale.set(L + 0.4, 0.4, 0.62); canal.position.set(0, -1.32, Z_BORDE + 0.62);
     aguaCanal.scale.set(L + 0.2, 1, 0.5); aguaCanal.position.set(0, -1.11, Z_BORDE + 0.6);
+    mat.aguaCanal.userData.uZCanal.value = Z_BORDE + 0.35;
     matAgua.uniforms.uBorde.value.x = Z_BORDE + 0.3; matAgua.uniforms.uBorde.value.y = inf * lleno;   // .z: el rebose (bucle.js)
 
     // cascada
@@ -199,6 +232,8 @@ export function crearObra(S) {
     faroles.forEach(function (fa, i) { fa.position.set(esqP[i][0], 0, esqP[i][1]); fa.visible = fase >= 5.6; });
     lucesJardin[0].position.set(esqP[0][0], 0.6, esqP[0][1]);
     lucesJardin[1].position.set(esqP[1][0], 0.6, esqP[1][1]);
+    U_FAROLES.uFaroles.value[0].set(esqP[2][0], 0.6, esqP[2][1], U_FAROLES.uFaroles.value[0].w);
+    U_FAROLES.uFaroles.value[1].set(esqP[3][0], 0.6, esqP[3][1], U_FAROLES.uFaroles.value[1].w);
     if (S.atrezo) S.atrezo.disponer(fase, S.marco, pavFinal, vm);   // macetones, gazanias y herramientas (atrezo.js)
     if (S.finca) S.finca.disponer(fase, pavFinal);                   // buganvillas que se asoman al muro (finca.js)
 
