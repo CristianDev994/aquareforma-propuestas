@@ -52,7 +52,7 @@ async function luminanciaMedia(tex) {
 }
 
 /* Inyección en un MeshStandard/PhysicalMaterial (encadena el onBeforeCompile que ya tuviera). */
-export function inyectarPlanar(material, { clave, tam = 1, tinte = 1, contraste = 1, normal = 1, rug = [0.5, 1], ao = 1, porPieza = 0 }) {
+export function inyectarPlanar(material, { clave, tam = 1, tinte = 1, contraste = 1, normal = 1, rug = [0.5, 1], ao = 1, porPieza = 0, triplanar = false }) {
   const u = {
     uPCol: { value: RELLENO.col }, uPNor: { value: RELLENO.nor }, uPArm: { value: RELLENO.arm }, uPUsa: { value: 0 },
     uPEsc: { value: 1 / tam }, uPMedia: { value: 0.5 }, uPTinte: { value: tinte }, uPNormal: { value: normal },
@@ -90,8 +90,20 @@ export function inyectarPlanar(material, { clave, tam = 1, tinte = 1, contraste 
         'nGP *= gl_FrontFacing ? 1.0 : -1.0;',
         '#endif',
         'vec3 tGP, bGP; marcoPlanar(nGP, tGP, bGP);',
-        'vec2 uvP = vec2(dot(vPosP, tGP), dot(vPosP, bGP)) * uPEsc + vDespP * uPPieza;',
-        'vec3 cP = texture(uPCol, uvP).rgb; vec3 nPm = texture(uPNor, uvP).xyz * 2.0 - 1.0; vec3 aP = texture(uPArm, uvP).rgb;',
+        ...(triplanar ? [
+          // triplanar (ronda 4, el talud): tres proyecciones por los ejes mezcladas por pesos. Con el relieve del
+          // talud, el marco planar giraba con la normal de cada punto y la textura salía en remolinos y espigas
+          'vec3 wTP = pow(abs(nGP), vec3(4.0)); wTP /= max(wTP.x + wTP.y + wTP.z, 1e-4);',
+          'vec2 uXP = vPosP.zy * uPEsc + vDespP * uPPieza, uYP = vPosP.xz * uPEsc + 0.37 + vDespP * uPPieza, uZP = vPosP.xy * uPEsc + 0.71 + vDespP * uPPieza;',
+          'vec3 cP = texture(uPCol, uXP).rgb * wTP.x + texture(uPCol, uYP).rgb * wTP.y + texture(uPCol, uZP).rgb * wTP.z;',
+          'vec3 aP = texture(uPArm, uXP).rgb * wTP.x + texture(uPArm, uYP).rgb * wTP.y + texture(uPArm, uZP).rgb * wTP.z;',
+          'vec3 nXP = texture(uPNor, uXP).xyz * 2.0 - 1.0, nYP = texture(uPNor, uYP).xyz * 2.0 - 1.0, nZP = texture(uPNor, uZP).xyz * 2.0 - 1.0;',
+          // el relieve de cada proyección en el mundo (sus ejes de uv son la tangente y la bitangente), con los mismos pesos
+          'vec3 dNP = (vec3(0.0, nXP.y, nXP.x) * wTP.x + vec3(nYP.x, 0.0, nYP.y) * wTP.y + vec3(nZP.x, nZP.y, 0.0) * wTP.z) * uPNormal;'
+        ] : [
+          'vec2 uvP = vec2(dot(vPosP, tGP), dot(vPosP, bGP)) * uPEsc + vDespP * uPPieza;',
+          'vec3 cP = texture(uPCol, uvP).rgb; vec3 nPm = texture(uPNor, uvP).xyz * 2.0 - 1.0; vec3 aP = texture(uPArm, uvP).rgb;'
+        ]),
         'float lumP = dot(cP, vec3(0.2126, 0.7152, 0.0722)) / max(uPMedia, 1e-3);',
         'vec3 detP = mix(cP / max(uPMedia, 1e-3), vec3(clamp(1.0 + (lumP - 1.0) * uPContraste, 0.55, 1.5)), uPTinte);',
         'diffuseColor.rgb *= mix(vec3(1.0), detP, uPUsa) * (1.0 + (fract(vDespP.x * 3.7) - 0.5) * 0.09 * uPPieza);'
@@ -100,7 +112,7 @@ export function inyectarPlanar(material, { clave, tam = 1, tinte = 1, contraste 
       .replace('#include <normal_fragment_maps>', [
         '#include <normal_fragment_maps>',
         'if (uPUsa > 0.5) {',
-        '  vec3 nwP = normalize(tGP * nPm.x * uPNormal + bGP * nPm.y * uPNormal + nGP * nPm.z);',
+        triplanar ? '  vec3 nwP = normalize(nGP + dNP);' : '  vec3 nwP = normalize(tGP * nPm.x * uPNormal + bGP * nPm.y * uPNormal + nGP * nPm.z);',
         '  normal = normalize((viewMatrix * vec4(nwP, 0.0)).xyz);',
         '}'
       ].join('\n'))
@@ -123,7 +135,7 @@ export function inyectarPlanar(material, { clave, tam = 1, tinte = 1, contraste 
       '  reflectedLight.directDiffuse += (luzFaroles(vPosP, nLP) + luzFocos(vPosP, nLP)) * BRDF_Lambert(material.diffuseColor); }');
   };
   material.customProgramCacheKey = function () {
-    return (clavePrevia && clavePrevia !== THREE.Material.prototype.customProgramCacheKey ? clavePrevia.call(this) : '') + '|pbr2-' + clave;
+    return (clavePrevia && clavePrevia !== THREE.Material.prototype.customProgramCacheKey ? clavePrevia.call(this) : '') + '|pbr2-' + clave + (triplanar ? '-tri' : '');
   };
   material.userData.pbr = u;
   material.needsUpdate = true;

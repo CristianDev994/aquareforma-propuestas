@@ -9,15 +9,38 @@
    ========================================================================== */
 import * as THREE from 'three';
 import { RoundedBoxGeometry } from 'three/addons/geometries/RoundedBoxGeometry.js';
-import { clamp, lerp, suave } from './base.js';
+import { GLSL_COMUN, clamp, lerp, suave } from './base.js';
 
 export function crearMaquina(S) {
   const { scene } = S;
-  const pintura = new THREE.MeshStandardMaterial({ color: '#E0A21E', roughness: 0.42, metalness: 0.15 });
+  // ronda 4: amarillo de obra algo apagado (el '#E0A21E' brillante parecía de juguete), con roces, polvo y barro
+  const pintura = new THREE.MeshStandardMaterial({ color: '#CF9A2C', roughness: 0.55, metalness: 0.12 });
   const negro = new THREE.MeshStandardMaterial({ color: '#25282A', roughness: 0.82, metalness: 0.1 });
   const acero = new THREE.MeshStandardMaterial({ color: '#A3A9AC', roughness: 0.3, metalness: 0.85 });
   const vidrio = new THREE.MeshStandardMaterial({ color: '#1A2329', roughness: 0.06, metalness: 0.4 });
   const gastado = new THREE.MeshStandardMaterial({ color: '#6E6A62', roughness: 0.7, metalness: 0.5 });
+  /* Desgaste sin texturas, en las coordenadas de cada pieza (no se desliza al moverse la máquina): pintura saltada
+     en los cantos y rozaduras (metal oscuro), polvo de obra y manchas de barro seco */
+  function ensuciar(m, barro, roces, polvo) {
+    m.onBeforeCompile = function (sh) {
+      sh.vertexShader = sh.vertexShader.replace('#include <common>', '#include <common>\nvarying vec3 vLocS;')
+        .replace('#include <begin_vertex>', '#include <begin_vertex>\nvLocS = transformed;');
+      sh.fragmentShader = sh.fragmentShader.replace('#include <common>', '#include <common>\nvarying vec3 vLocS;\n' + GLSL_COMUN)
+        .replace('#include <map_fragment>', ['#include <map_fragment>',
+          'vec3 qS = vLocS * 7.0;',
+          'float n1S = ruido(qS.xz + qS.y * 0.7), n2S = ruido(qS.zy * 1.9 + 4.1), n3S = ruido(qS.xy * 3.3 + 7.7);',
+          'float roceS = smoothstep(0.7, 0.86, n2S * 0.6 + n3S * 0.4) * ' + roces.toFixed(2) + ';',
+          'diffuseColor.rgb = mix(diffuseColor.rgb, vec3(0.13, 0.12, 0.11), roceS);',
+          'diffuseColor.rgb = mix(diffuseColor.rgb, vec3(0.42, 0.36, 0.28), (0.55 + 0.45 * n1S) * ' + (polvo * 0.35).toFixed(3) + ');',
+          'float barroS = smoothstep(0.38, 0.66, n1S * 0.7 + n3S * 0.3) * ' + barro.toFixed(2) + ';',
+          'diffuseColor.rgb = mix(diffuseColor.rgb, vec3(0.23, 0.18, 0.12), barroS);'].join('\n'))
+        .replace('#include <roughnessmap_fragment>', '#include <roughnessmap_fragment>\nroughnessFactor = mix(roughnessFactor, 0.95, max(barroS, roceS * 0.5));');
+    };
+    m.customProgramCacheKey = function () { return 'aqf-maq-' + barro + '-' + roces + '-' + polvo; };
+  }
+  ensuciar(pintura, 0.18, 1, 0.6);
+  ensuciar(negro, 0.75, 0, 0.5);
+  ensuciar(gastado, 0.55, 0.4, 0.4);
   function pieza(geo, mat, x, y, z, padre) {
     const m = new THREE.Mesh(geo, mat); m.position.set(x, y, z); m.castShadow = true; m.receiveShadow = true; padre.add(m); return m;
   }
@@ -56,9 +79,16 @@ export function crearMaquina(S) {
   const L1 = 1.75, L2 = 1.2;
   pieza(caja(L1, 0.18, 0.15, 0.04), pintura, L1 / 2, 0, 0, j1);
   pieza(new THREE.CylinderGeometry(0.035, 0.035, L1 * 0.7, 8).rotateZ(Math.PI / 2), acero, L1 * 0.4, -0.15, 0, j1);
+  // latiguillos: dos mangueras hidráulicas por encima de la pluma y del balancín
+  [-0.045, 0.045].forEach(function (zL) {
+    pieza(new THREE.CylinderGeometry(0.016, 0.016, L1 * 0.92, 6).rotateZ(Math.PI / 2), negro, L1 * 0.5, 0.105, zL, j1);
+  });
   const j2 = new THREE.Group(); j2.position.set(L1, 0, 0); j1.add(j2);
   pieza(caja(L2, 0.14, 0.12, 0.03), pintura, L2 / 2, 0, 0, j2);
   pieza(new THREE.CylinderGeometry(0.03, 0.03, L2 * 0.7, 8).rotateZ(Math.PI / 2), acero, L2 * 0.45, 0.12, 0, j2);
+  [-0.04, 0.04].forEach(function (zL) {
+    pieza(new THREE.CylinderGeometry(0.014, 0.014, L2 * 0.85, 6).rotateZ(Math.PI / 2), negro, L2 * 0.45, -0.085, zL, j2);
+  });
   const j3 = new THREE.Group(); j3.position.set(L2, 0, 0); j2.add(j3);
   pieza(caja(0.36, 0.32, 0.42, 0.04), gastado, 0.14, -0.12, 0, j3);
   for (let i = 0; i < 4; i++) pieza(caja(0.1, 0.03, 0.05), acero, 0.34, -0.27, -0.15 + i * 0.1, j3);

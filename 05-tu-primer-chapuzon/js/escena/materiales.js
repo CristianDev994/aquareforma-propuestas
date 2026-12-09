@@ -273,7 +273,7 @@ export function crearMateriales(S) {
   };
   // talud de la excavación (obra.js): la misma tierra, más oscura y húmeda cuanto más hondo (color de vértice)
   mat.talud = std({ color: '#917C64', map: texTierra, roughness: 1, vertexColors: true });
-  pbrU.talud = inyectarPlanar(mat.talud, { clave: 'talud', tam: 1.3, rug: [0.85, 1.0], normal: 1.2 });
+  pbrU.talud = inyectarPlanar(mat.talud, { clave: 'talud', tam: 1.3, rug: [0.85, 1.0], normal: 1.2, triplanar: true });
   S.conTexturas = !!window.AQF3D_RECURSOS;
   if (S.conTexturas) {
     mat.coronacion.map = null; mat.suelo.map = null; mat.madera.map = null; mat.tierra.map = null; mat.talud.map = null;
@@ -582,6 +582,9 @@ export function crearMateriales(S) {
         '  vec3 tierra = mix(tonoT * (0.74 + 0.4 * nz) * (0.88 + 0.24 * nz2), tonoT * clamp(dot(tc, vec3(0.2126, 0.7152, 0.0722)) / uTierraMedia, 0.5, 1.5) * 0.92, uObraUsa);',
         '  vec3 horm = mix(uHormigon * (0.86 + 0.2 * nz2), uHormigon * clamp(dot(hc, vec3(0.2126, 0.7152, 0.0722)) / uHormMedia, 0.6, 1.4), uObraUsa);',
         // gunita: recién proyectada está húmeda (oscura y con brillo) y se seca detrás del frente
+        // ronda 4: el salpicado de la proyección (motas de 1-3 cm, más claras y más oscuras): sin él, la gunita seca
+        // se leía como plástico gris liso
+        '  horm *= 0.88 + 0.24 * (ruido(uvO * 37.0) * 0.6 + ruido(uvO * 89.0 + 3.1) * 0.4);',
         '  float humedo = (1.0 - smoothstep(0.0, 0.2, frH - sx)) * step(uHorm, 0.999);',
         '  horm *= mix(1.0, 0.5, humedo);',
         // impermeabilización: mortero a brocha en dos manos (pasadas horizontales que se solapan, más oscuras
@@ -596,7 +599,7 @@ export function crearMateriales(S) {
         // la tierra excavada es irregular (excavar() en el vértice): su normal sale de la propia superficie
         '  vec3 nD = normalize(cross(dFdx(vPosV), dFdy(vPosV))); nD *= sign(dot(nD, nV) + 1e-4);',
         '  vec3 nBase = normalize(mix(nV, nD, 0.65 * (1.0 - zH)));',
-        '  vec3 nT = normalize(tO * tn.x + bO * tn.y + nBase * tn.z), nH = normalize(tO * hn.x * (1.0 - 0.6 * humedo) + bO * hn.y * (1.0 - 0.6 * humedo) + nV * hn.z);',
+        '  vec3 nT = normalize(tO * tn.x + bO * tn.y + nBase * tn.z), nH = normalize(tO * hn.x * (1.5 - 0.9 * humedo) + bO * hn.y * (1.5 - 0.9 * humedo) + nV * hn.z);',
         '  norW = normalize(mix(nBase, mix(mix(nT, nH, zH), nV, zI), uObraUsa));',
         '  norW = zG > 0.5 ? gV.nor : norW;',
         '}',

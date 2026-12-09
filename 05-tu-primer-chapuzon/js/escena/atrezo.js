@@ -19,6 +19,7 @@ import { GLTFLoader } from 'three/addons/loaders/GLTFLoader.js';
 import { MeshoptDecoder } from 'three/addons/libs/meshopt_decoder.module.js';
 import { profundidad, suave } from './base.js';
 import { crearFollaje, crearMatFollaje, variar } from './follaje.js';
+import { crearAcopio } from './acopio.js';
 
 const BASE = new URL('../../../assets/3d/modelos/', import.meta.url).href;
 
@@ -90,6 +91,7 @@ export function crearAtrezo(S) {
   });
   const gazanias = new THREE.Group(); gazanias.visible = false; scene.add(gazanias);
   const pala = new THREE.Group(), pico = new THREE.Group(), escalera = new THREE.Group();
+  const acopio = crearAcopio(scene);   // carretilla, sacos, palé de gresite y conos (ronda 4)
   [pala, pico, escalera].forEach(function (g) { g.visible = false; scene.add(g); });
   let hayMacetas = false, hayGazanias = false, hayObra = false;
 
@@ -152,6 +154,7 @@ export function crearAtrezo(S) {
 
     // herramientas, en la tierra del lado de la casa (donde mira la cámara de la obra): la pala clavada y el
     // pico tumbado; salen de la tierra al empezar a excavar y se van cuando llega la ferralla
+    acopio.disponer(fase, M, hayObra);
     const kH = hayObra ? suave(1.1, 1.4, fase) * (1 - suave(2.55, 2.85, fase)) : 0;
     pala.visible = pico.visible = kH > 0.001;
     if (kH > 0.001) {
