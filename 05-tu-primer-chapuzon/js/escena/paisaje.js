@@ -59,10 +59,10 @@ export function crearPaisaje(S) {
         '  vec3 fL = vec3(0.9);',
         '  if (lejos < 0.999) {',
         '    float claro = smoothstep(0.3, 0.75, ruidoValor(pL / 7.0) * 0.7 + ruidoValor(pL / 2.3) * 0.3);',
-        '    float borde = (ruidoValor(pL * 5.0) - 0.5) * 0.16 + (ruidoValor(pL * 13.0) - 0.5) * 0.08;',
+        '    float borde = (ruidoValor(pL * 5.0) - 0.5) * 0.24 + (ruidoValor(pL * 13.0) - 0.5) * 0.14;',
         '    vec3 cel = celular(pL / 1.5 + (ruidoValor(pL * 0.9) - 0.5) * 0.4);',
         '    float umbral = 0.25 + 0.5 * claro, hay = step(umbral, cel.z), tam = 0.3 + 0.16 * fract(cel.z * 7.31);',
-        '    float mata = (1.0 - smoothstep(tam - 0.06, tam + 0.04, cel.x + borde)) * hay;',
+        '    float mata = (1.0 - smoothstep(tam - 0.1, tam + 0.05, cel.x + borde)) * hay;',
         // sombra de la mata en el suelo, hacia el mar y algo a levante, difusa
         '    vec2 pS = pL - vec2(0.18, -0.38);',
         '    vec3 celS = celular(pS / 1.5 + (ruidoValor(pS * 0.9) - 0.5) * 0.4);',
@@ -74,7 +74,11 @@ export function crearPaisaje(S) {
         '    vec3 d = mix(vec3(1.02, 0.98, 0.8), vec3(1.26, 1.17, 0.86), seco);',
         // la mata: más clara arriba (copa al sol) y oscura en el borde
         '    float copa = smoothstep(tam, 0.0, cel.x + borde * 0.5);',
-        '    vec3 verde = mix(vec3(0.26, 0.36, 0.2), vec3(0.4, 0.5, 0.27), fract(cel.z * 3.7)) * mix(0.62, 1.12, copa);',
+        // hojas: grano fino de luz y sombra dentro de la copa, y tonos de lentisco (verde oscuro), coscoja (más
+        // claro) y retama (oliva) según la celda
+        '    float hoja = ruidoValor(pL * 9.0) * 0.6 + ruidoValor(pL * 23.0) * 0.4;',
+        '    vec3 verde = mix(mix(vec3(0.27, 0.36, 0.2), vec3(0.42, 0.5, 0.28), fract(cel.z * 3.7)), vec3(0.5, 0.5, 0.3), step(0.8, fract(cel.z * 5.3)) * 0.6);',
+        '    verde *= mix(0.66, 1.14, copa) * (0.78 + 0.44 * hoja);',
         '    d *= 1.0 - 0.5 * sombra;',
         '    d = mix(d, verde, mata);',
         '    d = mix(d, vec3(1.4, 1.36, 1.28) * (0.8 + 0.3 * ruidoValor(pL * 11.0)), piedra);',
@@ -82,7 +86,7 @@ export function crearPaisaje(S) {
         '  }',
         '  diffuseColor.rgb *= fL; }'].join('\n'));
   };
-  matLadera.customProgramCacheKey = function () { return 'aqf-ladera'; };
+  matLadera.customProgramCacheKey = function () { return 'aqf-ladera-2'; };
   var laderaMar = new THREE.Mesh(geoLadera, matLadera);
   // con descarte por el frustum (la geometría no se desplaza en el shader): de espaldas al mar no se pinta
   laderaMar.geometry.computeBoundingSphere();

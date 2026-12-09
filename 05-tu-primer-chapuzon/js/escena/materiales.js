@@ -71,8 +71,9 @@ export function crearMateriales(S) {
     x.fillStyle = g; x.fillRect(0, 0, s, s);
   }, false);
   /* Oleaje del mar: la pendiente de un ruido de valor periódico (32 celdas por lado) guardada en una
-     textura que se repite (R = pendiente en x, G = en z; 0,5 = agua plana). Leerla con mipmaps cuesta
-     mucho menos que calcular ruido en cada píxel y, a lo lejos, se suaviza sola en vez de centellear. */
+     textura que se repite (R = pendiente en x, G = en z; 0,5 = agua plana; B = el propio ruido, para las
+     manchas de viento). Leerla con mipmaps cuesta mucho menos que calcular ruido en cada píxel y, a lo lejos,
+     se suaviza sola en vez de centellear. */
   var texOlas = (function () {
     var N = 256, R = 32, k = N / R, r = aleatorio(21), red = new Float32Array(R * R), datos = new Uint8Array(N * N * 4);
     for (var i = 0; i < R * R; i++) red[i] = r();
@@ -84,7 +85,7 @@ export function crearMateriales(S) {
       var k1 = b - a, k2 = c - a, k4 = a - b - c + d, o = (y * N + x) * 4;
       datos[o] = Math.round(127.5 + 85 * dux * (k1 + k4 * uy));       // 85 = 127,5 / 1,5 (pendiente máxima)
       datos[o + 1] = Math.round(127.5 + 85 * duy * (k2 + k4 * ux));
-      datos[o + 2] = 128; datos[o + 3] = 255;
+      datos[o + 2] = Math.round(255 * (a + k1 * ux + k2 * uy + k4 * ux * uy)); datos[o + 3] = 255;
     }
     var t = new THREE.DataTexture(datos, N, N, THREE.RGBAFormat, THREE.UnsignedByteType);
     t.wrapS = t.wrapT = THREE.RepeatWrapping;
@@ -142,9 +143,14 @@ export function crearMateriales(S) {
       .replace('#include <common>', '#include <common>\nvarying vec3 vMundoR;\n' + GLSL_COMUN)
       .replace('#include <map_fragment>', '#include <map_fragment>\n{ vec2 q = vec2(vMundoR.x + vMundoR.z, vMundoR.y);' +
         ' float c = ruido(q * vec2(0.9, 1.6)) * 0.6 + ruido(q * 4.3 + 2.0) * 0.4;' +
-        ' diffuseColor.rgb *= 0.935 + 0.09 * c - 0.06 * (1.0 - smoothstep(-2.9, -1.2, vMundoR.y)); }');
+        ' diffuseColor.rgb *= 0.935 + 0.09 * c - 0.06 * (1.0 - smoothstep(-2.9, -1.2, vMundoR.y));' +
+        // al pie (casa y caseta, en y = 0): tierra salpicada y humedad, con el borde irregular
+        ' float pieR = (1.0 - smoothstep(0.03, 0.32 + 0.22 * ruido(vec2(q.x * 1.7, 3.0)), vMundoR.y)) * step(-0.05, vMundoR.y);' +
+        ' diffuseColor.rgb *= mix(vec3(1.0), vec3(0.8, 0.77, 0.7), pieR);' +
+        // manchas de intemperie, de metro y medio, apenas marcadas
+        ' diffuseColor.rgb *= 1.0 - 0.07 * smoothstep(0.45, 0.85, ruido(q * vec2(0.35, 0.6) + 3.0)); }');
   };
-  mat.revoco.customProgramCacheKey = function () { return 'aqf-revoco'; };
+  mat.revoco.customProgramCacheKey = function () { return 'aqf-revoco-2'; };
   /* Muro de contención (se ve desde el mar): la misma cal con lo que deja el tiempo en la cara que da al
      mar; la del jardín queda limpia. Chorretones grises que nacen bajo la albardilla (vetas finas, unas
      largas y otras cortas), mechinales de drenaje cada 2,4 m con su reguero de cal y óxido, y la franja de
@@ -392,17 +398,28 @@ export function crearMateriales(S) {
         '  float n = texture(uOlas, q * 0.23).r * 0.6 + texture(uOlas, q * 0.61 + 0.3).g * 0.4;',
         '  return smoothstep(0.38, 0.66, n);',
         '}',
-        // (dirección de avance en grados de atan2(z, x), longitud de onda en m, empinamiento k·A, fase)
-        'const vec4 ONDAS_MAR[9] = vec4[](vec4(-100.0, 62.0, 0.04, 0.0), vec4(-78.0, 41.0, 0.045, 1.3), vec4(-117.0, 27.0, 0.05, 2.1),',
-        '  vec4(-68.0, 17.0, 0.055, 4.2), vec4(-126.0, 11.0, 0.06, 0.7), vec4(-94.0, 7.3, 0.065, 3.3), vec4(-58.0, 4.9, 0.065, 5.1),',
-        '  vec4(-138.0, 3.3, 0.065, 2.6), vec4(-86.0, 2.2, 0.06, 1.9));',
-        'vec3 normalMar(vec2 p, float t, float px) {',
+        // manchas de viento (zarpas de gato) y de calma de 30-90 m, las que caben en lo que se ve desde la
+        // portada (50-300 m de mar): el ruido de valor del canal B a dos escalas giradas, a la deriva
+        'float vientoMar(vec2 p, float t) {',
+        '  vec2 q = p / 1250.0 + vec2(t * 0.0006, -t * 0.0009);',
+        '  float n = texture(uOlas, q).b * 0.62 + texture(uOlas, mat2(0.8, 0.6, -0.6, 0.8) * q * 2.4 + 0.41).b * 0.38;',
+        '  return clamp(smoothstep(0.34, 0.7, n) * 0.75 + rachaMar(p, t) * 0.4, 0.0, 1.0);',
+        '}',
+        // (dirección de avance en grados de atan2(z, x), longitud de onda en m, empinamiento k·A, fase): mar de
+        // fondo hacia la costa y mar de viento más abierto (de -20° a -165°), para que el rizado no sean rayas
+        'const vec4 ONDAS_MAR[12] = vec4[](vec4(-100.0, 62.0, 0.04, 0.0), vec4(-78.0, 41.0, 0.045, 1.3), vec4(-117.0, 27.0, 0.05, 2.1),',
+        '  vec4(-62.0, 17.0, 0.05, 4.2), vec4(-132.0, 11.0, 0.055, 0.7), vec4(-94.0, 7.3, 0.06, 3.3), vec4(-45.0, 4.9, 0.06, 5.1),',
+        '  vec4(-150.0, 3.3, 0.06, 2.6), vec4(-86.0, 2.2, 0.055, 1.9), vec4(-22.0, 9.1, 0.035, 2.2), vec4(-165.0, 5.7, 0.04, 0.4),',
+        '  vec4(-35.0, 2.9, 0.045, 4.4));',
+        'vec3 normalMar(vec2 p, float t, float px, float viento) {',
         '  vec3 n = vec3(0.0, 1.0, 0.0);',
-        '  for (int i = 0; i < 9; i++) {',
+        '  for (int i = 0; i < 12; i++) {',
         '    vec4 o = ONDAS_MAR[i];',
         '    float a = radians(o.x), k = 6.2831853 / o.y, w = sqrt(9.81 * k);',
         '    vec2 D = vec2(cos(a), sin(a));',
-        '    float kA = o.z * 0.85 * smoothstep(2.5, 7.0, o.y / px);',
+        // las que miden menos de 4-11 píxeles se apagan (antes, 2,5-7): de lejos el rizado pierde contraste en
+        // vez de quedarse con el mismo tamaño en pantalla de arriba abajo; las cortas crecen donde sopla
+        '    float kA = o.z * 0.85 * smoothstep(4.0, 11.0, o.y / px) * (o.y < 6.0 ? mix(0.6, 1.3, viento) : 1.0);',
         '    float f = k * dot(D, p) - w * t + o.w;',
         '    n.xz -= D * (kA * cos(f));',
         '    n.y -= 0.6 * kA * sin(f);',
@@ -410,22 +427,26 @@ export function crearMateriales(S) {
         // rizado fino (textura de pendientes con mipmaps, isótropa)
         '  vec2 r1 = texture(uOlas, p / 46.0 + vec2(t * 0.011, -t * 0.019)).rg * 2.0 - 1.0;',
         '  vec2 r2 = texture(uOlas, p / 17.0 + vec2(-t * 0.023, -t * 0.031) + 0.37).rg * 2.0 - 1.0;',
-        '  float racha = rachaMar(p, t);',
-        '  n.xz -= (r1 * 0.05 + r2 * 0.035 * uDetalle) * mix(0.35, 1.45, racha) * smoothstep(0.6, 3.0, 2.0 / px);',
+        '  n.xz -= (r1 * 0.05 + r2 * 0.035 * uDetalle) * mix(0.25, 1.55, viento) * smoothstep(0.6, 3.0, 2.0 / px);',
         '  return normalize(n);',
         '}'
       ].join('\n'))
       .replace('#include <map_fragment>', [
         '#include <map_fragment>',
         // cerca de la costa (arena bajo poca agua) el azul tira a turquesa
-        '{ float orilla = 1.0 - smoothstep(0.0, 320.0, vMundoM.z - 80.0);',
-        '  diffuseColor.rgb *= mix(vec3(1.0), vec3(0.85, 1.25, 1.12), orilla); }'
+        'float vientoM = vientoMar(vMundoM.xz, uTime);',
+        '{ float zO = vMundoM.z - 80.0;',
+        '  float orilla = 1.0 - smoothstep(0.0, 320.0, zO), somero = 1.0 - smoothstep(0.0, 70.0, zO + 25.0 * (texture(uOlas, vMundoM.xz / 900.0).b - 0.5));',
+        '  diffuseColor.rgb *= mix(vec3(1.0), vec3(0.85, 1.25, 1.12), orilla);',
+        '  diffuseColor.rgb = mix(diffuseColor.rgb, vec3(0.1, 0.52, 0.5), somero * 0.6);',
+        '  diffuseColor.rgb *= mix(vec3(1.0), vec3(0.78, 0.86, 1.0), smoothstep(450.0, 1600.0, zO));',
+        '  diffuseColor.rgb *= mix(1.06, 0.92, vientoM); }'
       ].join('\n'))
       .replace('#include <roughnessmap_fragment>', [
         '#include <roughnessmap_fragment>',
         'float distMar = length(cameraPosition - vMundoM);',
         // de noche, algo más rugoso: los destellos de la luna se juntan en una estela en vez de quedarse en puntos
-        'roughnessFactor = mix(0.05, 0.22, smoothstep(60.0, 2200.0, distMar)) * mix(0.75, 1.35, rachaMar(vMundoM.xz, uTime)) * mix(1.0, 1.9, uNight);'
+        'roughnessFactor = mix(0.05, 0.22, smoothstep(60.0, 2200.0, distMar)) * mix(0.7, 1.4, vientoM) * mix(1.0, 1.9, uNight);'
       ].join('\n'))
       .replace('#include <fog_fragment>', [
         '#ifdef USE_FOG',
@@ -436,11 +457,11 @@ export function crearMateriales(S) {
       .replace('#include <normal_fragment_maps>', [
         '#include <normal_fragment_maps>',
         '{ float px = max(length(fwidth(vMundoM.xz)), 1e-3);',
-        '  vec3 nM = normalMar(vMundoM.xz, uTime, px);',
+        '  vec3 nM = normalMar(vMundoM.xz, uTime, px, vientoM);',
         '  normal = normalize((viewMatrix * vec4(nM, 0.0)).xyz); }'
       ].join('\n'));
   };
-  mat.mar.customProgramCacheKey = function () { return 'aqf-mar-4'; };
+  mat.mar.customProgramCacheKey = function () { return 'aqf-mar-5'; };
 
   /* Vaso: material físico de three (luz del cielo, sol, sombras y niebla de la escena) con el gresite PBR
      (base.js: paleta del configurador + textura CC0 con la junta hundida, su sombra y el esmalte) y la

@@ -53,8 +53,10 @@ export const HORAS = {
     fisico: { elev: 7 }, azimut: 100, noche: 0,
     proc: { cenit: '#4E73B0', horizonte: '#F0C9A0', suelo: '#6F7C8C', brillo: '#FFC67A', dir: null, ancho: 10, fuerza: 1.2 }
   },
+  // balance: el HDR del crepúsculo ilumina rosa-lila (césped y pavimento incluidos): su luz se corrige hacia el
+  // azul (misma luminancia); el fondo sigue siendo el del HDR
   azul: {
-    hdri: 'qwantani_dusk_2_puresky', azimut: 75, clave: 0.45, solMin: 0.12, exposicion: 1.8, noche: 0.45, radio: 6,
+    hdri: 'qwantani_dusk_2_puresky', azimut: 75, clave: 0.45, solMin: 0.12, exposicion: 1.8, noche: 0.45, radio: 6, balance: [0.8, 0.98, 1.38],
     proc: { cenit: '#6C79A8', horizonte: '#C8A9B8', suelo: '#5E6378', brillo: '#F3B9A6', dir: null, ancho: 6, fuerza: 0.6 },
     sierra: '#8C8FB0', niebla: '#9C93AE', fondoInt: 1
   },
@@ -247,7 +249,7 @@ class Mezclador {
     this.textura = rt.texture;
     this.camara = new THREE.CubeCamera(1, 10, rt);
     this.u = {
-      envA: { value: null }, envB: { value: null }, usaA: { value: 0 }, usaB: { value: 0 }, escA: { value: 1 }, escB: { value: 1 },
+      envA: { value: null }, envB: { value: null }, usaA: { value: 0 }, usaB: { value: 0 }, escA: { value: new THREE.Vector3(1, 1, 1) }, escB: { value: new THREE.Vector3(1, 1, 1) },
       t: { value: 0 }, lod: { value: 0 }, rug: { value: 0 }, giroA: { value: 0 }, giroB: { value: 0 }
     };
     this.material = new THREE.ShaderMaterial({
@@ -255,7 +257,7 @@ class Mezclador {
       uniforms: this.u,
       vertexShader: THREE.ShaderChunk.cube_vert,
       fragmentShader: /* glsl */`
-        uniform samplerCube envA, envB; uniform float usaA, usaB, escA, escB, t, lod, rug, giroA, giroB;
+        uniform samplerCube envA, envB; uniform float usaA, usaB, t, lod, rug, giroA, giroB; uniform vec3 escA, escB;
         varying vec3 vWorldDirection;
         ${GLSL_PROC}
         ${GLSL_FISICO}
@@ -494,7 +496,7 @@ export function crearCielo(S) {
       const exp = H.clave / Math.max(eTotal / Math.PI, 1e-4);
       const hor = horizonteFondo(c0.fondo, giroR) || linealDe(H.niebla);
       const f = {
-        nombre, completa: true, entorno: c0.entorno, fondo: c0.fondo, giro: giroR, fondoInt: H.fondoInt,
+        nombre, completa: true, entorno: c0.entorno, fondo: c0.fondo, giro: giroR, fondoInt: H.fondoInt, balance: H.balance ? new THREE.Vector3(...H.balance) : null,
         dir, solCol: c0.sol.color.clone(), solInt, exposicion: exp, noche: H.noche, radio: H.radio, sierra: linealDe(H.sierra),
         niebla: inversaTono(hor, exp), nieblaDirecta: hor.clone().convertLinearToSRGB(), proc: H.proc, procDir: dir.clone(), escEntorno: escE, medida: { eCielo, solInt, exp, giro: giroR / G }
       };
@@ -540,7 +542,8 @@ export function crearCielo(S) {
     [A, B].forEach((f, i) => {
       ponerProc(mu, i, f); ponerProc(pu, i, f); ponerFisico(mu, i, f); ponerFisico(pu, i, f);
       const k = i ? 'B' : 'A', usa = f.fisico ? 2 : f.entorno ? 1 : 0;
-      mu['env' + k].value = f.entorno; mu['usa' + k].value = usa; mu['esc' + k].value = f.escEntorno; mu['giro' + k].value = f.giro;
+      mu['env' + k].value = f.entorno; mu['usa' + k].value = usa; mu['giro' + k].value = f.giro;
+      mu['esc' + k].value.setScalar(f.escEntorno); if (f.balance) mu['esc' + k].value.multiply(f.balance);
       pu['fondo' + k].value = f.fondo; pu['usa' + k].value = f.fisico ? 2 : f.fondo ? 1 : 0; pu['giro' + k].value = f.giro;
       pu['int' + k].value = f.fondoInt; pu['noche' + k].value = f.noche;
     });
