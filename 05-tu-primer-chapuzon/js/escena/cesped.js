@@ -59,6 +59,9 @@ export function crearCesped(S, mat) {
     uCesOscuro: { value: new THREE.Color(0.058, 0.11, 0.032) },
     uCesCol: { value: RELLENO.col }, uCesNor: { value: RELLENO.nor }, uCesArm: { value: RELLENO.arm }, uCesUsa: { value: 0 }, uCesMedia: { value: 0.2 },
     uCamA: { value: new THREE.Vector4() }, uCamC: { value: new THREE.Vector2() }, uCamOn: { value: 0 },
+    // cajas (x0, z0, x1, z1) de los pasos y del camino de grava, con su margen: fuera, el césped no recorre los
+    // 13 pasos ni los 10 tramos del camino (jardin.js); antes lo hacía en cada píxel de césped de la pantalla
+    uPasosCaja: { value: new THREE.Vector4(1e4, 1e4, -1e4, -1e4) }, uCamCaja: { value: new THREE.Vector4(1e4, 1e4, -1e4, -1e4) },
     uTierraC: { value: RELLENO.col }, uTierraUsa: { value: 0 }, uTierraMedia: { value: 0.13 }, uTierraTono: { value: mat.tierra.color },
     uPav: { value: new THREE.Vector4(-7, -3.2, 5.4, 4) },     // rectángulo del pavimento (x0, z0, x1, z1)
     uPavT: { value: 0 },                                      // 1 si hay pavimento
@@ -80,7 +83,7 @@ export function crearCesped(S, mat) {
       .replace('#include <common>', ['#include <common>', 'varying vec3 vMundoS;', GLSL_COMUN, GLSL_CESPED, GLSL_FAROLES, 'uniform float uNight;',
         'uniform sampler2D uCesCol, uCesNor, uCesArm, uTierraC;',
         'uniform float uCesUsa, uCesMedia, uTierraUsa, uTierraMedia, uHuecoT, uPavT; uniform vec3 uTierraTono, uSol;',
-        'uniform vec4 uPav, uHueco, uCamA; uniform vec2 uCamC; uniform float uCamOn;',
+        'uniform vec4 uPav, uHueco, uCamA, uPasosCaja, uCamCaja; uniform vec2 uCamC; uniform float uCamOn;',
         'uniform vec4 uPasosA[' + N_PASOS + ']; uniform vec2 uPasosB[' + N_PASOS + '];',
         'float lumC(vec3 c) { return dot(c, vec3(0.2126, 0.7152, 0.0722)); }'].join('\n'))
       .replace('#include <map_fragment>', ['#include <map_fragment>',
@@ -104,7 +107,7 @@ export function crearCesped(S, mat) {
         'colC *= mix(1.0, mix(0.7, 1.0, smoothstep(0.0, 0.16, dPav)), uPavT);',
         'colC *= mix(vec3(1.0), vec3(1.1, 1.04, 0.8), (1.0 - smoothstep(0.12, 0.7, dPav + (ruido(pC * 3.1) - 0.5) * 0.3)) * uPavT * 0.8);',
         // pasos de piedra encajados: sombra de contacto alrededor de cada piedra
-        '{ float aoP = 1.0;',
+        'if (all(greaterThan(pC, uPasosCaja.xy)) && all(lessThan(pC, uPasosCaja.zw))) { float aoP = 1.0;',
         '  for (int i = 0; i < ' + N_PASOS + '; i++) {',
         '    vec4 a = uPasosA[i]; vec2 d = pC - a.xy;',
         '    if (dot(d, d) > 0.64) continue;',
@@ -114,7 +117,7 @@ export function crearCesped(S, mat) {
         '  }',
         '  colC *= aoP; }',
         // camino de grava desde la última piedra hasta la terraza de la casa (bézier cuadrática en 10 tramos)
-        'if (uCamOn > 0.5) {',
+        'if (uCamOn > 0.5 && all(greaterThan(pC, uCamCaja.xy)) && all(lessThan(pC, uCamCaja.zw))) {',
         '  float dCam = 1e3; vec2 pa = uCamA.xy;',
         '  for (int k = 1; k <= 10; k++) {',
         '    float t = float(k) / 10.0; vec2 pb = mix(mix(uCamA.xy, uCamC, t), mix(uCamC, uCamA.zw, t), t);',
@@ -164,7 +167,7 @@ export function crearCesped(S, mat) {
       '#include <lights_fragment_end>\nreflectedLight.directDiffuse += luzFaroles(vMundoS, normalize(inverseTransformDirection(normal, viewMatrix))) * BRDF_Lambert(material.diffuseColor);')
       .replace('#include <color_fragment>', '#include <color_fragment>\ndiffuseColor.rgb = mix(diffuseColor.rgb, vec3(dot(diffuseColor.rgb, vec3(0.2126, 0.7152, 0.0722))), 0.35 * uNight);');
   };
-  m.customProgramCacheKey = function () { return 'aqf-cesped-7'; };
+  m.customProgramCacheKey = function () { return 'aqf-cesped-8'; };
   m.map = null; m.color.set('#FFFFFF'); m.roughness = 0.92;
   m.needsUpdate = true;
 

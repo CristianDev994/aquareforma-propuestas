@@ -395,21 +395,27 @@ export function crearJardin(S) {
     var dentro = function (x, z) { return x > obraRect[0] - 0.35 && x < obraRect[2] + 0.35 && z > obraRect[1] - 0.35; };
     // camino: curva suave desde el borde del pavimento hacia la casa
     var ax = x1 - 1.0, az = pavFinal[1] - 0.5, bx = x1 - 1.9, bz = pavFinal[1] - 4.6, cx = x1 + 3.3, cz = pavFinal[1] - 9.2;
-    var n = 0;
+    var n = 0, cajaP = [1e4, 1e4, -1e4, -1e4];
     for (var i = 0; i < N_PASOS; i++) {
       var t = i / (N_PASOS - 1), u = 1 - t, f = formaPasos[i];
       var px = u * u * ax + 2 * u * t * bx + t * t * cx + f.dx, pz = u * u * az + 2 * u * t * bz + t * t * cz;
       if (obras && dentro(px, pz)) continue;
+      cajaP = [Math.min(cajaP[0], px), Math.min(cajaP[1], pz), Math.max(cajaP[2], px), Math.max(cajaP[3], pz)];
       // encajada en el césped (asoma 1 cm, más las abolladuras) y con su sombra de contacto en el césped (materiales.js)
       tmpQ.setFromAxisAngle(EJE_Y, f.rot); tmpS.set(f.sx, 1, f.sz); tmpP.set(px, -0.026, pz);
       if (S.uPasos) { S.uPasos.uPasosA.value[n].set(px, pz, Math.cos(f.rot), Math.sin(f.rot)); S.uPasos.uPasosB.value[n].set(0.31 * f.sx, 0.31 * f.sz); }
       pasos.setMatrixAt(n++, tmpM.compose(tmpP, tmpQ, tmpS));
     }
     pasos.count = n; pasos.instanceMatrix.needsUpdate = true;
+    // la caja de los pasos con el radio de su sombra de contacto (0,8 m: cesped.js)
+    if (S.uCesped) S.uCesped.uPasosCaja.value.set(cajaP[0] - 0.85, cajaP[1] - 0.85, cajaP[2] + 0.85, cajaP[3] + 0.85);
     // y de la última piedra a la terraza de la casa, un camino de grava con una curva suave (cesped.js)
     if (S.uCesped && S.finTerraza) {
       var fx = S.finTerraza.x, fz = S.finTerraza.z, mx = (cx + fx) / 2, mz = (cz + fz) / 2, lx = -(fz - cz), lz = fx - cx, ll = Math.hypot(lx, lz) || 1;
       S.uCesped.uCamA.value.set(cx, cz, fx, fz); S.uCesped.uCamC.value.set(mx + lx / ll * 2.5, mz + lz / ll * 2.5); S.uCesped.uCamOn.value = 1;
+      // la bézier cabe en el triángulo de sus tres puntos; más el ancho del camino y su borde pisado (1 m)
+      var qx = mx + lx / ll * 2.5, qz = mz + lz / ll * 2.5;
+      S.uCesped.uCamCaja.value.set(Math.min(cx, fx, qx) - 1, Math.min(cz, fz, qz) - 1, Math.max(cx, fx, qx) + 1, Math.max(cz, fz, qz) + 1);
     }
     if (S.uPasos) for (var iq = n; iq < N_PASOS; iq++) S.uPasos.uPasosA.value[iq].set(0, -999, 1, 0);
     // lavanda: dos filas al tresbolillo junto al pretil, pasado el pavimento
