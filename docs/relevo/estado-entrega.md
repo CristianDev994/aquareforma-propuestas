@@ -8,6 +8,8 @@ Al terminar cada punto, cambia su estado en la tabla del apartado 1 y guarda est
 
 ## 1. Lista de comprobación
 
+> **Retomado el 9 de diciembre de 2026 a las 09:37,** a petición del usuario, como dice el punto «Para seguir» de abajo: flujo nuevo de la 5 con `desde: 4`, `rondas: 5`, las dos revisiones de la ronda 1 en `previas` y la consigna en `notaRondas` desde la 1. Los argumentos, con las rutas de este PC, van dentro de un envoltorio que llama a `mejora-propuesta.js` con `workflow()` (está en `relevo-3d-local/`, fuera del repositorio), para no pegar a mano los 64 kB de las revisiones.
+
 > **Dónde se queda (9 de diciembre de 2026, hacia las 02:30).** Parado a petición del usuario, que tenía que apagar el ordenador; se retoma solo cuando él lo diga (no queda ningún despertador). La 1, la 3 y la 5 están publicadas en `main` (`3ff4b8e` y `d85de87`) y la rama no tiene nada sin guardar.
 >
 > - **La 5:** ronda 1 revisada (técnica: 11 hallazgos, 1 grave y 5 medios; visual: 22, 5 graves y 13 medios), con los resultados en `tools/relevo/revision-tecnica-p5-ronda1.json` y `tools/relevo/revision-visual-p5-ronda1.json`. La corrección 1 se cortó recién empezada: lo que dejó (flotador de gajos, olas y paisaje, sin probar) está en `docs/relevo/p5-sin-guardar-al-parar.patch`, fuera de la rama.
