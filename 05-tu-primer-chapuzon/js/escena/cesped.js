@@ -54,7 +54,7 @@ vec3 colorCesped(vec2 p, out float lejos) {
 // +z o hacia −z; vista desde el lado hacia el que se tumba se ve oscura (puntas y sombras), y desde el otro, clara
 float franjaSiega(vec2 p, vec2 haciaCam, float lejos) {
   float banda = smoothstep(-0.6, 0.6, sin(p.x * 3.4907 + sin(p.y * 0.21) * 0.6 + sin(p.y * 0.73 + p.x * 0.11) * 0.25)) * 2.0 - 1.0;
-  return 1.0 + 0.095 * banda * (-haciaCam.y) * (1.0 - lejos) * (0.6 + 0.4 * ruido(p * vec2(0.05, 0.11) + 9.0));
+  return 1.0 + 0.13 * banda * (-haciaCam.y) * (1.0 - lejos) * (0.6 + 0.4 * ruido(p * vec2(0.05, 0.11) + 9.0));
 }
 float distRect(vec2 p, vec4 r) {
   vec2 c = (r.xy + r.zw) * 0.5, h = abs(r.zw - r.xy) * 0.5, q = abs(p - c) - h;
@@ -108,8 +108,13 @@ export function crearCesped(S, mat) {
         'const mat2 GIRO_C = mat2(0.796, 0.605, -0.605, 0.796);',
         'vec2 uvA = pT / 0.85, uvB = GIRO_C * pT / 2.4 + 0.37;',
         'vec3 tA = texture(uCesCol, uvA).rgb, tB = texture(uCesCol, uvB).rgb, aA = texture(uCesArm, uvA).rgb;',
+        // ronda 4: de lejos (portada, «Desde el mar») las dos escalas ya son su color medio y el césped se leía como
+        // fieltro: una tercera, de 6,5 m, deja ver matas y calvas de 10-30 cm a 15-60 m de la cámara
+        'float dCamC = distance(cameraPosition, vMundoS), wLejC = smoothstep(7.0, 22.0, dCamC);',
+        'float lC3 = lumC(texture(uCesCol, mat2(0.28, -0.96, 0.96, 0.28) * pT / 6.5 + 0.71).rgb);',
         // la textura aporta su variación de luminancia (dos escalas) y algo de su matiz; el color, la paleta
-        'float detC = mix(1.0, clamp(1.0 + ((lumC(tA) * 0.6 + lumC(tB) * 0.4) / max(uCesMedia, 1e-3) - 1.0) * 1.35, 0.45, 1.7), uCesUsa);',
+        'float lumDet = mix(lumC(tA) * 0.6 + lumC(tB) * 0.4, lumC(tB) * 0.35 + lC3 * 0.65, wLejC);',
+        'float detC = mix(1.0, clamp(1.0 + (lumDet / max(uCesMedia, 1e-3) - 1.0) * mix(1.35, 1.7, wLejC), 0.45, 1.7), uCesUsa);',
         'vec3 matizC = mix(vec3(1.0), clamp((tA / max(lumC(tA), 1e-3)) / vec3(0.677, 1.184, 0.133), vec3(0.8), vec3(1.25)), 0.4 * uCesUsa);',
         'float lejosC; vec3 colC = colorCesped(pC, lejosC) * detC * matizC;',
         'colC *= franjaSiega(pC, normalize(vC.xz + 1e-4), lejosC);',
@@ -187,7 +192,7 @@ export function crearCesped(S, mat) {
       '  reflectedLight.directDiffuse += (luzFaroles(vMundoS, nLC) + luzFocos(vMundoS, nLC)) * BRDF_Lambert(material.diffuseColor); }')
       .replace('#include <color_fragment>', '#include <color_fragment>\ndiffuseColor.rgb = mix(diffuseColor.rgb, vec3(dot(diffuseColor.rgb, vec3(0.2126, 0.7152, 0.0722))), 0.35 * uNight);');
   };
-  m.customProgramCacheKey = function () { return 'aqf-cesped-9'; };
+  m.customProgramCacheKey = function () { return 'aqf-cesped-10'; };
   m.map = null; m.color.set('#FFFFFF'); m.roughness = 0.92;
   m.needsUpdate = true;
 
@@ -230,7 +235,9 @@ export function crearCesped(S, mat) {
   mat.tierraSuelo.customProgramCacheKey = function () { return claveT.call(this) + '|borde'; };
 
   /* ---------------------------------------------------------- matas (nivel 3, escritorio) */
-  S.briznas = S.nivel >= 3 && !S.calidad.movil ? crearBriznas(S, uC) : null;
+  // ronda 4: también en el nivel 2 y en el móvil (menos matas y hasta menos distancia: en la pantalla pequeña,
+  // a más de 20 m ya no se distinguen)
+  S.briznas = S.nivel >= 2 ? crearBriznas(S, uC, S.calidad.movil ? 0.5 : S.nivel >= 3 ? 1 : 0.7) : null;
   return uC;
 }
 
@@ -238,7 +245,7 @@ export function crearCesped(S, mat) {
    del pavimento, 1 el −x, 2 el +x (solo si hay pavimento), 3 el pie del pretil. La posición sale de uPav en
    el sombreador; dentro del hueco de la obra y sobre las piedras del camino no se dibujan, y junto a la obra
    quedan pisadas (más bajas) hasta que el jardín se rehace. */
-function crearBriznas(S, uC) {
+function crearBriznas(S, uC, f) {
   const { U, scene } = S;
   const rnd = aleatorio(907);
   // una mata en unidades de su altura (1): 6 hojas curvas de 4 tramos que se estrechan hasta la punta
@@ -268,7 +275,9 @@ function crearBriznas(S, uC) {
   const add = (lado, n) => { for (let i = 0; i < n; i++) banda.push(lado, rnd(), Math.pow(rnd(), 1.4), rnd()); };
   // 4: al borde de cada piedra del camino (la hierba le muerde el canto); 5: el césped de delante del pavimento,
   // más tupido junto a él (d con potencia 1,4), para que el primer término no sea una alfombra lisa
-  add(0, 1500); add(1, 700); add(2, 700); add(3, 2600); add(4, 1300); add(5, 4200);
+  const n = (k) => Math.round(k * f);
+  add(0, n(1500)); add(1, n(700)); add(2, n(700)); add(3, n(2600)); add(4, n(1300)); add(5, n(4200));
+  const LEJ = S.calidad.movil ? ['18.0', '24.0'] : ['26.0', '34.0'];
   g.setAttribute('aBanda', new THREE.InstancedBufferAttribute(new Float32Array(banda), 4));
   g.instanceCount = banda.length / 4;
 
@@ -300,14 +309,14 @@ function crearBriznas(S, uC) {
         // 11 000 matas aunque no se vieran; de 26 a 34 m menguan hasta desaparecer (sin saltos)
         'vec4 cR = projectionMatrix * viewMatrix * vec4(raiz.x, 0.05, raiz.y, 1.0);',
         'float dCam = distance(cameraPosition.xz, raiz);',
-        'if (cR.w < 0.05 || abs(cR.x) > cR.w + 0.3 || abs(cR.y) > cR.w + 0.3 || dCam > 34.0) vivo = 0.0;',
+        'if (cR.w < 0.05 || abs(cR.x) > cR.w + 0.3 || abs(cR.y) > cR.w + 0.3 || dCam > ' + LEJ[1] + ') vivo = 0.0;',
         'float pisada = 0.0, h = 0.0; vColB = vec3(0.0);',
         'if (vivo > 0.0) {',
         // dentro del hueco de la obra no hay hierba; junto a él, pisada
         '  if (uHuecoT > 0.001) { float dH = distRect(raiz, uHueco); if (dH < 0.05) vivo = 0.0; pisada = (1.0 - smoothstep(0.0, 1.5, dH)) * uHuecoT; }',
         '  for (int i = 0; i < ' + NP + '; i++) { vec4 a = uPasosA[i]; vec2 q = raiz - a.xy; if (dot(q, q) > 0.5) continue;',
         '    vec2 l = vec2(dot(q, vec2(a.z, -a.w)), dot(q, vec2(a.w, a.z))) / (uPasosB[i] + 0.04); if (dot(l, l) < 1.0) vivo = 0.0; }',
-        '  h = (0.07 + 0.05 * fract(aBanda.w * 7.31)) * (1.0 - 0.6 * d) * (1.0 - 0.75 * pisada) * vivo * (1.0 - smoothstep(26.0, 34.0, dCam));',
+        '  h = (0.07 + 0.05 * fract(aBanda.w * 7.31)) * (1.0 - 0.6 * d) * (1.0 - 0.75 * pisada) * vivo * (1.0 - smoothstep(' + LEJ[0] + ', ' + LEJ[1] + ', dCam));',
         '  float giro = aBanda.w * 6.2831853, cg = cos(giro), sg = sin(giro);',
         '  transformed = vec3(cg * transformed.x - sg * transformed.z, transformed.y, sg * transformed.x + cg * transformed.z) * h;',
         // viento: se mecen más en la punta, con ráfagas que recorren el jardín
@@ -330,7 +339,7 @@ function crearBriznas(S, uC) {
         // la base de la mata, en su propia sombra; la punta, más clara y algo pajiza
         'diffuseColor.rgb = vColB * mix(0.5, 1.15, vTB) * mix(vec3(1.0), vec3(1.12, 1.07, 0.8), smoothstep(0.65, 1.0, vTB) * 0.6);'].join('\n'));
   };
-  m.customProgramCacheKey = function () { return 'aqf-briznas-3'; };
+  m.customProgramCacheKey = function () { return 'aqf-briznas-4'; };
   const malla = new THREE.Mesh(g, m);
   malla.frustumCulled = false;
   malla.receiveShadow = true;
