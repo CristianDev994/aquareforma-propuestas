@@ -193,8 +193,9 @@ export function crearCamara(S) {
     // muro del fondo): las tumbonas del solárium quedan detrás
     var port = camera.aspect < 1;
     var pc = S.puntoChapuzon ? S.puntoChapuzon(S.U.uTime.value, vChap) : vChap.set(m.x0 + m.L * 0.62, 0, m.cz - m.W * 0.08);
-    // a 2,6 m del punto de caída (2,3 m en vertical), hacia la zona de pie y algo de lado; sin salir del vaso
-    var dC = (port ? 2.3 : 2.6) + 0.35 * deriva;
+    // a 2,15 m del punto de caída (2,05 m en vertical), hacia la zona de pie y algo de lado; sin salir del vaso
+    // (ronda 4: más cerca, a 2,6 y 2,3 m el chapuzón ocupaba muy poco cuadro)
+    var dC = (port ? 2.05 : 2.15) + 0.35 * deriva;
     var sx = Math.max(m.x0 + 0.3, pc.x - dC * 0.94), sz = clamp(pc.z + dC * (0.34 - 0.08 * deriva), m.z0 + 0.3, m.z1 - 0.3);
     var tx = pc.x, tz = pc.z, ty = m.nivelAgua + 0.2 + 0.05 * deriva;
     var py = m.nivelAgua + 0.075 + 0.02 * deriva;

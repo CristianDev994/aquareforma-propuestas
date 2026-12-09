@@ -1,7 +1,7 @@
 /* ==========================================================================
    Aquareforma · Propuesta 5 · escena 3D · chapuzon.js
    El chapuzón del flotador. Al caer de plano, el toro empuja un anillo de agua que sale hacia arriba como
-   una corona baja: una lámina fina que sube a unos 24 cm (más de un lado que del otro) en 0,16 s, se rasga pronto,
+   una corona: una lámina fina que sube a unos 38 cm (más de un lado que del otro) en 0,16 s, se rasga pronto,
    se abre en tulipa y recoge su borde en dedos desiguales que sueltan gotas (5-13 mm); luego se desploma (0,52 s).
    A la vez, rocío fino de todo el borde, rocío rasante, el chorro central (el agua que el toro encierra sale por
    el agujero) y, cuando el flotador vuelve a hundirse tras el primer rebote (≈ 0,68 s), un segundo chapuzón
@@ -31,10 +31,11 @@ float fresnelAgua(float c) { return 0.02 + 0.98 * pow(1.0 - clamp(c, 0.0, 1.0), 
 /* Corona: cinemática compartida por la lámina y por las gotas que sueltan sus dedos (tau en s desde el impacto
    de esa corona; e, escala de longitudes; uR0, radio por el que el toro toca el agua). Ronda 3: más baja
    (24 cm, no 60: la de un flotador que cae de plano, no la de una gota de leche), asimétrica (un lado sube
-   más), con 44 dedos de largo, grueso y separación desiguales (algunos no llegan a formarse) y rota antes. */
+   más), con 44 dedos de largo, grueso y separación desiguales (algunos no llegan a formarse) y rota antes.
+   Ronda 4: 38 cm y el borde más blanco (a 24 cm y translúcida apenas se veía contra la sierra). */
 const VIDA = 0.52, NDEDOS = 44, REBOTE = { t: 0.68, e: 0.36 };
 const GLSL_CORONA = /* glsl */`
-const float C_HMAX = 0.24, C_VIDA = ${VIDA.toFixed(2)}, C_NDEDOS = ${NDEDOS.toFixed(1)}, C_PI = 3.14159265;
+const float C_HMAX = 0.38, C_VIDA = ${VIDA.toFixed(2)}, C_NDEDOS = ${NDEDOS.toFixed(1)}, C_PI = 3.14159265;
 // altura del borde: sale deprisa (lo más alto hacia 0,16 s) y se desploma al acabar
 float coronaAlto(float tau) { return C_HMAX * sin(C_PI * pow(clamp(tau / C_VIDA, 0.0, 1.0), 0.6)); }
 // el flotador no cae del todo plano ni el agua estaba quieta: un lado sube hasta el triple que el otro
@@ -142,10 +143,12 @@ export function crearChapuzon(S) {
           tam = 0.0018 + 0.0016 * expo;
         } else if (u < 0.8) {
           // chorro central: el agua encerrada en el agujero del toro sale hacia arriba al cerrarse la cavidad
-          float ang = h1 * 2.0 * C_PI, rr = 0.06 * sqrt(h2);
-          t0 = 0.17 + 0.15 * h2;
+          // (ronda 4: más bajo, más ancho y más escalonado; a 2,5-4,3 m/s subía casi un metro en columna y parecía
+          // una fuente)
+          float ang = h1 * 2.0 * C_PI, rr = 0.09 * sqrt(h2);
+          t0 = 0.17 + 0.22 * h2;
           p0 = vec3(cos(ang) * rr, 0.0, sin(ang) * rr);
-          float vr = 0.05 + 0.3 * h4, vy = 2.5 + 1.8 * h4 * (1.0 - 0.4 * h2);
+          float vr = 0.12 + 0.45 * h4, vy = 1.7 + 1.5 * h4 * (1.0 - 0.4 * h2);
           v0 = vec3(cos(ang) * vr, vy, sin(ang) * vr);
           tam = 0.0035 + 0.0045 * expo;
         } else {
@@ -308,7 +311,8 @@ export function crearChapuzon(S) {
           float burbujas = smoothstep(0.55, 0.85, ruido(cs * 64.0 + vec2(vV * 22.0, vTau * 2.0))) * (1.0 - smoothstep(0.05, 0.55, vV));
           float cordon = smoothstep(0.82, 0.97, vV) * (0.45 + 0.55 * dedo) + smoothstep(0.93, 1.0, vV) * dedo * 0.6;
           float canto = 1.0 - smoothstep(0.0, 0.07, margen);
-          float aire = clamp(pie * 1.1 + burbujas * 0.5 + cordon * 0.75 + canto * 0.35, 0.0, 1.0);
+          // (ronda 4: más agua blanca, sobre todo arriba: el borde aireado se lee contra la sierra y el cielo)
+          float aire = clamp(pie * 1.25 + burbujas * 0.6 + cordon * 1.0 + canto * 0.45 + smoothstep(0.55, 1.0, vV) * 0.22, 0.0, 1.0);
           vec3 difusa = cieloGota() + sol * (0.35 + 0.65 * abs(dot(N, L)));
           float contraluz = pow(max(dot(-V, L), 0.0), 5.0);
           // borde suave en los rotos (sin dientes de sierra)
