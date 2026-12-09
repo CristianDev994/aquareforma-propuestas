@@ -214,6 +214,7 @@ export function crearObra(S) {
     monton.scale.set(1.75 * escVol * (0.45 + 0.55 * mt), 1.0 * escVol * mt + 0.001, 1.4 * escVol * (0.45 + 0.55 * mt));
     monton.position.set(x1 + 1.55 + 1.75 * escVol, -0.02, Math.min(z1, Z_BORDE - 0.6) - 0.9);   // fuera del talud
     S.marco.monton = (S.marco.monton || new THREE.Vector3()).set(monton.position.x, 0.95 * mt * 0.8, monton.position.z);
+    if (S.maquina) S.maquina.disponer(fase, S.marco, monton.position);
 
     // ferralla
     // (se coloca barra a barra en la fase 2 y la gunita la va tapando en la 3: ver bajoGunita en materiales.js)
@@ -234,6 +235,8 @@ export function crearObra(S) {
     agua.visible = fase >= 6 && lleno > 0.001;
     matVaso.uniforms.uAgua.value = agua.visible ? 1 : 0;
     matVaso.uniforms.uNivel.value = nivelAgua;
+    // el velo de obra del gresite seco: del final del gresite al final del llenado (luego, limpio)
+    matVaso.uniforms.uPolvo.value = fase >= 5 && fase < 7 ? 1 - suave(0.6, 1, lleno) : 0;
     agua.position.set(0, nivelAgua, cz + 0.16 * inf);
     agua.scale.set(L, 1, W + 0.32 * inf);
     S.marco.nivelAgua = nivelAgua;
@@ -267,8 +270,9 @@ export function crearObra(S) {
     desborde.visible = canal.visible = aguaCanal.visible = vd > 0.01;
     desborde.scale.set(L, 1.06, 1); desborde.position.set(0, -0.04 - 0.53, Z_BORDE + 0.31);
     matDesborde.uniforms.uOpac.value = vd; matDesborde.uniforms.uAncho.value = L; matDesborde.uniforms.uAlto.value = 1.06;
-    canal.scale.set(L + 0.4, 0.4, 0.62); canal.position.set(0, -1.32, Z_BORDE + 0.62);
-    aguaCanal.scale.set(L + 0.2, 1, 0.5); aguaCanal.position.set(0, -1.11, Z_BORDE + 0.6);
+    // más bajo y estrecho (30 × 52 cm): un canal de piedra pegado al muro, no un cajón
+    canal.scale.set(L + 0.3, 0.3, 0.52); canal.position.set(0, -1.27, Z_BORDE + 0.57);
+    aguaCanal.scale.set(L + 0.1, 1, 0.42); aguaCanal.position.set(0, -1.11, Z_BORDE + 0.56);
     mat.aguaCanal.userData.uZCanal.value = Z_BORDE + 0.35;
     matAgua.uniforms.uBorde.value.x = Z_BORDE + 0.3; matAgua.uniforms.uBorde.value.y = inf * lleno;   // .z: el rebose (bucle.js)
 
@@ -403,17 +407,25 @@ export function crearObra(S) {
     var pts = [], sep = 0.25, x0 = -L / 2, z0 = -W / 2, i, x, y, z, d;
     var off = 0.06;
     var pr = function (xx) { return -profundidad(xx, L, D, playa) + off; };
-    for (z = z0 + 0.12; z < -z0; z += sep) for (x = x0; x < -x0 - 0.01; x += 0.2) pts.push(x, pr(x), z + cz, Math.min(x + 0.2, -x0), pr(Math.min(x + 0.2, -x0)), z + cz);
-    for (x = x0 + 0.12; x < -x0; x += sep) pts.push(x, pr(x), z0 + cz, x, pr(x), -z0 + cz);
-    [z0 + off, -z0 - off].forEach(function (zw) {
-      for (x = x0 + 0.1; x < -x0; x += sep) { d = pr(x); pts.push(x, d, zw + cz, x, -0.05, zw + cz); }
-      for (y = -0.15; y > -D; y -= sep) for (x = x0; x < -x0 - 0.01; x += 0.2) { var xa = x, xb = Math.min(x + 0.2, -x0); if (pr(xa) < y && pr(xb) < y) pts.push(xa, y, zw + cz, xb, y, zw + cz); }
-    });
-    [x0 + off, -x0 - off].forEach(function (xw) {
-      var dd = pr(xw);
-      for (z = z0 + 0.1; z < -z0; z += sep) pts.push(xw, dd, z + cz, xw, -0.05, z + cz);
-      for (y = -0.15; y > dd; y -= sep) pts.push(xw, y, z0 + cz, xw, y, -z0 + cz);
-    });
+    // ronda 3 («una rejilla de una sola capa, como una valla»): doble parrilla (a 6 y a 17 cm del terreno, la de
+    // dentro desplazada media cuadrícula) y las esperas que asoman 30 cm sobre la coronación para atar la viga
+    function capa(offC, des) {
+      var prC = function (xx) { return -profundidad(xx, L, D, playa) + offC; };
+      for (z = z0 + 0.12 + des; z < -z0; z += sep) for (x = x0; x < -x0 - 0.01; x += 0.2) pts.push(x, prC(x), z + cz, Math.min(x + 0.2, -x0), prC(Math.min(x + 0.2, -x0)), z + cz);
+      for (x = x0 + 0.12 + des; x < -x0; x += sep) pts.push(x, prC(x), z0 + cz, x, prC(x), -z0 + cz);
+      [z0 + offC, -z0 - offC].forEach(function (zw) {
+        for (x = x0 + 0.1 + des; x < -x0; x += sep) { d = prC(x); pts.push(x, d, zw + cz, x, -0.05, zw + cz); }
+        for (y = -0.15 - des; y > -D; y -= sep) for (x = x0; x < -x0 - 0.01; x += 0.2) { var xa = x, xb = Math.min(x + 0.2, -x0); if (prC(xa) < y && prC(xb) < y) pts.push(xa, y, zw + cz, xb, y, zw + cz); }
+      });
+      [x0 + offC, -x0 - offC].forEach(function (xw) {
+        var dd = prC(xw);
+        for (z = z0 + 0.1 + des; z < -z0; z += sep) pts.push(xw, dd, z + cz, xw, -0.05, z + cz);
+        for (y = -0.15 - des; y > dd; y -= sep) pts.push(xw, y, z0 + cz, xw, y, -z0 + cz);
+      });
+    }
+    capa(off, 0); capa(off + 0.11, sep / 2);
+    for (x = x0 + 0.1; x < -x0; x += sep * 2) [z0 + off, -z0 - off].forEach(function (zw) { pts.push(x, -0.05, zw + cz, x, 0.25, zw + cz); });
+    for (z = z0 + 0.1; z < -z0; z += sep * 2) [x0 + off, -x0 - off].forEach(function (xw) { pts.push(xw, -0.05, z + cz, xw, 0.25, z + cz); });
     // tramos seguidos en la misma dirección, una sola barra; cada barra, un prisma de 22 mm
     // (un redondo del 12 engordado para que se lea a la distancia de la obra)
     var GR = 0.022, barras = [], k, dx, dy, dz, l, u;

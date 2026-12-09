@@ -312,6 +312,7 @@ export function crearJardin(S) {
      montarCaseta(k) con k de 0 a 1 (obra.js, fase 5). */
   var caseta = new THREE.Group(); scene.add(caseta);
   var panelesCaseta = [], techoCaseta, puertaCaseta, rejillaCaseta;
+  var matZocaloC = new THREE.MeshStandardMaterial({ color: '#A39C8E', roughness: 0.92 }), matTejaC = new THREE.MeshStandardMaterial({ color: '#A4573B', roughness: 0.82 });
   (function () {
     var A = 1.7, F = 1.3, H = 1.4, G = 0.1;
     // [ancho, x, z, giro y]: el panel se levanta hacia fuera desde su arista exterior
@@ -320,14 +321,28 @@ export function crearJardin(S) {
       bisagra.position.set(d[1], 0, d[2]); bisagra.rotation.y = d[3];
       var pared = caja(d[0], H, G, mat.revoco, 0.02); pared.position.set(0, H / 2, 0);
       pared.castShadow = true; pared.receiveShadow = true;
+      // zócalo gris (ronda 3: «una caja blanca»), que sube con su panel
+      var zoc = caja(d[0] + 0.012, 0.2, G + 0.016, matZocaloC); zoc.position.y = -H / 2 + 0.1; pared.add(zoc);
       var giro = new THREE.Group(); giro.position.z = G / 2;   // la arista exterior de abajo
       pared.position.z = -G / 2;
       giro.add(pared); bisagra.add(giro); caseta.add(bisagra); panelesCaseta.push(giro);
     });
-    techoCaseta = caja(1.9, 0.12, 1.5, mat.revocoSombra, 0.03); techoCaseta.position.y = 1.46;
-    techoCaseta.castShadow = true; techoCaseta.receiveShadow = true;
-    puertaCaseta = new THREE.Mesh(new THREE.BoxGeometry(0.75, 1.1, 0.03), mat.oscuro); puertaCaseta.position.set(0.2, 0.6, 0.66);
-    rejillaCaseta = new THREE.Mesh(new THREE.BoxGeometry(0.4, 0.2, 0.03), mat.gris); rejillaCaseta.position.set(-0.45, 1.05, 0.66);
+    // techo: la losa con un tejadillo de teja a cuatro aguas que vuela 15 cm, como la casa (paisaje.js)
+    techoCaseta = new THREE.Group(); techoCaseta.position.y = 1.46;
+    var losa = caja(1.9, 0.12, 1.5, mat.revocoSombra, 0.03); losa.castShadow = true; losa.receiveShadow = true;
+    var tejadillo = new THREE.Mesh(new THREE.ConeGeometry(Math.SQRT1_2, 1, 4, 1).rotateY(Math.PI / 4).translate(0, 0.5, 0), matTejaC);
+    tejadillo.scale.set(2.2, 0.42, 1.8); tejadillo.position.y = 0.06; tejadillo.castShadow = true; tejadillo.receiveShadow = true;
+    techoCaseta.add(losa, tejadillo);
+    // puerta de lamas de madera con su marco y el tirador
+    puertaCaseta = new THREE.Group(); puertaCaseta.position.set(0.2, 0.6, 0.66);
+    var hoja = caja(0.75, 1.1, 0.03, mat.madera); hoja.castShadow = true; puertaCaseta.add(hoja);
+    for (var il = 0; il < 9; il++) { var lama = caja(0.66, 0.035, 0.022, mat.madera); lama.position.set(0, -0.42 + il * 0.105, 0.022); lama.rotation.x = -0.5; puertaCaseta.add(lama); }
+    [[-0.39, 0, 0.05, 1.16], [0.39, 0, 0.05, 1.16], [0, 0.56, 0.83, 0.05]].forEach(function (m) { var o = caja(m[2], m[3], 0.05, mat.revocoSombra); o.position.set(m[0], m[1], 0.0); puertaCaseta.add(o); });
+    var tirador = caja(0.02, 0.12, 0.03, mat.acero); tirador.position.set(0.28, 0.02, 0.04); puertaCaseta.add(tirador);
+    // rejilla de ventilación de la depuradora: lamas de aluminio
+    rejillaCaseta = new THREE.Group(); rejillaCaseta.position.set(-0.45, 1.05, 0.66);
+    rejillaCaseta.add(caja(0.42, 0.22, 0.02, mat.oscuro));
+    for (var ir = 0; ir < 4; ir++) { var lr = caja(0.4, 0.03, 0.03, mat.gris); lr.position.set(0, -0.075 + ir * 0.05, 0.02); lr.rotation.x = -0.6; rejillaCaseta.add(lr); }
     caseta.add(techoCaseta, puertaCaseta, rejillaCaseta);
   })();
   var curvaCaseta = { panel: function (x) { x = Math.min(Math.max(x, 0), 1); var c = 1.70158; x -= 1; return 1 + (c + 1) * x * x * x + c * x * x; } };

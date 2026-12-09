@@ -32,8 +32,9 @@ export function crearAgua(S) {
   desborde.renderOrder = 3;
   desborde.layers.set(1);
   scene.add(desborde);
-  var canal = new THREE.Mesh(new THREE.BoxGeometry(1, 1, 1), mat.revoco);
-  canal.receiveShadow = true; scene.add(canal);
+  // canal de recogida de piedra, como la coronación (ronda 3: de revoco blanco se leía como una jardinera)
+  var canal = new THREE.Mesh(new THREE.BoxGeometry(1, 1, 1), mat.coronacion);
+  canal.receiveShadow = true; canal.castShadow = true; scene.add(canal);
   var aguaCanal = new THREE.Mesh(geoPlano, mat.aguaCanal);
   aguaCanal.layers.set(1);
   scene.add(aguaCanal);

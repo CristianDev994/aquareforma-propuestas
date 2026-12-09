@@ -40,6 +40,7 @@ import { crearAtrezo } from './atrezo.js';
 import { crearConfig } from './config.js';
 import { crearObra } from './obra.js';
 import { crearFaenas } from './faenas.js';
+import { crearMaquina } from './maquina.js';
 import { crearChapuzon } from './chapuzon.js';
 import { crearCamara } from './camara.js';
 import { crearBucle } from './bucle.js';
@@ -126,6 +127,7 @@ export async function iniciar() {
   crearConfig(S);
   crearObra(S);
   crearFaenas(S);
+  crearMaquina(S);   // miniexcavadora de la excavación (ronda 3)
   crearChapuzon(S);
   // agua física: ondas en la GPU, cáusticas por malla y reflejo plano (estos dos, niveles 2 y 3)
   crearOlas(S);

@@ -20,13 +20,15 @@ export function crearFinca(S) {
   const { Z_BORDE, scene } = S;
   const A = S.arboles, kH = A.kH, completo = !S.calidad.movil && S.nivel >= 2;
   const V3 = (x, y, z) => new THREE.Vector3(x, y, z);
-  const m4 = new THREE.Matrix4(), q = new THREE.Quaternion(), sc = new THREE.Vector3(), pp = new THREE.Vector3(), EY = new THREE.Vector3(0, 1, 0);
+  const m4 = new THREE.Matrix4(), q = new THREE.Quaternion(), q2 = new THREE.Quaternion(), sc = new THREE.Vector3(), pp = new THREE.Vector3(), EY = new THREE.Vector3(0, 1, 0), EX = new THREE.Vector3(1, 0, 0);
   const BUG = ['#C2347E', '#D4509A', '#B82A72'];
   function instanciar(geo, material, lista, sombra) {
     const im = new THREE.InstancedMesh(geo, material, lista.length);
     lista.forEach(function (d, i) {
       q.setFromAxisAngle(EY, d.rot); sc.set(d.sx, d.sy, d.sz === undefined ? d.sx : d.sz); pp.set(d.x, d.y, d.z);
+      if (d.incl) q.premultiply(q2.setFromAxisAngle(EX, d.incl));
       im.setMatrixAt(i, m4.compose(pp, q, sc));
+      if (d.tono) im.setColorAt(i, d.tono);
     });
     im.castShadow = !!sombra; im.receiveShadow = true;
     im.computeBoundingSphere();
@@ -39,7 +41,9 @@ export function crearFinca(S) {
   // alineación con huecos (no un seto): unos más altos que otros y alguno que falta
   for (let x = -24; x <= 16; x += 2.9 + r() * 1.1) {
     if (r() < 0.12) continue;
-    filas.push({ x: x, y: 0, z: -52 + (r() - 0.5) * 0.8, rot: r() * 6.3, sx: 1.1 + r() * 0.25, sy: 1.15 + r() * 0.6 });
+    // ronda 3 («cipreses de catálogo»): cada uno con su inclinación, grosor y tono
+    filas.push({ x: x, y: 0, z: -52 + (r() - 0.5) * 0.8, rot: r() * 6.3, sx: 0.95 + r() * 0.45, sy: 1.0 + r() * 0.85, incl: (r() - 0.5) * 0.07,
+      tono: new THREE.Color().setRGB(0.86 + r() * 0.2, 0.9 + r() * 0.16, 0.86 + r() * 0.14) });
   }
   cip.children.forEach(function (m) { instanciar(m.geometry, m.material, filas, false); });
 
@@ -175,12 +179,14 @@ export function crearFinca(S) {
       const u = rc() - 0.5, x = u * ancho;
       const lim = caida * (0.4 + 0.6 * ruido2(x * 1.9 + semilla, 2.7)) * (1 - 0.75 * Math.pow(Math.abs(u) * 2, 2));
       const t = Math.pow(rc(), 0.75), y = 0.62 - t * (lim + 0.12);
+      // ronda 3 («alfombra magenta»): racimos que se separan del muro hasta 40 cm, con hojas entre ellos
+      const grumo = ruido2(x * 2.4 + semilla * 0.37, y * 2.1 + 1.3);
       if (y > 0.54) { P.set(x, y, -0.05 + rc() * 0.42); Nn.set((rc() - 0.5) * 0.4, 1, 0.35); }
-      else { P.set(x, y, 0.34 + rc() * (0.08 + 0.14 * (1 - t))); Nn.set((rc() - 0.5) * 0.5, -0.1, 1); }
+      else { P.set(x, y, 0.34 + rc() * (0.05 + 0.36 * grumo * (1 - 0.6 * t))); Nn.set((rc() - 0.5) * 0.5, -0.1, 1); }
       Nn.normalize();
       D.set((rc() - 0.5) * 0.9, -0.55 - rc() * 0.45, (rc() - 0.5) * 0.5).normalize();
       W.copy(Nn).addScaledVector(D, -Nn.dot(D)).normalize();
-      const flor = rc() < 0.55, c = flor ? variar(BUG[i % 3], rc, 0.16, 0.04) : variar('#4C6A35', rc, 0.24, 0.06);
+      const flor = rc() < 0.18 + 0.42 * grumo, c = flor ? variar(BUG[i % 3], rc, 0.24, 0.05).multiplyScalar(0.72 + 0.32 * grumo) : variar('#4C6A35', rc, 0.24, 0.06);
       F.hoja(P, D, W, (flor ? 0.075 : 0.088) * (0.8 + rc() * 0.4), flor ? 0.062 : 0.046, 0.012, Nn, c, null, 0, 0);
     }
     return F.geometria();

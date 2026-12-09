@@ -102,7 +102,7 @@ export function crearMateriales(S) {
     ladera: std({ color: '#9EA874', roughness: 1 }),
     suelo: std({ color: '#F2EEE4', map: texLosas, roughness: 0.92 }),
     coronacion: std({ color: '#EFE8DA', map: texLosas, roughness: 0.85 }),
-    tierra: std({ color: '#A37E57', map: texTierra, roughness: 1 }),
+    tierra: std({ color: '#917C64', map: texTierra, roughness: 1 }),
     revoco: std({ color: '#F5F3EE', roughness: 0.96 }),
     revocoSombra: std({ color: '#ECE9E2', roughness: 0.96 }),
     muro: std({ color: '#E9E4D8', roughness: 0.96 }),   // revoco de cal con años de sol (antes, #F3F0E9: sobreexpuesto)
@@ -272,7 +272,7 @@ export function crearMateriales(S) {
     piedra: inyectarPlanar(mat.piedraCamino, { clave: 'piedra', tam: 0.9, contraste: 1.3, rug: [0.55, 0.95], normal: 1.2, porPieza: 1 })
   };
   // talud de la excavación (obra.js): la misma tierra, más oscura y húmeda cuanto más hondo (color de vértice)
-  mat.talud = std({ color: '#A37E57', map: texTierra, roughness: 1, vertexColors: true });
+  mat.talud = std({ color: '#917C64', map: texTierra, roughness: 1, vertexColors: true });
   pbrU.talud = inyectarPlanar(mat.talud, { clave: 'talud', tam: 1.3, rug: [0.85, 1.0], normal: 1.2 });
   S.conTexturas = !!window.AQF3D_RECURSOS;
   if (S.conTexturas) {
@@ -487,12 +487,12 @@ export function crearMateriales(S) {
      Bajo el agua no se pinta: lo dibuja la lámina (optica.js), que traza el vaso a través del agua.
      Justo encima del agua, una franja mojada (más oscura y brillante) que sube y baja con el oleaje. */
   const uV = {
-    uAgua: { value: 1 }, uNivel: { value: -0.14 }, uExc: { value: 1 },
+    uAgua: { value: 1 }, uNivel: { value: -0.14 }, uExc: { value: 1 }, uPolvo: { value: 0 },
     uTA: { value: C('#24B3C2') }, uTB: { value: C('#43C7D3') }, uTC: { value: C('#158DA0') }, uJunta: { value: C('#D0EBEE') }, uFondo: { value: C('#077A8E') },
     uTA0: { value: C('#24B3C2') }, uTB0: { value: C('#43C7D3') }, uTC0: { value: C('#158DA0') }, uJunta0: { value: C('#D0EBEE') }, uOlaG: { value: new THREE.Vector4(0, -4, 8, 0) },
     uHorm: { value: 1 }, uImp: { value: 1 }, uGres: { value: 1 }, uSpan: { value: new THREE.Vector2(-4, 4) },
     uLeds: { value: [new THREE.Vector3(), new THREE.Vector3(), new THREE.Vector3(), new THREE.Vector3()] },
-    uTierra: { value: C('#A07C58') }, uHormigon: { value: C('#94958F') }, uLamina: { value: C('#8FA9B6') },
+    uTierra: { value: C('#8E7A62') }, uHormigon: { value: C('#94958F') }, uLamina: { value: C('#8FA9B6') },
     uGresCol: { value: RELLENO.col }, uGresNor: { value: RELLENO.nor }, uGresArm: { value: RELLENO.arm }, uGresUsa: { value: 0 }, uGresMedia: { value: 0.4 },
     uHormCol: { value: RELLENO.col }, uHormNor: { value: RELLENO.nor }, uTierraCol: { value: RELLENO.col }, uTierraNor: { value: RELLENO.nor },
     uObraUsa: { value: 0 }, uHormMedia: { value: 0.5 }, uTierraMedia: { value: 0.5 },
@@ -533,7 +533,7 @@ export function crearMateriales(S) {
     sh.fragmentShader = sh.fragmentShader
       .replace('#include <common>', [
         '#include <common>',
-        'uniform float uTime, uAgua, uNivel, uHorm, uImp, uGres, uObraUsa, uHormMedia, uTierraMedia;',
+        'uniform float uTime, uAgua, uNivel, uHorm, uImp, uGres, uObraUsa, uHormMedia, uTierraMedia, uPolvo;',
         'uniform vec3 uTierra, uHormigon, uLamina, uSol, uSolCol;',
         'uniform vec2 uSpan;',
         'uniform sampler2D uHormCol, uHormNor, uTierraCol, uTierraNor;',
@@ -602,13 +602,18 @@ export function crearMateriales(S) {
         'baseV *= (1.0 - (0.25 + 0.1 * rampaV) * mojado) * (1.0 - (1.0 - uAgua) * 0.22 * smoothstep(0.02, 1.7, -vPosV.y));',
         'baseV = mix(baseV, vec3(0.92, 0.96, 0.97), menisco * 0.55);',
         'rugV = mix(rugV, 0.12, mojado);',
+        // ronda 3: durante el llenado, el gresite que aún está seco lleva el velo de la obra (polvo y lechada): más
+        // claro, mate y sin el barniz del esmalte; con él, la zona poco profunda parecía un cojín de plástico
+        'float secoV = uPolvo * zG * (1.0 - mojado) * step(uNivel + 0.03, vPosV.y);',
+        'baseV = mix(baseV, baseV * 0.8 + vec3(0.13, 0.12, 0.1), secoV * 0.45);',
+        'rugV = mix(rugV, max(rugV, 0.62), secoV);',
         'diffuseColor.rgb *= baseV;'
       ].join('\n'))
       .replace('#include <roughnessmap_fragment>', '#include <roughnessmap_fragment>\nroughnessFactor = rugV;')
       .replace('#include <normal_fragment_maps>', '#include <normal_fragment_maps>\nnormal = normalize((viewMatrix * vec4(norW, 0.0)).xyz);')
       .replace('#include <lights_physical_fragment>', [
         '#include <lights_physical_fragment>',
-        'material.clearcoat = clamp(zG * (1.0 - gV.junta) * (0.6 - 0.3 * gV.lejos) + 0.4 * mojado, 0.0, 1.0);'
+        'material.clearcoat = clamp(zG * (1.0 - gV.junta) * (0.6 - 0.3 * gV.lejos) * (1.0 - 0.8 * secoV) + 0.4 * mojado, 0.0, 1.0);'
       ].join('\n'))
       .replace('#include <aomap_fragment>', [
         '{ float ambientOcclusion = mix(1.0, gV.ao, zG);',
@@ -681,20 +686,28 @@ export function crearMateriales(S) {
         '  vec3 V = normalize(cameraPosition - vPosW), N = normalize(vNorW);',
         '  if (dot(N, V) < 0.0) N = -N;',
         '  vec3 T = normalize(cross(vec3(0.0, 1.0, 0.0), N) + vec3(1e-5));',
-        '  vec3 Nn = normalize(N + T * (h1b - h1) * 4.5);',
-        '  float F = 0.02 + 0.98 * pow(1.0 - max(dot(Nn, V), 0.0), 5.0);',
+        // ronda 3: de frente (Fresnel de 0,02) la lámina se leía como un velo gris. Ahora ondula (ondas horizontales
+        // que bajan con el agua: el labio no la suelta lisa), refleja el cielo con un mínimo del 8 % y se airea al
+        // caer (vetas blancas que crecen hacia el pie)
+        '  float onda = sin(y * 9.0 - uTime * uVel * 3.0 + x * 0.7) * 0.5 + sin(y * 23.0 - uTime * uVel * 6.5 + x * 2.3) * 0.25;',
+        '  vec3 Nn = normalize(N + T * (h1b - h1) * 6.0 + vec3(0.0, 0.35, 0.0) * onda);',
+        '  float F = 0.08 + 0.92 * pow(1.0 - max(dot(Nn, V), 0.0), 5.0);',
+        '  float aire = smoothstep(0.15, 0.95, y / uAlto) * smoothstep(0.35, 0.8, h1 * 0.5 + h2 * 0.6);',
         '  vec3 R = reflect(-V, Nn);',
         '  vec3 env = textureLod(uEntorno, R, 1.0).rgb;',
         '  float brillo = pow(max(dot(R, normalize(uSol)), 0.0), 260.0) * 28.0 * step(0.0, uSol.y);',
         '  vec3 irr = textureLod(uEntorno, vec3(0.0, 1.0, 0.0), 5.0).rgb * 3.14159265 + uSolCol * max(uSol.y, 0.0) * 0.6;',
-        '  float espuma = clamp(labio * 0.75 + pie * (0.7 + 0.3 * h2) + hilo * (0.06 + 0.3 * uChorro), 0.0, 1.0);',
+        '  float espuma = clamp(labio * 0.75 + pie * (0.7 + 0.3 * h2) + hilo * (0.06 + 0.3 * uChorro) + aire * 0.5, 0.0, 1.0);',
         // los hilos, más gruesos y con aire, también esparcen algo de luz (vetas claras) además de reflejar
         '  float lado = max(dot(N, normalize(uSol)), 0.0) * step(0.0, uSol.y);',
         '  vec3 col = env * (F + 0.1 * hilo) * (0.85 + 0.7 * hilo) + uSolCol * brillo * (0.25 + hilo) + irr * 0.3183099 * espuma * 0.9',
         '    + uSolCol * hilo * lado * 0.05 + uCol * irr * 0.3183099 * 0.05 * (1.0 - espuma);',
+        // el labio, donde el agua se curva al pasar el borde: un filo brillante (cielo y sol)
+        '  col += (env * 0.5 + uSolCol * 0.12 * step(0.0, uSol.y)) * smoothstep(0.035, 0.0, y);',
         // LED del canal: desde el labio hacia abajo, con algo más en los hilos (llevan la luz dentro)
         '  vec3 ledB = mix(uLedCol, vec3(dot(uLedCol, vec3(0.3333))), 0.55);',   // la espuma esparce: más blanca
-        '  col += uLed * uNight * (uLedCol * (exp(-y * 4.2) * (0.4 + 0.4 * hilo) + 0.02 * hilo * exp(-y * 1.5)) + ledB * espuma * (0.05 + 0.1 * pie) * exp(-y * 0.9));',
+        // (ronda 3: más suave; con 0,4-0,8 la lámina y el canal se veían como una barra de neón cian)
+        '  col += uLed * uNight * (uLedCol * (exp(-y * 5.0) * (0.14 + 0.22 * hilo) + 0.015 * hilo * exp(-y * 1.5)) + ledB * espuma * (0.04 + 0.08 * pie) * exp(-y * 0.9));',
         // lo que tapa: el agua sobre el muro lo deja mojado (oscuro, como el revoco mojado, un 35-45 %)
         '  float a = 0.32 + 0.12 * hilo + 0.45 * F + 0.8 * espuma + 0.1 * uChorro;',
         '  float m = uOpac * smoothstep(0.0, 0.05, vUv.x) * smoothstep(0.0, 0.05, 1.0 - vUv.x);',

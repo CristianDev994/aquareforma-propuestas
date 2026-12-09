@@ -476,7 +476,7 @@ export function crearPaisaje(S) {
         .replace('#include <begin_vertex>', '#include <begin_vertex>\nvMT = (modelMatrix * vec4(transformed, 1.0)).xyz; vNT = normalize(mat3(modelMatrix) * objectNormal);');
       sh.fragmentShader = sh.fragmentShader.replace('#include <common>', '#include <common>\nvarying vec3 vMT; varying vec3 vNT;\n' + glsl('hash', 'ruidoValor'))
         .replace('#include <color_fragment>', ['#include <color_fragment>',
-          'vec3 nT = normalize(vNT); vec3 tT = normalize(cross(vec3(0.0, 1.0, 0.0), nT) + vec3(1e-4, 0.0, 0.0));',
+          'vec3 nT = normalize(cross(dFdx(vMT), dFdy(vMT))); nT *= sign(nT.y + 1e-4); vec3 tT = normalize(cross(vec3(0.0, 1.0, 0.0), nT) + vec3(1e-4, 0.0, 0.0));',
           'float uT = dot(vMT, tT) / 0.21, vT = vMT.y / 0.15;',
           'float canalT = 0.5 + 0.5 * cos(uT * 6.2831853);',
           'float filaT = fract(vT), solape = smoothstep(0.0, 0.16, filaT);',
@@ -485,7 +485,7 @@ export function crearPaisaje(S) {
         .replace('#include <normal_fragment_maps>', ['#include <normal_fragment_maps>',
           '{ vec3 tV = normalize((viewMatrix * vec4(tT, 0.0)).xyz); normal = normalize(normal - tV * sin(uT * 6.2831853) * 0.42); }'].join('\n'));
     };
-    matTeja.customProgramCacheKey = function () { return 'aqf-teja-1'; };
+    matTeja.customProgramCacheKey = function () { return 'aqf-teja-2'; };
     var teja = new THREE.Mesh(new THREE.ConeGeometry(Math.SQRT1_2, 1, 4, 1).rotateY(Math.PI / 4).translate(0, 0.5, 0), matTeja);
     teja.scale.set(7.3, 1.45, 6.55); teja.position.set(17.625, 6.5, -12.5); teja.castShadow = true; teja.receiveShadow = true; casa.add(teja);
     caja(7.2, 0.12, 6.45, mat.revocoSombra, 17.625, 6.46, -12.5);     // alero (vuela 0,5 m)
