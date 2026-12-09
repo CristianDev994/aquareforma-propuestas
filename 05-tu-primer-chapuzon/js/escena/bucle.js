@@ -36,7 +36,11 @@ export function crearBucle(S) {
     // (con movimiento reducido config.js ya ha copiado la paleta: aquí solo se pasa a los uniformes)
     u.uTA.value.copy(colGres.a); u.uTB.value.copy(colGres.b); u.uTC.value.copy(colGres.c); u.uJunta.value.copy(colGres.junta);
     if (u.uOlaG.value.w > 0.5 && t - u.uOlaG.value.x > OLA_G) u.uOlaG.value.w = 0;
-    ['agua', 'fondo'].forEach(function (c) { colGres[c].lerp(colGresObj[c], k); });
+    ['agua', 'fondo'].forEach(function (c) {
+      const a = colGres[c], b = colGresObj[c];
+      // al llegar (menos de medio nivel de 8 bits), en su sitio: así «animando» se apaga y la escena puede dormir
+      if (Math.abs(a.r - b.r) + Math.abs(a.g - b.g) + Math.abs(a.b - b.b) < 0.002) a.copy(b); else a.lerp(b, k);
+    });
     u.uFondo.value.copy(colGres.fondo);
     matAgua.uniforms.uTinte.value.copy(colGres.agua);
   }
@@ -150,6 +154,8 @@ export function crearBucle(S) {
     return Math.max(0, arriba - (vh * umbralFase() - clamp(P, 0, 8) * slot));
   };
 
+  const ENTRADA_S = 3.0;   // s de la grúa de entrada
+  let esperaGrua = 0;      // s que la grúa espera quieta tras el revelado (el fundido del póster)
   /* ------------------------------------------------------- bucle */
   let lento = 0;   // segundos de escena que se ha comido la cámara lenta del chapuzón
   let activo = true, raf = 0, tiempo = reloj.t, primerFrame = true, revelado = false, listoSenalado = false, olasPreparadas = false;
@@ -252,9 +258,15 @@ export function crearBucle(S) {
   let ultimoPintado = -1e9, actividad = 0, aTreinta = false;
   const marcarActividad = () => { actividad = S.ultimaActividad = performance.now(); if (!raf && activo && arrancado) raf = requestAnimationFrame(bucle); };
   ['scroll', 'pointerdown', 'pointermove', 'keydown', 'touchstart'].forEach((ev) => window.addEventListener(ev, marcarActividad, { passive: true }));
+  // ronda 5: un cambio del configurador cuenta como actividad aunque no llegue con esos eventos (lector de
+  // pantalla, acceso por voz o por botón, AQF.config): config.js y camara.js la marcan con sus avisos
+  S.marcarActividad = marcarActividad;
+  // y mientras la piscina va hacia su diseño (medidas, tipo, ola del gresite, tinte del agua) no hay tope:
+  // dormida a medias, el vaso se quedaba al 95 % y con el color anterior mientras el panel ya anunciaba el nuevo
+  let animando = false;
   function topeReposo(ahora) {
     const quieto = ahora - actividad;
-    if (S.caidaFlot.activa || S.entrada < 1 || S.cielo.transicion < 1 || S.viajeVista || (S.fundidosPBR && S.fundidosPBR.length)) return 60;
+    if (animando || S.caidaFlot.activa || S.entrada < 1 || S.cielo.transicion < 1 || S.viajeVista || (S.fundidosPBR && S.fundidosPBR.length)) return 60;
     if (S.caidaFlot.t0 > -50 && reloj.t - lento - S.caidaFlot.t0 < 3.4) return 60;   // gotas y anillos (chapuzon.js)
     let fps = 60;
     for (const [ms, f] of REPOSO) if (quieto > ms) fps = f;
@@ -303,6 +315,7 @@ export function crearBucle(S) {
       if (Math.abs(d) > 0.0005) { actual[c] += d * k; cambia = true; } else actual[c] = objetivo[c];
     });
     aplicarColoresGres(am(5), tiempo);
+    animando = cambia || matVaso.userData.u.uOlaG.value.w > 0.5 || !colGres.agua.equals(colGresObj.agua) || !colGres.fondo.equals(colGresObj.fondo);
     // desbordante: al elegirla, el agua sube hasta el borde y rebosa con fuerza un par de segundos (lámina
     // más gruesa y espuma en el borde; el seno que deja junto al borde lo pone olas.js)
     if (!inst && infAntes < 0.5 && actual.inf >= 0.5) tRebose = tiempo;
@@ -367,22 +380,26 @@ export function crearBucle(S) {
       vista.agua = lerp(vista.agua, vistaObj.agua, am(4));
       if (Math.abs(vista.agua - vistaObj.agua) < 0.002) vista.agua = vistaObj.agua;
     }
+    // entrada (ronda 5): la grúa de 3 s desde la altura de las copas hasta casi la lámina y de vuelta al encuadre
+    // de lectura (camara.js, grua); en tiempo real, dura lo mismo en cualquier equipo y empieza al revelarse el
+    // lienzo (el póster es su primer fotograma). S.entradaFija: capturas (póster, ?poster). Con movimiento
+    // reducido, el último fotograma (el lienzo se funde sobre el póster sin moverse)
+    if (reloj.congelado) S.entrada = S.entradaFija ?? 1;
+    else if (S.RM) S.entrada = 1;
+    else if (S.entrada < 1 && revelado) {
+      // con póster, la grúa espera quieta a que el lienzo termine de fundirse encima (0,9 s de CSS): si arrancara
+      // ya, durante el fundido se verían dos encuadres a la vez
+      if (esperaGrua > 0) esperaGrua -= dt;
+      else S.entrada = Math.min(1, S.entrada + dt / ENTRADA_S);
+    }
     if (s.obra) S.rigObra(rM, s.P, s.reb);
     else {
       S.rigPortada(rA); S.rigConfig(rB);
-      if (!S.RM) S.micro(rA, tiempo, easeInOut(S.entrada));
+      if (S.entrada < 1) S.grua(rA, S.entrada);
+      if (!S.RM) S.micro(rA, tiempo, easeInOut(S.entrada));   // el respiro entra con la grúa (el póster no lo lleva)
       const tt = S.RM ? (s.tCfg > 0.5 ? 1 : 0) : easeInOut(s.tCfg);
       S.mezclarRig(rA, rB, tt, rM);
       rM.agua = 0;
-    }
-    // entrada (tiempo real: dura lo mismo en cualquier equipo; empieza al quitar el póster). Con póster, un
-    // acercamiento corto que sale de su mismo encuadre; sin él, la grúa larga. S.entradaFija: capturas (póster)
-    if (reloj.congelado) S.entrada = S.entradaFija ?? 1;
-    else if (S.entrada < 1 && revelado) S.entrada = Math.min(1, S.entrada + dt / (S.conPoster ? 2.8 : 2.6));
-    const eEnt = S.RM ? (S.conPoster ? 1 : 0) : 1 - easeInOut(S.entrada);
-    if (eEnt > 0 && !s.obra) {
-      if (S.conPoster) { rM.el += eEnt * 0.05; rM.dist *= 1 + eEnt * 0.12; rM.az -= eEnt * 0.05; }
-      else { rM.el += eEnt * 0.42; rM.dist *= 1 + eEnt * 0.5; rM.az -= eEnt * 0.25; }
     }
     S.aplicarRig(rM);
     // a ras de agua (chapuzón de la obra y vista «A ras de agua») la cámara puede bajar hasta la lámina
@@ -483,7 +500,9 @@ export function crearBucle(S) {
       S.marca('revelado');
       // el flotador entra lanzado desde fuera del cuadro (el póster sale sin él); si ya estamos en la obra,
       // espera a su chapuzón del final
-      if (!S.RM && !reloj.congelado) setTimeout(function () { if (!modoObra) lanzarFlotador(true); else S.caidaFlot.esperando = false; }, 1100);
+      // (ronda 5: a los 0,65 s de empezar la grúa, para que caiga al agua cuando la cámara pasa rozando la lámina)
+      esperaGrua = S.conPoster && !modoObra ? 0.7 : 0;
+      if (!S.RM && !reloj.congelado) setTimeout(function () { if (!modoObra) lanzarFlotador(true); else S.caidaFlot.esperando = false; }, 650 + esperaGrua * 1000);
       else doc.dispatchEvent(new Event('aqf:chapuzon'));
     }
     if (!listoSenalado && S.listoFinal && S.listoFinal()) { listoSenalado = true; S.senalar(); }

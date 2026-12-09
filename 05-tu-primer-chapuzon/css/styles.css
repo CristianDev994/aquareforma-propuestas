@@ -232,7 +232,9 @@ button { cursor: pointer; }
 .portada { min-height: 100vh; min-height: 100svh; display: flex; align-items: flex-start; }
 .portada::before {
   content: ""; position: absolute; inset: 0; pointer-events: none;
-  background: linear-gradient(180deg, rgba(246, 251, 252, .78) 0%, rgba(246, 251, 252, .56) 40%, rgba(246, 251, 252, .42) 56%, rgba(246, 251, 252, 0) 67%);
+  /* móvil (ronda 5): más corto y más claro, para que se vean la palmera, la sombrilla y el mar del plano héroe; la
+     entradilla lleva un halo claro (text-shadow) y la promesa su tarjeta. Medido sin el halo: ≥ 4,5:1 */
+  background: linear-gradient(180deg, rgba(246, 251, 252, .76) 0%, rgba(246, 251, 252, .58) 32%, rgba(246, 251, 252, .34) 46%, rgba(246, 251, 252, 0) 57%);
   transition: background .8s;
 }
 .portada-in { position: relative; padding-top: calc(var(--cab-alto) + clamp(18px, 4vh, 64px)); padding-bottom: 40px; }
@@ -259,6 +261,7 @@ button { cursor: pointer; }
 /* Móvil: la barra de abajo ya tiene Llamar y WhatsApp; así la piscina se ve bajo los botones */
 @media (max-width: 899px) {
   .portada-contacto { display: none; }
+  html:not(.es-noche) .portada-titulo, html:not(.es-noche) .portada-lead { text-shadow: 0 0 14px rgba(246, 251, 252, .9), 0 0 3px rgba(246, 251, 252, .75); }
   .portada-promesa { margin-top: 18px; font-size: 15px; }
   /* la promesa cae donde el velo de la portada ya se abre a la piscina (3,6:1 en el peor renglón, ronda 3): va en
      una tarjeta de cristal del tamaño del texto, como la intro de la obra; el resto del cuadro sigue libre */

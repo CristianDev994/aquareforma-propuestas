@@ -8,7 +8,7 @@ import { clamp, easeInOut, lerp, suave } from './base.js';
 
 export function crearCamara(S) {
   const { camera, doc, esMovil, escenario, lienzo, ptsEncuadre, ptsVaso } = S;
-  Object.assign(S, { mezclarRig, rigPortada, rigConfig, rigObra, rigAgua, aplicarRig, actualizarCamara, micro });
+  Object.assign(S, { mezclarRig, rigPortada, rigConfig, rigObra, rigAgua, aplicarRig, actualizarCamara, micro, grua });
   /* ----------------------------------------------------------- cámara */
   var vista = { az: 0, azp: 0, el: 0, dist: 1, ty: 0, tz: 0, agua: 0 }, vistaObj = { az: 0, azp: 0, el: 0, dist: 1, ty: 0, tz: 0, agua: 0 };
   var cam = { pos: new THREE.Vector3(-8, 4, -14), tgt: new THREE.Vector3(0, 0, 1), fov: 36, sx: 0, sy: 0 };
@@ -67,38 +67,54 @@ export function crearCamara(S) {
   var ndcY = function (px) { return 1 - 2 * px / Math.max(hueco.H, 1); };
   var rP = { x0: 0, x1: 0, y0: 0, y1: 0 }, rC = { x0: 0, x1: 0, y0: 0, y1: 0 }, rO = { x0: 0, x1: 0, y0: 0, y1: 0 };
 
-  /* Portada: en escritorio, la piscina a la derecha del titular (el solárium puede salirse por el borde);
-     en móvil, debajo de los botones */
-  // encuadres ajustados a ojo (giro, elevación, lente y rectángulo de pantalla que ocupa la piscina)
+  /* Portada (ronda 5): plano héroe a la altura de los ojos. La cámara, a unos 2 m sobre la coronación junto a la
+     esquina del vaso del lado del jardín (+x), mira en diagonal hacia el solárium, la sombrilla y las palmeras, con
+     el mar y la costa a la izquierda: la lámina llena la mitad de abajo del cuadro (cáusticas, reflejos de la
+     palmera y de la sombrilla) y el titular cae sobre el cielo y el mar. Antes, un plano alto y lejano en el que el
+     vaso era un 2 % del cuadro. Se coloca respecto al vaso (sirve para cualquier medida del configurador): la
+     cámara desde la esquina (x1, z0) y el punto al que mira desde la esquina (x0, z1). El sol de la tarde queda
+     delante y alto (fuera del cuadro): contraluz suave, agua brillante y sombras hacia la cámara. */
+  // cam: desplazamiento de la cámara desde (x1, alto, z0); tgt: del punto mirado desde (x0, y, z1); sx: desplazamiento
+  // de lente (el sujeto, a la derecha del titular); en móvil, el punto mirado queda justo bajo el texto (bajo: margen)
   var AJ = {
-    // portada: mirando al mar (rumbo ~58°), con el mar y la costa detrás del texto y el vaso grande abajo a la
-    // derecha, como en la v1 (ronda 3: de lado, a −1,22, el texto caía sobre el llano y a la izquierda se veía
-    // dónde se acababa el suelo). El sol de la tarde (160°) entra por la izquierda: sombras largas hacia el vaso
-    // ronda 4: como la postal de la v1, el vaso entero con la sombrilla y la palmera a su lado (antes se salía por
-    // la derecha y no entraban), algo más alto y con el mar llenando la mitad de arriba
-    portada: { vaso: true, az: -0.50, el: 0.42, fov: 30, ty: -0.3, x0: 0.06, x1: 0.76, y0: -0.7, y1: -0.1, dm: 1.0 },
-    // móvil: más cerca y más alta, el mar detrás del texto y la piscina en el tercio de abajo
-    portadaM: { vaso: true, az: -0.68, el: 0.54, fov: 50, ty: -0.4, dm: 0.9 },
+    portada: { cam: [2.0, 2.05, -1.3], tgt: [0.7, -0.2, 0.1], fov: 37, sx: 0.22, sy: 0.02 },
+    portadaM: { cam: [2.5, 2.6, -0.2], tgt: [0.5, -0.3, -0.2], fov: 50, sx: 0, bajo: 0.03 },
     obra: { x0: -0.2, x1: 1.0, y0: -0.88, y1: 0.5 }
   };
   S.AJ = AJ;   // (para ajustar encuadres con ?debug)
   function rigPortada(o) {
-    var port = camera.aspect < 1, a;
-    if (port) {
-      a = AJ.portadaM;
-      camObj.fov = a.fov;
-      rP.x0 = a.x0 ?? -0.95; rP.x1 = a.x1 ?? 0.95;
-      rP.y0 = ndcY(hueco.H - (a.abajo ?? 80)); rP.y1 = Math.max(ndcY(hueco.textoBottom + 12), rP.y0 + 0.5);
-      if (a.vaso) return encuadrar(o, ptsVaso, 4, S.marco.dx, S.marco.dz, a.az, a.el, a.fov, a.ty, rP, a.az, a.dm);
-      return encuadrar(o, ptsEncuadre, S.nPts, S.marco.dx, S.marco.dz, a.az, a.el, a.fov, a.ty, rP, a.az, a.dm);
-    }
-    a = AJ.portada;
+    var port = camera.aspect < 1, a = port ? AJ.portadaM : AJ.portada, m = S.marco;
     camObj.fov = a.fov;
-    rP.x0 = esMovil() ? Math.max(a.x0, 0.1) : a.x0; rP.x1 = a.x1; rP.y0 = a.y0; rP.y1 = a.y1;
-    // a.vaso: encuadra el vaso (con medio metro alrededor) y deja que el pavimento se salga del cuadro
-    if (a.vaso) return encuadrar(o, ptsVaso, 4, S.marco.dx, S.marco.dz, a.az, a.el, a.fov, a.ty, rP, a.az, a.dm);
-    return encuadrar(o, ptsEncuadre, S.nPts, S.marco.dx, S.marco.dz, a.az, a.el, a.fov, a.ty, rP, a.az, a.dm);
+    var cx = m.x1 + a.cam[0], cy = a.cam[1], cz = m.z0 + a.cam[2];
+    var tx = m.x0 + a.tgt[0], ty = a.tgt[1], tz = m.z1 + a.tgt[2];
+    var dx = cx - tx, dy = cy - ty, dz = cz - tz, d = Math.hypot(dx, dy, dz);
+    // en móvil, el punto mirado justo debajo del bloque de texto (que mide distinto en cada teléfono)
+    var sy = port ? clamp(1 - 2 * (hueco.textoBottom / Math.max(hueco.H, 1) + a.bajo), -0.75, 0) : a.sy;
+    rig(o, Math.atan2(dx, -dz), Math.asin(dy / d), d, tx, ty, tz, a.fov, a.sx, sy);
+    o.foco = d;
+    return o;
   }
+  /* Entrada (ronda 5): una grúa de 3 s que baja desde la altura de las copas de las palmeras hasta casi rozar la
+     lámina (mientras cae el flotador y las ondas cruzan el plano) y sube un poco hasta asentarse en el encuadre de
+     lectura. u: 0 → 1 (tiempo real). El póster es el primer fotograma (u = 0); con movimiento reducido, solo el
+     último. Sobre el rig de la portada ya calculado: elevación, distancia y algo de giro. */
+  // (empieza alto y algo girado hacia el mar, que llena el fondo del titular; en lo más bajo, la cámara ya vuela
+  // sobre el agua y el flotador cae a su derecha, en el hueco libre)
+  var GRUA = { el0: 0.42, dm0: 1.05, az0: -0.18, elBajo: 0.05, dmBajo: 0.72, azBajo: 0.12, uBajo: 0.58 };
+  function grua(o, u) {
+    if (u >= 1) return o;
+    var g = GRUA, el1 = o.el, el, dm, daz;
+    if (u < g.uBajo) {
+      var e = easeInOut(u / g.uBajo);
+      el = lerp(g.el0, g.elBajo, e); dm = lerp(g.dm0, g.dmBajo, e); daz = lerp(g.az0, g.azBajo, e);
+    } else {
+      var v = (u - g.uBajo) / (1 - g.uBajo), w = v * v * v * (v * (v * 6 - 15) + 10);
+      el = lerp(g.elBajo, el1, w); dm = lerp(g.dmBajo, 1, w); daz = lerp(g.azBajo, 0, w);
+    }
+    o.el = el; o.dist *= dm; o.az += daz;
+    return o;
+  }
+  S.GRUA = GRUA;
   /* Configurador: la piscina se encuadra en el hueco libre, encima de la hoja (móvil) o a su izquierda (escritorio) */
   var hueco = { panelTop: 0, panelLeft: 0, panelBottom: 0, introTop: 0, vistasBottom: 0, textoBottom: 0, H: 1, W: 1 };
   function rigConfig(o) {
@@ -289,7 +305,8 @@ export function crearCamara(S) {
     cam.pos.lerp(camObj.pos, k); cam.tgt.lerp(camObj.tgt, k);
     cam.fov = lerp(cam.fov, camObj.fov, k); cam.sx = lerp(cam.sx, camObj.sx, k); cam.sy = lerp(cam.sy, camObj.sy, k);
     if (cam.pos.y < (S.camMinY ?? 0.12)) cam.pos.y = S.camMinY ?? 0.12;
-    if (CAM_QA) { cam.pos.set(CAM_QA[0], CAM_QA[1], CAM_QA[2]); cam.tgt.set(CAM_QA[3], CAM_QA[4], CAM_QA[5]); cam.fov = CAM_QA[6] || 40; cam.sx = cam.sy = 0; }
+    const cq = S.camQA || CAM_QA;   // (S.camQA: lo mismo desde la consola con ?debug)
+    if (cq) { cam.pos.set(cq[0], cq[1], cq[2]); cam.tgt.set(cq[3], cq[4], cq[5]); cam.fov = cq[6] || 40; cam.sx = cq[7] || 0; cam.sy = cq[8] || 0; }
     camera.position.copy(cam.pos);
     camera.fov = cam.fov;
     camera.lookAt(cam.tgt);
@@ -321,6 +338,7 @@ export function crearCamara(S) {
     var giro = Math.max(Math.abs(hasta.az - desde.az), Math.abs(hasta.el - desde.el) * 1.6, Math.abs(hasta.agua - desde.agua) * 1.2);
     S.viajeVista = giro > 0.01 ? { desde: desde, hasta: hasta, t0: performance.now(), dur: clamp(900 + 260 * giro, 1200, 1800) } : null;
     S.despertar();
+    if (S.marcarActividad) S.marcarActividad();
   });
   var CLAVES_VISTA = ['az', 'azp', 'el', 'dist', 'ty', 'tz', 'agua'];
   var arrastre = null;

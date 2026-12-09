@@ -106,7 +106,7 @@ export function crearAgua(S) {
   var caidaFlot = { activa: false, t0: -100, avisado: true, x: 0, z: 0, dur: CAIDA, lateral: false, ox: 0, oz: 0, esperando: false };
   var vLanz = new THREE.Vector3();
   var ondaIdx = 0;
-  function derivaX(t) { var m = S.marco; return m.x0 + m.L * 0.62 + Math.sin(t * 0.07) * Math.max(m.L / 2 - 1.6, 0.3) * 0.5; }
+  function derivaX(t) { var m = S.marco; return m.x0 + m.L * (S.flotFrac ?? 0.5) + Math.sin(t * 0.07) * Math.max(m.L / 2 - 1.6, 0.3) * 0.5; }
   function derivaZ(t) { var m = S.marco; return m.cz - m.W * 0.08 + Math.sin(t * 0.053 + 1.3) * Math.max(m.W / 2 - 0.8, 0.2) * 0.45; }
   // olas que deja el impacto (simulación) y anillos analíticos (sin simulación)
   function salpicar(x, z, fuerza, t) {

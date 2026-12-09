@@ -158,7 +158,7 @@
      Las direcciones de three, del núcleo y de postprocessing salen del propio mapa de importación. */
   const MODULOS = ['escena', 'contexto', 'base', 'render', 'cielo', 'materiales', 'pbr', 'optica', 'cesped', 'paisaje', 'follaje',
     'vegetacion', 'jardin', 'atrezo', 'finca', 'vaso', 'obra', 'faenas', 'agua', 'chapuzon', 'olas', 'causticas', 'reflejo', 'luces',
-    'camara', 'config', 'bucle'];
+    'camara', 'config', 'bucle', 'maquina', 'acopio', 'accesorios'];   // ronda 5: los tres últimos se descubrían por niveles
   const ADDONS = ['utils/BufferGeometryUtils.js', 'loaders/GLTFLoader.js', 'lines/LineSegmentsGeometry.js', 'lines/LineSegments2.js',
     'lines/LineMaterial.js', 'libs/meshopt_decoder.module.js', 'geometries/RoundedBoxGeometry.js'];
   function precargarModulos() {
@@ -211,18 +211,43 @@
       AQF.respaldoPorTiempo = true; html.classList.add('sin-3d');
       if (!avisadoSin3D && A3 && A3.senalarListo) { avisadoSin3D = true; A3.senalarListo('p5', { respaldo: true, motivo: 'tiempo' }); }
     };
-    let espera = setTimeout(() => { if (AQF.escena) espera = setTimeout(pasarASin3D, 7000); else pasarASin3D(); }, 9000);
-    doc.addEventListener('aqf:3d-listo', () => clearTimeout(espera), { once: true });
+    // Ronda 5: el plazo solo corre mientras la escena puede pintar. Con la pestaña oculta (abierta en segundo plano
+    // desde el índice, el móvil bloqueado) o con el viaje fuera de la pantalla (un salto a «Reformas» antes del
+    // primer fotograma), el bucle está parado (vigilar() del núcleo) y escena.js espera sus requestAnimationFrame:
+    // antes, a los 16 s la página pasaba a sin-3d y se quedaba así al volver. Ahora, si al vencer el plazo no puede
+    // pintar, se espera a que pueda y se le dan 7 s desde ese momento. Sin red o sin WebGL sigue como antes.
+    const viajeEl = doc.querySelector('[data-viaje]');
+    let viajeEnVista = true, espera = 0, pendiente = null, terminado = false;
+    const puedePintar = () => !doc.hidden && viajeEnVista;
+    const plazo = (ms, fn) => { clearTimeout(espera); espera = setTimeout(() => { if (terminado) return; if (puedePintar()) fn(); else pendiente = fn; }, ms); };
+    const reanudar = () => { if (!pendiente || terminado || !puedePintar()) return; const fn = pendiente; pendiente = null; plazo(7000, fn); };
+    const segundoPlazo = () => { if (!AQF.primerFotograma) pasarASin3D(); };
+    const primerPlazo = () => { if (AQF.primerFotograma) return; if (AQF.escena) plazo(7000, segundoPlazo); else pasarASin3D(); };
+    const acabar = () => { terminado = true; pendiente = null; clearTimeout(espera); };
+    if (viajeEl && 'IntersectionObserver' in window) {
+      new IntersectionObserver((es) => { viajeEnVista = es[es.length - 1].isIntersecting; reanudar(); }, { rootMargin: '80px 0px' }).observe(viajeEl);
+    }
+    doc.addEventListener('visibilitychange', reanudar);
+    plazo(9000, primerPlazo);
+    doc.addEventListener('aqf:3d-listo', acabar, { once: true });
     // la escena pasó a su respaldo por su cuenta (nivel 0, sin renderer, sin escenario): ya avisó con su motivo; el
     // de los 9 s no debe volver a avisar con «tiempo» (ronda 3)
-    doc.addEventListener('aqf:3d-respaldo', () => { clearTimeout(espera); avisadoSin3D = true; }, { once: true });
+    doc.addEventListener('aqf:3d-respaldo', () => { acabar(); avisadoSin3D = true; }, { once: true });
     precargarModulos();
+    if (/[?&]debug\b/.test(location.search)) {
+      // ?debug: avisa si algún módulo de la escena se pidió sin estar en la precarga (se descubriría por niveles)
+      doc.addEventListener('aqf:3d-listo', () => setTimeout(() => {
+        const sin = performance.getEntriesByType('resource').map((e) => (e.name.match(/\/js\/escena\/([a-z0-9]+)\.js/) || [])[1])
+          .filter((m) => m && !MODULOS.includes(m));
+        if (sin.length) console.warn('[P5] módulos de la escena sin precargar:', sin.join(', '));
+      }, 4000), { once: true });
+    }
     // La escena (módulos ES: js/escena/) se carga después de la página: no retrasa el primer pintado
     import(URL_ESCENA)
       // aqf:escena-lista (contrato de la v1): el código de la escena ha llegado y arranca
       .then((m) => { doc.dispatchEvent(new Event('aqf:escena-lista')); return m.iniciar(); })
       .catch((err) => {
-        clearTimeout(espera);
+        acabar();
         if (window.console) console.warn('[P5] escena 3D:', err);
         AQF.escena = false; avisadoSin3D = true; pasarASin3D(); respaldo('error');
       });
