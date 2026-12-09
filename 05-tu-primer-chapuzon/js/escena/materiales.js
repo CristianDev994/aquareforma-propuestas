@@ -526,8 +526,14 @@ export function crearMateriales(S) {
         '  norW = zG > 0.5 ? gV.nor : norW;',
         '}',
         // franja mojada sobre la lámina y vaso vacío más oscuro cuanto más hondo
-        'float mojado = uAgua * (1.0 - smoothstep(uNivel + 0.004, uNivel + 0.03 + 0.012 * sin(vPosV.x * 3.1 + vPosV.z * 1.7 + uTime * 1.3), vPosV.y)) * step(uNivel - 0.02, vPosV.y);',
-        'baseV *= (1.0 - 0.25 * mojado) * (1.0 - (1.0 - uAgua) * 0.22 * smoothstep(0.02, 1.7, -vPosV.y));',
+        // en la rampa de la playa (casi horizontal) el agua sube y baja por ella: franja mojada más alta (unos 30 cm
+        // de rampa), la orilla que va y viene, y el menisco, una línea clara justo en el borde del agua
+        'float rampaV = smoothstep(0.5, 0.9, nV.y) * step(uNivel - 0.06, vPosV.y);',
+        'float vaiven = 0.012 * sin(vPosV.x * 3.1 + vPosV.z * 1.7 + uTime * 1.3) + rampaV * 0.006 * sin(uTime * 1.9 + vPosV.z * 2.3);',
+        'float mojado = uAgua * (1.0 - smoothstep(uNivel + 0.004 + vaiven * rampaV, uNivel + 0.03 + 0.03 * rampaV + vaiven, vPosV.y)) * step(uNivel - 0.02, vPosV.y);',
+        'float menisco = uAgua * rampaV * exp(-pow((vPosV.y - uNivel - 0.002 - vaiven * 0.5) / 0.0022, 2.0));',
+        'baseV *= (1.0 - (0.25 + 0.1 * rampaV) * mojado) * (1.0 - (1.0 - uAgua) * 0.22 * smoothstep(0.02, 1.7, -vPosV.y));',
+        'baseV = mix(baseV, vec3(0.92, 0.96, 0.97), menisco * 0.55);',
         'rugV = mix(rugV, 0.12, mojado);',
         'diffuseColor.rgb *= baseV;'
       ].join('\n'))
@@ -558,7 +564,7 @@ export function crearMateriales(S) {
         '#include <aomap_fragment>'
       ].join('\n'));
   };
-  matVaso.customProgramCacheKey = function () { return 'aqf-vaso-5'; };
+  matVaso.customProgramCacheKey = function () { return 'aqf-vaso-6'; };
   /* Sombra del vaso con el mismo desplazamiento de la excavación (vaso.js la pone como customDepthMaterial) */
   S.matVasoSombra = new THREE.MeshDepthMaterial();
   S.matVasoSombra.onBeforeCompile = function (sh) {

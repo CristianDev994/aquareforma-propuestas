@@ -71,11 +71,27 @@ export function crearCausticas(S) {
         }
         return P + d * t;
       }
+      // Rizos cortos (11-16 cm) de la brisa: con A·k ≈ 0,2 su foco cae a 30-40 cm, la profundidad de la playa
+      // (las ondas largas no enfocan con tan poca agua y la rampa salía lisa). Tres trenes de ondas capilares
+      // (ω² = g·k + σ/ρ·k³: unos 20 rad/s) con la amplitud modulada por ruido y la fase algo deformada, para que
+      // la red no salga regular. Solo donde hay poca agua: en lo hondo desenfocarían las cáusticas de siempre.
+      vec2 rizoCorto(vec2 p, float t) {
+        vec2 q = p + 0.18 * vec2(ruido(p * 0.9), ruido(p * 0.9 + 5.3));
+        vec2 d1 = vec2(0.94, 0.34), d2 = vec2(-0.5, 0.87), d3 = vec2(0.17, -0.98);
+        vec2 g = d1 * 0.2 * cos(dot(q, d1) * 57.0 - t * 21.0) * (0.55 + 0.45 * ruido(p * 1.3 + t * 0.15));
+        g += d2 * 0.17 * cos(dot(q, d2) * 45.0 - t * 18.5 + 1.7) * (0.55 + 0.45 * ruido(p * 1.1 + 3.7 - t * 0.12));
+        g += d3 * 0.15 * cos(dot(q, d3) * 39.0 - t * 17.0 + 4.1) * (0.55 + 0.45 * ruido(p * 0.8 + 8.1 + t * 0.1));
+        return g;
+      }
       void main() {
         vec2 uv = position.xy;
         vec2 p = vec2(mix(uPisc.x, uPisc.y, uv.x), mix(uPisc.z, uPisc.w, uv.y));
         vec2 g = oleajePiscina(p, uTime, 1.0).yz * uBrisa;
         if (uHayOlas > 0.5) g += textureLod(uOlas, uv, 0.0).ba;
+        if (uProf.z > 0.001) {
+          float dP = profundidadG(clamp(p.x, uPisc.x, uPisc.y), uProf.xyz);
+          g += rizoCorto(p, uTime) * (1.0 - smoothstep(0.3, 0.8, dP)) * (0.5 + 0.5 * uBrisa / 2.6);
+        }
         vec3 n = normalize(vec3(-g.x, 1.0, -g.y));
         vec3 P = vec3(p.x, uProf.w, p.y);
         vNuevo = alSuelo(P, refract(-uLuz, n, 0.75));
