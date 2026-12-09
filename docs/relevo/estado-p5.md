@@ -1,5 +1,7 @@
 # Relevo · Propuesta 5 «Tu primer chapuzón» (`05-tu-primer-chapuzon/`)
 
+> **9 de diciembre de 2026, hacia las 02:30 · trabajo parado a petición del usuario, que lo retomará cuando lo diga.** Esta v2 (rama en `676f9e3`) está publicada en `main` tal como estaba (`d85de87`), también a petición suya, y su encargo para lo que queda es «hazla lo más espectacular posible y con el mejor rendimiento posible». La ronda 1 de la revisión terminó: técnica, 11 hallazgos (1 grave, 5 medios y 5 leves), y visual, 22 (5 graves, 13 medios y 4 leves); están en `tools/relevo/revision-tecnica-p5-ronda1.json` y `tools/relevo/revision-visual-p5-ronda1.json` para no repetirlas. La corrección 1 se cortó recién empezada y no guardó nada en la rama: lo que dejó a medias (flotador de gajos, olas y paisaje, sin probar) está en `docs/relevo/p5-sin-guardar-al-parar.patch`; el corrector puede aplicarlo con `git apply` y terminarlo, o descartarlo. Cómo seguir: `docs/relevo/estado-entrega.md` §1.
+
 Estado a 7 de diciembre de 2026, hacia las 20:00 UTC, para un agente que llega sin contexto. Rama `mejora-3d`
 (nada fusionado en `main`: GitHub Pages sigue sirviendo la v1, etiqueta `v1-entregada`). Lee antes
 `CLAUDE.md`, `docs/traspaso-3d.md` §6 «Propuesta 5» y el diario `docs/analisis-3d/progreso-05.md`, que tiene

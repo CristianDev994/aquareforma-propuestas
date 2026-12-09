@@ -8,6 +8,13 @@ Al terminar cada punto, cambia su estado en la tabla del apartado 1 y guarda est
 
 ## 1. Lista de comprobación
 
+> **Dónde se queda (9 de diciembre de 2026, hacia las 02:30).** Parado a petición del usuario, que tenía que apagar el ordenador; se retoma solo cuando él lo diga (no queda ningún despertador). La 1, la 3 y la 5 están publicadas en `main` (`3ff4b8e` y `d85de87`) y la rama no tiene nada sin guardar.
+>
+> - **La 5:** ronda 1 revisada (técnica: 11 hallazgos, 1 grave y 5 medios; visual: 22, 5 graves y 13 medios), con los resultados en `tools/relevo/revision-tecnica-p5-ronda1.json` y `tools/relevo/revision-visual-p5-ronda1.json`. La corrección 1 se cortó recién empezada: lo que dejó (flotador de gajos, olas y paisaje, sin probar) está en `docs/relevo/p5-sin-guardar-al-parar.patch`, fuera de la rama.
+> - **Para seguir:** levantar los servidores 8000 (la rama) y 8001 (la v1, `v1-entregada`) y lanzar de nuevo el flujo de la 5 con `desde: 4`, `rondas: 5`, `previas: { visual, tecnica }` (esos dos JSON, que sustituyen a las revisiones de la ronda 1) y `notaRondas` desde la 1 con la consigna del usuario (lo más espectacular posible y con el mejor rendimiento posible, también los leves), de modo que la corrección 1 ya la lleve. El flujo para cuando una revisión ya no encuentra graves ni medios; entonces toca la entrega de la 5 y el PR, sin fusionarlo.
+> - **Pendiente de respuesta del usuario:** si cada mejora de la 5 se publica al terminar su ronda o solo al final. Hasta que conteste, nada más va a `main`.
+> - Los argumentos exactos del lanzamiento, con las rutas de este PC, y el borrador del PR están fuera del repositorio, en la carpeta `relevo-3d-local/`, junto a la del repositorio.
+
 > **9 de diciembre de 2026 · cambio de plan pedido por el usuario.** La 1 (con sus dos rondas terminadas) y la 3 (parada a mitad de su corrección 2) se han publicado en `main` tal como estaban, «incluidos los fallos», en `3ff4b8e`: sus carpetas, `vendor/` y `assets/3d/`. Su parte de la entrega (capturas y textos del índice, antes y después, peso) se queda sin hacer. Todo el esfuerzo pasa a la 5: revisión y corrección ronda a ronda hasta que no queden hallazgos graves ni medios, con el objetivo que pidió el usuario: «lo más espectacular posible y con el mejor rendimiento posible». A petición suya, la 5 también se publicó en `main` tal como estaba ese mismo día (`d85de87`, con la rama en `676f9e3`); sus mejoras posteriores se publican cuando el usuario lo aprueba. Lo que queda de esta lista vale ahora solo para la 5 y para lo común (índice, `compartir.jpg`, README y el PR con lo que queda de la rama).
 
 | # | Entregable | Estado | Cómo se ha comprobado |

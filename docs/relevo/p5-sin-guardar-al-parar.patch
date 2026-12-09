@@ -1,0 +1,205 @@
+diff --git a/05-tu-primer-chapuzon/js/escena/jardin.js b/05-tu-primer-chapuzon/js/escena/jardin.js
+index a95e901..49dd4b4 100644
+--- a/05-tu-primer-chapuzon/js/escena/jardin.js
++++ b/05-tu-primer-chapuzon/js/escena/jardin.js
+@@ -4,6 +4,7 @@
+    sombrilla, faroles, caseta, bomba de calor), pasos de piedra, lavanda y su colocación por fase.
+    ========================================================================== */
+ import * as THREE from 'three';
++import { mergeGeometries, mergeVertices } from 'three/addons/utils/BufferGeometryUtils.js';
+ import { C, abollar, aleatorio } from './base.js';
+ import { crearMaterialesPalmera, crearPalmera } from './vegetacion.js';
+ import { crearFollaje, crearMatFollaje, variar } from './follaje.js';
+@@ -158,8 +159,12 @@ export function crearJardin(S) {
+     g.traverse(function (o) { if (o.isMesh) { o.castShadow = true; o.receiveShadow = true; } });
+     return g;
+   }
+-  function coloresPorSector(geo, sectores, colA, colB, eje) {
+-    var g = geo.toNonIndexed(), p = g.attributes.position, cols = new Float32Array(p.count * 3);
++  /* Gajos de dos colores por triángulo (bordes nítidos). toNonIndexed() conserva las normales de la geometría:
++     el toro del flotador sigue suave; solo lo que es de caras planas a propósito (la chimenea de gajos de la
++     sombrilla) las recalcula por cara (planas = true). Antes se recalculaban siempre y el flotador salía
++     facetado: se veía la rejilla de polígonos y el brillo del barniz se rompía en teselas. */
++  function coloresPorSector(geo, sectores, colA, colB, eje, planas) {
++    var g = geo.index ? geo.toNonIndexed() : geo, p = g.attributes.position, cols = new Float32Array(p.count * 3);
+     for (var f = 0; f < p.count / 3; f++) {
+       var cx = 0, cz = 0;
+       for (var v = 0; v < 3; v++) { cx += p.getX(f * 3 + v); cz += eje === 'xy' ? p.getY(f * 3 + v) : p.getZ(f * 3 + v); }
+@@ -168,7 +173,7 @@ export function crearJardin(S) {
+       for (v = 0; v < 3; v++) cols.set([c.r, c.g, c.b], (f * 3 + v) * 3);
+     }
+     g.setAttribute('color', new THREE.BufferAttribute(cols, 3));
+-    g.computeVertexNormals();
++    if (planas) g.computeVertexNormals();
+     return g;
+   }
+   var colSol = C('#FFC83D'), colBlanco = C('#FAFAF6');
+@@ -209,7 +214,7 @@ export function crearJardin(S) {
+     gc.setIndex(idx); gc.computeVertexNormals();
+     var tela = new THREE.Mesh(gc, mat.vertices); tela.castShadow = true;
+     // chimenea: tejadillo pequeño sobre la copa
+-    var chim = new THREE.Mesh(coloresPorSector(new THREE.ConeGeometry(0.34, 0.12, 8, 1, true), 8, colSol, colBlanco, 'xz'), mat.vertices);
++    var chim = new THREE.Mesh(coloresPorSector(new THREE.ConeGeometry(0.34, 0.12, 8, 1, true), 8, colSol, colBlanco, 'xz', true), mat.vertices);
+     chim.position.y = Y0 + H + 0.1; chim.castShadow = true;
+     var remate = new THREE.Mesh(new THREE.SphereGeometry(0.035, 12, 8), mat.blanco); remate.position.y = Y0 + H + 0.19;
+     var palo = new THREE.Mesh(new THREE.CylinderGeometry(0.022, 0.026, Y0 + H + 0.12, 12), matAlu); palo.position.y = (Y0 + H + 0.12) / 2;
+@@ -235,9 +240,44 @@ export function crearJardin(S) {
+   tumbona1.rotation.y = Math.PI; tumbona2.rotation.y = Math.PI - 0.08;
+   mobiliario.add(tumbona1, tumbona2, sombrilla);
+ 
+-  /* Flotador: vinilo hinchable, con una capa de barniz (clearcoat) que da el brillo de plástico mojado */
+-  var flotador = new THREE.Mesh(coloresPorSector(new THREE.TorusGeometry(0.36, 0.12, 24, 72), 8, colSol, colBlanco, 'xy'),
+-    new THREE.MeshPhysicalMaterial({ vertexColors: true, roughness: 0.38, clearcoat: 1, clearcoatRoughness: 0.06 }));
++  /* Flotador: vinilo hinchable de ocho gajos soldados, con una capa de barniz (clearcoat) que da el brillo de
++     plástico mojado. Cada gajo se hincha y el tubo se pellizca 3 mm en las costuras (el reflejo se quiebra
++     ahí, como en uno de verdad); cordón de soldadura en el ecuador de fuera y en el de dentro, costura entre
++     gajos y la válvula arriba. Malla de 40 × 128 con sombreado suave: unos 13 000 triángulos. Se construye en
++     el plano XY (el toro de three) y se tumba después. */
++  function geoFlotador() {
++    var R = 0.36, r = 0.12, NS = 8, paso = Math.PI * 2 / NS, PELLIZCO = 0.003, ANCHO = 0.018;
++    var toro = new THREE.TorusGeometry(R, r, 40, 128), p = toro.attributes.position, v = new THREE.Vector3(), c = new THREE.Vector3();
++    for (var i = 0; i < p.count; i++) {
++      v.fromBufferAttribute(p, i);
++      var phi = Math.atan2(v.y, v.x), d = phi - Math.round(phi / paso) * paso;   // ángulo hasta la costura más cercana
++      c.set(Math.cos(phi) * R, Math.sin(phi) * R, 0);
++      v.sub(c);
++      var rr = v.length();
++      v.multiplyScalar((rr - PELLIZCO * Math.exp(-Math.pow(d * R / ANCHO, 2))) / rr).add(c);
++      p.setXYZ(i, v.x, v.y, v.z);
++    }
++    // la costura u = 0/2π del toro de three tiene vértices repetidos: se sueldan para que la normal sea continua
++    toro.deleteAttribute('normal'); toro.deleteAttribute('uv');
++    toro = mergeVertices(toro, 1e-5); toro.computeVertexNormals();
++    var piezas = [toro];
++    function pieza(g) { g.deleteAttribute('uv'); piezas.push(g); return g; }
++    pieza(new THREE.TorusGeometry(R + r - 0.0006, 0.0032, 6, 192));   // soldadura del ecuador exterior
++    pieza(new THREE.TorusGeometry(R - r + 0.0006, 0.0032, 6, 128));   // y del interior
++    for (var k = 0; k < NS; k++) {                                    // costuras entre gajos, alrededor del tubo
++      var a = k * paso;
++      pieza(new THREE.TorusGeometry(r - PELLIZCO + 0.0012, 0.0024, 5, 56).rotateX(Math.PI / 2).rotateZ(a)
++        .translate(Math.cos(a) * R, Math.sin(a) * R, 0));
++    }
++    // válvula en lo alto de un gajo (arriba es −z antes de tumbarlo): disco, cuello y tapón
++    var av = paso * 0.5, xv = Math.cos(av) * R, yv = Math.sin(av) * R;
++    pieza(new THREE.CylinderGeometry(0.017, 0.019, 0.005, 20).rotateX(-Math.PI / 2).translate(xv, yv, -r - 0.0015));
++    pieza(new THREE.CylinderGeometry(0.0075, 0.0085, 0.012, 14).rotateX(-Math.PI / 2).translate(xv, yv, -r - 0.009));
++    pieza(new THREE.SphereGeometry(0.0085, 14, 8).scale(1, 1, 0.55).translate(xv, yv, -r - 0.0155));
++    return mergeGeometries(piezas);
++  }
++  var flotador = new THREE.Mesh(coloresPorSector(geoFlotador(), 8, colSol, colBlanco, 'xy'),
++    new THREE.MeshPhysicalMaterial({ vertexColors: true, roughness: 0.34, clearcoat: 1, clearcoatRoughness: 0.05 }));
+   flotador.geometry.rotateX(Math.PI / 2);
+   scene.add(flotador);
+ 
+diff --git a/05-tu-primer-chapuzon/js/escena/olas.js b/05-tu-primer-chapuzon/js/escena/olas.js
+index 39be621..dfd330a 100644
+--- a/05-tu-primer-chapuzon/js/escena/olas.js
++++ b/05-tu-primer-chapuzon/js/escena/olas.js
+@@ -106,8 +106,10 @@ export function crearOlas(S) {
+   function fuentes(t, dt, R) {
+     const m = marco();
+     if (S.flotador && S.flotador.visible && !(S.caidaFlot && S.caidaFlot.activa)) {
++      // un aro flotando en agua quieta apenas mueve el agua: el vaivén emite ondas muy suaves (a 0,00028 se
++      // veían anillos concéntricos sin parar, como si lloviera)
+       const p = S.flotador.position;
+-      impulso(p.x, p.z, 0.32, Math.sin(t * 2 * Math.PI * 1.1) * 0.00028 * dt * 60);
++      impulso(p.x, p.z, 0.32, Math.sin(t * 2 * Math.PI * 1.1) * 0.00006 * dt * 60);
+     }
+     const vc = S.matCascada ? S.matCascada.uniforms.uOpac.value : 0;
+     if (vc > 0.05) {
+diff --git a/05-tu-primer-chapuzon/js/escena/paisaje.js b/05-tu-primer-chapuzon/js/escena/paisaje.js
+index fe80656..66fb2e9 100644
+--- a/05-tu-primer-chapuzon/js/escena/paisaje.js
++++ b/05-tu-primer-chapuzon/js/escena/paisaje.js
+@@ -107,13 +107,14 @@ export function crearPaisaje(S) {
+   // relieve pintado: barrancos (vetas verticales), manchas de monte y crestas más claras; sin luz (están a
+   // kilómetros: la niebla y el tinte de la hora ya las aclaran)
+   matSierra.onBeforeCompile = function (sh) {
++    // aS: metros a lo largo de la sierra (las de tierra adentro van en arco: la x del mundo se repetiría)
+     sh.vertexShader = sh.vertexShader
+-      .replace('#include <common>', '#include <common>\nvarying vec3 vMundoQ;')
+-      .replace('#include <begin_vertex>', '#include <begin_vertex>\nvMundoQ = (modelMatrix * vec4(transformed, 1.0)).xyz;');
++      .replace('#include <common>', '#include <common>\nattribute float aS; varying vec3 vMundoQ; varying float vS;')
++      .replace('#include <begin_vertex>', '#include <begin_vertex>\nvMundoQ = (modelMatrix * vec4(transformed, 1.0)).xyz; vS = aS;');
+     sh.fragmentShader = sh.fragmentShader
+-      .replace('#include <common>', '#include <common>\nvarying vec3 vMundoQ;\n' + GLSL_COMUN)
++      .replace('#include <common>', '#include <common>\nvarying vec3 vMundoQ; varying float vS;\n' + GLSL_COMUN)
+       .replace('#include <color_fragment>', ['#include <color_fragment>',
+-        '{ vec2 q = vMundoQ.xy;',
++        '{ vec2 q = vec2(vS, vMundoQ.y);',
+         '  float barranco = ruido(vec2(q.x / 38.0, q.y / 210.0)) * 0.55 + ruido(vec2(q.x / 15.0, q.y / 90.0)) * 0.45;',
+         '  float monte = ruido(q / 60.0 + 3.7) * 0.6 + ruido(q / 22.0 + 1.1) * 0.4;',
+         // laderas al sol y en sombra: pendiente en x de un relieve de ruido (lomas de unos 120 m)
+@@ -121,30 +122,38 @@ export function crearPaisaje(S) {
+         '  float luzL = clamp(0.5 + (hA - hB) * 6.0, 0.0, 1.0);',
+         '  diffuseColor.rgb *= (0.74 + 0.4 * barranco) * mix(0.8, 1.16, luzL) * mix(1.0, 0.84, smoothstep(0.55, 0.8, monte)); }'].join('\n'))
+       // calima por altura: la niebla común (lineal de 140 a 2600 m) dejaba los cabos de 2,5 km como una silueta
+-      // plana; aquí pesa algo menos y es más espesa al pie, junto al mar, que en la cresta (se lee el relieve)
++      // plana; aquí pesa algo menos y es más espesa al pie que en la cresta (se lee el relieve). Sin llegar al
++      // tono del cielo: con 0,95 al pie la sierra se leía como un velo pálido y translúcido, no como monte
+       .replace('#include <fog_fragment>', ['#ifdef USE_FOG',
+         '  float fogFactor = smoothstep(fogNear, fogFar, vFogDepth);',
+         '  float hRel = clamp((vMundoQ.y + 42.0) / 380.0, 0.0, 1.0);',
+-        '  fogFactor *= mix(0.95, 0.64, sqrt(hRel));',
++        '  fogFactor *= mix(0.8, 0.56, sqrt(hRel));',
+         '  gl_FragColor.rgb = mix(gl_FragColor.rgb, fogColor, fogFactor);',
+         '#endif'].join('\n'));
+   };
+-  matSierra.customProgramCacheKey = function () { return 'aqf-sierra-3'; };
+-  function crearSierra(x0, x1, z, base, alto, semilla, colCresta, colPie, perfil) {
++  matSierra.customProgramCacheKey = function () { return 'aqf-sierra-4'; };
++  /* Sierra: tira vertical con la cresta de ruido. traza(t) da el punto (x, z) del pie a lo largo de t (0..1):
++     una recta a lo largo de la costa o un arco alrededor de la finca (las de tierra adentro: así ningún
++     extremo queda a la vista desde el vaso; antes acababan en un corte vertical en pleno chapuzón) */
++  function crearSierra(traza, largo, base, alto, semilla, colCresta, colPie, perfil, seg) {
+     var r = aleatorio(semilla), N = 48, v = [], i;
+     for (i = 0; i <= N + 1; i++) v.push(r());
+     var n1 = function (t, f, o) { var x = (t * f + o) % N, j = Math.floor(x), k = x - j; k = k * k * (3 - 2 * k); return v[j] * (1 - k) + v[j + 1] * k; };
+-    var seg = 360, pos = [], col = [], idx = [], cA = C(colCresta), cB = C(colPie);
++    seg = seg || 360;
++    var pos = [], col = [], idx = [], ss = [], cA = C(colCresta), cB = C(colPie), q = { x: 0, z: 0 };
+     for (var s = 0; s <= seg; s++) {
+-      var t = s / seg, x = lerp(x0, x1, t);
++      var t = s / seg;
++      traza(t, q);
+       // tres octavas para la forma y dos finas para que la cresta no sea una curva lisa (roquedos, collados)
+       var h = alto * (0.5 * n1(t, 4, 0) + 0.28 * n1(t, 11, 7) + 0.16 * n1(t, 29, 19) + 0.04 * n1(t, 67, 31) + 0.02 * n1(t, 151, 5)) * (perfil ? perfil(t) : 1);
+-      pos.push(x, base + h, z, x, base - 80, z);
++      pos.push(q.x, base + h, q.z, q.x, base - 80, q.z);
+       col.push(cA.r, cA.g, cA.b, cB.r, cB.g, cB.b);
++      ss.push(t * largo, t * largo);
+       if (s < seg) { var a = s * 2; idx.push(a, a + 1, a + 2, a + 2, a + 1, a + 3); }
+     }
+     var g = new THREE.BufferGeometry();
+     g.setAttribute('position', new THREE.Float32BufferAttribute(pos, 3));
++    g.setAttribute('aS', new THREE.Float32BufferAttribute(ss, 1));
+     g.setAttribute('color', new THREE.Float32BufferAttribute(col, 3));
+     g.setIndex(idx);
+     var m = new THREE.Mesh(g, matSierra); m.frustumCulled = false;
+@@ -152,8 +161,10 @@ export function crearPaisaje(S) {
+     return m;
+   }
+   // la costa sigue hacia levante: un cabo largo que baja al mar
+-  crearSierra(700, 3900, 2500, -42, 340, 5, '#7F989A', '#A9C2C6', function (t) { return suave(0, 0.3, t) * (0.55 + 0.45 * t); });
+-  crearSierra(-3900, -1100, 2900, -42, 260, 8, '#86A0A3', '#AFC6CA', function (t) { return suave(1, 0.6, t) * (0.6 + 0.4 * (1 - t)); });
++  function recta(x0, x1, z) { return function (t, q) { q.x = lerp(x0, x1, t); q.z = z; }; }
++  function arco(R, a0, a1) { return function (t, q) { var a = lerp(a0, a1, t) * Math.PI / 180; q.x = R * Math.cos(a); q.z = R * Math.sin(a); }; }
++  crearSierra(recta(700, 3900, 2500), 3200, -42, 340, 5, '#7F989A', '#A9C2C6', function (t) { return suave(0, 0.3, t) * (0.55 + 0.45 * t); });
++  crearSierra(recta(-3900, -1100, 2900), 2800, -42, 260, 8, '#86A0A3', '#AFC6CA', function (t) { return suave(1, 0.6, t) * (0.6 + 0.4 * (1 - t)); });
+   /* Tierra adentro (se ve desde el mar): lomas que suben hacia las sierras con su mosaico de cultivos
+      (secano, olivares en marco de 7 m, tierra arada, regadío) y monte bajo en las laderas empinadas;
+      cortijos y casas encaladas sueltos. Antes, un plano verde liso hasta la sierra. */
+@@ -235,8 +246,11 @@ export function crearPaisaje(S) {
+     [mP, mT, mA].forEach(function (o) { o.frustumCulled = false; scene.add(o); });
+     mA.layers.set(1);   // fuera del reflejo plano (a cientos de metros no se verían)
+   })();
+-  crearSierra(-3200, 3200, -980, 0, 240, 13, '#738F72', '#93A889');
+-  crearSierra(-4200, 4200, -1950, -10, 640, 21, '#8DA3AE', '#A9BDC4');
++  // tierra adentro, en arco alrededor de la finca y bajando a la costa por los dos lados; el pie, del tono del
++  // monte (con el pie claro, la niebla las dejaba del color del cielo, como un velo)
++  var bajaA = function (t) { return suave(0, 0.13, t) * suave(1, 0.87, t); };
++  crearSierra(arco(1050, -170, -10), 2930, 0, 240, 13, '#738F72', '#6D8769', bajaA, 420);
++  crearSierra(arco(2050, -174, -6), 6010, -10, 640, 21, '#8DA3AE', '#8299A3', bajaA, 560);
+ 
+   /* Casa encalada con pérgola. Las fachadas al mar son losas con los huecos recortados (la ventana queda
+      metida 17 cm, con su sombra), vidrio oscuro que refleja el cielo y carpintería de aluminio con montantes;

@@ -1,0 +1,232 @@
+{
+ "veredicto": "La v2 mejora mucho a la v1 en el agua (refracción, Fresnel, cáusticas), en la obra por fases y en la noche con LED, pero sigue lejos del «máximo realismo y animaciones espectaculares» justo en lo que más se ve. La portada repite el plano fijo y lechoso de la v1, más apagado (luminancia media 122 frente a 157). No tiene entrada y el flotador da un salto al segundo de cargar. El momento firma delata el 3D a primera vista: flotador facetado, corona como un cuenco de cristal y una sierra translúcida, cortada y con halo detrás. Lo más espectacular que tiene, las horas dorada y azul, no se ve nunca sin ?hora=. El fondo (pinos como gemas, ladera pintada, mar de papel pintado, casa de cajas) y las transiciones en latigazo bajan el listón. Los cinco graves son arreglos acotados: normales del flotador, shader de la corona, perfil de las sierras, encuadre y póster de la portada, y lanzamiento del flotador.",
+ "hallazgos": [
+  {
+   "gravedad": "grave",
+   "area": "Chapuzón · flotador",
+   "descripcion": "El flotador protagoniza el chapuzón: el plano a ras de agua lo pone a media pantalla a 1440 y a todo el ancho a 390. Sale con sombreado plano: se ve la rejilla de polígonos en los gajos amarillos y blancos, y el brillo del barniz (clearcoat) se rompe en facetas. Es lo primero que delata que es un modelo 3D en el momento firma, durante el vuelo, el impacto y la flotación.",
+   "evidencia": "/tmp/aqf-bloc/p05/revision/zoom/flot-vuelo.jpg (vuelo en tiempo real a 1440, de v2-tr/1440-tr-chap-real-f07.jpg); /tmp/aqf-bloc/p05/revision/zoom/movil-flot.jpg (390, de v2-movil/390-chap-2.00.jpg); /tmp/aqf-bloc/p05/revision/v2-horas/1440-dorada-chap.jpg. Causa: 05-tu-primer-chapuzon/js/escena/jardin.js:161-173, donde coloresPorSector() hace geo.toNonIndexed() y luego g.computeVertexNormals(). En una geometría no indexada, cada triángulo recibe la normal de su cara. Se usa en jardin.js:239 (TorusGeometry(0.36, 0.12, 24, 72)) y en la chimenea de la sombrilla (jardin.js:212).",
+   "propuesta": "Quitar g.computeVertexNormals() de coloresPorSector: toNonIndexed() ya conserva las normales suaves del toro. Otra opción es pintar los sectores sobre la geometría indexada, duplicando la costura. Subir la malla a TorusGeometry(0.36, 0.12, 32, 96). Añadir la válvula y la soldadura del vinilo, con un mapa de normales sutil de pliegues, para que el clearcoat dé un reflejo continuo y creíble."
+  },
+  {
+   "gravedad": "grave",
+   "area": "Chapuzón · salpicadura",
+   "descripcion": "La corona de la salpicadura es un cilindro abierto, translúcido y lechoso, que rodea el flotador durante unos 0,5 s. Se lee como un cuenco o vaso de plástico: el flotador se ve a través de una película blanca y la base es recta. Después, las gotas son cuentas gris azuladas casi del mismo tamaño, sin destello de sol ni borde brillante; en la hora dorada parecen confeti azul. Un aro que cae plano no forma la corona continua de una gota en leche: da un golpe con un abanico de rocío que se rompe enseguida, más el chorro por el agujero (ese sí está). Con movimiento reducido, la foto fija de la portada congela precisamente ese cuenco.",
+   "evidencia": "/tmp/aqf-bloc/p05/revision/zoom/chap012-corona.jpg (de v2-obra/1440-chap-0.12.jpg); /tmp/aqf-bloc/p05/revision/zoom/corona-real.jpg (tiempo real, v2-tr/1440-tr-chap-real-f14.jpg); /tmp/aqf-bloc/p05/revision/v2-horas/1440-dorada-chap.jpg (gotas); /tmp/aqf-bloc/p05/revision/zoom/rm-portada-pisc.jpg (movimiento reducido, de v2-rm/1440-00.jpg). Código de la corona: 05-tu-primer-chapuzon/js/escena/chapuzon.js:116-167 (matCorona). Usa un CylinderGeometry abierto con alfa = 0.1 de base + Fresnel + espuma, y color del cielo promediado (textureLod(..., 5.0)) sin refracción. Código de las gotas: chapuzon.js:28-115 (tam 6-19 mm, color de cieloGota()).",
+   "propuesta": "Romper la lámina. El alfa debe salir solo de Fresnel y espuma, sin el 0.1 de base. Descartar fragmentos con un ruido animado cuyo umbral suba con tau, para que se abra en dedos y ligamentos en 0,1-0,2 s, y que la corona dure 0,3 s como mucho. Darle refracción en pantalla (copia del color de la escena) y un borde blanco aireado. En las gotas: punto especular de sol con uSol/uSolCol, borde claro y núcleo oscuro. Tamaños con distribución exponencial (muchas de 1-3 mm y pocas grandes) y estela según la velocidad. Añadir un anillo de espuma en la base. Con movimiento reducido, congelar en tau≈0,4, con la corona ya rota."
+  },
+  {
+   "gravedad": "grave",
+   "area": "Chapuzón · fondo (sierras)",
+   "descripcion": "Durante todo el final de la obra (fase 7,0-8, «Tu primer chapuzón») se ve una banda pálida y medio transparente con silueta de montaña detrás de la maceta y del flotador. Está cortada en vertical: a x≈310 px en la fase 7,0 y a x≈858 px en el chapuzón, a 1440; también aparece a 390. Además, la remata una línea blanca brillante. Se lee como un recorte de papel o un fallo de render, en el plano más importante de la propuesta.",
+   "evidencia": "/tmp/aqf-bloc/p05/revision/v2-obra/1440-chap-0.001.jpg y su ampliación zoom/chap-franja.jpg; v2-obra/1440-f7.00.jpg; zoom/movil-flot.jpg. Diagnóstico con est-diag.json (multi-gpu.mjs sobre ?debug&calidad=alta&t=5&limpio, una sola carga):\n- Ocultar las 4 mallas de sierra (salida r={sierras:4}) quita la banda: v2-diag/1440-f7.00-sinsierra.jpg y 1440-chap0-sintodo.jpg.\n- Ocultar el campo (r={campo:1}) no la cambia: 1440-f7.00-sincampo.jpg.\n- Quitar la profundidad de campo quita el halo blanco pero no el corte: /tmp/aqf-bloc/p05/revision/zoom/f700-sierra-cmp.jpg.\nCódigo:\n- 05-tu-primer-chapuzon/js/escena/paisaje.js:238-239: las sierras de tierra adentro, crearSierra(-3200, 3200, -980, …) y (-4200, 4200, -1950, …), no tienen perfil. Conservan toda su altura en los extremos y por eso acaban en un borde vertical.\n- paisaje.js:133-153: cada sierra es una tira vertical de MeshBasicMaterial con niebla.\n- render.js:107-122 y bucle.js:269-277: DepthOfFieldEffect a resolutionScale 0.5.",
+   "propuesta": "Dar a las dos sierras de tierra adentro un perfil que baje a cero en los extremos, como las de la costa (paisaje.js:155-156), o cerrarlas en arco alrededor de la finca para que ningún extremo quede a la vista desde el vaso. Que la niebla no las deje del mismo tono que el cielo: bajar el factor u oscurecer la base, para que se lean como montaña y no como un velo. Para el halo: resolutionScale 1 en el nivel 3 y limitar el círculo de confusión lejano, de modo que todo lo que esté a más de unos 150 m reciba el mismo desenfoque que el cielo."
+  },
+  {
+   "gravedad": "grave",
+   "area": "Portada · encuadre, luz y entrada",
+   "descripcion": "La portada es el mismo plano fijo de dron que la v1. La piscina queda en una esquina abajo a la derecha (la lámina ocupa un 5 % del encuadre), un 38 % es césped uniforme y el resto, mar lechoso. El velo blanco del CSS (78 %→50 %→0 hasta el 66 % de la altura) y la niebla '#DCE8EE' lavan la mitad superior. La luz de mediodía con calima gris queda más apagada y menos veraniega que la de la v1: luminancia media 122 frente a 157. Además no hay entrada: con el póster, la grúa de entrada se desactiva y solo se mueven el balanceo y la caída del flotador. A 390, la piscina queda en la franja inferior, debajo de los botones.",
+   "evidencia": "/tmp/aqf-bloc/p05/revision/cfg1440/1440-portada.jpg frente a v1-1440/1440-v1-portada.jpg (comparativa en zoom/v1-v2-a.jpg); zoom/poster-escritorio.jpg; v2-movil/390-portada.jpg. Medida con PIL sobre el lienzo sin cabecera: v2 con L media 122 y césped 38 %; v1 con L media 157. Código:\n- 05-tu-primer-chapuzon/css/styles.css:208-212 (.portada::before).\n- js/escena/cielo.js:31-35 (mediodia: kloofendal, exposicion 0.42, niebla '#DCE8EE').\n- js/escena/camara.js:74-75 (AJ.portada y AJ.portadaM).\n- camara.js:16-20 (S.entrada = 1 con póster: sin grúa).\nContraste: v2-horas/1440-dorada-portada.jpg, con ?hora=dorada, ya es cálida y luminosa.",
+   "propuesta": "Reencuadrar AJ.portada más cerca y más bajo (dm≈0,7, el≈0,22): la piscina en el tercio derecho, ocupando un 30-40 % del hueco libre, y el horizonte con algo de cielo en el tercio superior. Limitar el velo a la columna del texto, con un degradado horizontal de izquierda a centro, en lugar de cubrir todo el ancho. Dar a la portada una luz de verano sin calima gris: la hora dorada que ya existe o un cielo despejado. qwantani_moon_noon_puresky (CC0) ya está en assets/3d/hdri, pero no tiene fondo JPG: pedirlo al coordinador. Regenerar el póster con ese plano y añadir una entrada corta (acercamiento de 2-3 s) que arranque exactamente del fotograma del póster, para que el relevo no salte."
+  },
+  {
+   "gravedad": "grave",
+   "area": "Portada · animación del flotador",
+   "descripcion": "Al cargar, el póster y los primeros fotogramas en vivo enseñan el flotador ya flotando. Hacia 1,2 s después desaparece y reaparece 2,8 m en el aire sobre el pretil, para caer y salpicar. Es un salto visible en la primera impresión, a 1440 y a 390; el traspaso pide una coreografía sin saltos.",
+   "evidencia": "Secuencia en tiempo real con GPU: bash tools/nube/turno.sh … node tools/qa-shot.mjs \"http://127.0.0.1:8000/05-tu-primer-chapuzon/?calidad=alta&limpio\" …/v2-carga1440 --gpu --widths=1440 --no-scroll --wait=0 --frames=45 --frame-interval=120. Hoja /tmp/aqf-bloc/p05/revision/zoom/carga-pisc.jpg: de p00 a p09 flota, en p10 está en el aire sobre el muro, en p12-p13 cae y desde p14 salen los anillos. A 390: zoom/carga390.jpg (f08 flotando, f09 en el aire). Código: 05-tu-primer-chapuzon/js/escena/bucle.js:291 (setTimeout → lanzarFlotador() a los 900 ms del primer fotograma) y js/escena/agua.js:104-107. lanzarFlotador fija caidaFlot.t0 = t + CAIDA, y actualizarFlotador calcula y = nivel + 0,035 + 4,905·τ², así que el flotador sale de 2,8 m.",
+   "propuesta": "Si el póster ya muestra el flotador en el agua, no relanzar la caída en la portada: dejar solo el balanceo. La otra opción es hacer el póster sin flotador, o con él en lo alto de la parábola y fuera del vaso, para que la caída sea su primera aparición. En ese caso, que entre desde fuera de cuadro (lanzado desde la sombrilla) en vez de aparecer en el aire."
+  },
+  {
+   "gravedad": "media",
+   "area": "Cielo y horas",
+   "descripcion": "Las horas dorada y azul son lo más espectacular y veraniego que tiene la propuesta (mar dorado, muro rosado), pero solo se ven con ?hora=. En la navegación real solo hay mediodía y noche. Al encender los LED, el paso de una a otra es un fundido neutro de unos 1,8 s, que no pasa por el atardecer. El traspaso pedía día, dorada, azul y noche con LED.",
+   "evidencia": "/tmp/aqf-bloc/p05/revision/zoom/v2-horas.jpg (v2-horas/1440-dorada-portada.jpg, 1440-azul-portada.jpg, 1440-dorada-mar.jpg, 1440-azul-mar.jpg) frente a cfg1440/1440-portada.jpg. El fundido: zoom/tr-led.jpg y v2-tr/1440-tr-led-f08.jpg. Brillo medio del lienzo por fotograma en tr-led: 100, 99, 97, 94, 89, 82, 70, 62 … 51, entre 45 y 1847 ms. Código: 05-tu-primer-chapuzon/js/escena/bucle.js:198-200 (hora = ?hora, o noche/mediodía), escena.js:52 (HORAS_EN_USO = ['mediodia','noche']) y cielo.js:331 (duración 1,6 s).",
+   "propuesta": "Montar una coreografía real:\n- La portada y el chapuzón, en hora dorada o en un final de tarde cálido.\n- El time-lapse de la obra (bucle.js:203) terminando en dorada para el primer baño.\n- Al encender los LED, pasar por la hora azul (~1 s) antes de la noche y que los focos se enciendan ya en la azul.\n- Precargar dorada y azul después de la portada (cielo.precargar)."
+  },
+  {
+   "gravedad": "media",
+   "area": "Configurador · cámara «A ras de agua»",
+   "descripcion": "Con 11 m de largo y 4 m de ancho, la cámara de «A ras de agua» sale del vaso y se queda sobre la albardilla; también pasa al subir el largo desde esa vista. Un 45 % del hueco es losa blanca a un palmo y el agua queda a un lado. Con 12×6 y con 8×4 sí queda dentro: depende de las medidas, así que puede tocarle a cualquier cliente.",
+   "evidencia": "/tmp/aqf-bloc/p05/revision/v2-extremos/1440-l11-agua.jpg (URL con &largo=11 e ir {seccion:'disena', vista:'agua'}); v2-tr/1440-tr-chapoteo-f15.jpg (tiempo real, deslizador a 11). Para comparar: v2-extremos/1440-l12a6-agua.jpg. Código: 05-tu-primer-chapuzon/js/escena/camara.js:110-114, con rig(rAg, az0 + vista.az, 0.035, Math.max(S.marco.L * 0.86, 3.2), S.marco.x0 + 0.35, …). La distancia es proporcional al largo y nada limita la posición al vaso.",
+   "propuesta": "Colocar la cámara como en rigAgua (camara.js:161), la del chapuzón: dentro del rectángulo del vaso con 0,3 m de margen (clamp de x y z) y la distancia derivada de esa posición. Otra opción: limitar dist a (W/2 − 0,3)/|sin(az)|."
+  },
+  {
+   "gravedad": "media",
+   "area": "Cámara · transiciones de vista",
+   "descripcion": "Los cambios de vista (Jardín, Desde arriba, A ras de agua, Desde el mar, y el salto automático al elegir desbordante) hacen casi todo el viaje en unos 0,4 s y luego se arrastran 1,5 s. Se ven como un latigazo, no como un travelling. De agua a mar, la cámara pasa de la lámina al mar en unos 130 ms; de jardín a agua, roza la albardilla.",
+   "evidencia": "/tmp/aqf-bloc/p05/revision/zoom/tr-agua-mar.jpg; zoom/tr-jardin-agua.jpg; zoom/tr-desb.jpg (est-tr.json en tiempo real, un fotograma cada 120-150 ms). Diferencia media entre fotogramas consecutivos: agua→mar 52, 66, 36, 32, 26, 18, 15, 9, 6, 4, 2; desbordante 57, 46, 36, 29, 25, 20. Código: dos filtros exponenciales en cascada, en 05-tu-primer-chapuzon/js/escena/bucle.js:159 y :211 (am(6) sobre az, el y dist) y en camara.js:255 (1−e^(−7·dt)). La respuesta es p(t)=1−7e^(−6t)+6e^(−7t): 37 % del recorrido a los 0,2 s y 73 % a los 0,4 s, con la velocidad máxima a los 0,15 s.",
+   "propuesta": "En los cambios de vista por botón, interpolar por tiempo con easeInOut (smootherstep) de 1,2 a 1,8 s según el ángulo, en coordenadas esféricas alrededor del vaso. Trazar un arco (subir la elevación a mitad de camino) para no rozar la albardilla. Dejar el amortiguado exponencial solo para el arrastre."
+  },
+  {
+   "gravedad": "media",
+   "area": "Agua · piscina con playa",
+   "descripcion": "En la piscina «Con playa», las cáusticas y el rizado se cortan en seco con una línea recta donde empieza la rampa. Los 2,4 m de playa (0-42 cm de agua) salen lisos y del color de la tesela, como si estuvieran secos o fueran otro material. En agua poco profunda la red de luz se ve, y nítida. Con gresite grafito y desde arriba salta a la vista.",
+   "evidencia": "/tmp/aqf-bloc/p05/revision/zoom/playa-arriba.jpg (de v2-noche/1440-dia-playa-arriba-grafito.jpg); zoom/playa-jardin.jpg (de v2-noche/1440-dia-playa-jardin.jpg). Código:\n- 05-tu-primer-chapuzon/js/escena/causticas.js:64-82: alSuelo() proyecta la malla sobre profundidadG con uProf.z = playa y sale de oleajePiscina más la simulación.\n- optica.js:216-228: lectura de cauMalla en X.xz.\n- base.js:143-153: perfil de la playa.\nYa figuraba como «cáusticas de la rampa casi sin enfocar» en docs/relevo/estado-p5.md:141, pero en las capturas no es que estén desenfocadas: no aparecen.",
+   "propuesta": "Añadir al oleaje de las cáusticas un componente de rizado corto, de 5 a 15 cm, cuyo foco cae a poca profundidad; las ondas largas no enfocan con 0-40 cm de agua. Pintar uCaus sobre el suelo para comprobar que el dominio cubre la rampa. Dar al agua de la playa un tinte leve, brillo especular y una línea húmeda en la orilla, para que se lea como agua."
+  },
+  {
+   "gravedad": "media",
+   "area": "Obra · montón de tierra",
+   "descripcion": "El montón de la excavación es media esfera lisa con abolladuras. En la cumbre, la textura converge en un remolino (el polo de la esfera) y en los flancos se estira en vetas. Parece una roca o un bollo de canela más que tierra suelta, y no crece con lo excavado. Se ve en las fases 1,5 a 5,4.",
+   "evidencia": "/tmp/aqf-bloc/p05/revision/zoom/monton-f280.jpg (de v2-obra/1440-f2.80.jpg); v2-obra/1440-f4.30.jpg; v2-obra/1440-f5.40.jpg. Código: 05-tu-primer-chapuzon/js/escena/obra.js:17, abollar(new THREE.SphereGeometry(1, 20, 12, 0, 2π, 0, π/2), 0.18), con mat.tierra y UV de esfera.",
+   "propuesta": "Construirlo como un campo de alturas con talud de reposo (~35°), ruido y terrones. Usar UV de mundo o triplanar para que no haya polo. Escalarlo con el volumen excavado (L·W·D·1,25 de esponjamiento) y añadir rodadas o huellas alrededor."
+  },
+  {
+   "gravedad": "media",
+   "area": "Obra · excavación y gunitado",
+   "descripcion": "La excavación es una caja limpia de aristas rectas. Sus paredes y su fondo son naranja saturado, RGB medio (138, 78, 27), mientras la tierra de alrededor es caqui, (99, 94, 49): parecen dos materiales distintos, como terracota o chapa oxidada. En el gunitado, la manguera cuelga en vertical sobre el vaso sin operario ni boquilla y sin cono de proyección: el hormigón avanza como un barrido con borde ondulado. No hay maquinaria en ninguna fase.",
+   "evidencia": "/tmp/aqf-bloc/p05/revision/v2-obra/1440-f1.50.jpg; v2-obra/1440-f3.75.jpg; hojas zoom/v2-obra-a.jpg y zoom/v2-obra-b.jpg. Colores medidos con PIL sobre f1.50. Código: 05-tu-primer-chapuzon/js/escena/materiales.js:382-430, la capa de obra del vaso (excavar() desplaza solo de 2 a 12 cm), y faenas.js (manguera y boquilla).",
+   "propuesta": "Tierra del hoyo del mismo tono que la superficie, algo más oscura y húmeda abajo. Desplazamiento de 10 a 25 cm con golpes de cazo, una rampa de acceso y alguna piedra. Una miniexcavadora sencilla, o al menos sus rodadas. En el gunitado: cono de partículas en la boquilla, una lanza sostenida por un operario esquemático o un mástil, y el frente húmedo más oscuro y con brillo."
+  },
+  {
+   "gravedad": "media",
+   "area": "Fondo · ladera y pinos",
+   "descripcion": "Los 80 «pinos» de la ladera son icosaedros abollados con sombreado plano: gemas o rocas verdes de facetas marcadas. Asoman en la parte alta de las fases 0,04 a 1,2 y en la intro. La propia ladera es un plano liso con manchas pintadas tipo camuflaje. Es un acabado de videojuego antiguo al lado del agua de calidad fotográfica.",
+   "evidencia": "/tmp/aqf-bloc/p05/revision/zoom/blob-monte.jpg (de v2-obra/1440-intro-055.jpg); zoom/blob-f090.jpg (de v2-obra/1440-f0.90.jpg); zoom/desb-mar.jpg (la ladera). Código: 05-tu-primer-chapuzon/js/escena/paisaje.js:88-101, InstancedMesh(abollar(new THREE.IcosahedronGeometry(1, 2), 0.22, 84), …). IcosahedronGeometry no está indexada y abollar() (base.js:44-55) llama a computeVertexNormals, así que cada cara queda plana.",
+   "propuesta": "Lo mínimo: mergeVertices() antes de abollar, para un sombreado suave. Lo bueno: reutilizar crearFollaje de follaje.js, como hace finca.js, en los pinos a menos de 80 m, con tronco y copa de parasol de piñonero, y dejar impostores para los lejanos. Poner matas y piedras con geometría al pie del muro y bajar el contraste de las manchas pintadas de la ladera."
+  },
+  {
+   "gravedad": "media",
+   "area": "Mar",
+   "descripcion": "El mar es un papel pintado uniforme de rizos horizontales iguales: no tiene estela de sol, ni manchas de viento, ni degradado de color cerca del acantilado. Arriba se funde en blanco lechoso. Ocupa casi la mitad de la portada y del jardín, y se nota que es una textura repetida.",
+   "evidencia": "/tmp/aqf-bloc/p05/revision/zoom/portada-mar.jpg (de cfg1440/1440-portada.jpg); cfg1440/1440-cfg-jardin.jpg. Código: 05-tu-primer-chapuzon/js/escena/materiales.js:320-378 (mat.mar, MeshPhysical '#1C5F78' con 9 trenes de Gerstner en normalMar).",
+   "propuesta": "Modular la amplitud y la rugosidad con ruido de baja frecuencia (manchas de viento y zonas calmas). Añadir una estela de destellos del sol con microfacetas estocásticas cerca de la dirección especular, un degradado a turquesa en la franja de costa al pie de la finca, y algún borreguillo o estela lejana."
+  },
+  {
+   "gravedad": "media",
+   "area": "Jardín · césped y pasos",
+   "descripcion": "Entre un 35 y un 45 % de la portada y de la vista Jardín es césped liso con un moteado suave, una alfombra sin briznas visibles salvo en el borde del pavimento. Los pasos son galletas claras de 6 cm apoyadas encima, sin hierba que les muerda el borde. Junto con el plano de la portada, esa gran superficie muerta resta realismo.",
+   "evidencia": "/tmp/aqf-bloc/p05/revision/zoom/cesped-jardin.jpg (de cfg1440/1440-cfg-jardin.jpg); zoom/portada-pasos.jpg (de cfg1440/1440-portada.jpg); v2-obra/1440-f0.50.jpg. Código: 05-tu-primer-chapuzon/js/escena/cesped.js (briznas solo junto al pavimento) y jardin.js:300-301 (pasos: CylinderGeometry(0.3, 0.31, 0.06, 11) abollado, mat.piedraCamino '#DCD4C3').",
+   "propuesta": "Extender las briznas (o un sombreado por capas) al primer término de la portada y del jardín. Añadir brillo anisótropo, franjas de corte y alguna zona más seca, propia de un césped de Málaga en verano. Hundir los pasos a 1 cm sobre la hierba, dejar que las briznas pisen su borde y darles un tono de arenisca algo más oscuro. Romper la superficie con algún parterre."
+  },
+  {
+   "gravedad": "media",
+   "area": "Desbordante · canal",
+   "descripcion": "El canal de recogida del desbordante es una tira turquesa plana, sin reflejo, sin rizado y sin espuma donde cae la lámina. La cascada no golpea nada. Desde el mar, que es la vista que vende la desbordante, se nota enseguida.",
+   "evidencia": "/tmp/aqf-bloc/p05/revision/zoom/desb-mar.jpg (de v2-noche/1440-dia-desb-mar.jpg); v2-noche/1440-noche-desb-mar.jpg. Código: 05-tu-primer-chapuzon/js/escena/agua.js:37-39 (aguaCanal) y materiales.js:130 (aguaCanal: std({ color: '#5CCAD6', roughness: 0.1 })). Ya figuraba como pendiente 9 en docs/relevo/estado-p5.md:138.",
+   "propuesta": "Dar al canal la óptica de la lámina (optica.js) o, como mínimo, normales de olas.js con reflejo Fresnel del entorno. Añadir una línea de espuma y burbujas, e impulsos en olas.js donde cae la lámina."
+  },
+  {
+   "gravedad": "media",
+   "area": "Desde el mar · casa y finca",
+   "descripcion": "La casa son cajas blancas con huecos planos que muestran visillos a rayas verticales, como un código de barras: el vidrio no refleja nada y no hay profundidad de carpintería. Se levanta en medio de un campo liso y vacío, sin terraza ni camino que la una a la piscina. Los cortijos del fondo parecen cajas que flotan, con borrones de arboleda. De noche, las ventanas son rectángulos crema planos sin luz que salga a la fachada. Es el aspecto de una maqueta de volúmenes.",
+   "evidencia": "/tmp/aqf-bloc/p05/revision/zoom/mar-casa.jpg (de cfg1440/1440-cfg-mar.jpg); v2-noche/1440-noche-desb-mar.jpg. Código: 05-tu-primer-chapuzon/js/escena/paisaje.js, en la casa (visillos con mat.cristal, :263) y en los cortijos (:207-216).",
+   "propuesta": "Vidrio MeshPhysical con poca rugosidad que refleje el entorno, más un interior por paralaje o un cubemap sencillo y huecos rehundidos con carpintería. Una terraza y un camino que unan la casa con la piscina. Hundir los cortijos en el terreno con sombra de contacto. De noche, derramar la luz de las ventanas sobre el suelo y el porche."
+  },
+  {
+   "gravedad": "media",
+   "area": "Noche · faroles",
+   "descripcion": "Hay cuatro balizas con el cabezal encendido, pero solo dos dan charco de luz. La de la sombrilla y la del fondo brillan sin iluminar nada a su alrededor, una incoherencia que un ojo entrenado ve enseguida en la vista nocturna, que es la que más luce. Además, la luz cálida sobre el césped lo vuelve verde lima.",
+   "evidencia": "/tmp/aqf-bloc/p05/revision/zoom/noche-faroles.jpg (de v2-noche/1440-led300.jpg). Código: 05-tu-primer-chapuzon/js/escena/cielo.js:271 (solo 2 PointLight en lucesJardin), obra.js:200-201 (colocadas en dos esquinas) y bucle.js:70 (intensidad farol·3,2).",
+   "propuesta": "Iluminar las cuatro. Sin añadir PointLights, se puede meter en los sombreadores del césped y del pavimento un término analítico por farol: un disco radial cálido con caída cuadrática. Desaturar algo el verde bajo luz cálida."
+  },
+  {
+   "gravedad": "media",
+   "area": "Identidad frente a la propuesta 3",
+   "descripcion": "La propuesta 5 usa los mismos tres HDRI que la 3: kloofendal_48d_partly_cloudy de día, kloppenheim_06 de tarde y qwantani_dusk_2 de anochecer; la propuesta 1 también usa kloofendal. Así que las mismas nubes aparecen en las dos. Su casa es también una villa blanca cúbica con pérgola, como la de la maqueta de la 3. La interfaz mantiene el turquesa, el amarillo y las formas redondeadas, pero el 3D converge hacia el mismo realismo nublado de la 3, en vez del verano familiar y luminoso del concepto.",
+   "evidencia": "/tmp/aqf-bloc/p05/revision/v2-obra/1440-chap-0.25.jpg frente a zoom/p3-ref.jpg; zoom/mar-casa.jpg. Código: 05-tu-primer-chapuzon/js/escena/cielo.js:30-50 frente a 03-del-plano-a-tu-casa/js/maqueta.js:115-117 y 01-bajo-el-agua/js/agua3d/motor.js:119. Concepto: docs/conceptos/05-tu-primer-chapuzon.md («3D de piscina, cercano y lúdico»).",
+   "propuesta": "Dar a la 5 un cielo propio de verano: despejado y azul de día (qwantani_moon_noon_puresky u otro CC0 de Poly Haven, que el coordinador debe añadir a assets/3d/hdri con su fondo) y la dorada como hora por defecto de la portada y del chapuzón. Diferenciar la casa de la villa de la 3: volumen encalado más andaluz y menos cubo de cristal."
+  },
+  {
+   "gravedad": "leve",
+   "area": "Obra · rótulos",
+   "descripcion": "Durante la intro de la obra (el rebobinado) se ven a la vez dos rótulos «Recreación 3D ilustrativa»: el de la sección del configurador, que se va, y el del lienzo fijo de la obra. Ensucia el encuadre justo cuando aparece el título.",
+   "evidencia": "/tmp/aqf-bloc/p05/revision/v2-obra/1440-intro-055.jpg (uno hacia (850, 355) y otro hacia (1335, 870)); también en 1440-intro-085.jpg.",
+   "propuesta": "Un solo rótulo ligado al lienzo fijo, o esconder el del configurador con un IntersectionObserver cuando su sección deja de cubrir el lienzo."
+  },
+  {
+   "gravedad": "leve",
+   "area": "Agua · anillos permanentes",
+   "descripcion": "A ras de agua, la lámina muestra anillos concéntricos repetidos, como rosquillas, que rebotan por el vaso. Salen del balanceo del flotador, que emite ondas sin parar, como si lloviera, cuando un aro flotando en agua tranquila apenas las genera.",
+   "evidencia": "/tmp/aqf-bloc/p05/revision/zoom/agua-cerca.jpg (de cfg1440/1440-cfg-agua.jpg); v2-noche/1440-noche-agua.jpg. Código: 05-tu-primer-chapuzon/js/escena/olas.js:108-111, impulso(p.x, p.z, 0.32, sin(t·2π·1,1)·0,00028·dt·60) en cada paso.",
+   "propuesta": "Dividir la amplitud de ese impulso por 4 o 5, o emitirlo solo tras una perturbación (caída o cambio de medidas). Dejar que el detalle a ras de agua lo dé un rizado de viento fino y anisótropo."
+  },
+  {
+   "gravedad": "leve",
+   "area": "Noche · estela de luna",
+   "descripcion": "La estela de la luna en el mar es una columna estrecha de puntos redondos sueltos, con el resplandor de cada píxel especular. Se lee más como una tira de luces colgada que como un reflejo rizado.",
+   "evidencia": "/tmp/aqf-bloc/p05/revision/v2-noche/1440-led300.jpg (x 330-420, y 90-330); v2-horas/1440-noche-portada.jpg. Código: 05-tu-primer-chapuzon/js/escena/materiales.js:320-378 (mat.mar) y el resplandor del posproceso.",
+   "propuesta": "Ensanchar la estela con una rugosidad que crezca con la distancia, alargar los destellos en horizontal (anisotropía) y subir el umbral del resplandor solo para el mar."
+  },
+  {
+   "gravedad": "leve",
+   "area": "Obra · llenado y ferralla",
+   "descripcion": "La manguera del llenado son dos tramos rectos con un codo seco sobre la albardilla, y el chorro es un tubo vítreo liso sin rocío al caer. La ferralla es una sola malla regular, sin doble capa, sin esperas dobladas en la coronación y sin separadores. Pasa como ilustración, pero un ojo del oficio lo ve.",
+   "evidencia": "/tmp/aqf-bloc/p05/revision/zoom/f630-chorro.jpg (de v2-obra/1440-f6.30.jpg); zoom/ferralla.jpg (de v2-obra/1440-f2.80.jpg). Código: 05-tu-primer-chapuzon/js/escena/faenas.js (curvaManguera y uChorro) y obra.js:282 (construirFerralla).",
+   "propuesta": "Curvar la manguera con una catenaria de más segmentos. Hacer el chorro con borde turbulento y gotas sueltas al tocar el agua. Ferralla de doble malla con patillas dobladas en la coronación y algunos separadores."
+  }
+ ],
+ "capturas": [
+  "/tmp/aqf-bloc/p05/revision/cfg1440/1440-portada.jpg",
+  "/tmp/aqf-bloc/p05/revision/v1-1440/1440-v1-portada.jpg",
+  "/tmp/aqf-bloc/p05/revision/zoom/v1-v2-a.jpg",
+  "/tmp/aqf-bloc/p05/revision/zoom/v1-v2-b.jpg",
+  "/tmp/aqf-bloc/p05/revision/zoom/poster-escritorio.jpg",
+  "/tmp/aqf-bloc/p05/revision/v2-movil/390-portada.jpg",
+  "/tmp/aqf-bloc/p05/revision/zoom/carga-pisc.jpg",
+  "/tmp/aqf-bloc/p05/revision/zoom/carga390.jpg",
+  "/tmp/aqf-bloc/p05/revision/v2-obra/1440-chap-0.001.jpg",
+  "/tmp/aqf-bloc/p05/revision/v2-obra/1440-chap-0.12.jpg",
+  "/tmp/aqf-bloc/p05/revision/v2-obra/1440-chap-0.25.jpg",
+  "/tmp/aqf-bloc/p05/revision/v2-obra/1440-f7.00.jpg",
+  "/tmp/aqf-bloc/p05/revision/zoom/chap-franja.jpg",
+  "/tmp/aqf-bloc/p05/revision/zoom/f700-sierra-cmp.jpg",
+  "/tmp/aqf-bloc/p05/revision/zoom/diag.jpg",
+  "/tmp/aqf-bloc/p05/revision/v2-diag/1440-f7.00-sinsierra.jpg",
+  "/tmp/aqf-bloc/p05/revision/v2-diag/1440-f7.00-sincampo.jpg",
+  "/tmp/aqf-bloc/p05/revision/v2-diag/1440-chap0-sintodo.jpg",
+  "/tmp/aqf-bloc/p05/revision/zoom/flot-vuelo.jpg",
+  "/tmp/aqf-bloc/p05/revision/zoom/movil-flot.jpg",
+  "/tmp/aqf-bloc/p05/revision/zoom/chap012-corona.jpg",
+  "/tmp/aqf-bloc/p05/revision/zoom/corona-real.jpg",
+  "/tmp/aqf-bloc/p05/revision/v2-horas/1440-dorada-chap.jpg",
+  "/tmp/aqf-bloc/p05/revision/zoom/rm-portada-pisc.jpg",
+  "/tmp/aqf-bloc/p05/revision/zoom/v2-horas.jpg",
+  "/tmp/aqf-bloc/p05/revision/v2-horas/1440-dorada-portada.jpg",
+  "/tmp/aqf-bloc/p05/revision/v2-horas/1440-azul-portada.jpg",
+  "/tmp/aqf-bloc/p05/revision/zoom/tr-led.jpg",
+  "/tmp/aqf-bloc/p05/revision/v2-tr/1440-tr-led-f08.jpg",
+  "/tmp/aqf-bloc/p05/revision/v2-extremos/1440-l11-agua.jpg",
+  "/tmp/aqf-bloc/p05/revision/v2-extremos/1440-l12a6-agua.jpg",
+  "/tmp/aqf-bloc/p05/revision/v2-tr/1440-tr-chapoteo-f15.jpg",
+  "/tmp/aqf-bloc/p05/revision/zoom/tr-agua-mar.jpg",
+  "/tmp/aqf-bloc/p05/revision/zoom/tr-jardin-agua.jpg",
+  "/tmp/aqf-bloc/p05/revision/zoom/tr-desb.jpg",
+  "/tmp/aqf-bloc/p05/revision/zoom/tr-chap-real.jpg",
+  "/tmp/aqf-bloc/p05/revision/zoom/playa-arriba.jpg",
+  "/tmp/aqf-bloc/p05/revision/zoom/playa-jardin.jpg",
+  "/tmp/aqf-bloc/p05/revision/zoom/monton-f280.jpg",
+  "/tmp/aqf-bloc/p05/revision/v2-obra/1440-f5.40.jpg",
+  "/tmp/aqf-bloc/p05/revision/v2-obra/1440-f1.50.jpg",
+  "/tmp/aqf-bloc/p05/revision/v2-obra/1440-f3.75.jpg",
+  "/tmp/aqf-bloc/p05/revision/zoom/blob-monte.jpg",
+  "/tmp/aqf-bloc/p05/revision/zoom/blob-f090.jpg",
+  "/tmp/aqf-bloc/p05/revision/zoom/portada-mar.jpg",
+  "/tmp/aqf-bloc/p05/revision/zoom/cesped-jardin.jpg",
+  "/tmp/aqf-bloc/p05/revision/zoom/portada-pasos.jpg",
+  "/tmp/aqf-bloc/p05/revision/zoom/desb-mar.jpg",
+  "/tmp/aqf-bloc/p05/revision/zoom/mar-casa.jpg",
+  "/tmp/aqf-bloc/p05/revision/v2-noche/1440-noche-desb-mar.jpg",
+  "/tmp/aqf-bloc/p05/revision/zoom/noche-faroles.jpg",
+  "/tmp/aqf-bloc/p05/revision/v2-noche/1440-led300.jpg",
+  "/tmp/aqf-bloc/p05/revision/zoom/p3-ref.jpg",
+  "/tmp/aqf-bloc/p05/revision/v2-obra/1440-intro-055.jpg",
+  "/tmp/aqf-bloc/p05/revision/zoom/agua-cerca.jpg",
+  "/tmp/aqf-bloc/p05/revision/zoom/f630-chorro.jpg",
+  "/tmp/aqf-bloc/p05/revision/zoom/ferralla.jpg",
+  "/tmp/aqf-bloc/p05/revision/zoom/v2-obra-a.jpg",
+  "/tmp/aqf-bloc/p05/revision/zoom/v2-obra-b.jpg",
+  "/tmp/aqf-bloc/p05/revision/zoom/v2-chap.jpg",
+  "/tmp/aqf-bloc/p05/revision/zoom/v2-noche-a.jpg",
+  "/tmp/aqf-bloc/p05/revision/zoom/v2-noche-b.jpg",
+  "/tmp/aqf-bloc/p05/revision/zoom/movil-a.jpg",
+  "/tmp/aqf-bloc/p05/revision/zoom/movil-b.jpg",
+  "/tmp/aqf-bloc/p05/revision/zoom/rm1440.jpg",
+  "/tmp/aqf-bloc/p05/revision/zoom/rm390.jpg",
+  "/tmp/aqf-bloc/p05/revision/zoom/extremos.jpg",
+  "/tmp/aqf-bloc/p05/revision/v2-noche/1440-dia-playa-arriba-grafito.jpg",
+  "/tmp/aqf-bloc/p05/revision/v2-noche/1440-dia-desb-mar.jpg",
+  "/tmp/aqf-bloc/p05/revision/cfg1440/1440-cfg-mar.jpg",
+  "/tmp/aqf-bloc/p05/revision/cfg1440/1440-cfg-agua.jpg"
+ ]
+}

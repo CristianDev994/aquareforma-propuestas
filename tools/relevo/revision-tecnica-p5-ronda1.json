@@ -1,0 +1,112 @@
+{
+ "veredicto": "Con conexión rápida y GPU, la P5 cumple el contrato: eventos y clases, precio idéntico a v1, vistas, desbordante a «mar», noche solo con LED, umbral móvil y fases en lista con movimiento reducido. También degrada sin errores con ?sin3d, file://, sin WebGL2, nivel 0, recursos caídos y pérdida de contexto, pausa fuera de pantalla y con la pestaña oculta, y tiene las licencias acreditadas. La consola queda limpia salvo el aviso X3595, que sale del desenfoque de N8AO (vendor/n8ao/N8AO.min.js): es de la librería, no de la página. No está para entregar: con red lenta se rompe el plazo de 9 s (25 s en un estado intermedio en 4G lenta, y en 3G un salto de 1,9k px cuando el 3D llega tarde), y hay regresiones frente a v1 en el contraste del texto y del foco sobre el 3D, en el LCP (+256 ms en escritorio), en el rótulo (tapado en el final) y en el Gobernador, que sube el DPR en pantallas 1x.",
+ "hallazgos": [
+  {
+   "gravedad": "grave",
+   "area": "Rendimiento / contrato aqf:3d-listo y respaldo de 9 s (red lenta)",
+   "descripcion": "Con red lenta el 3D tarda de 5 a 8 veces más que en v1 y se rompe «aqf:3d-listo en el primer frame (si no, a los 9 s se pasa a sin-3d)» (docs/traspaso-3d.md:392) de dos maneras. (a) En 4G lenta (el perfil móvil de Lighthouse) el plazo de 9 s no actúa porque solo comprueba si existe el renderer (AQF.escena, que se pone en render.js:27), no si hay primer frame. La página se queda en «js» (ni sin-3d ni con-3d) hasta unos 25 s: quien baja a «Del terreno al primer chapuzón» ve las tarjetas sobre el póster fijo de la piscina terminada, sin obra ni fotos de fase. (b) En 3G sí pasa a sin-3d a los 12,4 s, pero la escena sigue descargando (1,15 MB en 15 peticiones después del respaldo). Como AQF.respaldoPorTiempo le deja arrancar tarde (contexto.js:11), a los 43,9 s cambia a con-3d: las fases pasan de lista a 3D, la página crece de 23.037 a 27.586 px y la tarjeta que se estaba leyendo salta de top 100 px a 2.018 px (de la fase 4 a la 2). Causas: 43 módulos ES (598 KB gz) en cascada sin modulepreload, y un primer fotograma que espera al import de postprocessing (escena.js:134), a la compilación (escena.js:156) y a HDR más texturas, con un tope de 8 s (S.revelar, escena.js:170-173). Incumple además la Prioridad 1.1 del traspaso: «Primer frame barato y mejora progresiva».",
+   "evidencia": "Scripts lento.mjs y lento2.mjs (390 px, CPU x4). 4G lenta (1,6 Mbps, 150 ms): ahora escena-lista 9.529 ms, aqf:3d-listo 24.074 ms, cronología de clases [[1849,'js'],[19559,'js en-obra'],[25346,'js en-obra con-3d']]; v1 escena-lista 2.601 ms y 3d-listo 4.575 ms. Escritorio (peso-lento.json): 3d-listo 28.265 ms frente a 3.257 ms en v1. 3G (1 Mbps, 300 ms): cronología [[12408,'js sin-3d'],[35904,'js sin-3d en-obra'],[43908,'js en-obra con-3d']]; salto: antes {y:3350, faseTop:100, alto:23037}, después {y:3350, faseTop:2018, alto:27586, fases a la vista 0 y 1}; tras el respaldo se descargan 1.149 KB de 3D en 15 peticiones. En v1 con 3G, con-3d a los 5,3 s. Capturas: /tmp/aqf-bloc/p05/revision/tecnica/lento2/A-4g-lento-ahora-17s-obra.jpg (ahora, póster fijo) frente a .../lento2/A-4g-lento-v1-17s-obra.jpg (v1, fase de gunitado); .../lento/3g-ahora-sin3d-obra.jpg, que pasa a .../lento/3g-ahora-con3d-obra.jpg. Código: js/main.js:156-157, js/escena/contexto.js:11, js/escena/escena.js:134, 156 y 170-173; index.html no tiene ningún modulepreload.",
+   "propuesta": "1) Que el plazo de 9 s compruebe el primer frame (con-3d o aqf:3d-listo) y no AQF.escena. Al vencer, abortar la escena (AbortController en los cargadores y cancelar iniciar()) y no volver nunca a con-3d si la persona ya ha bajado de la portada; o permitirlo solo cambiando el póster por el lienzo, sin tocar la maquetación. 2) Primer frame barato: pintar con el cielo procedural y las texturas de lienzo sin esperar a postprocessing ni al HDR, emitir ahí aqf:3d-listo y añadir N8AO, bloom y HDRI después. 3) Poner <link rel=modulepreload> para js/escena/*.js, three.core y nucleo3d (o empaquetar js/escena en un solo módulo), y lanzar el import en cuanto termine el parseo."
+  },
+  {
+   "gravedad": "media",
+   "area": "Accesibilidad: texto AA sobre el 3D en la portada",
+   "descripcion": "El césped PBR nuevo, más oscuro, el mar más oscuro en móvil y el camino de piedras blancas que pasa por debajo del bloque de promesa y contacto dejan el texto azul marino de la portada por debajo de AA. En v1 ese mismo texto pasaba, así que es una regresión que incumple «Texto AA sobre el 3D» (traspaso-3d.md:400). Afecta también al respaldo sin-3d: el póster es la misma escena y se quitó el velo reforzado `.sin-3d .portada::before` que tenía v1 (styles.css:238 de v1).",
+   "evidencia": "Script contraste.py (texto contra el fondo real; mediana y p10 por renglón). A 1440 de día: «Escríbenos por WhatsApp» (17 px) mediana 2,49 y p10 1,74 (v1: 4,66 y 4,11); «Llamar a Diego: 698 930 488» (17 px, necesita 4,5) mediana 3,55 (v1: 5,53); .portada-promesa (16 px) p10 3,45, peor renglón 3,31 (v1: p10 5,33). A 390: .portada-promesa (15 px) mediana 3,80 y p10 3,09 (v1: 5,67 y 5,07). Entrada de la obra a 390: .historia-intro p con p10 3,30. Comparativa recortada: /tmp/aqf-bloc/p05/revision/tecnica/contraste-portada-v1-vs-ahora.png; pantalla entera: .../qa/normal-1440/1440-00.jpg.",
+   "propuesta": "Alargar el velo de la portada (styles.css:208-210 y el degradado radial de :251) hasta cubrir la promesa y el contacto, o dar a .portada-promesa y .portada-contacto un fondo claro translúcido (rgba(246,251,252,.85), radio de 16 px) como el de las tarjetas. En el encuadre de portada, sacar el camino de piedras de la columna de texto. Recuperar un velo propio para .sin-3d."
+  },
+  {
+   "gravedad": "media",
+   "area": "Accesibilidad: foco visible sobre el 3D",
+   "descripcion": "El contorno de foco global (3 px #0A6E9E, styles.css:67) se pierde sobre el cielo gris, el mar y el césped nuevos: queda por debajo de 3:1 con lo que tiene al lado (WCAG 1.4.11) en la navegación, en los botones de la cabecera y en los CTA de la portada, donde v1 pasaba. Los enlaces de contacto ya fallaban en v1 y ahora están peor. Los chips de vista sí se arreglaron (anillo interior y contorno blanco).",
+   "evidencia": "Script foco3d.py sobre capturas con foco real de teclado (--gpu). A 1440 de día: de «Reformas» a «Contacto», 2,21-2,65 (v1: 4,74-4,95); «Llamar» 2,14 y «WhatsApp» 2,20 en la cabecera (v1: 4,49 y 4,56); «Diseña tu piscina» 2,84 y «Reforma tu casa» 2,63 (v1: 3,48 y 3,29); «Llamar a Diego» 1,42 (v1: 2,36); «Escríbenos por WhatsApp» 1,23 (v1: 1,83). A 390: los CTA, 2,35 y 2,37 (v1: 3,21). A 1440 de noche: navegación 2,49-3,01. Recortes: /tmp/aqf-bloc/p05/revision/tecnica/foco3d-recortes.png; chips correctos: .../foco3d-chips.png.",
+   "propuesta": "Doble anillo en lo que va sobre el lienzo, como ya hacen los chips (styles.css:275-278). Por ejemplo, `.cabecera :focus-visible, .portada :focus-visible { outline: 3px solid #fff; outline-offset: 2px; box-shadow: 0 0 0 5px var(--abismo); }`: blanco más marino da 3:1 o más sobre cualquier fondo. Otra opción es un fondo sólido en la cabecera mientras haya 3D detrás."
+  },
+  {
+   "gravedad": "media",
+   "area": "Honestidad: rótulo «Recreación 3D ilustrativa»",
+   "descripcion": "El rótulo existe, pero queda tapado o fuera del lienzo justo en planos que parecen una foto. En móvil, en el final «¿Y si esta es la tuya?», lo tapa la tarjeta mientras el plano a ras de agua llena la pantalla. En escritorio, al acabar el recorrido, el rótulo se queda fijo abajo (y=862) bajo la sección siguiente mientras el lienzo sube (acaba en y≈790). En la entrada de la obra a 390 lo cubre el halo blanco del título. Incumple «Leyenda Recreación 3D ilustrativa» (traspaso-3d.md:399).",
+   "evidencia": "/tmp/aqf-bloc/p05/revision/tecnica/encuadre/412x915-fin.jpg (el rótulo apenas asoma bajo la tarjeta, abajo a la derecha). contraste.py: en fin-1440, .escenario-rotulo da 1,13 con su caja en {x:1263, y:862} y no se ve en .../contraste/fin-1440-a.png; en intro-390 da 1,14 (.../contraste/intro-390-a.png). En portada, configurador y fases sí se ve (12,2-12,4:1).",
+   "propuesta": "Subir el rótulo por encima de .historia-fin y del halo, o moverlo arriba a la derecha, bajo la cabecera, en los estados en-obra y final. Anclarlo a la caja visible del escenario (position: absolute dentro del sticky, no respecto al viewport). En móvil, repetirlo dentro de .historia-fin-caja si la tarjeta lo tapa."
+  },
+  {
+   "gravedad": "media",
+   "area": "Rendimiento: Gobernador (escalones de DPR)",
+   "descripcion": "Los escalones «dpr» y «dpr2» parten de S.dprMax (el tope del nivel) y no del DPR real del lienzo. En pantallas con devicePixelRatio menor que el tope (monitores 1x y portátiles Windows al 125-150 %, que suelen llevar GPU integrada, nivel 2 y tope 2), «recortar DPR» sube la resolución, y al reponer acaba por encima de la inicial. Un equipo que ya va justo recibe 2,25 veces los píxeles al recortar y 4 veces al recuperarse.",
+   "evidencia": "js/escena/render.js:140-141: `S.dpr = recortado ? Math.max(1, S.dprMax * 0.75) : S.dprMax`. Script sondas.mjs, caso C-1440 (devicePixelRatio 1, dprMax 2), con los escalones forzados: inicio dpr 1 y lienzo 1440x900; bajar dpr, 1,5 y 2160x1350; bajar dpr2, 1 y 1440x900; subir dpr2, 1,5; subir dpr, 2 y 2880x1800, y así se queda con todo repuesto. A 390 con DPR 3 va bien (1,5, 1,125, 1). Datos: /tmp/aqf-bloc/p05/revision/tecnica/sondas/sondas-ABCD.json.",
+   "propuesta": "Guardar la base al crear el renderer (S.dprBase = calidad.dpr, es decir, min(devicePixelRatio, dprMax)) y calcular desde ella: dpr, recortado ? max(1, base*0.75) : base; dpr2, recortado ? 1 : max(1, base*0.75). Si la base es 1 o menos, saltarse esos escalones (o bajar la escala del composer)."
+  },
+  {
+   "gravedad": "media",
+   "area": "Rendimiento: LCP frente a v1",
+   "descripcion": "El LCP, que es texto (el H1 en escritorio y .portada-lead en móvil), empeora frente a v1, contra «No empeorar el LCP» (traspaso-3d.md:62). La diferencia sale entera de dos cosas: el póster con fetchpriority=high (index.html:176-177; 72 KB, o 236 KB el @2x de escritorio), que compite con el CSS y las fuentes por el ancho de banda, y assets/3d/importmap.js, un script clásico que bloquea el parseo en <head> (index.html:37).",
+   "evidencia": "Script ab-fcp2.mjs, 4G lenta (1,6 Mbps, 150 ms), CPU x4, 4 pasadas, medianas de LCP. Escritorio: v1 794 ms, ahora 1.050 ms (+256 ms, +32 %); sin póster, 864 ms; sin póster ni importmap.js, 796 ms (igual que v1). Móvil: v1 1.198 ms, ahora 1.276 ms (+78 ms); sin póster, 1.210 ms; sin ninguno de los dos, 1.138 ms. Quitar solo fetchpriority no basta (ab-fcp.mjs: 1.056 ms en escritorio, 1.320 ms en móvil). Datos: /tmp/aqf-bloc/p05/revision/tecnica/ab-fcp2.out.",
+   "propuesta": "Póster: poner en línea un marcador ligero (LQIP de 2-4 KB o un degradado) y cargar el WebP o AVIF completo con prioridad baja cuando estén las fuentes (document.fonts.ready); recomprimirlo en AVIF. importmap.js: cargarlo con defer (la escena se importa desde main.js, que también es defer, así que el mapa ya estará puesto) o meter el importmap en línea. Como importmap.js es del núcleo, si hay que tocar el archivo, va como petición al coordinador."
+  },
+  {
+   "gravedad": "leve",
+   "area": "Rendimiento: render continuo sin tope de fps",
+   "descripcion": "Con movimiento normal la escena pinta en cada requestAnimationFrame mientras está a la vista (bucle.js:294-296). En pantallas de 120-240 Hz son 120-240 fotogramas por segundo de 340-515 draw calls y hasta 1,4 millones de triángulos, aunque no pase nada. v1 también pintaba sin parar, pero cada frame cuesta ahora varias veces más, y el análisis recomendaba «On mobile, cap at 30 fps when idle» (docs/analisis-3d/05-tu-primer-chapuzon.md:45). Gasta batería y calienta los móviles de 90-120 Hz.",
+   "evidencia": "Script sondas.mjs, caso B-pausas (--gpu, monitor de 240 Hz): en la portada, 480 iteraciones en 2 s, 239,9 fps; fuera de pantalla y con la pestaña oculta, 0 (bien). A-1440-n3: portada 341 llamadas y 910.927 triángulos, vista mar 515 y 1.391.935. A-390-n2: 326-446 llamadas y hasta 635.332 triángulos. Código: js/escena/bucle.js:294-296.",
+   "propuesta": "Limitar la frecuencia: 60 fps en escritorio y 30 en móvil cuando no hay interacción (saltarse el frame si ahora menos el último es menor que 1000/objetivo menos 2 ms), y frecuencia completa solo mientras se arrastra, se hace scroll o dura una transición."
+  },
+  {
+   "gravedad": "leve",
+   "area": "Rendimiento: peso de los recursos en móvil",
+   "descripcion": "Antes de interactuar, el móvil cumple el presupuesto (unos 3 MB). Al bajar a la obra, el 3D llega a 3,8-4,4 MB en nivel 2: las normales en JPEG pesan mucho y no se usa KTX2, como pedía el plan (traspaso, P5, Prioridad 1.6). En 4G lenta eso alarga todavía más la obra.",
+   "evidencia": "peso.json: móvil nivel 2, carga inicial 2.933 KB (3D 2.768 KB); con la obra, 4,50 MB (3D 3,81 MB). lento2, caso A-4g-lento-ahora: 4.406 KB de 3D. Lo más pesado: normales de tierra 214 KB, hormigón 174 KB, corteza de olivo 161 KB y tierra-talud 153 KB; maceta-barro.glb 195 KB; HDR 512, 371 KB. Escritorio nivel 3: 5,78 MB al cargar y 7,86 MB en total (dentro de los 8-10 MB).",
+   "propuesta": "KTX2/Basis (UASTC para normales, ETC1S para color) o normales en WebP; variantes de 256 px para la obra en nivel 2 o menos; meshopt o Draco para maceta-barro.glb. Son ficheros de assets/3d: si son compartidos, va como petición al coordinador."
+  },
+  {
+   "gravedad": "leve",
+   "area": "Rendimiento: nivel 0 y ahorro de datos",
+   "descripcion": "Con ?nivel=0, saveData o prefers-reduced-data, la decisión de no arrancar el 3D se toma dentro de la escena (render.js:16-18). Antes de decidir se descargan y evalúan todos los módulos, así que el modo de ahorro de datos gasta más que v1.",
+   "evidencia": "peso-lento.json, caso ahora-movil-nivel0-lento: 381 KB de 3D y 569 KB de página (v1: 308 KB). sondas.mjs, caso D-nivel0: html «js sin-3d» y listo {respaldo: true, motivo: nivel 0} después de importar la escena.",
+   "propuesta": "En main.js, antes de import(URL_ESCENA): si hay ?nivel=0 o ?calidad=0, navigator.connection.saveData o matchMedia('(prefers-reduced-data: reduce)'), pasar directamente a respaldo('nivel 0') sin importar nada."
+  },
+  {
+   "gravedad": "leve",
+   "area": "Arranque: paso del póster al 3D en otras proporciones",
+   "descripcion": "Los pósters casan con el primer fotograma en 1440x900 y 390x844. En otras proporciones, el recorte del póster (object-fit: cover con object-position fijo) no coincide con el encuadre adaptativo, y la piscina salta al revelarse la escena (sobre todo en tableta vertical y en móvil apaisado).",
+   "evidencia": "Script poster-vs-3d.py (correlación de bordes entre el póster y el 3D): 1440x900, dx -3 y dy 2; 390x844, dx -1 y dy 1; 1920x1080, dy -35; 768x1024, dy -118; 844x390, dx -283 y dy 56. Hoja: /tmp/aqf-bloc/p05/revision/tecnica/poster-vs-3d.jpg.",
+   "propuesta": "Ajustar object-position por proporción (media queries de aspect-ratio) o añadir un tercer póster para tableta vertical y móvil apaisado; también vale ajustar el encuadre del revelado al recorte del póster."
+  },
+  {
+   "gravedad": "leve",
+   "area": "Encuadre adaptativo: móvil en horizontal",
+   "descripcion": "En 844x390, cuando el panel del configurador ocupa la mitad baja, la piscina queda detrás del panel (51-53 % en Jardín y Desde arriba, 98 % en Desde el mar), y la vista previa no sirve en esa posición de scroll. Con el scroll al principio de #disena (panel bajo el pliegue) se ve bien en v1 y ahora, así que no puedo afirmar que sea una regresión.",
+   "evidencia": "encuadre.json, 844x390: cfg-jardin tapas.panel 0,51; cfg-arriba 0,53; cfg-mar 0,98. Capturas: /tmp/aqf-bloc/p05/revision/tecnica/encuadre/844x390-cfg-mar.jpg y .../encuadre/844x390-cfg-jardin.jpg. v1 y ahora al principio de la sección: .../apaisado/apaisado-hoja.jpg.",
+   "propuesta": "Con poca altura en apaisado (menos de 500 px), usar el hueco real sobre el panel (hueco.panelTop) para alejar o subir la cámara, o poner el panel a la derecha como en escritorio (media query orientation: landscape y max-height: 500px)."
+  }
+ ],
+ "capturas": [
+  "/tmp/aqf-bloc/p05/revision/tecnica/lento2/A-4g-lento-ahora-17s-obra.jpg",
+  "/tmp/aqf-bloc/p05/revision/tecnica/lento2/A-4g-lento-v1-17s-obra.jpg",
+  "/tmp/aqf-bloc/p05/revision/tecnica/lento/3g-ahora-sin3d-obra.jpg",
+  "/tmp/aqf-bloc/p05/revision/tecnica/lento/3g-ahora-con3d-obra.jpg",
+  "/tmp/aqf-bloc/p05/revision/tecnica/contraste-portada-v1-vs-ahora.png",
+  "/tmp/aqf-bloc/p05/revision/tecnica/qa/normal-1440/1440-00.jpg",
+  "/tmp/aqf-bloc/p05/revision/tecnica/foco3d-recortes.png",
+  "/tmp/aqf-bloc/p05/revision/tecnica/foco3d-chips.png",
+  "/tmp/aqf-bloc/p05/revision/tecnica/encuadre/412x915-fin.jpg",
+  "/tmp/aqf-bloc/p05/revision/tecnica/contraste/fin-1440-a.png",
+  "/tmp/aqf-bloc/p05/revision/tecnica/contraste/intro-390-a.png",
+  "/tmp/aqf-bloc/p05/revision/tecnica/poster-vs-3d.jpg",
+  "/tmp/aqf-bloc/p05/revision/tecnica/encuadre/844x390-cfg-mar.jpg",
+  "/tmp/aqf-bloc/p05/revision/tecnica/encuadre/844x390-cfg-jardin.jpg",
+  "/tmp/aqf-bloc/p05/revision/tecnica/apaisado/apaisado-hoja.jpg",
+  "/tmp/aqf-bloc/p05/revision/tecnica/hoja-normal-1440.jpg",
+  "/tmp/aqf-bloc/p05/revision/tecnica/hoja-normal-390.jpg",
+  "/tmp/aqf-bloc/p05/revision/tecnica/hoja-rm-1440.jpg",
+  "/tmp/aqf-bloc/p05/revision/tecnica/hoja-rm-390.jpg",
+  "/tmp/aqf-bloc/p05/revision/tecnica/hoja-sin3d-1440.jpg",
+  "/tmp/aqf-bloc/p05/revision/tecnica/hoja-sin3d-390.jpg",
+  "/tmp/aqf-bloc/p05/revision/tecnica/sondas/D-sinwebgl2-config.jpg",
+  "/tmp/aqf-bloc/p05/revision/tecnica/sondas/D-sinrecursos-1440-portada.jpg",
+  "/tmp/aqf-bloc/p05/revision/tecnica/sondas/D-sinrecursos-390-config.jpg",
+  "/tmp/aqf-bloc/p05/revision/tecnica/sondas/B-rm-1440-obra.jpg",
+  "/tmp/aqf-bloc/p05/revision/tecnica/sondas/A-1440-n3-noche.jpg",
+  "/tmp/aqf-bloc/p05/revision/tecnica/contratos/contratos-390-config.jpg",
+  "/tmp/aqf-bloc/p05/revision/tecnica/qa/svg/390-eval.jpg"
+ ]
+}
