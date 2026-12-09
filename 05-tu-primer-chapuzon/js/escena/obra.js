@@ -46,6 +46,71 @@ export function crearObra(S) {
   /* Obra: montón de tierra y ferralla */
   var monton = new THREE.Mesh(geoMonton(), mat.tierra);
   monton.castShadow = true; monton.receiveShadow = true; scene.add(monton);
+
+  /* Talud de la excavación: un anillo alrededor del vaso con el perfil de una excavación de verdad (antes, las
+     paredes del vaso en tierra, verticales y negras): 35 cm de sobreancho en el fondo para trabajar, talud de
+     60-70° hasta una berma de 30 cm a media altura y otro tramo hasta arriba, a 1,25 m del vaso. Se excava con
+     el vaso (el mismo frente que excavar() en materiales.js); las paredes las hace la gunita y, gunitado el
+     vaso, la zanja del trasdós se rellena con la tierra del montón. Anillos concéntricos (uno por punto del
+     perfil) en inglete en las esquinas; la profundidad de cada punto, la del fondo del vaso a su lado. */
+  var NXT = 40, NZT = 12, NPER = 2 * (NXT + NZT), PERFIL = 5;
+  var geoTalud = (function () {
+    var g = new THREE.BufferGeometry(), idx = [];
+    for (var pf = 0; pf < PERFIL - 1; pf++) for (var i = 0; i < NPER; i++) {
+      var a = pf * NPER + i, b = pf * NPER + (i + 1) % NPER, c = a + NPER, d = b + NPER;
+      idx.push(a, b, c, b, d, c);
+    }
+    ['position', 'normal', 'color'].forEach(function (n) { g.setAttribute(n, new THREE.BufferAttribute(new Float32Array(PERFIL * NPER * 3), 3).setUsage(THREE.DynamicDrawUsage)); });
+    g.setAttribute('uv', new THREE.BufferAttribute(new Float32Array(PERFIL * NPER * 2), 2).setUsage(THREE.DynamicDrawUsage));
+    g.setIndex(idx);
+    return g;
+  })();
+  var talud = new THREE.Mesh(geoTalud, mat.talud);
+  talud.receiveShadow = true; talud.visible = false; scene.add(talud);
+  function ponerTalud(L, W, D, playa, x0, z0, x1, z1, sZ1, eTop, exc, relleno) {
+    var p = geoTalud.attributes.position.array, uv = geoTalud.attributes.uv.array, col = geoTalud.attributes.color.array;
+    var E = [-0.06, 0.35, 0.35 + 0.5 * (eTop - 0.65), 0.65 + 0.5 * (eTop - 0.65), eTop];
+    for (var pf = 0; pf < PERFIL; pf++) for (var i = 0; i < NPER; i++) {
+      var px, pz, nx = 0, nz = 0, j;
+      if (i < NXT) { px = x0 + L * i / NXT; pz = z0; nz = -1; if (i === 0) nx = -1; }
+      else if (i < NXT + NZT) { j = i - NXT; px = x1; pz = z0 + W * j / NZT; nx = 1; if (j === 0) nz = -1; }
+      else if (i < 2 * NXT + NZT) { j = i - NXT - NZT; px = x1 - L * j / NXT; pz = z1; nz = sZ1; if (j === 0) nx = 1; }
+      else { j = i - 2 * NXT - NZT; px = x0; pz = z1 - W * j / NZT; nx = -1; if (j === 0) nz = sZ1; }
+      var yf = -profundidad(px, L, D, playa);
+      var y = [yf - 0.02, yf - 0.02, 0.5 * yf, 0.5 * yf, -0.006][pf];
+      // el frente de la excavación (kE de excavar(): de la zona de pie a la honda)
+      var sx = (px - x0) / L, kE = clamp((exc * 1.35 - sx) / 0.35, 0, 1);
+      kE = kE * kE * (3 - 2 * kE);
+      y = Math.min(y * kE, -0.004 * exc);
+      y = lerp(y, -0.006, relleno);
+      var e = pf === 0 ? lerp(E[0], 0.23, relleno) : E[pf];
+      var k = (pf * NPER + i) * 3, x = px + nx * e, z = pz + nz * e;
+      p[k] = x; p[k + 1] = y; p[k + 2] = z;
+      var hondo = 1 - 0.34 * suave(0.05, 1.4, -y);
+      col[k] = hondo; col[k + 1] = hondo * 0.97; col[k + 2] = hondo * 0.95;
+      uv[(pf * NPER + i) * 2] = x / 3; uv[(pf * NPER + i) * 2 + 1] = z / 3;
+    }
+    geoTalud.attributes.position.needsUpdate = true; geoTalud.attributes.uv.needsUpdate = true; geoTalud.attributes.color.needsUpdate = true;
+    geoTalud.computeVertexNormals();
+    geoTalud.computeBoundingSphere();
+  }
+  // trasdós: la cara de fuera de las paredes de gunita (con la zanja abierta se ve), 22 cm por fuera de la de
+  // dentro, y la cabeza del muro; los dos se hacen con el frente de la gunita. Sin el suelo (iría sobre el del vaso).
+  var matTrasdos = new THREE.MeshStandardMaterial({ color: '#8E8F8A', roughness: 0.95, side: THREE.DoubleSide });
+  matTrasdos.onBeforeCompile = function (sh) {
+    sh.uniforms.uHorm = matVaso.uniforms.uHorm; sh.uniforms.uSpan = matVaso.uniforms.uSpan;
+    sh.vertexShader = sh.vertexShader.replace('#include <common>', '#include <common>\nvarying vec3 vPosT; varying vec3 vNorT;')
+      .replace('#include <begin_vertex>', '#include <begin_vertex>\nvPosT = (modelMatrix * vec4(transformed, 1.0)).xyz; vNorT = normalize(mat3(modelMatrix) * objectNormal);');
+    sh.fragmentShader = sh.fragmentShader.replace('#include <common>', '#include <common>\nvarying vec3 vPosT; varying vec3 vNorT; uniform float uHorm; uniform vec2 uSpan;')
+      .replace('#include <clipping_planes_fragment>', ['#include <clipping_planes_fragment>',
+        'float sxT = (vPosT.x - uSpan.x) / max(uSpan.y - uSpan.x, 0.01);',
+        'if (sxT > uHorm * 1.2 - 0.1 || (abs(vNorT.y) > 0.5 && vPosT.y < -0.06)) discard;'].join('\n'));
+  };
+  matTrasdos.customProgramCacheKey = function () { return 'aqf-trasdos'; };
+  var trasdos = new THREE.Mesh(vaso.geometry, matTrasdos);
+  trasdos.visible = false; trasdos.receiveShadow = true; scene.add(trasdos);
+  var cabeza = new THREE.Mesh(S.crearMarco(), matTrasdos);
+  cabeza.visible = false; cabeza.receiveShadow = true; scene.add(cabeza);
   // ferralla: redondos instanciados (cilindro unitario a lo largo de x, estirado en cada tramo); se rehace si
   // cambia el vaso. Cada barra lleva su turno de colocación (aRev): la armadura avanza como una ola.
   var barra = new THREE.CylinderGeometry(0.5, 0.5, 1, 6, 1, true).rotateZ(-Math.PI / 2), ferralla = null, capFerralla = 0, nFerralla = 0, claveFerralla = '';
@@ -104,7 +169,12 @@ export function crearObra(S) {
     // la tierra de la obra se abre desde el vaso hasta la zona de obra y el hueco del césped la sigue
     // (antes el hueco ya era toda la zona al empezar la excavación y se veía el vacío bajo el jardín)
     var abre = suave(0, 0.6, f(1));
-    var tr = [lerp(x0, obraRect[0], abre), lerp(z0, obraRect[1], abre), lerp(x1, obraRect[2], abre), lerp(z1, obraRect[3], abre)];
+    // talud: 1,25 m fuera del vaso por los cuatro lados (por el del mar, lo que deje el muro; con desbordante, nada)
+    var eTop = 1.25, sZ1 = clamp((Z_BORDE - 0.1 - z1) / eTop, 0, 1) * (1 - inf);
+    var taludRect = [x0 - eTop, z0 - eTop, x1 + eTop, z1 + eTop * sZ1];
+    // al empezar a excavar se quita la capa de césped de todo el talud (y 30 cm más); luego se abre la zona de obra
+    var tr0 = [taludRect[0] - 0.3, taludRect[1] - 0.3, taludRect[2] + 0.3, Math.min(taludRect[3] + 0.3, Z_BORDE)];
+    var tr = [lerp(tr0[0], obraRect[0], abre), lerp(tr0[1], obraRect[1], abre), lerp(tr0[2], obraRect[2], abre), lerp(tr0[3], obraRect[3], abre)];
     var huecoCesped = fase >= 1 ? [lerp(tr[0], pavFinal[0], cierre), lerp(tr[1], pavFinal[1], cierre), lerp(tr[2], pavFinal[2], cierre), lerp(tr[3], pavFinal[3], cierre)] : pavFinal;
     actualizarMarco(cesped.geometry, [-150, -160, 150, Z_BORDE], fase >= 1 ? huecoCesped : obraRect, -0.015, 4);
     parcheCesped.visible = fase < 1;
@@ -118,7 +188,16 @@ export function crearObra(S) {
     uC.uHueco.value.set(huecoCesped[0], huecoCesped[1], huecoCesped[2], huecoCesped[3]);
     uC.uHuecoT.value = fase >= 1 ? suave(0, 0.4, f(1)) * (1 - suave(0.2, 0.9, f(6))) : 0;
     var borde = S.bordeTierra.value = 0.55 * suave(0, 0.3, f(1)) * (1 - cierre);
-    if (tierraObra.visible) actualizarMarco(tierraObra.geometry, [huecoCesped[0] - borde, huecoCesped[1] - borde, huecoCesped[2] + borde, Math.min(huecoCesped[3] + borde, Z_BORDE)], piscinaRect, -0.008, 3);
+    if (tierraObra.visible) actualizarMarco(tierraObra.geometry, [huecoCesped[0] - borde, huecoCesped[1] - borde, huecoCesped[2] + borde, Math.min(huecoCesped[3] + borde, Z_BORDE)], taludRect, -0.008, 3);
+    // talud, zanja del trasdós (se rellena al acabar la gunita, con la tierra del montón) y cabeza del muro
+    var relleno = suave(3.92, 4.4, fase);
+    talud.visible = tierraObra.visible;
+    if (talud.visible) ponerTalud(L, W, D, playa, x0, z0, x1, z1, sZ1, eTop, exc, relleno);
+    trasdos.visible = cabeza.visible = fase >= 3 && fase < 6;
+    if (trasdos.visible) {
+      trasdos.position.set(0, 0, cz); trasdos.scale.set((L + 0.44) / L, 1, (W + 0.44) / W);
+      actualizarMarco(cabeza.geometry, [x0 - 0.22, z0 - 0.22, x1 + 0.22, z1 + 0.22], piscinaRect, -0.012, 1);
+    }
     pavimento.visible = fase >= 5;
     if (pavimento.visible) actualizarMarco(pavimento.geometry, pavRect, piscinaRect, 0, S.escalaSuelo);
     colocarJardin(pavFinal, obraRect, x1, fase);
@@ -126,12 +205,14 @@ export function crearObra(S) {
     trazo.visible = false;   // el trazo de pintura ahora es de faenas.js (se dibuja alrededor del vaso)
 
     // montón de tierra
-    var mt = suave(0.1, 0.9, f(1)) * (1 - suave(0.2, 0.7, f(5)));
+    // se usa para rellenar el trasdós al acabar la gunita y lo que sobra se lo lleva el camión: no queda nada en
+    // la coronación (antes seguía allí, con su cara en sombra negra)
+    var mt = suave(0.1, 0.9, f(1)) * (1 - suave(3.9, 4.45, fase));
     monton.visible = mt > 0.01;
     // crece con lo excavado y con el tamaño del vaso (lo que se queda para el relleno; el resto se lo lleva el camión)
     var escVol = Math.min(Math.max(Math.cbrt(L * W * D / 50), 0.8), 1.35);
     monton.scale.set(1.75 * escVol * (0.45 + 0.55 * mt), 1.0 * escVol * mt + 0.001, 1.4 * escVol * (0.45 + 0.55 * mt));
-    monton.position.set(x1 + 1.0 + 1.75 * escVol, -0.02, Math.min(z1, Z_BORDE - 0.6) - 0.9);
+    monton.position.set(x1 + 1.55 + 1.75 * escVol, -0.02, Math.min(z1, Z_BORDE - 0.6) - 0.9);   // fuera del talud
     S.marco.monton = (S.marco.monton || new THREE.Vector3()).set(monton.position.x, 0.95 * mt * 0.8, monton.position.z);
 
     // ferralla
@@ -205,16 +286,18 @@ export function crearObra(S) {
     matAgua.uniforms.uOrilla.value.set(orilla, playa > 0.5 ? lleno : 0, 0, 0);
 
     // escalera de obra (en la esquina poco profunda; con playa, en la honda)
-    var enHonda = playa > 0.5;
-    var sube = actual.esc * (fase >= 5 ? 1 : 0);
+    // los peldaños son parte del vaso: se hacen con la gunita, de abajo arriba y de uno en uno; al marcar o quitar
+    // la escalera en el configurador aparecen o se van del mismo modo (antes subían del fondo como un ascensor)
+    var enHonda = playa > 0.5, nPel = peldanos.length;
+    var sube = actual.esc * (fase >= 8 ? 1 : suave(0.25, 0.6, f(3)));
     peldanos.forEach(function (m, k) {
       var ancho = 1.3, huella = 0.36 * (k + 1), alto = 0.3 * (k + 1);
       var fondo = enHonda ? D : Math.min(1.1, D);
       var h = fondo - alto + 0.02;
-      m.visible = sube > 0.01;
+      m.visible = sube > (nPel - k - 0.5) / nPel;
       m.scale.set(ancho, Math.max(h, 0.01), huella);
       var bx = enHonda ? x1 - ancho / 2 - 0.0 : x0 + ancho / 2 + (playa > 0.5 ? 0 : 0);
-      m.position.set(bx, -fondo + h / 2 - (1 - sube) * (h + 0.05), z0 + huella / 2);
+      m.position.set(bx, -fondo + h / 2, z0 + huella / 2);
       var pmin = matAgua.uniforms.uPeldMin.value[k], pmax = matAgua.uniforms.uPeldMax.value[k];
       if (m.visible) { pmin.set(bx - ancho / 2, m.position.y - h / 2, z0); pmax.set(bx + ancho / 2, m.position.y + h / 2, z0 + huella); }
       else { pmin.set(0, -99, 0); pmax.set(0, -99, 0); }

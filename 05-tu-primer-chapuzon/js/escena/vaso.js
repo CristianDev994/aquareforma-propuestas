@@ -8,7 +8,7 @@ import { profundidad } from './base.js';
 
 export function crearVaso(S) {
   const { RBG, mat, matVaso, scene } = S;
-  Object.assign(S, { actualizarMarco, actualizarRect, actualizarVaso });
+  Object.assign(S, { actualizarMarco, actualizarRect, actualizarVaso, crearMarco });
   /* ------------------------------------------------------ geometría base */
   var Z_BORDE = 4.0;           // borde de la terraza (hacia el mar)
   var NX = 56, NZ = 14;

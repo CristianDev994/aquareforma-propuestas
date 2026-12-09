@@ -261,9 +261,12 @@ export function crearMateriales(S) {
     ferralla: inyectarPlanar(mat.ferralla, { clave: 'ferralla', tam: 0.5, contraste: 0.9, rug: [0.55, 1.0], normal: 0.6 }),
     piedra: inyectarPlanar(mat.piedraCamino, { clave: 'piedra', tam: 0.9, contraste: 1.3, rug: [0.55, 0.95], normal: 1.2, porPieza: 1 })
   };
+  // talud de la excavación (obra.js): la misma tierra, más oscura y húmeda cuanto más hondo (color de vértice)
+  mat.talud = std({ color: '#A37E57', map: texTierra, roughness: 1, vertexColors: true });
+  pbrU.talud = inyectarPlanar(mat.talud, { clave: 'talud', tam: 1.3, rug: [0.85, 1.0], normal: 1.2 });
   S.conTexturas = !!window.AQF3D_RECURSOS;
   if (S.conTexturas) {
-    mat.coronacion.map = null; mat.suelo.map = null; mat.madera.map = null; mat.tierra.map = null;
+    mat.coronacion.map = null; mat.suelo.map = null; mat.madera.map = null; mat.tierra.map = null; mat.talud.map = null;
   }
   /* Césped (cesped.js): después de inyectar la tierra, que clona para el borde irregular de la obra */
   crearCesped(S, mat);
@@ -315,7 +318,7 @@ export function crearMateriales(S) {
           uV.uTierraCol.value = t.map || RELLENO.col; uV.uTierraNor.value = t.normalMap || RELLENO.nor; uV.uTierraMedia.value = t.media;
           uV.uObraUsa.value = 1;
         }
-        pbr.asignar(pbrU.tierra, ti); S.texturaTierraCesped(ti);
+        pbr.asignar(pbrU.tierra, ti); pbr.asignar(pbrU.talud, ti); S.texturaTierraCesped(ti);
         S.despertar && S.despertar();
       }));
   };
@@ -487,6 +490,8 @@ export function crearMateriales(S) {
         'float nz = ruido(vPosV.xz * 2.6 + vPosV.y * 3.0); float nz2 = ruido(vPosV.xz * 11.0 + vPosV.y * 9.0);',
         'float sx = (vPosV.x - uSpan.x) / max(uSpan.y - uSpan.x, 0.01) + (nz - 0.5) * 0.14;',
         'float frH = uHorm * 1.2 - 0.1;',
+        // en obra, las paredes no existen hasta que llega la gunita: antes, lo que se ve es el talud (obra.js)
+        'if (uGres < 0.999 && abs(nV.y) < 0.6 && sx > frH) discard;',
         'float zH = step(sx, frH), zI = step(sx, uImp * 1.2 - 0.1), zG = 1.0;',
         'vec3 norW = gV.nor;',
         'vec3 baseV = gV.color;',
@@ -515,9 +520,15 @@ export function crearMateriales(S) {
         // gunita: recién proyectada está húmeda (oscura y con brillo) y se seca detrás del frente
         '  float humedo = (1.0 - smoothstep(0.0, 0.2, frH - sx)) * step(uHorm, 0.999);',
         '  horm *= mix(1.0, 0.5, humedo);',
-        '  vec3 lam = uLamina * (0.94 + 0.1 * nz);',
+        // impermeabilización: mortero a brocha en dos manos (pasadas horizontales que se solapan, más oscuras
+        // donde se cruzan) y recién dado, húmedo y con brillo junto al frente (antes, paneles lisos y mates)
+        '  vec2 uvL = vec2(dot(vPosV, tO), dot(vPosV, bO));',
+        '  float brocha = ruido(vec2(uvL.x * 1.7, uvL.y * 19.0)) * 0.6 + ruido(vec2(uvL.x * 4.1 + 3.0, uvL.y * 41.0)) * 0.4;',
+        '  float mano = smoothstep(0.35, 0.65, ruido(uvL * vec2(0.9, 2.6) + 11.0));',
+        '  float humI = (1.0 - smoothstep(0.0, 0.12, uImp * 1.2 - 0.1 - sx)) * step(uImp, 0.999);',
+        '  vec3 lam = uLamina * (0.86 + 0.16 * brocha) * mix(1.0, 0.9, mano) * mix(1.0, 0.72, humI) * (0.95 + 0.08 * nz);',
         '  baseV = mix(mix(mix(tierra, horm, zH), lam, zI), gV.color * (1.0 - 0.55 * costura), zG);',
-        '  rugV = mix(mix(mix(mix(1.0, 0.82, hondoT), mix(0.93, 0.26, humedo), zH), 0.5, zI), rugV, zG);',
+        '  rugV = mix(mix(mix(mix(1.0, 0.82, hondoT), mix(0.93, 0.26, humedo), zH), mix(0.62 - 0.12 * brocha, 0.22, humI), zI), rugV, zG);',
         // la tierra excavada es irregular (excavar() en el vértice): su normal sale de la propia superficie
         '  vec3 nD = normalize(cross(dFdx(vPosV), dFdy(vPosV))); nD *= sign(dot(nD, nV) + 1e-4);',
         '  vec3 nBase = normalize(mix(nV, nD, 0.65 * (1.0 - zH)));',

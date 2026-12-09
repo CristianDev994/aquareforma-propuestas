@@ -139,9 +139,10 @@ export function crearAtrezo(S) {
       pico.rotation.set(-Math.PI / 2 + 0.05, 2.2, 0);
       pico.position.set(M.x0 + M.L * 0.63, -0.012 - (1 - kH) * 0.12, M.z0 - 1.25);
     }
-    // escalera: se baja al hoyo cuando ya hay fondo y se saca antes de la coronación; apoyada en el borde
-    // del lado del mar (de cara a la cámara de la obra), con el pie a 45 cm de la pared (unos 70°)
-    const kE = hayObra ? suave(1.8, 2.05, fase) * (1 - suave(5.05, 5.3, fase)) : 0;
+    // escalera: se baja al vaso cuando la gunita ya ha hecho la pared en la que se apoya (antes, con el talud,
+    // se apoyaba en una pared que aún no existía) y se saca antes de la coronación; apoyada en el borde del lado
+    // del mar (de cara a la cámara de la obra), con el pie a 45 cm de la pared (unos 70°)
+    const kE = hayObra ? suave(3.5, 3.75, fase) * (1 - suave(5.05, 5.3, fase)) : 0;
     escalera.visible = kE > 0.001;
     if (kE > 0.001) {
       const lejos = !(S.actual && S.actual.inf > 0.5), sg = lejos ? 1 : -1;

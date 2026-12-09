@@ -187,11 +187,27 @@ export function crearBucle(S) {
     if (b > 0) tarjetaAbajo = b;
   }
   S.medirTarjetas = medirTarjetas;
+  // DPR: en escritorio con 1440 px CSS o más, tope de 1,5 (a 2× el fotograma pinta 1,8 veces los píxeles de 1,5×
+  // y a esa distancia de la pantalla no se nota). El AO va a media resolución si el búfer de la pantalla pasa de
+  // 4 MP o su DPR de 1,5 (se decide con el DPR de la pantalla, no con el que deja el gobernador: al bajar el DPR
+  // no debe subir la resolución del AO, y cambiarla recompila sus pases).
+  let aoMitad = null, aoLejos = false, aoNivel = 1;
+  const AO_INTENSIDAD = 2.2;   // la de crearPost (render.js)
+  function ponerAOMitad(w, h) {
+    const n8 = S.post && S.post.n8ao;
+    if (!n8) return;
+    const mitad = S.nivel < 3 || w * h * S.dprBase * S.dprBase > 4e6 || S.dprBase > 1.5;
+    if (mitad !== aoMitad) { aoMitad = mitad; n8.configuration.halfRes = mitad; }
+  }
   function redimensionar() {
     const w = escenario.clientWidth || window.innerWidth, h = escenario.clientHeight || window.innerHeight;
+    const tope = !S.calidad.movil && w >= 1440 ? Math.min(S.dprMax, 1.5) : S.dprMax;
+    const base = Math.min(window.devicePixelRatio || 1, tope);
+    if (Math.abs(base - S.dprBase) > 1e-3) { const k = S.dpr / S.dprBase; S.dprBase = base; S.dpr = Math.max(1, Math.min(base, base * k)); }
     renderer.setPixelRatio(S.dpr);
     renderer.setSize(w, h, false);
     if (S.post) S.post.setSize(w, h, false);
+    ponerAOMitad(w, h);
     camera.aspect = w / h;
     medirTarjetas();
     despertar();
@@ -357,6 +373,21 @@ export function crearBucle(S) {
       const hayRefl = S.reflejo ? S.reflejo.render() : false;
       ua.uHayReflejo.value = hayRefl ? 1 : 0;
       if (hayRefl) { ua.uReflejo.value = S.reflejo.textura; ua.uReflejoMat.value.copy(S.reflejo.matriz); }
+      // con la lámina pequeña en pantalla (desde el mar) el AO no aporta (contactos de centímetros a 20 m) y
+      // costaba 1,2 ms en 1440 y 3,5 en el móvil: fuera, con histéresis
+      if (S.reflejo) { const f = S.reflejo.fraccion; aoLejos = aoLejos ? f < 0.12 : f < 0.07; }
+    }
+    // AO que se funde (0,7 s) en vez de saltar, al recortarlo o reponerlo el gobernador o al alejarse: con la
+    // intensidad a 0 el pase se apaga (encender y apagar el AO no recompila nada)
+    if (S.post && S.post.n8ao) {
+      const obj = S.aoGob !== false && !aoLejos ? 1 : 0;
+      if (obj !== aoNivel) {
+        if (obj > 0 && aoNivel <= 0) S.post.activar('ao', true);
+        aoNivel = inst ? obj : obj > aoNivel ? Math.min(obj, aoNivel + reloj.dt / 0.7) : Math.max(obj, aoNivel - reloj.dt / 0.7);
+        S.post.n8ao.configuration.intensity = AO_INTENSIDAD * aoNivel;
+        if (aoNivel <= 0) S.post.activar('ao', false);
+        S.sucio = true;
+      }
     }
     // profundidad de campo a ras de agua (chapuzón de la obra): foco en el flotador
     if (S.dof) {

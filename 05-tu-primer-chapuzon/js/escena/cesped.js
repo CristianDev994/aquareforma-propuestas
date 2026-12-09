@@ -263,21 +263,30 @@ function crearBriznas(S, uC) {
         '  if (a.y < -900.0) vivo = 0.0;',
         '} else raiz = vec2(mix(uPav.x - 7.0, uPav.z + 2.5, s), uPav.y - 0.5 - d * 7.5);',
         'if (lado < 2.5 && uPavT < 0.5) vivo = 0.0;',
+        // fuera de la pantalla o lejos (a más de 34 m una mata mide menos de 3 px y el césped de debajo ya da el
+        // color): la mata entera se queda en un punto (sus triángulos no llegan a rasterizarse) y se salta lo caro
+        // (pisadas, color con cuatro ruidos, viento), que antes se calculaba en los 60 vértices de cada una de las
+        // 11 000 matas aunque no se vieran; de 26 a 34 m menguan hasta desaparecer (sin saltos)
+        'vec4 cR = projectionMatrix * viewMatrix * vec4(raiz.x, 0.05, raiz.y, 1.0);',
+        'float dCam = distance(cameraPosition.xz, raiz);',
+        'if (cR.w < 0.05 || abs(cR.x) > cR.w + 0.3 || abs(cR.y) > cR.w + 0.3 || dCam > 34.0) vivo = 0.0;',
+        'float pisada = 0.0, h = 0.0; vColB = vec3(0.0);',
+        'if (vivo > 0.0) {',
         // dentro del hueco de la obra no hay hierba; junto a él, pisada
-        'float pisada = 0.0;',
-        'if (uHuecoT > 0.001) { float dH = distRect(raiz, uHueco); if (dH < 0.05) vivo = 0.0; pisada = (1.0 - smoothstep(0.0, 1.5, dH)) * uHuecoT; }',
-        'for (int i = 0; i < ' + NP + '; i++) { vec4 a = uPasosA[i]; vec2 q = raiz - a.xy; if (dot(q, q) > 0.5) continue;',
-        '  vec2 l = vec2(dot(q, vec2(a.z, -a.w)), dot(q, vec2(a.w, a.z))) / (uPasosB[i] + 0.04); if (dot(l, l) < 1.0) vivo = 0.0; }',
-        'float h = (0.07 + 0.05 * fract(aBanda.w * 7.31)) * (1.0 - 0.6 * d) * (1.0 - 0.75 * pisada) * vivo;',
-        'float giro = aBanda.w * 6.2831853, cg = cos(giro), sg = sin(giro);',
-        'transformed = vec3(cg * transformed.x - sg * transformed.z, transformed.y, sg * transformed.x + cg * transformed.z) * h;',
+        '  if (uHuecoT > 0.001) { float dH = distRect(raiz, uHueco); if (dH < 0.05) vivo = 0.0; pisada = (1.0 - smoothstep(0.0, 1.5, dH)) * uHuecoT; }',
+        '  for (int i = 0; i < ' + NP + '; i++) { vec4 a = uPasosA[i]; vec2 q = raiz - a.xy; if (dot(q, q) > 0.5) continue;',
+        '    vec2 l = vec2(dot(q, vec2(a.z, -a.w)), dot(q, vec2(a.w, a.z))) / (uPasosB[i] + 0.04); if (dot(l, l) < 1.0) vivo = 0.0; }',
+        '  h = (0.07 + 0.05 * fract(aBanda.w * 7.31)) * (1.0 - 0.6 * d) * (1.0 - 0.75 * pisada) * vivo * (1.0 - smoothstep(26.0, 34.0, dCam));',
+        '  float giro = aBanda.w * 6.2831853, cg = cos(giro), sg = sin(giro);',
+        '  transformed = vec3(cg * transformed.x - sg * transformed.z, transformed.y, sg * transformed.x + cg * transformed.z) * h;',
         // viento: se mecen más en la punta, con ráfagas que recorren el jardín
-        'float rafaga = 0.55 + 0.45 * sin(uTime * 0.7 + raiz.x * 0.3 - raiz.y * 0.2);',
-        'float tt = aT.x * aT.x * h * uViento * rafaga;',
-        'transformed.x += tt * (0.3 * sin(uTime * 2.2 + raiz.x * 3.1 + aT.y) + 0.22);',
-        'transformed.z += tt * 0.28 * sin(uTime * 1.8 + raiz.y * 2.7 + aT.y * 1.7);',
+        '  float rafaga = 0.55 + 0.45 * sin(uTime * 0.7 + raiz.x * 0.3 - raiz.y * 0.2);',
+        '  float tt = aT.x * aT.x * h * uViento * rafaga;',
+        '  transformed.x += tt * (0.3 * sin(uTime * 2.2 + raiz.x * 3.1 + aT.y) + 0.22);',
+        '  transformed.z += tt * 0.28 * sin(uTime * 1.8 + raiz.y * 2.7 + aT.y * 1.7);',
+        '  float lejosB; vColB = colorCesped(raiz, lejosB) * (0.85 + 0.3 * fract(aBanda.w * 13.7 + aT.y * 0.37)) * mix(vec3(1.0), vec3(1.06, 0.93, 0.68), pisada);',
+        '} else transformed = vec3(0.0);',
         'transformed += vec3(raiz.x, -0.015, raiz.y);',
-        'float lejosB; vColB = colorCesped(raiz, lejosB) * (0.85 + 0.3 * fract(aBanda.w * 13.7 + aT.y * 0.37)) * mix(vec3(1.0), vec3(1.06, 0.93, 0.68), pisada);',
         'vTB = aT.x;'].join('\n'))
       .replace('#include <beginnormal_vertex>', ['#include <beginnormal_vertex>',
         '{ float giroN = aBanda.w * 6.2831853, cN = cos(giroN), sN = sin(giroN);',
@@ -290,7 +299,7 @@ function crearBriznas(S, uC) {
         // la base de la mata, en su propia sombra; la punta, más clara y algo pajiza
         'diffuseColor.rgb = vColB * mix(0.5, 1.15, vTB) * mix(vec3(1.0), vec3(1.12, 1.07, 0.8), smoothstep(0.65, 1.0, vTB) * 0.6);'].join('\n'));
   };
-  m.customProgramCacheKey = function () { return 'aqf-briznas-2'; };
+  m.customProgramCacheKey = function () { return 'aqf-briznas-3'; };
   const malla = new THREE.Mesh(g, m);
   malla.frustumCulled = false;
   malla.receiveShadow = true;

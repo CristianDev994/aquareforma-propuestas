@@ -84,7 +84,8 @@ export function crearPaisaje(S) {
   };
   matLadera.customProgramCacheKey = function () { return 'aqf-ladera'; };
   var laderaMar = new THREE.Mesh(geoLadera, matLadera);
-  laderaMar.frustumCulled = false;
+  // con descarte por el frustum (la geometría no se desplaza en el shader): de espaldas al mar no se pinta
+  laderaMar.geometry.computeBoundingSphere();
   scene.add(laderaMar);
   /* Pinares de pino piñonero ladera abajo, en rodales (como crecen en la costa, no sueltos): tronco desnudo algo
      inclinado, dos o tres brazos y la copa en parasol, cuatro o cinco masas aplastadas y abolladas, más claras
@@ -193,7 +194,9 @@ export function crearPaisaje(S) {
     g.setAttribute('aS', new THREE.Float32BufferAttribute(ss, 1));
     g.setAttribute('color', new THREE.Float32BufferAttribute(col, 3));
     g.setIndex(idx);
-    var m = new THREE.Mesh(g, matSierra); m.frustumCulled = false;
+    // con descarte por el frustum: cada arco cubre unos 60-100°, y la cámara reflejada y la principal pintaban
+    // también los que quedan a la espalda (0,8 ms de los 4,9 desde el mar, revisión de la ronda 2)
+    var m = new THREE.Mesh(g, matSierra); g.computeBoundingSphere();
     scene.add(m);
     return m;
   }
@@ -254,6 +257,7 @@ export function crearPaisaje(S) {
   matCampo.customProgramCacheKey = function () { return 'aqf-campo'; };
   var campo = new THREE.Mesh(geoCampo, matCampo);
   campo.receiveShadow = false; campo.frustumCulled = false;
+  campo.layers.set(1);   // fuera del reflejo plano: a cientos de metros y a ras del horizonte, el pretil lo tapa
   scene.add(campo);
   /* Casas encaladas y cortijos sueltos por las lomas (instancias: paredes y tejados de teja) */
   (function () {
@@ -292,8 +296,7 @@ export function crearPaisaje(S) {
       }
     }
     mP.count = mT.count = n; mA.count = na;
-    [mP, mT, mA].forEach(function (o) { o.frustumCulled = false; scene.add(o); });
-    mA.layers.set(1);   // fuera del reflejo plano (a cientos de metros no se verían)
+    [mP, mT, mA].forEach(function (o) { o.frustumCulled = false; o.layers.set(1); scene.add(o); });   // fuera del reflejo plano (a cientos de metros no se verían)
   })();
   // tierra adentro, en arco alrededor de la finca y bajando a la costa por los dos lados; el pie, del tono del
   // monte (con el pie claro, la niebla las dejaba del color del cielo, como un velo)

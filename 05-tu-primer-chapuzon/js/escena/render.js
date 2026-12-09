@@ -138,10 +138,13 @@ export function crearGobernador(S) {
   escalones.push('reflejo');
   if (S.post?.bloom) escalones.push('bloom');
   escalones.push('ondas', 'dpr', 'dpr2');
+  // subirTrasMs: con vsync no se ve la holgura y subir es probar; a los 8 s de serie, el AO se encendía y se
+  // apagaba cada pocos segundos en un equipo justo (revisión de la ronda 2). Con 30 s (y la espera que se
+  // dobla si vuelve a bajar enseguida) apenas oscila; y el AO se funde en 0,7 s en vez de saltar (bucle.js)
   S.gobernador = new N.Gobernador({
-    escalones, presupuestoMs: S.calidad.movil ? 1000 / 30 : 1000 / 60,
+    escalones, presupuestoMs: S.calidad.movil ? 1000 / 30 : 1000 / 60, subirTrasMs: 30000,
     alCambiar: ({ nombre, recortado, p90 }) => {
-      if (nombre === 'ao') S.post.activar('ao', !recortado);
+      if (nombre === 'ao') S.aoGob = !recortado;   // bucle.js lo funde
       else if (nombre === 'bloom') S.post.activar('bloom', !recortado);
       else if (nombre === 'reflejo') { S.U.uDetalle.value = recortado ? 0 : 1; if (S.reflejo) S.reflejo.activo = !recortado; }
       else if (nombre === 'ondas') { S.U.uCausticas.value = recortado ? 0 : 1; if (S.causticas) S.causticas.activo = !recortado; }

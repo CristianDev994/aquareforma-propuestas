@@ -178,7 +178,8 @@ export function crearFaenas(S) {
     scene.add(malla);
     return { malla, u };
   }
-  const polvo = nPolvo ? crearPolvo(nPolvo, '#9C7E5C', { vida: 6.5, tam: 0.5, sube: 1.5, alfa: 0.16 }) : null;
+  // sin polvo en la excavación: sin máquina a la vista, salía de la nada (revisión de la ronda 2)
+  const polvo = null;
   const niebla = nPolvo ? crearPolvo(Math.ceil(nPolvo * 0.6), '#A3A099', { vida: 3.2, tam: 0.34, sube: 0.7, alfa: 0.18 }) : null;
 
   /* ---------------------------------------------- cuerdas: mangueras de gunita y de jardín */
