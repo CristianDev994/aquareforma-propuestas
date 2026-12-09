@@ -56,9 +56,12 @@ export const HORAS = {
   // balance: el HDR del crepúsculo ilumina rosa-lila (césped y pavimento incluidos): su luz se corrige hacia el
   // azul (misma luminancia); el fondo sigue siendo el del HDR
   azul: {
-    hdri: 'qwantani_dusk_2_puresky', azimut: 75, clave: 0.45, solMin: 0.12, exposicion: 1.8, noche: 0.45, radio: 6, balance: [0.8, 0.98, 1.38],
-    proc: { cenit: '#6C79A8', horizonte: '#C8A9B8', suelo: '#5E6378', brillo: '#F3B9A6', dir: null, ancho: 6, fuerza: 0.6 },
-    sierra: '#8C8FB0', niebla: '#9C93AE', fondoInt: 1
+    // ronda 3: con [0,8, 0,98, 1,38] el rosa del HDR más el azul daba lavanda (pavimento lila, mar rosa, césped
+    // casi negro): ahora se quita magenta (más verde, algo de azul; la misma luminancia) y la niebla y la sierra
+    // son gris azulado en vez de malva
+    hdri: 'qwantani_dusk_2_puresky', azimut: 75, clave: 0.45, solMin: 0.12, exposicion: 1.7, noche: 0.45, radio: 6, balance: [0.84, 1.06, 1.12],
+    proc: { cenit: '#5F74A6', horizonte: '#AEB4C6', suelo: '#5E6378', brillo: '#F0C2A8', dir: null, ancho: 6, fuerza: 0.6 },
+    sierra: '#7F8AA6', niebla: '#8F99AF', fondoInt: 1
   },
   noche: {
     hdri: null, azimut: 51, elevacion: 8.6, clave: 0.2, solMin: 0, exposicion: 2.4, noche: 1, radio: 4,
@@ -425,7 +428,8 @@ export function crearCielo(S) {
   scene.add(luz, luz.target);
   const luzPiscina = new THREE.PointLight(LED_COL, 0, 16, 1.6);
   // balizas: charco de luz de 3,8 m alrededor de cada una (con 7 m, el pavimento entero quedaba ámbar)
-  const lucesJardin = [new THREE.PointLight(C('#FFC46B'), 0, 3.8, 2), new THREE.PointLight(C('#FFC46B'), 0, 3.8, 2)];
+  // ronda 3: charco de 3 m y luz cálida menos saturada (con '#FFC46B' el césped salía amarillo verdoso)
+  const lucesJardin = [new THREE.PointLight(C('#FFD3A0'), 0, 3.0, 2), new THREE.PointLight(C('#FFD3A0'), 0, 3.0, 2)];
   scene.add(luzPiscina, ...lucesJardin);
   scene.fog = new THREE.Fog(C('#DCE8EE'), 140, 2600);
 

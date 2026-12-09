@@ -16,10 +16,12 @@ export function crearFocosLed(S) {
   S.focosLed = null;
   if (nivel < 2 || !S.causticas) return null;
   // foco del vaso al que va ligado, intensidad (cd), apertura (rad) y penumbra
+  // ronda 3 (jerarquía de noche): el cookie del pretil se leía como una banda de neón y en el tronco de la
+  // palmera quedaba una raya blanca; ahora son reflejos suaves, por debajo del brillo del vaso
   const DEF = [
-    { foco: 0, I: 20, ang: 0.46, pen: 0.92 },   // tela de la sombrilla (solárium, lado -x)
-    { foco: 1, I: 20, ang: 0.8, pen: 0.95 },    // pretil del fondo, detrás del vaso
-    { foco: 2, I: 40, ang: 0.34, pen: 0.9 }     // tronco de la palmera grande
+    { foco: 0, I: 12, ang: 0.5, pen: 1 },    // tela de la sombrilla (solárium, lado -x)
+    { foco: 1, I: 8, ang: 0.8, pen: 1 },     // pretil del fondo, detrás del vaso
+    { foco: 2, I: 14, ang: 0.42, pen: 1 }    // tronco de la palmera grande
   ].slice(0, S.calidad && S.calidad.movil ? 2 : 3);
   // la luz que sale del agua es más blanca que la del foco (el cian puro vuelve verde lima lo amarillo)
   const color = new THREE.Color().copy(U.uLedCol.value).lerp(new THREE.Color(1, 1, 1), 0.45);
@@ -27,6 +29,9 @@ export function crearFocosLed(S) {
     const l = new THREE.SpotLight(color, 0, 14, 0.5, 0.7, 1.6);
     l.map = S.causticas.texturaFocos;
     l.castShadow = false;
+    // apagados (de día o sin LED) no están en la escena: si no, todos los sombreadores con luz los recorren en
+    // cada fotograma (0,5-0,8 ms de GPU a 1440, ronda 3). Sus variantes se compilan en reposo (render.js, precalentar)
+    l.visible = false;
     scene.add(l, l.target);
     return l;
   });
@@ -48,7 +53,7 @@ export function crearFocosLed(S) {
   /* Brillo de cada uno: el de su foco (U.uLedOn, que ya lleva la noche y el interruptor), con agua */
   function encender(hayAgua) {
     const on = U.uLedOn.value;
-    luces.forEach(function (l, j) { l.intensity = hayAgua ? DEF[j].I * on.getComponent(DEF[j].foco) : 0; });
+    luces.forEach(function (l, j) { l.intensity = hayAgua ? DEF[j].I * on.getComponent(DEF[j].foco) : 0; l.visible = l.intensity > 1e-3; });
   }
   S.focosLed = { luces, colocar, encender };
   return S.focosLed;

@@ -285,14 +285,14 @@ export function crearMatAgua(S, uV) {
         float fSol = clamp(1.0 - Dm * abs(rs.x) / (sy * max(x1 - x0, 0.5)), 0.0, 1.0) * clamp(1.0 - Dm * abs(rs.z) / (sy * max(z1 - z0, 0.5)), 0.0, 1.0);
         vec3 Emedia = uSolCol * sy * fSol * exp(-${ABS_LUZ} * Dm / sy) * step(0.0, uSol.y) + irr * exp(-${ABS_LUZ} * Dm * 1.25) * 0.85;
         vec3 kI = alb * 0.47 * exp(-${ABS_LUZ} * 3.0 * Dm);
-        vec3 Lq = alb * (Esol + Ecielo + Emedia * kI / (1.0 - kI)) * INV_PI + alb * uLedCol * ledQ * 0.32 + uLedCol * discoOn * 9.0;
+        vec3 Lq = alb * (Esol + Ecielo + Emedia * kI / (1.0 - kI)) * INV_PI + alb * uLedCol * ledQ * 0.28 + uLedCol * discoOn * 3.2;
 
         // ---- camino por el agua: absorción y luz esparcida
         vec3 Tv = exp(-(${ABS_VISTA} + uTurbio * vec3(5.2, 4.9, 4.6)) * dv);
         vec3 Ebaja = uSolCol * max(uSol.y, 0.0) * mix(1.0, somP, 0.7) + irr;
         vec3 Ls = uFondo * Ebaja * INV_PI * 0.7;
         Ls = mix(Ls, vec3(0.66, 0.74, 0.66) * Ebaja * INV_PI * 0.75, uTurbio);   // lo que flota esparce casi gris (agua lechosa)
-        vec3 Lrefr = (Lq * Tv + Ls * (1.0 - Tv) + uLedCol * ledV * 0.018) * 0.84;   // al salir al aire la radiancia baja (ley n²) y algo se refleja
+        vec3 Lrefr = (Lq * Tv + Ls * (1.0 - Tv) + uLedCol * ledV * 0.012) * 0.84;   // al salir al aire la radiancia baja (ley n²) y algo se refleja
 
         vec3 col = refl * F + Lrefr * (1.0 - F) + esp;
 

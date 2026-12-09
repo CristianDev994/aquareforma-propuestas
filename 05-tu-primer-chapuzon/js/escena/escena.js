@@ -28,7 +28,7 @@
    ========================================================================== */
 import * as N from 'aqf3d';
 import { crearContexto } from './contexto.js';
-import { crearRender, crearPost, crearGobernador, vigilarContexto } from './render.js';
+import { crearRender, crearPost, crearGobernador, crearPrecalentar, vigilarContexto } from './render.js';
 import { crearCielo, HORAS } from './cielo.js';
 import { crearMateriales } from './materiales.js';
 import { crearVaso } from './vaso.js';
@@ -48,9 +48,10 @@ import { crearCausticas } from './causticas.js';
 import { crearReflejo } from './reflejo.js';
 import { crearFocosLed } from './luces.js';
 
-/* Horas con cielo HDR a las que la página llega sola (sin ?hora=): la azul, de paso al encender los LED (la tarde,
-   la dorada de la obra y la noche se calculan aquí y no se descargan) */
-const HORAS_EN_USO = ['azul'];
+/* Horas con cielo HDR a las que la página llega sola (sin ?hora=). Ronda 3: ninguna. La hora azul ya no se cruza
+   al encender los LED (su HDR ilumina rosa y lila: un filtro de un segundo), así que su HDR de 1k (1,17 MB) no se
+   descarga; la tarde, la dorada de la obra y la noche se calculan aquí. Con ?hora=azul sigue estando */
+const HORAS_EN_USO = [];
 
 function leerParametros() {
   const q = new URLSearchParams(location.search);
@@ -133,7 +134,7 @@ export async function iniciar() {
   crearReflejo(S);
   // capa 1: lo que la cámara principal ve pero el reflejo plano no (el cielo lo pone el entorno; lo demás
   // queda bajo el plano del agua)
-  [S.fondoCielo, S.mar, S.laderaMar, S.pinos].forEach((o) => o && o.layers.set(1));
+  [S.fondoCielo, S.mar, S.laderaMar, S.pinos].forEach((o) => o && o.traverse((c) => c.layers.set(1)));
   S.camera.layers.enable(1);
   // texturas PBR de lo que se ve al entrar (la obra, al acercarse a su sección o si la URL la pide)
   S.texturasListas = false;
@@ -147,6 +148,7 @@ export async function iniciar() {
   S.marca('posproceso');
   const bucle = crearBucle(S);
   crearGobernador(S);
+  crearPrecalentar(S);
   vigilarContexto(S);   // contexto WebGL perdido y recuperado: póster mientras falta, y se recompone al volver
 
   // estado pedido por la URL: sección, fase de obra y vista del configurador
@@ -197,6 +199,10 @@ export async function iniciar() {
     if (window.AQF3D_RECURSOS && !S.fijo.hora) S.cielo.precargar(HORAS_EN_USO.filter((h) => h !== S.cielo.hora && HORAS[h].hdri));
     // lo que apenas se ve al entrar (materiales.js): ya con la escena a la vista
     if (S.cargarDiferidas) setTimeout(S.cargarDiferidas, 200);
+    // en reposo: variantes de LED, DoF y corona (render.js); en escritorio, también las texturas de la obra
+    // (ronda 3: se pedían al asomar la intro y su llegada daba tirones en pleno scroll)
+    S.precalentar();
+    if (!S.calidad.movil && !S.texturasObra) setTimeout(() => { if (!S.texturasObra) { S.texturasObra = true; S.cargarObra(); } }, 1500);
   };
   // red de seguridad: aunque algo no llegue, la captura no se queda esperando
   setTimeout(() => { if (!S.marcas.listo) { S.listoFinal = () => true; S.despertar(); } }, 25000);

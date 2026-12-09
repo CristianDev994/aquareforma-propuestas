@@ -343,6 +343,9 @@ export function crearMateriales(S) {
           uV.uObraUsa.value = 1;
         }
         pbr.asignar(pbrU.tierra, ti); pbr.asignar(pbrU.talud, ti); S.texturaTierraCesped(ti);
+        // ronda 3: subida a la GPU y programas nuevos (mapas que antes no había), en reposo y no al primer uso
+        if (S.subirTexturas) S.subirTexturas([h, t, ti, ac]);
+        if (S.precalentar) S.precalentar();
         S.despertar && S.despertar();
       }));
   };
@@ -451,13 +454,21 @@ export function crearMateriales(S) {
       .replace('#include <roughnessmap_fragment>', [
         '#include <roughnessmap_fragment>',
         'float distMar = length(cameraPosition - vMundoM);',
-        // de noche, algo más rugoso: los destellos de la luna se juntan en una estela en vez de quedarse en puntos
-        'roughnessFactor = mix(0.05, 0.22, smoothstep(60.0, 2200.0, distMar)) * mix(0.7, 1.4, vientoM) * mix(1.0, 1.9, uNight);'
+        // de noche, más rugoso: los destellos de la luna se juntan en una estela ancha y tenue (ronda 3: con × 1,9
+        // era lo más brillante del cuadro y competía con la piscina)
+        'roughnessFactor = mix(0.05, 0.22, smoothstep(60.0, 2200.0, distMar)) * mix(0.7, 1.4, vientoM) * mix(1.0, 2.9, uNight);'
       ].join('\n'))
+      // de noche, el brillo de la luna en el mar (directo y el del disco en el cielo reflejado) a un tercio y a la
+      // mitad: su estela queda por debajo de la piscina, que manda (ronda 3)
+      .replace('#include <lights_fragment_end>', '#include <lights_fragment_end>\nreflectedLight.directSpecular = min(reflectedLight.directSpecular * mix(1.0, 0.3, uNight), vec3(mix(64.0, 0.05, uNight))); reflectedLight.indirectSpecular = min(reflectedLight.indirectSpecular * mix(1.0, 0.45, uNight), vec3(mix(1e4, 0.14, uNight)));')
       .replace('#include <fog_fragment>', [
         '#ifdef USE_FOG',
         '  float fogFactor = smoothstep(fogNear, fogFar, vFogDepth);',
-        '  gl_FragColor.rgb = mix(gl_FragColor.rgb, nieblaRumbo(vMundoM, fogColor), fogFactor);',
+        // de noche, sin el halo de la luna en la bruma del mar (el anillo de niebla lo toma del cielo y pintaba una
+        // columna blanca hacia la luna, lo más brillante del cuadro; ronda 3)
+        '  vec3 nieblaM = nieblaRumbo(vMundoM, fogColor);',
+        '  nieblaM = mix(nieblaM, min(nieblaM, fogColor * 1.8 + 0.01), uNight);',
+        '  gl_FragColor.rgb = mix(gl_FragColor.rgb, nieblaM, fogFactor);',
         '#endif'
       ].join('\n'))
       .replace('#include <normal_fragment_maps>', [

@@ -47,7 +47,8 @@ export function crearBucle(S) {
   const ORDEN_LED = [0, 2, 3, 1], PASO_LED = 0.34;
   let esNoche = false, ledEncendido = false, tLed = -100;
   function aplicarLucesNoche(t, inst) {
-    const n = U.uNight.value, fuerza = actual.led * suave(0.16, 0.48, n);   // ya en la hora azul (noche 0,45)
+    // ya al empezar la hora azul (ronda 3: antes, a noche 0,16-0,48, la piscina pasaba por un gris)
+    const n = U.uNight.value, fuerza = actual.led * suave(0.04, 0.3, n);
     if (fuerza > 0.01 && !ledEncendido) { ledEncendido = true; tLed = inst ? -100 : t; }
     else if (fuerza <= 0.01) ledEncendido = false;
     if (S.ledFijo != null && ledEncendido) tLed = t - S.ledFijo;   // capturas: encendido de hace S.ledFijo s
@@ -61,7 +62,7 @@ export function crearBucle(S) {
     }
     const led = suma / 4;
     U.uLed.value = led;
-    luzPiscina.intensity = led * (S.focosLed ? 6 : 9);
+    luzPiscina.intensity = led * (S.focosLed ? 4.5 : 7);
     if (S.focosLed) S.focosLed.encender(S.faseObra >= 7);
     matHalo.uniforms.uFuerza.value = led * (S.post ? 0.16 : 0.3);   // con posproceso, el bloom ya hace el halo
     halo.visible = led > 0.002 && S.faseObra >= 6;
@@ -69,22 +70,12 @@ export function crearBucle(S) {
     mat.cristal.emissiveIntensity = farol * 1.4;
     if (S.uDiaV) S.uDiaV.value = 1 - 0.85 * farol;   // la habitación tras el vidrio, con luz de día
     mat.faroLuz.emissiveIntensity = farol * 3.0;
-    lucesJardin.forEach(function (l) { l.intensity = farol * 3.2; });
-    U_FAROLES.uFaroles.value.forEach(function (f, i) { f.w = i < 2 ? (S.faroles[0].visible ? farol * 3.2 : 0) : farol * 4.5; });   // faroles sin PointLight y ventanales
+    // ronda 3: por debajo del vaso (la piscina manda), charcos pequeños
+    lucesJardin.forEach(function (l) { l.intensity = farol * 2.3; });
+    U_FAROLES.uFaroles.value.forEach(function (f, i) { f.w = i < 2 ? (S.faroles[0].visible ? farol * 2.3 : 0) : farol * 3.6; });   // faroles sin PointLight y ventanales
     if ((n > 0.5) !== esNoche) { esNoche = n > 0.5; html.classList.toggle('es-noche', esNoche); }
   }
 
-  /* Hora azul de camino a la noche: con el LED se pasa por ella (si su cielo ya ha llegado) antes de la noche */
-  let azulDesde = -1;
-  function horaConAzul(h, t, inst) {
-    const ahora = S.cielo.hora;
-    if (h !== 'noche' || inst || !S.cielo.completa('azul')) { azulDesde = -1; return h; }
-    if (ahora === 'noche') return 'noche';
-    if (ahora !== 'azul') { azulDesde = t; return 'azul'; }
-    // paso breve (el cielo del crepúsculo tira a rosa y lila: con 1,4 s de espera y 1,1 de fundido se quedaba
-    // unos 2,5 s rosado al encender el LED); ahora, menos de un segundo de azul
-    return S.cielo.transicion >= 1 && t - azulDesde > 0.3 ? 'noche' : 'azul';
-  }
   /* Sol del time-lapse de la obra (azimut y altura en grados) según la fase: un día comprimido, de la mañana
      (sol por la derecha, desde tierra) al mediodía sobre el mar y al final de la tarde, con el agua ya dentro.
      El día acaba con el sol a 14° y de lado respecto a la cámara del chapuzón (que mira hacia unos 340°): luz
@@ -223,7 +214,8 @@ export function crearBucle(S) {
   function ponerAOMitad(w, h) {
     const n8 = S.post && S.post.n8ao;
     if (!n8) return;
-    const mitad = S.nivel < 3 || w * h * S.dprBase * S.dprBase > 4e6 || S.dprBase > 1.5;
+    // ronda 3: el AO a resolución completa era el 42-45 % del fotograma con 2160 × 1350 y casi no se ve
+    const mitad = S.nivel < 3 || w * h * S.dprBase * S.dprBase > 1.6e6 || S.dprBase > 1.25;
     if (mitad !== aoMitad) { aoMitad = mitad; n8.configuration.halfRes = mitad; }
   }
   function redimensionar() {
@@ -254,7 +246,8 @@ export function crearBucle(S) {
     raf = 0;
     if (!activo) return;
     if (!primerFrame && !reloj.congelado && !S.RM) {
-      aTreinta = S.calidad.movil && ahora - actividad > 1500 && !S.caidaFlot.activa && S.entrada >= 1 && S.cielo.transicion >= 1;
+      // ronda 3: también en escritorio, tras 4 s sin tocar nada (en reposo solo se mueve el agua)
+      aTreinta = ahora - actividad > (S.calidad.movil ? 1500 : 4000) && !S.caidaFlot.activa && S.entrada >= 1 && S.cielo.transicion >= 1;
       if (ahora - ultimoPintado < (aTreinta ? 1000 / 30 : 1000 / 60) - 4) { raf = requestAnimationFrame(bucle); return; }
     }
     ultimoPintado = ahora;
@@ -313,9 +306,9 @@ export function crearBucle(S) {
     }
 
     // hora: la fijada por la URL o la tarde de verano; la noche cuando hay LED (salvo «Ver de día») fuera de la
-    // obra, pasando antes por la hora azul (un segundo, con los focos ya encendidos)
-    let hora = S.fijo.hora || ((!s.obra && actual.led > 0.5 && !S.verDeDia) ? 'noche' : 'tarde');
-    if (!S.fijo.hora) hora = horaConAzul(hora, tiempo, inst);
+    // obra. Ronda 3: de la tarde a la noche en un fundido de 1,8 s con los focos ya encendidos al empezar, sin
+    // pasar por la hora azul (su cielo HDR teñía el mar de rosa, el pavimento de lila y dejaba el vaso gris)
+    const hora = S.fijo.hora || ((!s.obra && actual.led > 0.5 && !S.verDeDia) ? 'noche' : 'tarde');
     if (hora !== S.cielo.hora) S.cielo.fijarHora(hora, { instantaneo: inst, duracion: hora === 'azul' || S.cielo.hora === 'azul' ? 0.75 : 1.8 });
     // time-lapse de la obra (función de la fase, sin contador de días): un día de sol en el cielo físico. Sale por
     // levante con el replanteo, cruza alto sobre el mar con la obra (las sombras barren el solar) y al llenar la

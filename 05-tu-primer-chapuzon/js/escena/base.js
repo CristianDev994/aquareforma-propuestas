@@ -162,7 +162,7 @@ vec3 nieblaRumbo(vec3 pM, vec3 comun) {
 /* Luces sin PointLight: los dos faroles del jardín que no la tienen (los otros dos sí) y, de noche, la luz de los
    dos ventanales de la casa que sale a la terraza. Alumbran el césped y los suelos con textura planar, con la
    misma atenuación que una PointLight de three (decay 1,8, alcance 7 m). xyz: posición; w: intensidad. */
-export const U_FAROLES = { uFaroles: { value: [new THREE.Vector4(), new THREE.Vector4(), new THREE.Vector4(), new THREE.Vector4()] }, uFarolCol: { value: new THREE.Color('#FFC46B') } };
+export const U_FAROLES = { uFaroles: { value: [new THREE.Vector4(), new THREE.Vector4(), new THREE.Vector4(), new THREE.Vector4()] }, uFarolCol: { value: new THREE.Color('#FFD3A0') } };
 export const GLSL_FAROLES = `
 uniform vec4 uFaroles[4]; uniform vec3 uFarolCol;
 vec3 luzFaroles(vec3 p, vec3 n) {
@@ -172,8 +172,8 @@ vec3 luzFaroles(vec3 p, vec3 n) {
     if (F.w <= 0.0) continue;
     vec3 L = F.xyz - p; float d2 = max(dot(L, L), 1e-3);
     float cosT = max(dot(L * inversesqrt(d2), n), 0.0);
-    // las balizas (0 y 1, como sus PointLight) alumbran un charco de 3,8 m; los ventanales (2 y 3), hasta 7 m
-    float R2 = i < 2 ? 14.44 : 49.0;
+    // las balizas (0 y 1, como sus PointLight) alumbran un charco de 3 m; los ventanales (2 y 3), hasta 7 m
+    float R2 = i < 2 ? 9.0 : 49.0;
     float at = pow(d2, i < 2 ? -1.0 : -0.9) * pow(clamp(1.0 - (d2 / R2) * (d2 / R2), 0.0, 1.0), 2.0);
     E += uFarolCol * F.w * at * cosT;
   }

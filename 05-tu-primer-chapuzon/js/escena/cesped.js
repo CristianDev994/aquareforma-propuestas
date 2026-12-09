@@ -37,7 +37,18 @@ vec3 colorCesped(vec2 p, out float lejos) {
   float seco = clamp(smoothstep(0.5, 0.82, g1) * 0.7 + smoothstep(0.62, 0.9, g2) * 0.3 + lejos * 0.85, 0.0, 1.0);
   vec3 c = mix(uCesVerde, uCesSeco, seco);
   c = mix(c, uCesOscuro, smoothstep(0.5, 0.8, 1.0 - g2) * 0.5 * (1.0 - lejos));
-  return c * (0.86 + 0.28 * g3);
+  c *= 0.86 + 0.28 * g3;
+  // las dos parcelas de olivar de los lados (finca.js): tierra de labor con surcos de 0,9 m y algo de hierba seca
+  vec2 qA = abs(p - vec2(-55.0, -33.0)) - vec2(19.0, 19.0), qB = abs(p - vec2(50.0, -37.0)) - vec2(20.0, 19.0);
+  float dOl = min(max(qA.x, qA.y), max(qB.x, qB.y)) + (g1 - 0.5) * 1.2;
+  if (dOl < 1.0) {
+    float surco = 0.5 + 0.5 * sin(p.x * 6.98 + sin(p.y * 0.13) * 0.8);
+    vec3 tierra = vec3(0.3, 0.22, 0.13) * (0.84 + 0.16 * surco) * (0.9 + 0.2 * g2);
+    tierra = mix(tierra, uCesSeco * 0.95, smoothstep(0.55, 0.85, g3) * 0.55);
+    c = mix(c, tierra, 1.0 - smoothstep(-0.6, 1.0, dOl));
+    lejos = max(lejos, 1.0 - smoothstep(-0.6, 1.0, dOl));
+  }
+  return c;
 }
 // franjas de siega de 0,9 m (la segadora va y viene a lo largo de z): la hierba de cada franja se tumba hacia
 // +z o hacia −z; vista desde el lado hacia el que se tumba se ve oscura (puntas y sombras), y desde el otro, clara
@@ -115,7 +126,8 @@ export function crearCesped(S, mat) {
         '    if (dot(d, d) > 0.64) continue;',
         '    vec2 l = vec2(dot(d, vec2(a.z, -a.w)), dot(d, vec2(a.w, a.z))) / uPasosB[i];',
         '    float dm = (length(l) - 1.0) * min(uPasosB[i].x, uPasosB[i].y);',
-        '    aoP *= mix(0.6, 1.0, smoothstep(-0.01, 0.09, dm));',
+        // solo fuera de la piedra (dentro no se ve el césped: si asomaba, quedaba una mancha oscura sin piedra)
+        '    aoP *= mix(1.0, mix(0.62, 1.0, smoothstep(0.0, 0.09, dm)), step(0.0, dm));',
         '  }',
         '  colC *= aoP; }',
         // camino de grava desde la última piedra hasta la terraza de la casa (bézier cuadrática en 10 tramos)

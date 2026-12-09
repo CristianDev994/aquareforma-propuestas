@@ -358,7 +358,9 @@ export function crearJardin(S) {
   var tmpM = new THREE.Matrix4(), tmpQ = new THREE.Quaternion(), tmpS = new THREE.Vector3(), tmpP = new THREE.Vector3(), EJE_Y = new THREE.Vector3(0, 1, 0);
   var N_PASOS = 13;
   // piedra con el canto redondeado y algo abombada (perfil de torno), abollada: antes, un cilindro de canto vivo
-  var perfilPaso = [[0.0, 0.034], [0.15, 0.033], [0.23, 0.03], [0.27, 0.024], [0.293, 0.012], [0.304, -0.006], [0.31, -0.03]].map(function (p) { return new THREE.Vector2(p[0], p[1]); });
+  // (ronda 3: de abajo arriba; al revés, las caras quedaban mirando hacia dentro y la cara de arriba no se pintaba:
+  // desde lo alto solo se veían el canto y la sombra de contacto, como óvalos de césped)
+  var perfilPaso = [[0.0, 0.034], [0.15, 0.033], [0.23, 0.03], [0.27, 0.024], [0.293, 0.012], [0.304, -0.006], [0.31, -0.03]].reverse().map(function (p) { return new THREE.Vector2(p[0], p[1]); });
   var pasos = new THREE.InstancedMesh(abollar(new THREE.LatheGeometry(perfilPaso, 13), 0.22, 41), mat.piedraCamino, N_PASOS);
   pasos.castShadow = true; pasos.receiveShadow = true; pasos.frustumCulled = false; scene.add(pasos);
   var rPasos = aleatorio(57), formaPasos = [];
@@ -401,8 +403,9 @@ export function crearJardin(S) {
       var px = u * u * ax + 2 * u * t * bx + t * t * cx + f.dx, pz = u * u * az + 2 * u * t * bz + t * t * cz;
       if (obras && dentro(px, pz)) continue;
       cajaP = [Math.min(cajaP[0], px), Math.min(cajaP[1], pz), Math.max(cajaP[2], px), Math.max(cajaP[3], pz)];
-      // encajada en el césped (asoma 1 cm, más las abolladuras) y con su sombra de contacto en el césped (materiales.js)
-      tmpQ.setFromAxisAngle(EJE_Y, f.rot); tmpS.set(f.sx, 1, f.sz); tmpP.set(px, -0.026, pz);
+      // encajada en el césped (asoma 2-3 cm, más las abolladuras: ronda 3, con 1 cm el césped de nivel 2 la tapaba
+      // y solo se veía su sombra, como un fantasma) y con su sombra de contacto alrededor (cesped.js)
+      tmpQ.setFromAxisAngle(EJE_Y, f.rot); tmpS.set(f.sx, 1, f.sz); tmpP.set(px, -0.012, pz);
       if (S.uPasos) { S.uPasos.uPasosA.value[n].set(px, pz, Math.cos(f.rot), Math.sin(f.rot)); S.uPasos.uPasosB.value[n].set(0.31 * f.sx, 0.31 * f.sz); }
       pasos.setMatrixAt(n++, tmpM.compose(tmpP, tmpQ, tmpS));
     }
