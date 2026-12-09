@@ -112,6 +112,14 @@ async function crearDof(S) {
     const PP = await import('postprocessing');
     const { composer, tono } = S.post;
     const efecto = new PP.DepthOfFieldEffect(S.camera, { focusDistance: 2.5, focusRange: 1.6, bokehScale: S.nivel >= 3 ? 2.6 : 2.0, resolutionScale: S.nivel >= 3 ? 1 : 0.5 });
+    // el cielo (sin profundidad: 1,0) fuera del desenfoque de fondo: con él dentro, el borde de las sierras contra el
+    // cielo salía con una raya blanca (las dos zonas a desenfoque máximo, mezcladas en HDR). El cielo es un
+    // degradado liso: desenfocado o no se ve igual; las sierras siguen desenfocadas y se funden con él.
+    const cm = efecto.cocMaterial, MAG = 'float magnitude=smoothstep(0.0,focusRange,abs(signedDistance));';
+    if (cm.fragmentShader.includes(MAG)) {
+      cm.fragmentShader = cm.fragmentShader.replace(MAG, MAG + 'magnitude*=step(depth,0.9999995);');
+      cm.needsUpdate = true;
+    }
     const paso = new PP.EffectPass(S.camera, efecto);
     paso.enabled = false;
     const i = composer.passes.findIndex((p) => p.effects && p.effects.includes(tono));
