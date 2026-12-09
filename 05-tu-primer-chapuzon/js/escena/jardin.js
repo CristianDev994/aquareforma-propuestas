@@ -10,7 +10,10 @@ import { crearMaterialesPalmera, crearPalmera } from './vegetacion.js';
 import { crearFollaje, crearMatFollaje, variar } from './follaje.js';
 import { RELLENO } from './pbr.js';
 
-export function crearJardin(S) {
+// ronda 5 (TBT del móvil): la construcción cede el hilo tras las palmeras y tras los árboles (era una tarea de
+// 300 ms con la CPU × 4); escena.js la espera
+const cederJ = () => (globalThis.scheduler && typeof globalThis.scheduler.yield === 'function' ? globalThis.scheduler.yield() : new Promise((r) => setTimeout(r, 0)));
+export async function crearJardin(S) {
   const { RBG, Z_BORDE, mat, scene, std } = S;
   Object.assign(S, { colocarJardin });
   /* Vegetación mediterránea */
@@ -123,6 +126,8 @@ export function crearJardin(S) {
   var detallePalmera = { frondas: ligera ? 18 : 26, foliolos: ligera ? 26 : 40 };
   var palmera1 = crearPalmera(S, matsPalmera, Object.assign({ alto: 6.4, curva: 0.65, semilla: 4 }, detallePalmera)); scene.add(palmera1);
   var palmera2 = crearPalmera(S, matsPalmera, Object.assign({ alto: 5.3, curva: 0.45, semilla: 8 }, detallePalmera)); palmera2.rotation.y = 0.7; scene.add(palmera2);
+  if (S.marca) S.marca('c-palmeras');
+  await cederJ();
   var olivo = crearOlivo(15); olivo.position.set(-14.5, 0, -3.2); scene.add(olivo);
   // para la linde de la finca y la ladera (finca.js)
   S.arboles = { rama: rama, crearCipres: crearCipres, crearArbusto: crearArbusto, olivo: olivo, matCorteza: matCorteza, kH: kH };
@@ -133,6 +138,9 @@ export function crearJardin(S) {
     arb.position.set(-(11 + ia * 1.5 + rv() * 0.8), 0, Z_BORDE - 0.75 - rv() * 0.45); arb.rotation.y = rv() * 6.28;
     scene.add(arb);
   }
+
+  if (S.marca) S.marca('c-arboles');
+  await cederJ();
 
   /* Mobiliario: tumbonas, sombrilla, faroles, caseta de depuradora y bomba de calor */
   function caja(w, h, d, m, r) { return new THREE.Mesh(RBG && r ? new RBG(w, h, d, 2, r) : new THREE.BoxGeometry(w, h, d), m); }

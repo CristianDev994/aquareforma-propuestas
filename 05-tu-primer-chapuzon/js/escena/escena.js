@@ -126,26 +126,43 @@ export async function iniciar() {
     };
   }
 
-  // ronda 3 (TBT): la construcción, en cinco tareas en vez de una (era 1,1 s seguida en un móvil con la CPU × 4)
+  // ronda 3 (TBT): la construcción, en cinco tareas en vez de una (era 1,1 s seguida en un móvil con la CPU × 4);
+  // ronda 5: en doce (con la CPU × 4 quedaban tareas de 260-330 ms: cada módulo grande, en la suya)
   crearCielo(S);
+  S.marca('c-cielo');
+  await ceder();
   crearMateriales(S);
+  S.marca('c-materiales');
   await ceder();
   crearVaso(S);
   crearAgua(S);
-  crearJardin(S);
+  S.marca('c-agua');
+  await ceder();
+  await crearJardin(S);
+  S.marca('c-jardin');
   await ceder();
   crearPaisaje(S);
+  S.marca('c-paisaje');
+  await ceder();
   crearFinca(S);
+  S.marca('c-finca');
   await ceder();
   crearAtrezo(S);
   crearConfig(S);
+  S.marca('c-config');
+  await ceder();
   crearObra(S);
+  S.marca('c-obra');
+  await ceder();
   crearFaenas(S);
   crearMaquina(S);   // miniexcavadora de la excavación (ronda 3)
+  S.marca('c-maquina');
   await ceder();
   crearChapuzon(S);
   // agua física: ondas en la GPU, cáusticas por malla y reflejo plano (estos dos, niveles 2 y 3)
   crearOlas(S);
+  S.marca('c-olas');
+  await ceder();
   crearCausticas(S);
   crearFocosLed(S);   // focos LED con el cookie de cáusticas (necesita causticas)
   crearReflejo(S);
