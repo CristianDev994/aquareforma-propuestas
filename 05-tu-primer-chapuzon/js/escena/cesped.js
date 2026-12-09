@@ -240,7 +240,8 @@ export function crearCesped(S, mat) {
   /* ---------------------------------------------------------- matas (niveles 2 y 3) */
   // ronda 4: también en el nivel 2 y en el móvil (menos matas y hasta menos distancia: en la pantalla pequeña,
   // a más de 20 m ya no se distinguen)
-  S.briznas = S.nivel >= 2 ? crearBriznas(S, uC, S.calidad.movil ? 0.5 : S.nivel >= 3 ? 1 : 0.7) : null;
+  // (ronda 5: menos matas y hasta menos distancia, ~35 % menos triángulos; donde ya miden 4-6 px no se notaban)
+  S.briznas = S.nivel >= 2 ? crearBriznas(S, uC, S.calidad.movil ? 0.38 : S.nivel >= 3 ? 0.8 : 0.55) : null;
   return uC;
 }
 
@@ -280,7 +281,7 @@ function crearBriznas(S, uC, f) {
   // más tupido junto a él (d con potencia 1,4), para que el primer término no sea una alfombra lisa
   const n = (k) => Math.round(k * f);
   add(0, n(1500)); add(1, n(700)); add(2, n(700)); add(3, n(2600)); add(4, n(1300)); add(5, n(4200));
-  const LEJ = S.calidad.movil ? ['18.0', '24.0'] : ['26.0', '34.0'];
+  const LEJ = S.calidad.movil ? ['13.0', '17.0'] : ['19.0', '25.0'];
   g.setAttribute('aBanda', new THREE.InstancedBufferAttribute(new Float32Array(banda), 4));
   g.instanceCount = banda.length / 4;
 

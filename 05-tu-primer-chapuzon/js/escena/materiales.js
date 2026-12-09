@@ -156,11 +156,12 @@ export function crearMateriales(S) {
      largas y otras cortas), mechinales de drenaje cada 2,4 m con su reguero de cal y óxido, y la franja de
      humedad y salpicaduras al pie, donde empieza la ladera. */
   mat.muro.onBeforeCompile = function (sh) {
+    sh.uniforms.uNight = U.uNight;
     sh.vertexShader = sh.vertexShader
       .replace('#include <common>', '#include <common>\nvarying vec3 vMundoM; varying vec3 vNorM;')
       .replace('#include <begin_vertex>', '#include <begin_vertex>\nvMundoM = (modelMatrix * vec4(transformed, 1.0)).xyz; vNorM = normalize(inverseTransformDirection(transformedNormal, viewMatrix));');
     sh.fragmentShader = sh.fragmentShader
-      .replace('#include <common>', '#include <common>\nvarying vec3 vMundoM; varying vec3 vNorM;\n' + GLSL_COMUN)
+      .replace('#include <common>', '#include <common>\nvarying vec3 vMundoM; varying vec3 vNorM; uniform float uNight;\n' + GLSL_COMUN)
       .replace('#include <map_fragment>', ['#include <map_fragment>',
         '{ vec3 pM = vMundoM; float mar = step(0.5, vNorM.z), bajo = step(pM.y, -0.05);',
         '  vec2 q = vec2(pM.x + pM.z, pM.y);',
@@ -186,9 +187,12 @@ export function crearMateriales(S) {
         '  col = mix(col, col * vec3(0.62, 0.64, 0.56), pie * 0.8);',
         '  col = mix(col, vec3(0.8, 0.8, 0.78), max(aro, 0.0) * mar * bajo);',
         '  col = mix(col, vec3(0.03), hueco * mar * bajo);',
+        // ronda 5 (noche plana desde el mar): de noche, la cara del mar se apaga hacia el pie (la luz del jardín no
+        // baja y la ladera la tapa), con una franja algo más viva bajo la albardilla
+        '  col *= mix(1.0, (0.28 + 0.72 * smoothstep(-3.1, 0.2, pM.y + 0.35 * (ruido(vec2(pM.x * 0.35, 7.0)) - 0.5))) * (1.0 + 0.25 * smoothstep(-0.45, -0.05, pM.y)), uNight * mar);',
         '  diffuseColor.rgb = col; }'].join('\n'));
   };
-  mat.muro.customProgramCacheKey = function () { return 'aqf-muro'; };
+  mat.muro.customProgramCacheKey = function () { return 'aqf-muro-2'; };
   /* Vidrio de la casa: detrás, la habitación en penumbra (el suelo algo más claro) y visillos de lino
      recogidos a los lados de cada hoja, distintos en cada una; delante, el reflejo del cielo con el Fresnel
      del propio material (dieléctrico pulido). De noche (bucle.js), la luz cálida de dentro, más viva tras
@@ -437,7 +441,7 @@ export function crearMateriales(S) {
         // las que miden menos de 4-11 píxeles se apagan: de lejos el rizado pierde contraste en vez de quedarse con
         // el mismo tamaño en pantalla de arriba abajo; las cortas crecen donde sopla
         '    float g = 0.5 + 0.5 * sin(6.2831853 * grupos.b * (1.3 + 0.41 * float(i)) + float(i) * 1.7 + grupos.r * 2.0);',
-        '    float kA = o.z * 0.85 * smoothstep(4.0, 11.0, o.y / px) * (o.y < 6.0 ? mix(0.6, 1.3, viento) : 1.0) * mix(0.35, 1.45, g);',
+        '    float kA = o.z * 0.85 * smoothstep(3.0, 9.0, o.y / px) * (o.y < 6.0 ? mix(0.6, 1.3, viento) : 1.0) * mix(0.35, 1.45, g);',
         '    float f = k * dot(D, p + alabeo * min(o.y / 20.0, 1.0)) - w * t + o.w;',
         '    n.xz -= D * (kA * cos(f));',
         '    n.y -= 0.6 * kA * sin(f);',
@@ -455,17 +459,18 @@ export function crearMateriales(S) {
         'float vientoM = vientoMar(vMundoM.xz, uTime);',
         '{ float zO = vMundoM.z - 80.0;',
         '  float orilla = 1.0 - smoothstep(0.0, 320.0, zO), somero = 1.0 - smoothstep(0.0, 70.0, zO + 25.0 * (texture(uOlas, vMundoM.xz / 900.0).b - 0.5));',
-        '  diffuseColor.rgb *= mix(vec3(1.0), vec3(0.85, 1.25, 1.12), orilla);',
-        '  diffuseColor.rgb = mix(diffuseColor.rgb, vec3(0.1, 0.52, 0.5), somero * 0.6);',
+        // (ronda 5: menos turquesa saturado y manchas de viento más suaves; el mar se leía como papel pintado)
+        '  diffuseColor.rgb *= mix(vec3(1.0), vec3(0.9, 1.13, 1.07), orilla);',
+        '  diffuseColor.rgb = mix(diffuseColor.rgb, vec3(0.14, 0.5, 0.5), somero * 0.42);',
         '  diffuseColor.rgb *= mix(vec3(1.0), vec3(0.78, 0.86, 1.0), smoothstep(450.0, 1600.0, zO));',
-        '  diffuseColor.rgb *= mix(1.06, 0.92, vientoM); }'
+        '  diffuseColor.rgb *= mix(1.04, 0.95, vientoM); }'
       ].join('\n'))
       .replace('#include <roughnessmap_fragment>', [
         '#include <roughnessmap_fragment>',
         'float distMar = length(cameraPosition - vMundoM);',
         // de noche, más rugoso: los destellos de la luna se juntan en una estela ancha y tenue (ronda 3: con × 1,9
         // era lo más brillante del cuadro y competía con la piscina)
-        'roughnessFactor = mix(0.05, 0.22, smoothstep(60.0, 2200.0, distMar)) * mix(0.7, 1.4, vientoM) * mix(1.0, 2.9, uNight);'
+        'roughnessFactor = mix(0.05, 0.22, smoothstep(60.0, 2200.0, distMar)) * mix(0.8, 1.25, vientoM) * mix(1.0, 2.9, uNight);'
       ].join('\n'))
       // de noche, el brillo de la luna en el mar (directo y el del disco en el cielo reflejado) a un tercio y a la
       // mitad: su estela queda por debajo de la piscina, que manda (ronda 3)
@@ -487,7 +492,7 @@ export function crearMateriales(S) {
         '  normal = normalize((viewMatrix * vec4(nM, 0.0)).xyz); }'
       ].join('\n'));
   };
-  mat.mar.customProgramCacheKey = function () { return 'aqf-mar-6'; };
+  mat.mar.customProgramCacheKey = function () { return 'aqf-mar-7'; };
 
   /* Vaso: material físico de three (luz del cielo, sol, sombras y niebla de la escena) con el gresite PBR
      (base.js: paleta del configurador + textura CC0 con la junta hundida, su sombra y el esmalte) y la

@@ -27,7 +27,7 @@ export function crearCamara(S) {
     o.foco = lerp(a.foco === undefined ? a.dist : a.foco, b.foco === undefined ? b.dist : b.foco, t);
     return o;
   }
-  var rA = {}, rB = {}, rM = {}, rAg = {}, rMr = {}, rO1 = {}, rO2 = {};
+  var rA = {}, rB = {}, rM = {}, rAg = {}, rAgC = {}, rMr = {}, rO1 = {}, rO2 = {};
 
   /* Encuadre automático: proyecta unos puntos clave y busca la distancia y el desplazamiento
      de lente que los meten en un rectángulo de la pantalla (coordenadas -1..1) */
@@ -147,11 +147,21 @@ export function crearCamara(S) {
     encuadrar(o, ptsEncuadre, S.nPts, S.marco.dx, S.marco.dz + vista.tz, az0 + vista.az, clamp(el0 + vista.el, 0.04, 1.47), fov,
       -0.5 + vista.ty, rC, az0 + vista.azp, vista.dist);
     // «A ras de agua»: la cámara se mete en el vaso, a un palmo del agua, mirando hacia el solárium
+    if (vista.agua <= 0.001) S.vistaAguaK = 0;
     if (vista.agua > 0.001) {
       rig(rAg, az0 + vista.az, 0.035, Math.max(S.marco.L * 0.86, 3.2), S.marco.x0 + 0.35, S.marco.nivel + 0.06, S.marco.cz + 0.25, fov,
         (rC.x0 + rC.x1) / 2, port ? (rC.y0 + rC.y1) / 2 + 0.1 : 0.14);
+      // ronda 5: con cascada, el plano mira hacia ella, al otro extremo del vaso (antes la dejaba a la espalda y
+      // elegir «Con cascada» no cambiaba nada en esta vista); se funde con lo que tarda en aparecer
+      var kCas = S.actual ? suave(0.15, 0.85, S.actual.casc || 0) : 0;
+      if (kCas > 0.001) {
+        rig(rAgC, az0 + vista.az + Math.PI, -0.03, Math.max(S.marco.L * 0.86, 3.2), S.marco.x0 + S.marco.L - 0.25, S.marco.nivel + 0.32, S.marco.cz, fov,
+          (rC.x0 + rC.x1) / 2, port ? (rC.y0 + rC.y1) / 2 : 0.05);
+        mezclarRig(rAg, rAgC, easeInOut(kCas), rAg);
+      }
       dentroDelVaso(rAg, 0.3);
       mezclarRig(o, rAg, easeInOut(vista.agua), o);
+      S.vistaAguaK = vista.agua;
     }
     // «Desde el mar» (ronda 5): su propio plano (rigMar). Arrastrando se gira en torno a su punto; pasado medio
     // radián, se funde con la órbita de siempre en ese mismo rumbo

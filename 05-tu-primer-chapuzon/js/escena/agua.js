@@ -110,8 +110,11 @@ export function crearAgua(S) {
   var caidaFlot = { activa: false, t0: -100, avisado: true, x: 0, z: 0, dur: CAIDA, lateral: false, ox: 0, oz: 0, esperando: false };
   var vLanz = new THREE.Vector3();
   var ondaIdx = 0;
-  function derivaX(t) { var m = S.marco; return m.x0 + m.L * (S.flotFrac ?? 0.5) + Math.sin(t * 0.07) * Math.max(m.L / 2 - 1.6, 0.3) * 0.5; }
-  function derivaZ(t) { var m = S.marco; return m.cz - m.W * 0.08 + Math.sin(t * 0.053 + 1.3) * Math.max(m.W / 2 - 0.8, 0.2) * 0.45; }
+  // ronda 5: en «A ras de agua» el flotador se aparta hacia la pared del lado de la casa y hacia el fondo del plano
+  // (evita, de 0 a 1, sin saltos): con la piscina pequeña tapaba una cuarta parte del encuadre
+  var evita = 0;
+  function derivaX(t) { var m = S.marco, f = S.flotFrac ?? 0.5; return m.x0 + m.L * (f + (0.3 - f) * evita) + Math.sin(t * 0.07) * Math.max(m.L / 2 - 1.6, 0.3) * 0.5 * (1 - 0.7 * evita); }
+  function derivaZ(t) { var m = S.marco, z = m.cz - m.W * 0.08 + Math.sin(t * 0.053 + 1.3) * Math.max(m.W / 2 - 0.8, 0.2) * 0.45; return z + (m.cz - m.W / 2 + 0.72 - z) * evita; }
   // olas que deja el impacto (simulación) y anillos analíticos (sin simulación)
   function salpicar(x, z, fuerza, t) {
     var o = matAgua.uniforms.uOndas.value[ondaIdx++ % 3];
@@ -138,6 +141,8 @@ export function crearAgua(S) {
     caidaFlot.t0 = hace > 0 ? t - hace : -100;
   }
   function actualizarFlotador(dt, t, visible) {
+    var evitaObj = S.enConfig && !caidaFlot.activa ? (S.vistaAguaK || 0) : 0;
+    evita = S.RM || S.reloj.congelado ? evitaObj : evita + (evitaObj - evita) * (1 - Math.exp(-Math.min(dt, 0.1) * 1.4));
     S.flotador.visible = visible;
     var uc = matAgua.uniforms.uChap.value;
     if (!visible) { matAgua.uniforms.uFlotP.value.w = 0; uc.w = -100; return; }

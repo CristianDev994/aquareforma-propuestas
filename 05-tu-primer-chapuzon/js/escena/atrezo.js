@@ -143,14 +143,14 @@ export function crearAtrezo(S) {
     // macetones en tres esquinas del pavimento (fuera de faroles, tumbonas, sombrilla y cascada)
     const esq = [[pav[2] - 0.62, Z_BORDE - 0.62], [pav[2] - 0.62, pav[1] + 0.62], [pav[0] + 0.62, pav[1] + 0.62]];
     macetas.forEach(function (g, i) {
-      g.visible = hayMacetas && vm > 0.01;
-      g.position.set(esq[i][0], 0, esq[i][1]);
-      g.scale.setScalar(Math.max(vm, 0.001));
+      // (ronda 5: se posan como el mobiliario, sin crecer desde cero)
+      g.position.set(esq[i][0], S.posar(g, vm, 3 + i * 0.5), esq[i][1]);
+      g.visible = hayMacetas && g.visible;
     });
     // gazanias: fila de 1,7 m junto al solárium, en el césped, del lado de la casa
     gazanias.visible = hayGazanias && vm > 0.01;
     gazanias.position.set(pav[0] + 1.3, 0, pav[1] - 0.42);
-    gazanias.scale.setScalar(Math.max(vm, 0.001));
+    gazanias.scale.set(1, Math.max(vm, 0.001), 1);
 
     // herramientas, en la tierra del lado de la casa (donde mira la cámara de la obra): la pala clavada y el
     // pico tumbado; salen de la tierra al empezar a excavar y se van cuando llega la ferralla

@@ -5,7 +5,7 @@
    trazo, polvo, boquilla, mangueras) está en faenas.js.
    ========================================================================== */
 import * as THREE from 'three';
-import { U_FAROLES, abollar, aleatorio, clamp, easeOutBack, lerp, profundidad, ruido2, suave } from './base.js';
+import { U_FAROLES, abollar, aleatorio, clamp, lerp, profundidad, ruido2, suave } from './base.js';
 import { crearAccesorios } from './accesorios.js';
 
 export function crearObra(S) {
@@ -139,6 +139,10 @@ export function crearObra(S) {
   S.geoSucia = true;
   var m4Tubo = new THREE.Matrix4();
   S.marco = { x0: -4, x1: 4, z0: -1.4, z1: 2.6, cz: 0.6, nivel: -0.14 };
+  // una pieza que se coloca (mobiliario y macetones): aparece en su turno i (0-4) y baja los últimos 25 cm con
+  // frenada suave, sin rebote; devuelve su altura y deja puesta su visibilidad
+  function posar(o, k, i) { var u = clamp((k - i * 0.1) / 0.6, 0, 1); o.visible = u > 0; return 0.25 * Math.pow(1 - u, 3); }
+  S.posar = posar;
   function disponer(fase) {
     // fase: obra 0..8 (8 = terminada)
     var L = actual.L, W = actual.W, D = actual.D, inf = actual.inf, playa = actual.playa;
@@ -327,15 +331,16 @@ export function crearObra(S) {
     });
 
     // mobiliario y faroles (alrededor del pavimento)
-    var vm = fase >= 7 ? easeOutBack(suave(0.0, 0.7, f(7) * 1.0)) : 0;
-    if (fase >= 8) vm = 1;
+    // ronda 5: sin crecer desde cero con rebote (parecía de dibujos animados): cada pieza se posa en su sitio,
+    // una tras otra, bajando los últimos 25 cm con frenada suave, como cuando se colocan (posar(), abajo)
+    var vm = fase >= 8 ? 1 : fase >= 7 ? suave(0.0, 0.7, f(7)) : 0;
     mobiliario.visible = vm > 0.01;
-    mobiliario.scale.setScalar(Math.max(vm, 0.001));
+    mobiliario.scale.setScalar(1);
     mobiliario.position.set(0, 0, 0);
     var zSol = clamp(cz, z0 - mN + 1.5, Z_BORDE - 1.5);
-    tumbona1.position.set(x0 - 1.5, 0, zSol - 0.55);
-    tumbona2.position.set(x0 - 1.5, 0, zSol + 0.55);
-    sombrilla.position.set(x0 - 2.5, 0, Math.min(zSol + 1.45, Z_BORDE - 0.45));
+    tumbona1.position.set(x0 - 1.5, posar(tumbona1, vm, 0), zSol - 0.55);
+    tumbona2.position.set(x0 - 1.5, posar(tumbona2, vm, 1), zSol + 0.55);
+    sombrilla.position.set(x0 - 2.5, posar(sombrilla, vm, 2), Math.min(zSol + 1.45, Z_BORDE - 0.45));
     var esqP = [[pavFinal[0] + 0.25, pavFinal[1] + 0.25], [pavFinal[2] - 0.25, pavFinal[1] + 0.25], [pavFinal[0] + 0.25, Z_BORDE - 0.35], [pavFinal[2] - 0.25, Z_BORDE - 0.35]];
     faroles.forEach(function (fa, i) { fa.position.set(esqP[i][0], 0, esqP[i][1]); fa.visible = fase >= 5.6; });
     lucesJardin[0].position.set(esqP[0][0], 0.6, esqP[0][1]);
@@ -349,7 +354,7 @@ export function crearObra(S) {
     // caseta, bomba de calor y focos
     S.montarCaseta(fase >= 6 ? 1 : fase >= 5 ? suave(0.2, 0.95, f(5)) : 0);
     bombaCalor.visible = actual.bomba > 0.01 && fase >= 8;
-    bombaCalor.scale.setScalar(Math.max(easeOutBack(actual.bomba), 0.001));
+    bombaCalor.scale.setScalar(Math.max(1 - Math.pow(1 - actual.bomba, 3), 0.001));   // (ronda 5: sin rebote)
     var yLed = nivel - 0.45;
     var pl = [[x0 + L * 0.3, z0 + 0.012, 0], [x0 + L * 0.7, z0 + 0.012, 0], [x0 + L * 0.3, z1 - 0.012, Math.PI], [x0 + L * 0.7, z1 - 0.012, Math.PI]];
     focos.forEach(function (fo, i) {
@@ -412,7 +417,7 @@ export function crearObra(S) {
       var orden = i / n;
       var t = fase >= 8 ? 1 : clamp((corona * 1.25 - orden * 0.75) / 0.35, 0, 1);
       if (t <= 0) continue;
-      var caida = (1 - easeOutBack(t)) * 0.9;
+      var caida = Math.pow(1 - t, 3) * 0.9;   // (ronda 5: sin rebote; con él, cada pieza se hundía 9 cm en el muro)
       q.setFromAxisAngle(ejeY, pz.rot);
       s.set(pz.len, 1, 1);
       p.set(pz.x, 0.012 + caida, pz.z);

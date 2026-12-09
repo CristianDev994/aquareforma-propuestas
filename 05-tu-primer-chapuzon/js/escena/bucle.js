@@ -254,7 +254,9 @@ export function crearBucle(S) {
   // en su último fotograma hasta el siguiente scroll, toque o tecla (como con movimiento reducido); en escritorio,
   // 30 a los 4 s y 20 al minuto. Con tope, el gobernador no cuenta esos fotogramas (su duración es la del tope).
   // El chapuzón entero va a 60 (ronda 4: en el móvil bajaba a 30 a mitad de la corona): mientras viven sus gotas.
-  const REPOSO = S.calidad.movil ? [[1500, 30], [12000, 20], [40000, 0]] : [[4000, 30], [60000, 20]];
+  // Ronda 5: también en escritorio se queda en su último fotograma a los 90 s sin actividad (antes pintaba a 20
+  // fps para siempre con la pestaña abierta y el ratón quieto); cualquier movimiento, tecla o scroll la despierta.
+  const REPOSO = S.calidad.movil ? [[1500, 30], [12000, 20], [40000, 0]] : [[4000, 30], [60000, 20], [90000, 0]];
   let ultimoPintado = -1e9, actividad = 0, aTreinta = false;
   const marcarActividad = () => { actividad = S.ultimaActividad = performance.now(); if (!raf && activo && arrancado) raf = requestAnimationFrame(bucle); };
   ['scroll', 'pointerdown', 'pointermove', 'keydown', 'touchstart'].forEach((ev) => window.addEventListener(ev, marcarActividad, { passive: true }));
@@ -332,11 +334,14 @@ export function crearBucle(S) {
       S.geoSucia = false;
       if (s.obra && S.faseObra < 7.12 && P >= 7.12 && !inst) lanzarFlotador();
     }
-    if (s.obra !== modoObra) { modoObra = s.obra; html.classList.toggle('en-obra', modoObra); }
+    // ronda 5: al entrar o salir de la obra y al cambiar de fase se rehacen geometrías (CPU, no GPU): el
+    // gobernador no cuenta ese segundo, que no dice nada del coste de pintar y le hacía bajar escalones al bajar
+    if (s.obra !== modoObra) { modoObra = s.obra; html.classList.toggle('en-obra', modoObra); if (S.gobernador) S.gobernador.ignorar(1200); }
     S.faseObra = P;
     const fa = s.obra ? Math.min(Math.floor(clamp(s.u, 0, 7.999)), 7) : -1;
     if (fa !== faseActiva) {
       faseActiva = fa;
+      if (S.gobernador) S.gobernador.ignorar(1000);
       tarjetas.forEach(function (t, i) { t.classList.toggle('activa', i === fa); });
     }
 
