@@ -6,6 +6,7 @@
    ========================================================================== */
 import * as THREE from 'three';
 import { U_FAROLES, abollar, aleatorio, clamp, easeOutBack, lerp, profundidad, ruido2, suave } from './base.js';
+import { crearAccesorios } from './accesorios.js';
 
 export function crearObra(S) {
   const { MAX_PIEZAS, Z_BORDE, actual, actualizarMarco, actualizarRect, actualizarVaso, agua, aguaCanal, bombaCalor, canal, caseta, cesped, colocarJardin, desborde, faroles, focos, grupoCascada, halo, listaPiezas, lucesJardin, luzPiscina, mat, matAgua, matCascada, matDesborde, matHalo, matVaso, mobiliario, muroCen, muroDer, muroIzq, palmera1, palmera2, parcheCesped, pavimento, peldanos, piezas, pretilDer, pretilIzq, scene, sombrilla, tierraObra, trazo, tumbona1, tumbona2, vaso } = S;
@@ -44,6 +45,7 @@ export function crearObra(S) {
     return g;
   }
   /* Obra: montón de tierra y ferralla */
+  S.accesorios = crearAccesorios(scene);   // skimmers, boquillas y sumidero (ronda 4)
   var monton = new THREE.Mesh(geoMonton(), mat.tierra);
   monton.castShadow = true; monton.receiveShadow = true; scene.add(monton);
 
@@ -328,6 +330,7 @@ export function crearObra(S) {
     U_FAROLES.uFaroles.value[0].set(esqP[2][0], 0.6, esqP[2][1], U_FAROLES.uFaroles.value[0].w);
     U_FAROLES.uFaroles.value[1].set(esqP[3][0], 0.6, esqP[3][1], U_FAROLES.uFaroles.value[1].w);
     if (S.atrezo) S.atrezo.disponer(fase, S.marco, pavFinal, vm);   // macetones, gazanias y herramientas (atrezo.js)
+    if (S.accesorios) S.accesorios.disponer(fase, S.marco, playa, inf);   // skimmers, boquillas y sumidero (accesorios.js)
     if (S.finca) S.finca.disponer(fase, pavFinal);                   // buganvillas que se asoman al muro (finca.js)
 
     // caseta, bomba de calor y focos
