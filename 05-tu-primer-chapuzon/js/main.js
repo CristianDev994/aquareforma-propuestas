@@ -143,6 +143,23 @@
       return true;
     } catch (e) { return false; }
   }
+  /* Precarga en paralelo de todo el grafo de módulos de la escena: sin ella el navegador lo descubre por niveles
+     (escena.js, después sus módulos, después three y el núcleo) y cada nivel es un viaje de ida y vuelta.
+     Las direcciones de three, del núcleo y de postprocessing salen del propio mapa de importación. */
+  const MODULOS = ['escena', 'contexto', 'base', 'render', 'cielo', 'materiales', 'pbr', 'optica', 'cesped', 'paisaje', 'follaje',
+    'vegetacion', 'jardin', 'atrezo', 'finca', 'vaso', 'obra', 'faenas', 'agua', 'chapuzon', 'olas', 'causticas', 'reflejo', 'luces',
+    'camara', 'config', 'bucle'];
+  const ADDONS = ['utils/BufferGeometryUtils.js', 'loaders/GLTFLoader.js', 'lines/LineSegmentsGeometry.js', 'lines/LineSegments2.js',
+    'lines/LineMaterial.js', 'libs/meshopt_decoder.module.js', 'geometries/RoundedBoxGeometry.js'];
+  function precargarModulos() {
+    const urls = MODULOS.map((m) => new URL(m + '.js', URL_ESCENA).href);
+    try {
+      const mapa = JSON.parse(doc.querySelector('script[type="importmap"]').textContent).imports;
+      urls.push(mapa.three, mapa.aqf3d, mapa.postprocessing, mapa.n8ao);
+      ADDONS.forEach((a) => urls.push(mapa['three/addons/'] + a));
+    } catch (e) { /* sin mapa legible: solo los módulos propios */ }
+    urls.filter(Boolean).forEach((u) => { const l = doc.createElement('link'); l.rel = 'modulepreload'; l.href = u; doc.head.appendChild(l); });
+  }
   function preparar3D() {
     const A3 = window.AQF3D;
     const respaldo = (motivo) => {
@@ -153,9 +170,16 @@
     // Con doble clic (file://) el navegador no carga módulos locales: versión sin 3D, sin errores
     if (!window.AQF3D_RECURSOS) { respaldo('file'); return; }
     if (!hayWebGL2()) { respaldo('sin-webgl2'); return; }
-    const pasarASin3D = () => { if (!AQF.escena) { AQF.respaldoPorTiempo = true; html.classList.add('sin-3d'); } };
-    const espera = setTimeout(pasarASin3D, 9000); // si la escena no llega (sin conexión), la versión sin 3D
+    // Ahorro de datos: la escena (unos 3-5 MB) ni se descarga (el núcleo la dejaría en nivel 0 tras bajarla)
+    const forzado = /[?&](calidad|nivel)=/.test(location.search);
+    if (!forzado && ((navigator.connection && navigator.connection.saveData) || (window.matchMedia && matchMedia('(prefers-reduced-data: reduce)').matches))) { respaldo('ahorro de datos'); return; }
+    // Sin primer fotograma a los 9 s (red lenta, sin conexión), la versión sin 3D, y ya para siempre: la escena
+    // que llegue tarde no arranca (o se apaga en su primer fotograma) y la página no vuelve a cambiar. Si a los
+    // 9 s la escena ya ha llegado y está compilando (GPU lenta), se le dan 7 s más.
+    const pasarASin3D = () => { if (!AQF.primerFotograma) { AQF.respaldoPorTiempo = true; html.classList.add('sin-3d'); } };
+    let espera = setTimeout(() => { if (AQF.escena) espera = setTimeout(pasarASin3D, 7000); else pasarASin3D(); }, 9000);
     doc.addEventListener('aqf:3d-listo', () => clearTimeout(espera), { once: true });
+    precargarModulos();
     // La escena (módulos ES: js/escena/) se carga después de la página: no retrasa el primer pintado
     import(URL_ESCENA)
       // aqf:escena-lista (contrato de la v1): el código de la escena ha llegado y arranca

@@ -116,9 +116,20 @@ export function crearCamara(S) {
     if (vista.agua > 0.001) {
       rig(rAg, az0 + vista.az, 0.035, Math.max(S.marco.L * 0.86, 3.2), S.marco.x0 + 0.35, S.marco.nivel + 0.06, S.marco.cz + 0.25, fov,
         (rC.x0 + rC.x1) / 2, port ? (rC.y0 + rC.y1) / 2 + 0.1 : 0.14);
+      dentroDelVaso(rAg, 0.3);
       mezclarRig(o, rAg, easeInOut(vista.agua), o);
     }
     return o;
+  }
+  /* La cámara de un rig, dentro del vaso con un margen (m): si se saldría (vasos largos y estrechos, p. ej. 11 × 4),
+     se acerca al pivote por el mismo rumbo hasta quedar dentro; el pivote y la elevación no cambian */
+  function dentroDelVaso(r, m) {
+    var M = S.marco, ce = Math.cos(r.el), ox = Math.sin(r.az) * ce, oz = -Math.cos(r.az) * ce, t = r.dist;
+    var xa = M.x0 + m, xb = M.x0 + M.L - m, za = M.cz - M.W / 2 + m, zb = M.cz + M.W / 2 - m;
+    if (ox > 1e-4) t = Math.min(t, (xb - r.tx) / ox); else if (ox < -1e-4) t = Math.min(t, (xa - r.tx) / ox);
+    if (oz > 1e-4) t = Math.min(t, (zb - r.tz) / oz); else if (oz < -1e-4) t = Math.min(t, (za - r.tz) / oz);
+    r.dist = Math.max(t, 1.2);
+    return r;
   }
   /* Obra: dos planos por fase (uno al empezar la faena y otro cuando ya se ve hecha) y una curva de Hermite
      con tangentes de Catmull-Rom que pasa por todos (giro, elevación, distancia, pivote, lente y desplazamiento
@@ -258,7 +269,8 @@ export function crearCamara(S) {
     return v.length >= 6 && v.every(Number.isFinite) ? v : null;
   })();
   function actualizarCamara(dt, instantaneo) {
-    var k = instantaneo ? 1 : 1 - Math.exp(-dt * 7);
+    // en un viaje entre vistas el rig ya va suavizado por tiempo: sin el segundo filtro (cortaba en cuerda)
+    var k = instantaneo || S.viajeVista ? 1 : 1 - Math.exp(-dt * 7);
     cam.pos.lerp(camObj.pos, k); cam.tgt.lerp(camObj.tgt, k);
     cam.fov = lerp(cam.fov, camObj.fov, k); cam.sx = lerp(cam.sx, camObj.sx, k); cam.sy = lerp(cam.sy, camObj.sy, k);
     if (cam.pos.y < (S.camMinY ?? 0.12)) cam.pos.y = S.camMinY ?? 0.12;
@@ -287,8 +299,15 @@ export function crearCamara(S) {
     vista.az = v.az + d;
     d = vista.azp - v.az; vista.azp = v.az + d - Math.round(d / DOS_PI) * DOS_PI;
     vistaObj.az = vistaObj.azp = v.az; vistaObj.el = v.el; vistaObj.dist = v.dist; vistaObj.ty = v.ty; vistaObj.tz = v.tz; vistaObj.agua = v.agua;
+    // con los botones, un viaje por tiempo (smootherstep de 1,2 a 1,8 s según el giro) en las coordenadas del
+    // rig: la cámara rodea la piscina en arco, arranca y frena suave; el arrastre sigue con su filtro
+    var desde = {}, hasta = {};
+    CLAVES_VISTA.forEach(function (c) { desde[c] = vista[c]; hasta[c] = vistaObj[c]; });
+    var giro = Math.max(Math.abs(hasta.az - desde.az), Math.abs(hasta.el - desde.el) * 1.6, Math.abs(hasta.agua - desde.agua) * 1.2);
+    S.viajeVista = giro > 0.01 ? { desde: desde, hasta: hasta, t0: performance.now(), dur: clamp(900 + 260 * giro, 1200, 1800) } : null;
     S.despertar();
   });
+  var CLAVES_VISTA = ['az', 'azp', 'el', 'dist', 'ty', 'tz', 'agua'];
   var arrastre = null;
   lienzo.addEventListener('pointerdown', function (e) {
     if (!S.enConfig) return;
@@ -300,6 +319,7 @@ export function crearCamara(S) {
     if (!arrastre || e.pointerId !== arrastre.id) return;
     var dx = e.clientX - arrastre.x, dy = e.clientY - arrastre.y;
     arrastre.x = e.clientX; arrastre.y = e.clientY;
+    if (S.viajeVista && (dx || dy)) { S.viajeVista = null; vistaObj.agua = vista.agua > 0.5 ? 1 : 0; }   // el dedo manda
     vistaObj.az += dx * 0.0065; // vuelta completa: también se puede mirar desde el mar
     if (arrastre.tipo === 'mouse') vistaObj.el = clamp(vistaObj.el + dy * 0.004, -0.46, 0.95);
     S.despertar();

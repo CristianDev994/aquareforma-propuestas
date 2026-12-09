@@ -141,12 +141,19 @@ export function crearBucle(S) {
   };
 
   /* ------------------------------------------------------- bucle */
-  let activo = true, raf = 0, tiempo = reloj.t, primerFrame = true, listoSenalado = false, olasPreparadas = false;
+  let activo = true, raf = 0, tiempo = reloj.t, primerFrame = true, revelado = false, listoSenalado = false, olasPreparadas = false;
+  // respaldo de los 9 s antes del primer fotograma: fuera el lienzo y el contexto WebGL, la página sigue sin 3D
+  function apagar() {
+    activo = false; if (raf) cancelAnimationFrame(raf); raf = 0;
+    try { S.renderer.dispose(); S.renderer.forceContextLoss(); } catch (e) { /* ya perdido */ }
+    const l = S.renderer && S.renderer.domElement; if (l && l.parentNode) l.parentNode.removeChild(l);
+    N.senalarListo('p5', { respaldo: true, motivo: 'tiempo' });
+  }
   // ?poster (capturas del póster): el encuadre de arranque de la entrada y sin flotador, que entra lanzado
   if (new URLSearchParams(location.search).has('poster')) { S.conPoster = true; S.entradaFija = 0; }
   if (S.caidaFlot && (S.entradaFija === 0 || (!S.RM && !reloj.congelado))) S.caidaFlot.esperando = true;
   const chapuzonHace = Math.max(0, parseFloat(new URLSearchParams(location.search).get('chapuzon')) || 0);
-  const CHAPUZON_RM = 0.2;   // s tras el impacto: corona arriba, gotas en el aire y el flotador aplastado
+  const CHAPUZON_RM = 0.14;   // s tras el impacto: la corona en lo alto, gotas soltándose y el flotador aplastado
   let haceVisto = -1, infAntes = actual.inf, tRebose = -100;
   // Hasta arrancar() no se pinta: con GPU y caché, texturas, atrezo y jardín llegan (y llaman a despertar) antes
   // de que escena.js acabe de compilar y defina S.revelar; el primer fotograma tiene que ser el compilado.
@@ -178,9 +185,20 @@ export function crearBucle(S) {
   redimensionar();
   if (doc.fonts && doc.fonts.ready) doc.fonts.ready.then(medirTarjetas);
 
+  // Tope de fotogramas: 60 por segundo (las pantallas de 120-240 Hz pintaban el doble o el cuádruple sin ganar
+  // nada) y 30 en el móvil cuando nada se mueve (ni scroll ni dedo en 1,5 s, sin chapuzón ni entrada). Con el
+  // tope de 30, el gobernador no cuenta esos fotogramas (su duración es la del tope, no la del pintado).
+  let ultimoPintado = -1e9, actividad = 0, aTreinta = false;
+  const marcarActividad = () => { actividad = performance.now(); };
+  ['scroll', 'pointerdown', 'pointermove', 'keydown'].forEach((ev) => window.addEventListener(ev, marcarActividad, { passive: true }));
   function bucle(ahora) {
     raf = 0;
     if (!activo) return;
+    if (!primerFrame && !reloj.congelado && !S.RM) {
+      aTreinta = S.calidad.movil && ahora - actividad > 1500 && !S.caidaFlot.activa && S.entrada >= 1 && S.cielo.transicion >= 1;
+      if (ahora - ultimoPintado < (aTreinta ? 1000 / 30 : 1000 / 60) - 4) { raf = requestAnimationFrame(bucle); return; }
+    }
+    ultimoPintado = ahora;
     reloj.tick(ahora);
     const inst = S.RM || reloj.congelado || primerFrame;
     const dt = reloj.dt;
@@ -243,15 +261,24 @@ export function crearBucle(S) {
 
     // cámara
     const { vista, vistaObj, rA, rB, rM } = S;
-    const kv = am(6);
-    vista.az = lerp(vista.az, vistaObj.az, kv);
-    vista.el = lerp(vista.el, vistaObj.el, kv);
-    vista.dist = lerp(vista.dist, vistaObj.dist, kv);
-    vista.ty = lerp(vista.ty, vistaObj.ty, kv);
-    vista.tz = lerp(vista.tz, vistaObj.tz, kv);
-    vista.azp = lerp(vista.azp, vistaObj.azp, kv);
-    vista.agua = lerp(vista.agua, vistaObj.agua, am(4));
-    if (Math.abs(vista.agua - vistaObj.agua) < 0.002) vista.agua = vistaObj.agua;
+    const vv = S.viajeVista;
+    if (vv && !inst) {
+      // viaje entre vistas (botones): por tiempo real, smootherstep
+      const u = clamp((performance.now() - vv.t0) / vv.dur, 0, 1), e = u * u * u * (u * (u * 6 - 15) + 10);
+      for (const c in vv.desde) vista[c] = lerp(vv.desde[c], vv.hasta[c], e);
+      if (u >= 1) S.viajeVista = null;
+    } else {
+      if (vv) S.viajeVista = null;
+      const kv = am(6);
+      vista.az = lerp(vista.az, vistaObj.az, kv);
+      vista.el = lerp(vista.el, vistaObj.el, kv);
+      vista.dist = lerp(vista.dist, vistaObj.dist, kv);
+      vista.ty = lerp(vista.ty, vistaObj.ty, kv);
+      vista.tz = lerp(vista.tz, vistaObj.tz, kv);
+      vista.azp = lerp(vista.azp, vistaObj.azp, kv);
+      vista.agua = lerp(vista.agua, vistaObj.agua, am(4));
+      if (Math.abs(vista.agua - vistaObj.agua) < 0.002) vista.agua = vistaObj.agua;
+    }
     if (s.obra) S.rigObra(rM, s.P, s.reb);
     else {
       S.rigPortada(rA); S.rigConfig(rB);
@@ -263,7 +290,7 @@ export function crearBucle(S) {
     // entrada (tiempo real: dura lo mismo en cualquier equipo; empieza al quitar el póster). Con póster, un
     // acercamiento corto que sale de su mismo encuadre; sin él, la grúa larga. S.entradaFija: capturas (póster)
     if (reloj.congelado) S.entrada = S.entradaFija ?? 1;
-    else if (S.entrada < 1 && !primerFrame) S.entrada = Math.min(1, S.entrada + dt / (S.conPoster ? 2.8 : 2.6));
+    else if (S.entrada < 1 && revelado) S.entrada = Math.min(1, S.entrada + dt / (S.conPoster ? 2.8 : 2.6));
     const eEnt = S.RM ? (S.conPoster ? 1 : 0) : 1 - easeInOut(S.entrada);
     if (eEnt > 0 && !s.obra) {
       if (S.conPoster) { rM.el += eEnt * 0.05; rM.dist *= 1 + eEnt * 0.12; rM.az -= eEnt * 0.05; }
@@ -317,15 +344,22 @@ export function crearBucle(S) {
     }
     if (S.finca) S.finca.mirar(camera);
     if (S.post) S.post.render(dt); else renderer.render(S.scene, camera);
-    if (S.gobernador && !primerFrame) S.gobernador.registrar(reloj.dtMs, ahora);
+    if (S.gobernador && !primerFrame && !aTreinta) S.gobernador.registrar(reloj.dtMs, ahora);
 
-    if (primerFrame && S.revelar()) {
+    // primer fotograma compilado: la página pasa a su versión 3D y se avisa (aqf:3d-listo) aunque el póster siga
+    // encima hasta revelar(); si entretanto saltó el respaldo de los 9 s, la escena se apaga y no cambia nada
+    if (primerFrame) {
       primerFrame = false;
-      escenario.classList.add('listo');
-      html.classList.remove('sin-3d');
+      if (html.classList.contains('sin-3d')) { apagar(); return; }
+      S.AQF.primerFotograma = true;
       html.classList.add('con-3d');
       S.marca('primerFotograma');
       doc.dispatchEvent(new Event('aqf:3d-listo'));
+    }
+    if (!revelado && S.revelar()) {
+      revelado = true;
+      escenario.classList.add('listo');
+      S.marca('revelado');
       // el flotador entra lanzado desde fuera del cuadro (el póster sale sin él); si ya estamos en la obra,
       // espera a su chapuzón del final
       if (!S.RM && !reloj.congelado) setTimeout(function () { if (!modoObra) lanzarFlotador(true); else S.caidaFlot.esperando = false; }, 1100);

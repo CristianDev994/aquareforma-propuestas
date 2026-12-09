@@ -37,7 +37,7 @@ export function crearRender(S) {
   renderer.shadowMap.type = THREE.PCFShadowMap;   // r187: suavizado con shadow.radius (PCFSoftShadowMap ya no existe)
   renderer.shadowMap.autoUpdate = false;
   S.dprMax = calidad.dprMax;
-  S.dpr = calidad.dpr;
+  S.dpr = S.dprBase = calidad.dpr;   // dprBase: el de la pantalla (con su tope); los escalones bajan desde él
   renderer.setPixelRatio(S.dpr);
 
   /* Tope de radiancia de los materiales de three: el destello del sol en el mar (rugosidad mínima de three,
@@ -111,7 +111,7 @@ async function crearDof(S) {
   try {
     const PP = await import('postprocessing');
     const { composer, tono } = S.post;
-    const efecto = new PP.DepthOfFieldEffect(S.camera, { focusDistance: 2.5, focusRange: 1.6, bokehScale: S.nivel >= 3 ? 2.6 : 2.0, resolutionScale: 0.5 });
+    const efecto = new PP.DepthOfFieldEffect(S.camera, { focusDistance: 2.5, focusRange: 1.6, bokehScale: S.nivel >= 3 ? 2.6 : 2.0, resolutionScale: S.nivel >= 3 ? 1 : 0.5 });
     const paso = new PP.EffectPass(S.camera, efecto);
     paso.enabled = false;
     const i = composer.passes.findIndex((p) => p.effects && p.effects.includes(tono));
@@ -137,8 +137,10 @@ export function crearGobernador(S) {
       else if (nombre === 'bloom') S.post.activar('bloom', !recortado);
       else if (nombre === 'reflejo') { S.U.uDetalle.value = recortado ? 0 : 1; if (S.reflejo) S.reflejo.activo = !recortado; }
       else if (nombre === 'ondas') { S.U.uCausticas.value = recortado ? 0 : 1; if (S.causticas) S.causticas.activo = !recortado; }
-      else if (nombre === 'dpr') { S.dpr = recortado ? Math.max(1, S.dprMax * 0.75) : S.dprMax; S.redimensionar(); }
-      else if (nombre === 'dpr2') { S.dpr = recortado ? 1 : Math.max(1, S.dprMax * 0.75); S.redimensionar(); }
+      // desde el DPR de la pantalla, no desde el tope: con una pantalla 1× reponer a dprMax pintaba a 2× (4 veces
+      // los píxeles); en una 1× los dos escalones no tienen nada que recortar
+      else if (nombre === 'dpr') { S.dpr = recortado ? Math.max(1, S.dprBase * 0.75) : S.dprBase; S.redimensionar(); }
+      else if (nombre === 'dpr2') { S.dpr = recortado ? 1 : Math.max(1, S.dprBase * 0.75); S.redimensionar(); }
       if (N.depurar) console.info('[P5] gobernador:', nombre, recortado ? 'recortado' : 'repuesto', 'p90', p90.toFixed(1), 'ms');
       S.sucio = true;
     }
