@@ -1,6 +1,7 @@
 # Relevo · Propuesta 1 · «Bajo el agua» (`01-bajo-el-agua/`)
 
 Estado a 7 de diciembre de 2026, hacia las 20:00 UTC, para un agente que llega sin contexto. Rama `mejora-3d`.
+**Actualizado el 9 de diciembre:** la revisión y la corrección han terminado (dos rondas); el resultado está al principio de §4 y lo que queda, al principio de §5.
 **No toques `main`** (ni merge ni push): el usuario no ha dado el visto bueno.
 
 Léelo junto a:
@@ -127,6 +128,12 @@ El detalle completo está en el diario: «Estado y siguiente paso», «Hecho por
 - «Our service is in Spanish…» es contenido de la v1, no un fallo.
 
 ## 4. Hallazgos de la ronda 1
+
+> **9 de diciembre de 2026 · revisión y corrección terminadas** (dos rondas, el máximo que pidió el usuario).
+>
+> - **Ronda 1.** La revisión visual, nueva (16 hallazgos: 4 graves, 4 medios y 8 leves), y la técnica de esta sección (9: los medios 3 y 4 y los leves de abajo; el iPhone y el contexto ya estaban arreglados en el núcleo). Corrección 1 en `cb88616` y `757e590`: 23 arreglados, 3 descartados en parte y 6 pendientes. Todos los hallazgos técnicos de esta sección quedaron arreglados ahí; del 9, `powerPreference` pasa a `'default'` solo en el nivel 2, a propósito.
+> - **Ronda 2.** 30 hallazgos (4 graves, 15 medios y 11 leves), entre ellos el logo en mosaico, las cáusticas de neón, los 3 s hasta ver el titular y la carrera entre el nivel 1 y el 3D en la carga. Corrección 2 en ocho commits, de `3de04b0` a `8e344e8`: 29 arreglados y uno en parte (objetivos táctiles), y 7 descartados con su motivo.
+> - Tras la corrección 2 no hubo otra revisión. El detalle de cada hallazgo, de lo arreglado y de lo descartado, con cómo medirlo, está en el diario (`docs/analisis-3d/progreso-01.md`). Lo que sigue en esta sección es la ronda 1 tal como se escribió el 7 de diciembre.
 
 > **8 de diciembre de 2026 · arreglado en el núcleo común** (`assets/3d/nucleo3d.js`). (1) Los iPhone y iPad ya no bajan al nivel 1: `detectarCalidad()` no usa los núcleos ni la memoria que da WebKit (los recorta a 4 o menos) y los deja en el nivel 2 de partida; si no llegan, baja el gobernador. Probado con `tools/verificacion/p1/pw/extra.mjs iphone` en las tres: nivel 2 con 4, 6 y 8 núcleos. (2) Al restaurar el contexto WebGL, el núcleo rehace en su sitio el PMREM de cada cielo de `cargarCielo()` y avisa a quien se apunte con `alRecuperarContexto(renderer, fn)`. Con `tools/verificacion/nucleo/contexto.mjs` (SwiftShader, 1440, `?calidad=alta`): la 1, luma 104,5 → 104,5 y con el reflejo del cielo (antes −20,5 %); la 3, imagen igual y de unos 40 avisos `INVALID_OPERATION` a 3; la 5 en tiempo real, +0,4 % (antes −13,2 %), y con el reloj fijo vuelve a pintar en 1,3 s con la misma luma (antes no repintaba en 60 s: +48,7 %). (3) La guarda de NaN e Inf del tono y del bloom mira los bits del float (`floatBitsToUint`): con D3D/ANGLE (Chrome en Windows) `isnan()` se podía optimizar y no hacía nada (aviso X3577 al compilar). En la 1, `js/agua3d/motor.js` da 4 s de gracia al gobernador tras restaurar. Quedan 4 avisos `INVALID_OPERATION` al restaurar (de la simulación y del compositor), que no cambian la imagen. Los hallazgos medios 1 y 2 están, pues, hechos.
 
@@ -343,6 +350,15 @@ Luma Rec. 709 de 0 a 255 (salvo los contrastes locales).
   completa en `tools/verificacion/p1/visual/estados.txt`).
 
 ## 5. Pendiente, por prioridad
+
+> **9 de diciembre de 2026 · lo que queda tras las dos rondas.** Sustituye a la lista de abajo, que es la del 7 de diciembre (sus puntos 1 a 5 están hechos o descartados en el diario).
+>
+> 1. **Medir con GPU real, en un PC y en un móvil, con `?debug`:** fps, escalón del gobernador y el relevo del nivel 1 al 3D (fundido de 1,6 s tras la entrada). En el móvil, la entrada la hace a menudo el nivel 1.
+> 2. **Contraste en el p90** (en la mediana pasa todo): renglones sueltos de las tarjetas de Piscinas (3,9-4,5:1) y el h3 «Hormigón proyectado», letra grande (2,4-2,8:1). Quedan 1 de 150 bloques a 1440 y 4 de 149 a 390, los mismos que en la v1.
+> 3. **Detalles:** la rosa de los vientos de Zonas está pensada para 1440 (a 390 queda fuera de la primera vista); en los respaldos fijos los destellos salen como puntos claros quietos; las gotas grandes y tardías de la corona no dejan su propio anillo.
+> 4. **Peticiones al coordinador** (diario), ninguna bloquea: que las herramientas de contraste no midan el texto que no se ve (respuestas cerradas y `.solo-lector`); y del núcleo, el PMREM de `cargarCielo` horneado o precompilado (~200 ms de tarea larga), fbm de octavas fijas (compila lento con D3D11), `detectarCalidad` en un módulo sin three y un solo contexto WebGL por página.
+> 5. **Sin verificar:** iPhone y Safari, táctil real, pantalla OLED y lectores de pantalla («Pendiente» del diario).
+> 6. **Entrega (coordinador):** el punto 6 de la lista de abajo, en marcha.
 
 Para cada punto: qué, dónde y cómo comprobarlo.
 
