@@ -20,6 +20,7 @@ export function crearContexto(S) {
   var panelCfg = doc.querySelector('[data-config]');
   var portada = doc.getElementById('inicio'), textoPortada = doc.querySelector('.portada-promesa');
   var vistasCfg = doc.querySelector('.config-vistas');
+  S.introObra = doc.querySelector('.historia-intro h2');
   if (!escenario || !viaje || !secConfig || !secObra || !listaFases) return false;
 
   var mqRM = window.matchMedia('(prefers-reduced-motion: reduce)');

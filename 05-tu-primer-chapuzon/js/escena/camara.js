@@ -100,7 +100,7 @@ export function crearCamara(S) {
     return encuadrar(o, ptsEncuadre, S.nPts, S.marco.dx, S.marco.dz, a.az, a.el, a.fov, a.ty, rP, a.az, a.dm);
   }
   /* Configurador: la piscina se encuadra en el hueco libre, encima de la hoja (móvil) o a su izquierda (escritorio) */
-  var hueco = { panelTop: 0, panelLeft: 0, vistasBottom: 0, textoBottom: 0, H: 1, W: 1 };
+  var hueco = { panelTop: 0, panelLeft: 0, panelBottom: 0, introTop: 0, vistasBottom: 0, textoBottom: 0, H: 1, W: 1 };
   function rigConfig(o) {
     var port = camera.aspect < 1;
     var fov = port ? 50 : 36;
@@ -109,6 +109,15 @@ export function crearCamara(S) {
     if (port) {
       var H = hueco.H, arriba = clamp(hueco.vistasBottom + 8, 0, H * 0.5), abajo = clamp(hueco.panelTop - 6, H * 0.3, H);
       if (abajo - arriba < H * 0.22) arriba = Math.max(0, abajo - H * 0.22);
+      // ronda 4: al bajar hacia la obra, la hoja sube y tapa la franja de arriba; entonces la piscina pasa (poco a
+      // poco, según qué hueco es mayor) a la franja que queda entre el borde de abajo de la hoja y la tarjeta de
+      // título de la obra (o la barra de contacto). Antes quedaban fotogramas de césped desenfocado
+      var sup = hueco.panelTop - 6 - Math.max(hueco.vistasBottom + 8, 64);
+      var bA = Math.max(hueco.panelBottom + 8, 64), bB = Math.min(hueco.introTop - 8, H - 84), inf = bB - bA;
+      if (inf > H * 0.12) {
+        var w = clamp((inf - sup) / (H * 0.16) + 0.5, 0, 1); w = w * w * (3 - 2 * w);
+        arriba += (bA - arriba) * w; abajo += (Math.max(bB, bA + H * 0.22) - abajo) * w;
+      }
       rC.x0 = -0.94; rC.x1 = 0.94; rC.y0 = ndcY(abajo); rC.y1 = ndcY(arriba);
     } else {
       // escritorio: a la izquierda del panel, algo baja, con el mar asomando arriba

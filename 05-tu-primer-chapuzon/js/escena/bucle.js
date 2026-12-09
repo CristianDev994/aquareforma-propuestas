@@ -105,8 +105,11 @@ export function crearBucle(S) {
     const re = escenario.getBoundingClientRect();
     hueco.H = re.height || vh; hueco.W = re.width || window.innerWidth;
     const rp = panelCfg && panelCfg.getBoundingClientRect();
-    if (rp && rp.height) { hueco.panelTop = rp.top - re.top; hueco.panelLeft = rp.left - re.left; }
-    else { hueco.panelTop = hueco.H; hueco.panelLeft = hueco.W; }
+    if (rp && rp.height) { hueco.panelTop = rp.top - re.top; hueco.panelLeft = rp.left - re.left; hueco.panelBottom = rp.bottom - re.top; }
+    else { hueco.panelTop = hueco.H; hueco.panelLeft = hueco.W; hueco.panelBottom = hueco.H; }
+    // la tarjeta de título de la obra (con su caja, unos 32 px por encima del h2): en móvil, la piscina se encuadra
+    // entre el borde de abajo de la hoja y ella cuando la hoja se va (camara.js)
+    hueco.introTop = S.introObra ? S.introObra.getBoundingClientRect().top - re.top - 32 : hueco.H;
     if (vistasCfg) { const rv = vistasCfg.getBoundingClientRect(); hueco.vistasBottom = rv.height ? rv.bottom - re.top : 0; }
     if (portada && textoPortada) hueco.textoBottom = textoPortada.getBoundingClientRect().bottom - portada.getBoundingClientRect().top;
     const res = { tCfg: tCfg, obra: false, P: 8, velo: 0, u: -1, reb: 1, tIntro: 0 };
