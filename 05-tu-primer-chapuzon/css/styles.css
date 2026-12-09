@@ -65,6 +65,9 @@ ul, ol { margin: 0; padding: 0; }
 button, input, select, textarea { font: inherit; color: inherit; }
 button { cursor: pointer; }
 :focus-visible { outline: 3px solid var(--piscina); outline-offset: 3px; border-radius: 6px; }
+/* Sobre la escena 3D (cabecera transparente y portada) el fondo cambia con cada fotograma: anillo doble,
+   blanco-oscuro-blanco, visible sobre cielo, agua, césped o noche */
+.cabecera :focus-visible, .portada :focus-visible { outline: 3px solid var(--abismo); outline-offset: 2px; box-shadow: 0 0 0 7px #fff; }
 ::selection { background: var(--flotador); color: var(--abismo); }
 
 [hidden] { display: none !important; }
@@ -195,11 +198,23 @@ button { cursor: pointer; }
   display: none; margin: 0; padding: 6px 11px; border-radius: var(--r-pastilla);
   background: rgba(5, 48, 74, .8); color: #fff; font: 600 12.5px/1.2 var(--f-texto); letter-spacing: .01em; pointer-events: none;
 }
-.escenario-rotulo { display: block; position: absolute; z-index: 1; right: 16px; bottom: 16px; transition: opacity .4s ease; }
-.con-3d.cfg-activa .escenario.listo .escenario-rotulo { opacity: 0; }
-.con-3d .config-rotulo { display: block; align-self: flex-end; margin-top: auto; }
+/* El de la escena es hijo del viaje (no del escenario, que hace su propio contexto de apilado): pegado al borde
+   inferior de la pantalla mientras dura el viaje y por encima de tarjetas y halos. En el configurador lo
+   releva el de su hueco; sin 3D o con movimiento reducido solo hay escena en la portada (el póster) y se
+   queda al pie de esa primera pantalla. */
+.escenario-rotulo {
+  display: block; position: sticky; z-index: 2; bottom: 16px; width: max-content; margin: -44px 16px 17px auto;
+  transition: opacity .4s ease;
+}
+.con-3d.cfg-activa .escenario-rotulo { opacity: 0; }
+.rm .escenario-rotulo, .sin-3d .escenario-rotulo { position: absolute; z-index: 1; right: 0; bottom: auto; top: calc(100vh - 44px); margin: 0 16px 0 0; }
+@supports (height: 100svh) { .rm .escenario-rotulo, .sin-3d .escenario-rotulo { top: calc(100svh - 44px); } }
+.con-3d .config-rotulo { display: block; align-self: flex-end; margin-top: auto; transition: opacity .4s ease; }
+.con-3d:not(.cfg-activa) .config-rotulo { opacity: 0; }
 @media (max-width: 899px) {
-  .escenario-rotulo { right: 12px; bottom: calc(76px + env(safe-area-inset-bottom)); }
+  .escenario-rotulo { bottom: calc(76px + env(safe-area-inset-bottom)); margin-right: 12px; }
+  .rm .escenario-rotulo, .sin-3d .escenario-rotulo { top: calc(100vh - 104px); margin-right: 12px; }
+  @supports (height: 100svh) { .rm .escenario-rotulo, .sin-3d .escenario-rotulo { top: calc(100svh - 104px - env(safe-area-inset-bottom)); } }
   .con-3d .config-rotulo { margin-right: 12px; }
 }
 
@@ -207,7 +222,7 @@ button { cursor: pointer; }
 .portada { min-height: 100vh; min-height: 100svh; display: flex; align-items: flex-start; }
 .portada::before {
   content: ""; position: absolute; inset: 0; pointer-events: none;
-  background: linear-gradient(180deg, rgba(246, 251, 252, .78) 0%, rgba(246, 251, 252, .5) 42%, rgba(246, 251, 252, 0) 66%);
+  background: linear-gradient(180deg, rgba(246, 251, 252, .78) 0%, rgba(246, 251, 252, .56) 40%, rgba(246, 251, 252, .42) 56%, rgba(246, 251, 252, 0) 67%);
   transition: background .8s;
 }
 .portada-in { position: relative; padding-top: calc(var(--cab-alto) + clamp(18px, 4vh, 64px)); padding-bottom: 40px; }
@@ -243,13 +258,18 @@ button { cursor: pointer; }
 /* el teléfono, con la letra de títulos como en Contacto: el cero sin barra */
 .portada-contacto a { display: inline-flex; align-items: center; gap: 8px; min-height: 44px; font: 700 17px/1.2 var(--f-titulo); color: var(--abismo); }
 .portada-contacto .ico { width: 19px; height: 19px; color: var(--piscina); }
-.es-noche .portada::before { background: linear-gradient(180deg, rgba(3, 22, 39, .72) 0%, rgba(3, 22, 39, .45) 45%, rgba(3, 22, 39, 0) 70%); }
+.es-noche .portada::before { background: linear-gradient(180deg, rgba(3, 22, 39, .72) 0%, rgba(3, 22, 39, .5) 42%, rgba(3, 22, 39, .38) 56%, rgba(3, 22, 39, 0) 68%); }
 .es-noche .portada-titulo, .es-noche .portada-lead, .es-noche .portada-promesa, .es-noche .portada-contacto a { color: #fff; }
 .es-noche .portada-contacto .ico { color: var(--flotador); }
 
 @media (min-width: 900px) {
-  .portada::before { background: radial-gradient(ellipse 58% 78% at 14% 34%, rgba(246, 251, 252, .86) 0%, rgba(246, 251, 252, .55) 46%, rgba(246, 251, 252, 0) 74%); }
-  .es-noche .portada::before { background: radial-gradient(ellipse 58% 78% at 14% 34%, rgba(3, 22, 39, .7) 0%, rgba(3, 22, 39, .35) 50%, rgba(3, 22, 39, 0) 76%); }
+  /* el velo solo bajo la columna de texto (degradado horizontal) y algo más denso abajo, donde el césped es
+     oscuro: la piscina, a la derecha, queda limpia */
+  .portada::before {
+    background: linear-gradient(90deg, rgba(246, 251, 252, .74) 0%, rgba(246, 251, 252, .64) 31%, rgba(246, 251, 252, .3) 43%, rgba(246, 251, 252, 0) 55%);
+    -webkit-mask-image: linear-gradient(180deg, rgba(0, 0, 0, .42) 12%, #000 46%); mask-image: linear-gradient(180deg, rgba(0, 0, 0, .42) 12%, #000 46%);
+  }
+  .es-noche .portada::before { background: linear-gradient(90deg, rgba(3, 22, 39, .7) 0%, rgba(3, 22, 39, .58) 31%, rgba(3, 22, 39, .26) 43%, rgba(3, 22, 39, 0) 55%); }
   .portada-in { padding-top: calc(var(--cab-alto) + clamp(28px, 7vh, 88px)); }
 }
 /* sin 3D: el póster es un fotograma de la misma escena, así que vale el mismo velo que con el 3D */

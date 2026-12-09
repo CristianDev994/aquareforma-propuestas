@@ -4,7 +4,7 @@
    ========================================================================== */
 import * as THREE from 'three';
 import { glsl } from 'aqf3d';
-import { C, GLSL_COMUN, abollar, aleatorio, clamp, lerp, ruido2, suave } from './base.js';
+import { C, GLSL_COMUN, GLSL_NIEBLA_PARS, abollar, aleatorio, clamp, lerp, ruido2, suave } from './base.js';
 
 export function crearPaisaje(S) {
   const { Z_BORDE, mat, scene, std } = S;
@@ -107,13 +107,15 @@ export function crearPaisaje(S) {
   // relieve pintado: barrancos (vetas verticales), manchas de monte y crestas más claras; sin luz (están a
   // kilómetros: la niebla y el tinte de la hora ya las aclaran)
   matSierra.onBeforeCompile = function (sh) {
+    sh.uniforms.uNieblaAnillo = S.U.uNieblaAnillo; sh.uniforms.uAnilloOn = S.U.uAnilloOn;
+    // aS: metros a lo largo de la sierra (las de tierra adentro van en arco: la x del mundo se repetiría)
     sh.vertexShader = sh.vertexShader
-      .replace('#include <common>', '#include <common>\nvarying vec3 vMundoQ;')
-      .replace('#include <begin_vertex>', '#include <begin_vertex>\nvMundoQ = (modelMatrix * vec4(transformed, 1.0)).xyz;');
+      .replace('#include <common>', '#include <common>\nattribute float aS; varying vec3 vMundoQ; varying float vS;')
+      .replace('#include <begin_vertex>', '#include <begin_vertex>\nvMundoQ = (modelMatrix * vec4(transformed, 1.0)).xyz; vS = aS;');
     sh.fragmentShader = sh.fragmentShader
-      .replace('#include <common>', '#include <common>\nvarying vec3 vMundoQ;\n' + GLSL_COMUN)
+      .replace('#include <common>', '#include <common>\nvarying vec3 vMundoQ; varying float vS;\n' + GLSL_NIEBLA_PARS + GLSL_COMUN)
       .replace('#include <color_fragment>', ['#include <color_fragment>',
-        '{ vec2 q = vMundoQ.xy;',
+        '{ vec2 q = vec2(vS, vMundoQ.y);',
         '  float barranco = ruido(vec2(q.x / 38.0, q.y / 210.0)) * 0.55 + ruido(vec2(q.x / 15.0, q.y / 90.0)) * 0.45;',
         '  float monte = ruido(q / 60.0 + 3.7) * 0.6 + ruido(q / 22.0 + 1.1) * 0.4;',
         // laderas al sol y en sombra: pendiente en x de un relieve de ruido (lomas de unos 120 m)
@@ -121,30 +123,38 @@ export function crearPaisaje(S) {
         '  float luzL = clamp(0.5 + (hA - hB) * 6.0, 0.0, 1.0);',
         '  diffuseColor.rgb *= (0.74 + 0.4 * barranco) * mix(0.8, 1.16, luzL) * mix(1.0, 0.84, smoothstep(0.55, 0.8, monte)); }'].join('\n'))
       // calima por altura: la niebla común (lineal de 140 a 2600 m) dejaba los cabos de 2,5 km como una silueta
-      // plana; aquí pesa algo menos y es más espesa al pie, junto al mar, que en la cresta (se lee el relieve)
+      // plana; aquí pesa algo menos y es más espesa al pie que en la cresta (se lee el relieve). Sin llegar al
+      // tono del cielo: con 0,95 al pie la sierra se leía como un velo pálido y translúcido, no como monte
       .replace('#include <fog_fragment>', ['#ifdef USE_FOG',
         '  float fogFactor = smoothstep(fogNear, fogFar, vFogDepth);',
         '  float hRel = clamp((vMundoQ.y + 42.0) / 380.0, 0.0, 1.0);',
-        '  fogFactor *= mix(0.95, 0.64, sqrt(hRel));',
-        '  gl_FragColor.rgb = mix(gl_FragColor.rgb, fogColor, fogFactor);',
+        '  fogFactor *= mix(0.8, 0.56, sqrt(hRel));',
+        '  gl_FragColor.rgb = mix(gl_FragColor.rgb, nieblaRumbo(vMundoQ, fogColor), fogFactor);',
         '#endif'].join('\n'));
   };
-  matSierra.customProgramCacheKey = function () { return 'aqf-sierra-3'; };
-  function crearSierra(x0, x1, z, base, alto, semilla, colCresta, colPie, perfil) {
+  matSierra.customProgramCacheKey = function () { return 'aqf-sierra-5'; };
+  /* Sierra: tira vertical con la cresta de ruido. traza(t) da el punto (x, z) del pie a lo largo de t (0..1):
+     una recta a lo largo de la costa o un arco alrededor de la finca (las de tierra adentro: así ningún
+     extremo queda a la vista desde el vaso; antes acababan en un corte vertical en pleno chapuzón) */
+  function crearSierra(traza, largo, base, alto, semilla, colCresta, colPie, perfil, seg) {
     var r = aleatorio(semilla), N = 48, v = [], i;
     for (i = 0; i <= N + 1; i++) v.push(r());
     var n1 = function (t, f, o) { var x = (t * f + o) % N, j = Math.floor(x), k = x - j; k = k * k * (3 - 2 * k); return v[j] * (1 - k) + v[j + 1] * k; };
-    var seg = 360, pos = [], col = [], idx = [], cA = C(colCresta), cB = C(colPie);
+    seg = seg || 360;
+    var pos = [], col = [], idx = [], ss = [], cA = C(colCresta), cB = C(colPie), q = { x: 0, z: 0 };
     for (var s = 0; s <= seg; s++) {
-      var t = s / seg, x = lerp(x0, x1, t);
+      var t = s / seg;
+      traza(t, q);
       // tres octavas para la forma y dos finas para que la cresta no sea una curva lisa (roquedos, collados)
       var h = alto * (0.5 * n1(t, 4, 0) + 0.28 * n1(t, 11, 7) + 0.16 * n1(t, 29, 19) + 0.04 * n1(t, 67, 31) + 0.02 * n1(t, 151, 5)) * (perfil ? perfil(t) : 1);
-      pos.push(x, base + h, z, x, base - 80, z);
+      pos.push(q.x, base + h, q.z, q.x, base - 80, q.z);
       col.push(cA.r, cA.g, cA.b, cB.r, cB.g, cB.b);
+      ss.push(t * largo, t * largo);
       if (s < seg) { var a = s * 2; idx.push(a, a + 1, a + 2, a + 2, a + 1, a + 3); }
     }
     var g = new THREE.BufferGeometry();
     g.setAttribute('position', new THREE.Float32BufferAttribute(pos, 3));
+    g.setAttribute('aS', new THREE.Float32BufferAttribute(ss, 1));
     g.setAttribute('color', new THREE.Float32BufferAttribute(col, 3));
     g.setIndex(idx);
     var m = new THREE.Mesh(g, matSierra); m.frustumCulled = false;
@@ -152,8 +162,11 @@ export function crearPaisaje(S) {
     return m;
   }
   // la costa sigue hacia levante: un cabo largo que baja al mar
-  crearSierra(700, 3900, 2500, -42, 340, 5, '#7F989A', '#A9C2C6', function (t) { return suave(0, 0.3, t) * (0.55 + 0.45 * t); });
-  crearSierra(-3900, -1100, 2900, -42, 260, 8, '#86A0A3', '#AFC6CA', function (t) { return suave(1, 0.6, t) * (0.6 + 0.4 * (1 - t)); });
+  function recta(x0, x1, z) { return function (t, q) { q.x = lerp(x0, x1, t); q.z = z; }; }
+  function arco(R, a0, a1) { return function (t, q) { var a = lerp(a0, a1, t) * Math.PI / 180; q.x = R * Math.cos(a); q.z = R * Math.sin(a); }; }
+  // los extremos lejanos bajan al mar en una ladera larga (acababan en un tajo vertical a plena vista)
+  crearSierra(recta(700, 4700, 2500), 4000, -42, 340, 5, '#7F989A', '#A9C2C6', function (t) { return suave(0, 0.24, t) * (0.55 + 0.45 * t) * suave(1, 0.8, t); });
+  crearSierra(recta(-4700, -1100, 2900), 3600, -42, 260, 8, '#86A0A3', '#AFC6CA', function (t) { return suave(1, 0.68, t) * (0.6 + 0.4 * (1 - t)) * suave(0, 0.22, t); });
   /* Tierra adentro (se ve desde el mar): lomas que suben hacia las sierras con su mosaico de cultivos
      (secano, olivares en marco de 7 m, tierra arada, regadío) y monte bajo en las laderas empinadas;
      cortijos y casas encaladas sueltos. Antes, un plano verde liso hasta la sierra. */
@@ -235,8 +248,11 @@ export function crearPaisaje(S) {
     [mP, mT, mA].forEach(function (o) { o.frustumCulled = false; scene.add(o); });
     mA.layers.set(1);   // fuera del reflejo plano (a cientos de metros no se verían)
   })();
-  crearSierra(-3200, 3200, -980, 0, 240, 13, '#738F72', '#93A889');
-  crearSierra(-4200, 4200, -1950, -10, 640, 21, '#8DA3AE', '#A9BDC4');
+  // tierra adentro, en arco alrededor de la finca y bajando a la costa por los dos lados; el pie, del tono del
+  // monte (con el pie claro, la niebla las dejaba del color del cielo, como un velo)
+  var bajaA = function (t) { return suave(0, 0.13, t) * suave(1, 0.87, t); };
+  crearSierra(arco(1050, -170, -10), 2930, 0, 240, 13, '#738F72', '#6D8769', bajaA, 420);
+  crearSierra(arco(2050, -174, -6), 6010, -10, 640, 21, '#8DA3AE', '#8299A3', bajaA, 560);
 
   /* Casa encalada con pérgola. Las fachadas al mar son losas con los huecos recortados (la ventana queda
      metida 17 cm, con su sombra), vidrio oscuro que refleja el cielo y carpintería de aluminio con montantes;

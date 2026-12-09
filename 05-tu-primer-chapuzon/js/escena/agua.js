@@ -90,8 +90,12 @@ export function crearAgua(S) {
   // acaba en t0, la corona y las gotas (chapuzon.js) y la espuma (optica.js) leen uChap.w = t0, y el
   // flotador se aplasta y rebota con un muelle amortiguado. Con el reloj congelado o movimiento reducido,
   // bucle.js fija t0 = t − «hace» y sale el mismo fotograma siempre.
-  var CAIDA = 0.75;   // s desde 2,8 m sobre la lámina
-  var caidaFlot = { activa: false, t0: -100, avisado: true, x: 0, z: 0 };
+  var CAIDA = 0.75;   // s desde 2,8 m sobre la lámina (chapuzón de la obra, con la cámara a ras de agua)
+  // Portada: lanzado desde la terraza, entra en el cuadro por el lado de la cámara (fuera del póster) y describe
+  // una parábola de 1,15 s desde 1,6 m; mientras espera el lanzamiento no se ve (el póster sale sin él)
+  var VUELO = 1.15, ALTO_LANZ = 1.6;
+  var caidaFlot = { activa: false, t0: -100, avisado: true, x: 0, z: 0, dur: CAIDA, lateral: false, ox: 0, oz: 0, esperando: false };
+  var vLanz = new THREE.Vector3();
   var ondaIdx = 0;
   function derivaX(t) { var m = S.marco; return m.x0 + m.L * 0.62 + Math.sin(t * 0.07) * Math.max(m.L / 2 - 1.6, 0.3) * 0.5; }
   function derivaZ(t) { var m = S.marco; return m.cz - m.W * 0.08 + Math.sin(t * 0.053 + 1.3) * Math.max(m.W / 2 - 0.8, 0.2) * 0.45; }
@@ -101,9 +105,19 @@ export function crearAgua(S) {
     o.set(x, z, t, fuerza);
     if (S.olas) { S.olas.impulso(x, z, 0.3, -0.045 * fuerza); S.olas.impulso(x + 0.25, z - 0.1, 0.12, -0.012 * fuerza); }
   }
-  function lanzarFlotador() {
+  function lanzarFlotador(lateral) {
     var t = U.uTime.value;
-    caidaFlot.activa = true; caidaFlot.avisado = false; caidaFlot.t0 = t + CAIDA;
+    caidaFlot.activa = true; caidaFlot.avisado = false; caidaFlot.esperando = false;
+    caidaFlot.lateral = !!lateral; caidaFlot.dur = lateral ? VUELO : CAIDA;
+    caidaFlot.t0 = t + caidaFlot.dur;
+    if (lateral) {
+      // sale de la derecha de la cámara, a media distancia de ella al punto de caída (fuera del encuadre)
+      var cx = derivaX(caidaFlot.t0), cz = derivaZ(caidaFlot.t0), cam = S.camera.position;
+      vLanz.set(cx - cam.x, 0, cz - cam.z);
+      var d = vLanz.length() || 1; vLanz.multiplyScalar(1 / d);
+      caidaFlot.ox = -vLanz.z * d * 0.5 - vLanz.x * d * 0.08;
+      caidaFlot.oz = vLanz.x * d * 0.5 - vLanz.z * d * 0.08;
+    }
   }
   // chapuzón ya ocurrido hace «hace» segundos (o ninguno con hace ≤ 0): estado fijo para capturas y RM
   function fijarChapuzon(t, hace) {
@@ -122,8 +136,14 @@ export function crearAgua(S) {
       caidaFlot.activa = false;
       if (!caidaFlot.avisado) { caidaFlot.avisado = true; salpicar(cx, cz, 1, caidaFlot.t0); doc.dispatchEvent(new Event('aqf:chapuzon')); }
     }
-    var y, sy = 1, sxz = 1, inc = 0;
-    if (caidaFlot.activa) {
+    var y, sy = 1, sxz = 1, inc = 0, giro = 0;
+    if (caidaFlot.activa && caidaFlot.lateral) {
+      // lanzado: avance horizontal uniforme y parábola que toca la lámina en t0, girando como un disco
+      var u = 1 + tau / VUELO, sV = tau + VUELO, vy = (4.905 * VUELO * VUELO - ALTO_LANZ) / VUELO;
+      y = nivel + 0.035 + ALTO_LANZ + vy * sV - 4.905 * sV * sV;
+      bx = cx + caidaFlot.ox * (1 - u); bz = cz + caidaFlot.oz * (1 - u);
+      inc = 0.32 * (1 - u) + 0.08; giro = 7 * tau;
+    } else if (caidaFlot.activa) {
       // cayendo: parábola que toca la lámina en t0, algo estirado y girando
       y = nivel + 0.035 + 4.905 * tau * tau;
       bx = cx; bz = cz; sy = 1.04; sxz = 0.98; inc = 0.18 * tau;
@@ -140,7 +160,7 @@ export function crearAgua(S) {
     }
     S.flotador.position.set(bx, y, bz);
     S.flotador.scale.set(sxz, sy, sxz);
-    S.flotador.rotation.set(Math.sin(t * 0.9) * 0.05 + inc, t * 0.12, Math.cos(t * 0.8) * 0.05 - inc * 0.6);
+    S.flotador.rotation.set(Math.sin(t * 0.9) * 0.05 + inc, t * 0.12 + giro, Math.cos(t * 0.8) * 0.05 - inc * 0.6);
     matAgua.uniforms.uFlot.value.set(bx, bz, caidaFlot.activa ? 0 : 1);
     matAgua.uniforms.uFlotP.value.set(bx, y, bz, 1);
     uc.set(cx, nivel, cz, caidaFlot.t0);

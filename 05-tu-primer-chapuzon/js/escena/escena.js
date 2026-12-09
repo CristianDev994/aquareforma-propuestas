@@ -18,7 +18,7 @@
      luces     focos LED con cookie de cáusticas (noche)
      pbr       texturas CC0 y su proyección
    Parámetros (para capturas deterministas; ver docs/analisis-3d/progreso-05.md):
-     ?calidad=baja|media|alta|ultra (núcleo) · ?hora=mediodia|dorada|azul|noche · ?noche (= hora
+     ?calidad=baja|media|alta|ultra (núcleo) · ?hora=mediodia|tarde|dorada|azul|noche · ?elevacion=grados · ?noche (= hora
      noche + LED) · ?fase=0..8 (obra; admite decimales) · ?vista=jardin|arriba|agua|mar (configurador)
      · ?seccion=disena|obra · ?t=segundos o ?congelar (reloj fijo) · ?tono=agx · ?debug
      · ?chapuzon=s (con el reloj congelado: el chapuzón de hace s segundos: flotador, corona, gotas,
@@ -48,8 +48,9 @@ import { crearCausticas } from './causticas.js';
 import { crearReflejo } from './reflejo.js';
 import { crearFocosLed } from './luces.js';
 
-/* Horas a las que la página llega sola (sin ?hora=): mediodía y, con el LED encendido, noche */
-const HORAS_EN_USO = ['mediodia', 'noche'];
+/* Horas con cielo HDR a las que la página llega sola (sin ?hora=): la azul, de paso al encender los LED (la tarde,
+   la dorada de la obra y la noche se calculan aquí y no se descargan) */
+const HORAS_EN_USO = ['azul'];
 
 function leerParametros() {
   const q = new URLSearchParams(location.search);
@@ -128,7 +129,7 @@ export async function iniciar() {
   const promesaTexturas = Promise.race([S.cargarTexturas(), esperar(9000)]).then(() => { S.texturasListas = true; S.despertar && S.despertar(); });
   if (S.fijo.seccion === 'obra') S.cargarObra();
   crearCamara(S);
-  S.cielo.fijarHora(S.fijo.hora || 'mediodia', { instantaneo: true });
+  S.cielo.fijarHora(S.fijo.hora || 'tarde', { instantaneo: true });
   S.marca('escena');
 
   await crearPost(S);

@@ -5,7 +5,7 @@
    agua que cae. Todos se iluminan con el mismo cielo (IBL de cielo.js) y la misma luz direccional.
    ========================================================================== */
 import * as THREE from 'three';
-import { C, GLSL_COMUN, GLSL_GRESITE, GLSL_PERFIL, aleatorio, variarSuelo } from './base.js';
+import { C, GLSL_COMUN, GLSL_GRESITE, GLSL_NIEBLA_PARS, GLSL_PERFIL, aleatorio, variarSuelo } from './base.js';
 import { crearMatAgua } from './optica.js';
 import { RELLENO, crearPBR, inyectarPlanar } from './pbr.js';
 import { crearCesped } from './cesped.js';
@@ -327,6 +327,7 @@ export function crearMateriales(S) {
      turquesa. */
   mat.mar.onBeforeCompile = function (sh) {
     sh.uniforms.uTime = U.uTime; sh.uniforms.uNight = U.uNight; sh.uniforms.uOlas = { value: texOlas }; sh.uniforms.uDetalle = U.uDetalle;
+    sh.uniforms.uNieblaAnillo = U.uNieblaAnillo; sh.uniforms.uAnilloOn = U.uAnilloOn;
     sh.vertexShader = sh.vertexShader
       .replace('#include <common>', '#include <common>\nvarying vec3 vMundoM;')
       .replace('#include <begin_vertex>', '#include <begin_vertex>\nvMundoM = (modelMatrix * vec4(transformed, 1.0)).xyz;');
@@ -335,6 +336,14 @@ export function crearMateriales(S) {
         '#include <common>',
         'varying vec3 vMundoM; uniform float uTime, uNight, uDetalle;',
         'uniform sampler2D uOlas;',
+        GLSL_NIEBLA_PARS,
+        // rachas de viento: manchas de cientos de metros que van a la deriva; donde sopla, el rizado crece y el
+        // mar se ve más claro y mate; donde no, queda un espejo oscuro (lo que rompe el «papel pintado»)
+        'float rachaMar(vec2 p, float t) {',
+        '  vec2 q = p / 340.0 + vec2(t * 0.004, -t * 0.0065);',
+        '  float n = texture(uOlas, q * 0.23).r * 0.6 + texture(uOlas, q * 0.61 + 0.3).g * 0.4;',
+        '  return smoothstep(0.38, 0.66, n);',
+        '}',
         // (dirección de avance en grados de atan2(z, x), longitud de onda en m, empinamiento k·A, fase)
         'const vec4 ONDAS_MAR[9] = vec4[](vec4(-100.0, 62.0, 0.04, 0.0), vec4(-78.0, 41.0, 0.045, 1.3), vec4(-117.0, 27.0, 0.05, 2.1),',
         '  vec4(-68.0, 17.0, 0.055, 4.2), vec4(-126.0, 11.0, 0.06, 0.7), vec4(-94.0, 7.3, 0.065, 3.3), vec4(-58.0, 4.9, 0.065, 5.1),',
@@ -353,7 +362,8 @@ export function crearMateriales(S) {
         // rizado fino (textura de pendientes con mipmaps, isótropa)
         '  vec2 r1 = texture(uOlas, p / 46.0 + vec2(t * 0.011, -t * 0.019)).rg * 2.0 - 1.0;',
         '  vec2 r2 = texture(uOlas, p / 17.0 + vec2(-t * 0.023, -t * 0.031) + 0.37).rg * 2.0 - 1.0;',
-        '  n.xz -= (r1 * 0.05 + r2 * 0.035 * uDetalle) * smoothstep(0.6, 3.0, 2.0 / px);',
+        '  float racha = rachaMar(p, t);',
+        '  n.xz -= (r1 * 0.05 + r2 * 0.035 * uDetalle) * mix(0.35, 1.45, racha) * smoothstep(0.6, 3.0, 2.0 / px);',
         '  return normalize(n);',
         '}'
       ].join('\n'))
@@ -366,7 +376,13 @@ export function crearMateriales(S) {
       .replace('#include <roughnessmap_fragment>', [
         '#include <roughnessmap_fragment>',
         'float distMar = length(cameraPosition - vMundoM);',
-        'roughnessFactor = mix(0.05, 0.22, smoothstep(60.0, 2200.0, distMar));'
+        'roughnessFactor = mix(0.05, 0.22, smoothstep(60.0, 2200.0, distMar)) * mix(0.75, 1.35, rachaMar(vMundoM.xz, uTime));'
+      ].join('\n'))
+      .replace('#include <fog_fragment>', [
+        '#ifdef USE_FOG',
+        '  float fogFactor = smoothstep(fogNear, fogFar, vFogDepth);',
+        '  gl_FragColor.rgb = mix(gl_FragColor.rgb, nieblaRumbo(vMundoM, fogColor), fogFactor);',
+        '#endif'
       ].join('\n'))
       .replace('#include <normal_fragment_maps>', [
         '#include <normal_fragment_maps>',
@@ -375,7 +391,7 @@ export function crearMateriales(S) {
         '  normal = normalize((viewMatrix * vec4(nM, 0.0)).xyz); }'
       ].join('\n'));
   };
-  mat.mar.customProgramCacheKey = function () { return 'aqf-mar-3'; };
+  mat.mar.customProgramCacheKey = function () { return 'aqf-mar-4'; };
 
   /* Vaso: material físico de three (luz del cielo, sol, sombras y niebla de la escena) con el gresite PBR
      (base.js: paleta del configurador + textura CC0 con la junta hundida, su sombra y el esmalte) y la

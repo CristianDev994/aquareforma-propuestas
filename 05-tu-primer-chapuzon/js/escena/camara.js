@@ -13,11 +13,11 @@ export function crearCamara(S) {
   var vista = { az: 0, azp: 0, el: 0, dist: 1, ty: 0, tz: 0, agua: 0 }, vistaObj = { az: 0, azp: 0, el: 0, dist: 1, ty: 0, tz: 0, agua: 0 };
   var cam = { pos: new THREE.Vector3(-8, 4, -14), tgt: new THREE.Vector3(0, 0, 1), fov: 36, sx: 0, sy: 0 };
   var camObj = { pos: new THREE.Vector3(), tgt: new THREE.Vector3(), fov: 36, sx: 0, sy: 0 };
-  // Grúa de entrada solo si no se ve el póster (un fotograma de esta misma escena desde la cámara de portada):
-  // con él pintado, la escena entra en su sitio y el fundido lo «despierta» sin saltos de encuadre
+  // Entrada: con el póster a la vista (un fotograma de esta misma escena), la escena arranca en su mismo encuadre
+  // y se acerca 2,8 s; sin él, la grúa larga. Con movimiento reducido, quieta en el encuadre del póster.
   var poster = escenario.querySelector('.escenario-foto');
   S.conPoster = !!(poster && poster.complete && poster.naturalWidth > 0 && poster.getBoundingClientRect().height > 0);
-  S.entrada = S.RM || S.conPoster ? 1 : 0;
+  S.entrada = S.RM ? 1 : 0;
 
   function rig(o, az, el, dist, tx, ty, tz, fov, sx, sy) {
     o.az = az; o.el = el; o.dist = dist; o.tx = tx; o.ty = ty; o.tz = tz; o.fov = fov; o.sx = sx; o.sy = sy; return o;
@@ -71,22 +71,27 @@ export function crearCamara(S) {
      en móvil, debajo de los botones */
   // encuadres ajustados a ojo (giro, elevación, lente y rectángulo de pantalla que ocupa la piscina)
   var AJ = {
-    portada: { az: -0.5, el: 0.34, fov: 30, ty: -0.3, x0: -0.06, x1: 1.0, y0: -0.98, y1: 0.2, dm: 1 },
-    portadaM: { az: -0.52, el: 0.42, fov: 50, ty: -0.4, dm: 1 },
+    // portada: encuadra el vaso (vaso: true) a la derecha del texto, cerca, y deja salir el pavimento
+    portada: { vaso: true, az: -0.45, el: 0.32, fov: 30, ty: -0.3, x0: 0.18, x1: 1.0, y0: -0.9, y1: -0.2, dm: 0.7 },
+    portadaM: { vaso: true, az: -0.6, el: 0.34, fov: 52, ty: -0.4, dm: 0.78 },
     obra: { x0: -0.2, x1: 1.0, y0: -0.88, y1: 0.5 }
   };
+  S.AJ = AJ;   // (para ajustar encuadres con ?debug)
   function rigPortada(o) {
     var port = camera.aspect < 1, a;
     if (port) {
       a = AJ.portadaM;
       camObj.fov = a.fov;
-      rP.x0 = -0.95; rP.x1 = 0.95;
-      rP.y0 = ndcY(hueco.H - 80); rP.y1 = Math.max(ndcY(hueco.textoBottom + 12), rP.y0 + 0.5);
+      rP.x0 = a.x0 ?? -0.95; rP.x1 = a.x1 ?? 0.95;
+      rP.y0 = ndcY(hueco.H - (a.abajo ?? 80)); rP.y1 = Math.max(ndcY(hueco.textoBottom + 12), rP.y0 + 0.5);
+      if (a.vaso) return encuadrar(o, ptsVaso, 4, S.marco.dx, S.marco.dz, a.az, a.el, a.fov, a.ty, rP, a.az, a.dm);
       return encuadrar(o, ptsEncuadre, S.nPts, S.marco.dx, S.marco.dz, a.az, a.el, a.fov, a.ty, rP, a.az, a.dm);
     }
     a = AJ.portada;
     camObj.fov = a.fov;
     rP.x0 = esMovil() ? Math.max(a.x0, 0.1) : a.x0; rP.x1 = a.x1; rP.y0 = a.y0; rP.y1 = a.y1;
+    // a.vaso: encuadra el vaso (con medio metro alrededor) y deja que el pavimento se salga del cuadro
+    if (a.vaso) return encuadrar(o, ptsVaso, 4, S.marco.dx, S.marco.dz, a.az, a.el, a.fov, a.ty, rP, a.az, a.dm);
     return encuadrar(o, ptsEncuadre, S.nPts, S.marco.dx, S.marco.dz, a.az, a.el, a.fov, a.ty, rP, a.az, a.dm);
   }
   /* Configurador: la piscina se encuadra en el hueco libre, encima de la hoja (móvil) o a su izquierda (escritorio) */
@@ -234,10 +239,11 @@ export function crearCamara(S) {
   }
   /* Portada: un respiro de cámara (unos centímetros y décimas de grado) para que la escena no parezca una
      foto; con movimiento reducido o el reloj congelado, quieta en su fotograma */
-  function micro(o, t) {
-    o.az += 0.022 * Math.sin(t * 0.11) + 0.008 * Math.sin(t * 0.31 + 1.7);
-    o.el += 0.01 * Math.sin(t * 0.17 + 0.6);
-    o.dist *= 1 + 0.012 * Math.sin(t * 0.07 + 2.1);
+  // respiración de la cámara de portada; k la sube desde 0 al acabar la entrada (el póster no la lleva)
+  function micro(o, t, k = 1) {
+    o.az += k * (0.022 * Math.sin(t * 0.11) + 0.008 * Math.sin(t * 0.31 + 1.7));
+    o.el += k * 0.01 * Math.sin(t * 0.17 + 0.6);
+    o.dist *= 1 + k * 0.012 * Math.sin(t * 0.07 + 2.1);
     return o;
   }
   function aplicarRig(r) {

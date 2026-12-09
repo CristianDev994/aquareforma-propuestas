@@ -106,8 +106,10 @@ export function crearOlas(S) {
   function fuentes(t, dt, R) {
     const m = marco();
     if (S.flotador && S.flotador.visible && !(S.caidaFlot && S.caidaFlot.activa)) {
+      // un aro flotando en agua quieta apenas mueve el agua: el vaivén emite ondas muy suaves (a 0,00028 se
+      // veían anillos concéntricos sin parar, como si lloviera)
       const p = S.flotador.position;
-      impulso(p.x, p.z, 0.32, Math.sin(t * 2 * Math.PI * 1.1) * 0.00028 * dt * 60);
+      impulso(p.x, p.z, 0.32, Math.sin(t * 2 * Math.PI * 1.1) * 0.00006 * dt * 60);
     }
     const vc = S.matCascada ? S.matCascada.uniforms.uOpac.value : 0;
     if (vc > 0.05) {

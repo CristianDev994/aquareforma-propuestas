@@ -139,6 +139,18 @@ float causticaPiscina(vec2 p, float t, float dist, float fuerza) {
    profundidadG() hace la misma cuenta que profundidad() (pr = L, D, playa). marcoPlanar() da la tangente y
    la bitangente de una cara a partir de su normal en el mundo: así las texturas se proyectan sin depender
    de las coordenadas UV de la malla (el vaso cambia de forma con el configurador). */
+/* Niebla por rumbo (ver uNieblaAnillo en cielo.js): el color del horizonte del cielo en la dirección del píxel,
+   interpolado entre 16 rumbos. nieblaRumbo(pMundo, fogColor) se usa dentro de fog_fragment (allí ya existe
+   fogColor); sin anillo devuelve la niebla común. */
+export const GLSL_NIEBLA_PARS = `
+uniform vec3 uNieblaAnillo[16]; uniform float uAnilloOn;
+vec3 nieblaRumbo(vec3 pM, vec3 comun) {
+  if (uAnilloOn < 0.5) return comun;
+  vec3 dv = pM - cameraPosition;
+  float f = (atan(dv.z, dv.x) / 6.2831853 + 1.0) * 16.0, fl = floor(f);
+  return mix(uNieblaAnillo[int(mod(fl, 16.0))], uNieblaAnillo[int(mod(fl + 1.0, 16.0))], f - fl);
+}
+`;
 export const GLSL_PERFIL = `
 float profundidadG(float x, vec3 pr) {
   float L = pr.x, D = pr.y, playa = pr.z;

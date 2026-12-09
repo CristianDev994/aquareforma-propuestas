@@ -7,6 +7,7 @@
    ========================================================================== */
 import * as N from 'aqf3d';
 import { clamp, easeInOut, lerp, suave } from './base.js';
+import { HORAS } from './cielo.js';
 
 export function crearBucle(S) {
   const { U, actual, objetivo, colGres, colGresObj, camera, disponer, doc, esMovil, escenario, html, hueco, lanzarFlotador,
@@ -45,7 +46,7 @@ export function crearBucle(S) {
   const ORDEN_LED = [0, 2, 3, 1], PASO_LED = 0.34;
   let esNoche = false, ledEncendido = false, tLed = -100;
   function aplicarLucesNoche(t, inst) {
-    const n = U.uNight.value, fuerza = actual.led * suave(0.3, 0.9, n);
+    const n = U.uNight.value, fuerza = actual.led * suave(0.16, 0.48, n);   // ya en la hora azul (noche 0,45)
     if (fuerza > 0.01 && !ledEncendido) { ledEncendido = true; tLed = inst ? -100 : t; }
     else if (fuerza <= 0.01) ledEncendido = false;
     if (S.ledFijo != null && ledEncendido) tLed = t - S.ledFijo;   // capturas: encendido de hace S.ledFijo s
@@ -69,6 +70,32 @@ export function crearBucle(S) {
     mat.faroLuz.emissiveIntensity = farol * 3.0;
     lucesJardin.forEach(function (l) { l.intensity = farol * 3.2; });
     if ((n > 0.5) !== esNoche) { esNoche = n > 0.5; html.classList.toggle('es-noche', esNoche); }
+  }
+
+  /* Hora azul de camino a la noche: con el LED se pasa por ella (si su cielo ya ha llegado) antes de la noche */
+  let azulDesde = -1;
+  function horaConAzul(h, t, inst) {
+    const ahora = S.cielo.hora;
+    if (h !== 'noche' || inst || !S.cielo.completa('azul')) { azulDesde = -1; return h; }
+    if (ahora === 'noche') return 'noche';
+    if (ahora !== 'azul') { azulDesde = t; return 'azul'; }
+    return S.cielo.transicion >= 1 && t - azulDesde > 1.4 ? 'noche' : 'azul';
+  }
+  /* Sol del time-lapse de la obra (azimut y altura en grados) según la fase: un día comprimido, de la mañana
+     (sol por la derecha, desde tierra) al mediodía sobre el mar y a la hora dorada, con el agua ya dentro */
+  const AZ_TARDE = HORAS.tarde.azimut, EL_TARDE = HORAS.tarde.fisico.elev;
+  const SOL_OBRA = [[0, 205, 13], [1.4, 178, 34], [3.0, 120, 60], [4.6, 66, 46], [5.9, 34, 25], [6.9, HORAS.dorada.azimut, HORAS.dorada.fisico.elev]];
+  const solDia = { az: AZ_TARDE, el: EL_TARDE };
+  function solObra(P) {
+    const K = SOL_OBRA, n = K.length;
+    if (P <= K[0][0]) { solDia.az = K[0][1]; solDia.el = K[0][2]; return solDia; }
+    if (P >= K[n - 1][0]) { solDia.az = K[n - 1][1]; solDia.el = K[n - 1][2]; return solDia; }
+    let i = 0;
+    while (P > K[i + 1][0]) i++;
+    const u = (P - K[i][0]) / (K[i + 1][0] - K[i][0]), e = u * u * (3 - 2 * u);
+    // azimut lineal (velocidad constante en el cielo) y altura suavizada en cada tramo
+    solDia.az = lerp(K[i][1], K[i + 1][1], u); solDia.el = lerp(K[i][2], K[i + 1][2], lerp(u, e, 0.6));
+    return solDia;
   }
 
   /* ------------------------------------------------- scroll y modos */
@@ -115,6 +142,9 @@ export function crearBucle(S) {
 
   /* ------------------------------------------------------- bucle */
   let activo = true, raf = 0, tiempo = reloj.t, primerFrame = true, listoSenalado = false, olasPreparadas = false;
+  // ?poster (capturas del póster): el encuadre de arranque de la entrada y sin flotador, que entra lanzado
+  if (new URLSearchParams(location.search).has('poster')) { S.conPoster = true; S.entradaFija = 0; }
+  if (S.caidaFlot && (S.entradaFija === 0 || (!S.RM && !reloj.congelado))) S.caidaFlot.esperando = true;
   const chapuzonHace = Math.max(0, parseFloat(new URLSearchParams(location.search).get('chapuzon')) || 0);
   const CHAPUZON_RM = 0.2;   // s tras el impacto: corona arriba, gotas en el aire y el flotador aplastado
   let haceVisto = -1, infAntes = actual.inf, tRebose = -100;
@@ -195,14 +225,19 @@ export function crearBucle(S) {
       tarjetas.forEach(function (t, i) { t.classList.toggle('activa', i === fa); });
     }
 
-    // hora: la fijada por la URL o, como antes, la noche cuando hay LED (salvo «Ver de día») fuera de la obra
-    const hora = S.fijo.hora || ((!s.obra && actual.led > 0.5 && !S.verDeDia) ? 'noche' : 'mediodia');
-    if (hora !== S.cielo.hora) S.cielo.fijarHora(hora, { instantaneo: inst });
-    // time-lapse de la obra (función de la fase, sin contador de días): el sol barre el solar dos veces y
-    // pasan nubes; se apaga antes del llenado para que el chapuzón tenga su sol de siempre
-    const wL = s.obra && !S.fijo.hora ? 1 - suave(6.3, 6.9, P) : 0;
-    const nube = Math.max(0, Math.sin(P * 2.6 + 0.4)) * Math.max(0, Math.sin(P * 1.15 + 1.1));
-    S.cielo.fijarLapso(wL * 0.62 * Math.sin(P * 1.75), 1 - wL * 0.55 * nube * nube);
+    // hora: la fijada por la URL o la tarde de verano; la noche cuando hay LED (salvo «Ver de día») fuera de la
+    // obra, pasando antes por la hora azul (un segundo, con los focos ya encendidos)
+    let hora = S.fijo.hora || ((!s.obra && actual.led > 0.5 && !S.verDeDia) ? 'noche' : 'tarde');
+    if (!S.fijo.hora) hora = horaConAzul(hora, tiempo, inst);
+    if (hora !== S.cielo.hora) S.cielo.fijarHora(hora, { instantaneo: inst, duracion: hora === 'azul' || S.cielo.hora === 'azul' ? 1.1 : 1.8 });
+    // time-lapse de la obra (función de la fase, sin contador de días): un día de sol en el cielo físico. Sale por
+    // levante con el replanteo, cruza alto sobre el mar con la obra (las sombras barren el solar) y al llenar la
+    // piscina baja hasta la hora dorada del primer baño. Con el rebobinado corre hacia atrás.
+    if (s.obra && !S.fijo.hora) {
+      const w = s.reb < 1 ? suave(0, 0.5, s.reb) : 1;
+      solObra(P);
+      S.cielo.fijarLapso(lerp(0, solDia.az - AZ_TARDE, w), 1, lerp(EL_TARDE, solDia.el, w));
+    } else S.cielo.fijarLapso(S.solPrueba ? S.solPrueba.az : 0, 1, S.solPrueba ? S.solPrueba.el : null);   // (solPrueba: ?debug)
     const cielo = S.cielo.actualizar(dt, inst);
     aplicarLucesNoche(tiempo, inst);
 
@@ -220,16 +255,19 @@ export function crearBucle(S) {
     if (s.obra) S.rigObra(rM, s.P, s.reb);
     else {
       S.rigPortada(rA); S.rigConfig(rB);
-      if (!S.RM) S.micro(rA, tiempo);
+      if (!S.RM) S.micro(rA, tiempo, easeInOut(S.entrada));
       const tt = S.RM ? (s.tCfg > 0.5 ? 1 : 0) : easeInOut(s.tCfg);
       S.mezclarRig(rA, rB, tt, rM);
       rM.agua = 0;
     }
-    if (reloj.congelado) S.entrada = 1;
-    if (S.entrada < 1) { // grúa de entrada (tiempo real: dura lo mismo en cualquier equipo)
-      S.entrada = Math.min(1, S.entrada + dt / 2.6);
-      const e = 1 - easeInOut(S.entrada);
-      rM.el += e * 0.42; rM.dist *= 1 + e * 0.5; rM.az -= e * 0.25;
+    // entrada (tiempo real: dura lo mismo en cualquier equipo; empieza al quitar el póster). Con póster, un
+    // acercamiento corto que sale de su mismo encuadre; sin él, la grúa larga. S.entradaFija: capturas (póster)
+    if (reloj.congelado) S.entrada = S.entradaFija ?? 1;
+    else if (S.entrada < 1 && !primerFrame) S.entrada = Math.min(1, S.entrada + dt / (S.conPoster ? 2.8 : 2.6));
+    const eEnt = S.RM ? (S.conPoster ? 1 : 0) : 1 - easeInOut(S.entrada);
+    if (eEnt > 0 && !s.obra) {
+      if (S.conPoster) { rM.el += eEnt * 0.05; rM.dist *= 1 + eEnt * 0.12; rM.az -= eEnt * 0.05; }
+      else { rM.el += eEnt * 0.42; rM.dist *= 1 + eEnt * 0.5; rM.az -= eEnt * 0.25; }
     }
     S.aplicarRig(rM);
     // a ras de agua (chapuzón de la obra y vista «A ras de agua») la cámara puede bajar hasta la lámina
@@ -242,7 +280,7 @@ export function crearBucle(S) {
     const fijo = S.RM || reloj.congelado;
     const hace = fijo ? (S.chapuzonFijo ?? (chapuzonHace || (S.RM && !s.obra && s.tCfg < 0.5 ? CHAPUZON_RM : 0))) : 0;
     if (fijo && !S.caidaFlot.activa) S.fijarChapuzon(tiempo, hace);
-    S.actualizarFlotador(reloj.dtFisica, tiempo, P >= 7.12 || S.caidaFlot.activa);
+    S.actualizarFlotador(reloj.dtFisica, tiempo, (P >= 7.12 && !S.caidaFlot.esperando) || S.caidaFlot.activa);
     if (S.chapuzon) S.chapuzon.actualizar(tiempo);
     if (hace !== haceVisto) { haceVisto = hace; S.olasSucias = true; }
     if (!S.texturasObra && (s.velo > 0.01 || s.obra)) { S.texturasObra = true; S.cargarObra(); }
@@ -288,7 +326,9 @@ export function crearBucle(S) {
       html.classList.add('con-3d');
       S.marca('primerFotograma');
       doc.dispatchEvent(new Event('aqf:3d-listo'));
-      if (!S.RM && !reloj.congelado) setTimeout(function () { if (!modoObra) lanzarFlotador(); }, 900);
+      // el flotador entra lanzado desde fuera del cuadro (el póster sale sin él); si ya estamos en la obra,
+      // espera a su chapuzón del final
+      if (!S.RM && !reloj.congelado) setTimeout(function () { if (!modoObra) lanzarFlotador(true); else S.caidaFlot.esperando = false; }, 1100);
       else doc.dispatchEvent(new Event('aqf:chapuzon'));
     }
     if (!listoSenalado && S.listoFinal && S.listoFinal()) { listoSenalado = true; S.senalar(); }

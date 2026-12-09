@@ -4,6 +4,7 @@
    sombrilla, faroles, caseta, bomba de calor), pasos de piedra, lavanda y su colocación por fase.
    ========================================================================== */
 import * as THREE from 'three';
+import { mergeGeometries, mergeVertices } from 'three/addons/utils/BufferGeometryUtils.js';
 import { C, abollar, aleatorio } from './base.js';
 import { crearMaterialesPalmera, crearPalmera } from './vegetacion.js';
 import { crearFollaje, crearMatFollaje, variar } from './follaje.js';
@@ -158,8 +159,12 @@ export function crearJardin(S) {
     g.traverse(function (o) { if (o.isMesh) { o.castShadow = true; o.receiveShadow = true; } });
     return g;
   }
-  function coloresPorSector(geo, sectores, colA, colB, eje) {
-    var g = geo.toNonIndexed(), p = g.attributes.position, cols = new Float32Array(p.count * 3);
+  /* Gajos de dos colores por triángulo (bordes nítidos). toNonIndexed() conserva las normales de la geometría:
+     el toro del flotador sigue suave; solo lo que es de caras planas a propósito (la chimenea de gajos de la
+     sombrilla) las recalcula por cara (planas = true). Antes se recalculaban siempre y el flotador salía
+     facetado: se veía la rejilla de polígonos y el brillo del barniz se rompía en teselas. */
+  function coloresPorSector(geo, sectores, colA, colB, eje, planas) {
+    var g = geo.index ? geo.toNonIndexed() : geo, p = g.attributes.position, cols = new Float32Array(p.count * 3);
     for (var f = 0; f < p.count / 3; f++) {
       var cx = 0, cz = 0;
       for (var v = 0; v < 3; v++) { cx += p.getX(f * 3 + v); cz += eje === 'xy' ? p.getY(f * 3 + v) : p.getZ(f * 3 + v); }
@@ -168,7 +173,7 @@ export function crearJardin(S) {
       for (v = 0; v < 3; v++) cols.set([c.r, c.g, c.b], (f * 3 + v) * 3);
     }
     g.setAttribute('color', new THREE.BufferAttribute(cols, 3));
-    g.computeVertexNormals();
+    if (planas) g.computeVertexNormals();
     return g;
   }
   var colSol = C('#FFC83D'), colBlanco = C('#FAFAF6');
@@ -209,7 +214,7 @@ export function crearJardin(S) {
     gc.setIndex(idx); gc.computeVertexNormals();
     var tela = new THREE.Mesh(gc, mat.vertices); tela.castShadow = true;
     // chimenea: tejadillo pequeño sobre la copa
-    var chim = new THREE.Mesh(coloresPorSector(new THREE.ConeGeometry(0.34, 0.12, 8, 1, true), 8, colSol, colBlanco, 'xz'), mat.vertices);
+    var chim = new THREE.Mesh(coloresPorSector(new THREE.ConeGeometry(0.34, 0.12, 8, 1, true), 8, colSol, colBlanco, 'xz', true), mat.vertices);
     chim.position.y = Y0 + H + 0.1; chim.castShadow = true;
     var remate = new THREE.Mesh(new THREE.SphereGeometry(0.035, 12, 8), mat.blanco); remate.position.y = Y0 + H + 0.19;
     var palo = new THREE.Mesh(new THREE.CylinderGeometry(0.022, 0.026, Y0 + H + 0.12, 12), matAlu); palo.position.y = (Y0 + H + 0.12) / 2;
@@ -235,9 +240,44 @@ export function crearJardin(S) {
   tumbona1.rotation.y = Math.PI; tumbona2.rotation.y = Math.PI - 0.08;
   mobiliario.add(tumbona1, tumbona2, sombrilla);
 
-  /* Flotador: vinilo hinchable, con una capa de barniz (clearcoat) que da el brillo de plástico mojado */
-  var flotador = new THREE.Mesh(coloresPorSector(new THREE.TorusGeometry(0.36, 0.12, 24, 72), 8, colSol, colBlanco, 'xy'),
-    new THREE.MeshPhysicalMaterial({ vertexColors: true, roughness: 0.38, clearcoat: 1, clearcoatRoughness: 0.06 }));
+  /* Flotador: vinilo hinchable de ocho gajos soldados, con una capa de barniz (clearcoat) que da el brillo de
+     plástico mojado. Cada gajo se hincha y el tubo se pellizca 3 mm en las costuras (el reflejo se quiebra
+     ahí, como en uno de verdad); cordón de soldadura en el ecuador de fuera y en el de dentro, costura entre
+     gajos y la válvula arriba. Malla de 40 × 128 con sombreado suave: unos 13 000 triángulos. Se construye en
+     el plano XY (el toro de three) y se tumba después. */
+  function geoFlotador() {
+    var R = 0.36, r = 0.12, NS = 8, paso = Math.PI * 2 / NS, PELLIZCO = 0.003, ANCHO = 0.018;
+    var toro = new THREE.TorusGeometry(R, r, 40, 128), p = toro.attributes.position, v = new THREE.Vector3(), c = new THREE.Vector3();
+    for (var i = 0; i < p.count; i++) {
+      v.fromBufferAttribute(p, i);
+      var phi = Math.atan2(v.y, v.x), d = phi - Math.round(phi / paso) * paso;   // ángulo hasta la costura más cercana
+      c.set(Math.cos(phi) * R, Math.sin(phi) * R, 0);
+      v.sub(c);
+      var rr = v.length();
+      v.multiplyScalar((rr - PELLIZCO * Math.exp(-Math.pow(d * R / ANCHO, 2))) / rr).add(c);
+      p.setXYZ(i, v.x, v.y, v.z);
+    }
+    // la costura u = 0/2π del toro de three tiene vértices repetidos: se sueldan para que la normal sea continua
+    toro.deleteAttribute('normal'); toro.deleteAttribute('uv');
+    toro = mergeVertices(toro, 1e-5); toro.computeVertexNormals();
+    var piezas = [toro];
+    function pieza(g) { g.deleteAttribute('uv'); piezas.push(g); return g; }
+    pieza(new THREE.TorusGeometry(R + r - 0.0006, 0.0032, 6, 192));   // soldadura del ecuador exterior
+    pieza(new THREE.TorusGeometry(R - r + 0.0006, 0.0032, 6, 128));   // y del interior
+    for (var k = 0; k < NS; k++) {                                    // costuras entre gajos, alrededor del tubo
+      var a = k * paso;
+      pieza(new THREE.TorusGeometry(r - PELLIZCO + 0.0012, 0.0024, 5, 56).rotateX(Math.PI / 2).rotateZ(a)
+        .translate(Math.cos(a) * R, Math.sin(a) * R, 0));
+    }
+    // válvula en lo alto de un gajo (arriba es −z antes de tumbarlo): disco, cuello y tapón
+    var av = paso * 0.5, xv = Math.cos(av) * R, yv = Math.sin(av) * R;
+    pieza(new THREE.CylinderGeometry(0.017, 0.019, 0.005, 20).rotateX(-Math.PI / 2).translate(xv, yv, -r - 0.0015));
+    pieza(new THREE.CylinderGeometry(0.0075, 0.0085, 0.012, 14).rotateX(-Math.PI / 2).translate(xv, yv, -r - 0.009));
+    pieza(new THREE.SphereGeometry(0.0085, 14, 8).scale(1, 1, 0.55).translate(xv, yv, -r - 0.0155));
+    return mergeGeometries(piezas);
+  }
+  var flotador = new THREE.Mesh(coloresPorSector(geoFlotador(), 8, colSol, colBlanco, 'xy'),
+    new THREE.MeshPhysicalMaterial({ vertexColors: true, roughness: 0.34, clearcoat: 1, clearcoatRoughness: 0.05 }));
   flotador.geometry.rotateX(Math.PI / 2);
   scene.add(flotador);
 
