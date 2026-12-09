@@ -143,16 +143,17 @@ Memoria entre etapas de la mejora 3D (rama `mejora-3d`). Lo escriben y lo leen l
   entrada); el agua es clara y las cáusticas nítidas, con el texto a 4,5:1 o más; el nivel 1 lee el logo
   del SVG. Siguiente: lo de «Pendiente» (GPU real en el PC y el móvil del usuario).
 
-- **Corrección, ronda 2 (8 de diciembre de 2026): en curso.** 31 hallazgos (18 del revisor visual y 13 del técnico;
-  lista y evidencias en `aqf-bloc/p01/hallazgos.json` de la carpeta temporal). Hecho y guardado en cuatro commits:
-  (a) 3de04b0 cáusticas sin neón, hondura por tramo, destellos, logo y gresite; (b) 9fc18fc máscara de legibilidad
-  por renglón; (c) 95df7aa la entrada no espera al 3D y carga diferida de verdad; (d) ed80aad gobernador a 75-144 Hz,
-  logo del móvil en la primera pantalla, máscara suave del texto, foco LED, espuma, fotograma tardío, X4000, logo con
-  formas básicas e impresión; (e) 9773f3f nivel 1 con las mismas reglas del SVG y contexto WebGL sin avisos.
-  (f, 9 de diciembre) cada vaso con lo suyo (calle en Método, rosa de los vientos en mosaico en Zonas, sumidero en
-  Preguntas, boquillas y skimmer), máscara de los titulares sin cajas y sin las respuestas cerradas de Preguntas,
-  destellos más escasos y vivos. Detalle en «Hecho por etapa · Corrección, ronda 2». **Siguiente:** respaldos
-  `agua-estatica.*` rehechos con el aspecto final, contraste medido otra vez y la QA de cierre.
+- **Corrección, ronda 2 (8 y 9 de diciembre de 2026): hecha.** 31 hallazgos (18 del revisor visual y 13 del
+  técnico; lista y evidencias en `aqf-bloc/p01/hallazgos.json` de la carpeta temporal), en ocho commits: (a)
+  3de04b0 cáusticas sin neón, hondura por tramo, destellos, logo y gresite; (b) 9fc18fc máscara de legibilidad
+  por renglón; (c) 95df7aa la entrada no espera al 3D y carga diferida de verdad; (d) ed80aad gobernador a
+  75-144 Hz, logo del móvil en la primera pantalla, foco LED, espuma, fotograma tardío, X4000 e impresión; (e)
+  9773f3f nivel 1 con las mismas reglas del SVG y contexto WebGL sin avisos; (f) 9a12c7d cada vaso con lo suyo
+  (calle, rosa de los vientos, sumidero, boquillas y skimmer) y máscara sin cajas; (g) 090a74d respaldos sin
+  WebGL con el aspecto final; (h) el de cierre: máscara afinada con el contraste medido otra vez (0 bloques
+  por debajo en la mediana en los cuatro estados; en el p90, 1 de 150 a 1440 y 4 de 149 a 390, como la v1) y
+  este diario. Descartes y medidas en «Hecho por etapa · Corrección, ronda 2». **Siguiente:** lo de
+  «Pendiente» (GPU real en el PC y el móvil del usuario) y la revisión del coordinador.
 
 ## Hecho por etapa
 
@@ -449,6 +450,124 @@ Descartes y lo que queda a medias:
   (el relevo es a oscuras o con la portada fuera de la vista); en un relevo tardío, al hacer scroll, el
   fundido de 0,7 s aún enseña dos rejillas un instante.
 
+### Corrección, ronda 2 · 31 hallazgos de la segunda revisión visual y técnica
+
+8 y 9 de diciembre. Lista y evidencias en `aqf-bloc/p01/hallazgos.json` (carpeta temporal). Medidas con
+`tools/qa-shot.mjs --gpu` (RX 9060 XT, D3D11), `?calidad=alta&t=7.3&limpio` a 1440 y `?calidad=media&t=7.3&limpio`
+a 390. Commits: (a) 3de04b0, (b) 9fc18fc, (c) 95df7aa, (d) ed80aad, (e) 9773f3f, (f) 9a12c7d, (g) 090a74d y (h) el
+de cierre (máscara de la letra grande y de la pequeña, enlaces de Preguntas y este diario).
+
+**Revisión visual (V1-V18):**
+
+1. **V1 (grave) logo fantasma** → (a, d): el cuerpo de la gota en azul hondo con una fila clara de contorno,
+   la casa y las olas con junta oscura y las cáusticas suavizadas encima: se lee como mosaico, no como
+   calcomanía. Las teselas del logo van a la mitad solo si salen de 11 px o más (con DPR 1 son las normales).
+   En el móvil, arriba a la derecha junto al titular y dentro de la primera pantalla (la gota cae sobre él).
+2. **V2 (grave) cáusticas de neón** → (a): γ 1,3 con rodilla (`?causgamma`, `?rodilla`), sin dispersión por
+   defecto (`?disp=1` la vuelve a poner), bloom con umbral 2,3 (solo lo pasan los destellos) y sol algo cálido.
+3. **V3 (grave) 3 s hasta el titular** → (c): la entrada ya no espera al 3D; la hace el nivel 1 y el 3D releva
+   después, en reposo. Titular entero a 1201 ms a 1440 y a 1148-1223 ms a 390 con 4G y CPU × 4 (antes 3,0 s;
+   v1 1,54 s). Sin luz antes del impacto.
+4. **V4 carrera en el móvil** → (c): ya no hay carrera; el relevo es un fundido de 1,6 s en reposo, tras la
+   entrada, y no espera al primer scroll.
+5. **V5 máscaras en caja** → (b, f): máscara por renglón (textura a 1/8 en px de página; R oscurece y G
+   desenfoca), con un difuminado que crece con la letra (máx(10 px, 0,45 × letra): un titular de 64 px ya no
+   deja una caja de bordes rectos) y sin las respuestas cerradas de Preguntas (dejaban bandas oscuras). Sin
+   caja en Contacto ni en el final, sin costura en la portada. Se ve con `?vermascara`.
+6. **V6 filamentos bajo la letra** → (b): bajo el texto el mosaico y las cáusticas se desenfocan y aplanan
+   (`?textolod=2.4`, `?textocaus=0.9`). Medido en T3.
+7. **V7 profundidad** → (a): hondura por tramo, hasta un 45 % menos de luz a 3 m, más azul y con cáusticas más
+   anchas y suaves.
+8. **V8 monotonía** → (f): cada vaso con lo suyo en el fondo y las paredes: skimmer en la pared de arriba de
+   Piscinas, línea de calle con su T en Método, rosa de los vientos de mosaico en Zonas (las teselas se cortan
+   por el dibujo), sumidero en Preguntas y boquillas de impulsión en las paredes, más la hondura de V7 y el
+   final de noche. Recetas en «Cómo capturar cada estado».
+9. **V9 destellos de purpurina** → (a, f): con el lóbulo de la superficie real (trazos cortos en las crestas),
+   la mitad que antes y más vivos (pasan el umbral del bloom); casi ninguno detrás del texto ni en las paredes.
+10. **V10 paredes lisas en escorzo** → (a, f): gresite filtrado por eje (las juntas verticales siguen en
+    escorzo, en la pared de arriba y en la del pie) y boquillas que se funden de canto (sin borrón).
+11. **V11 la gota, el impacto y la revelación** → (c, d): gota en perspectiva que cae sobre el logo con su
+    sombra, cráter sin ojo negro, frente de luz irregular y el texto que emerge con una máscara radial de borde
+    suave (sin el botón en media luna).
+12. **V12 final de noche** → (a, b, d): foco LED con lente de anillos, junta y aro; la noche llega antes en el
+    móvil, con el foco a la vista; el texto sin caja (máscara por renglón) y sin flecos lila y verde.
+13. **V13 espuma en manchas** → (d): la espuma del chapoteo es una cinta pegada a la pared y el agua baja 2 cm;
+    el fotograma tardío enseña agua y gresite a la sombra (sin banda plana) y la línea clara de la orilla es de
+    1 px.
+14. **V14 toque y estela tímidos** → (d): anillos y estela más marcados.
+15. **V15 rayos y partículas sin efecto** → (a): apagados por defecto y su coste, a las cáusticas
+    (`?rayos=0.12` y `?motas=1` para verlos).
+16. **V16 gresite uniforme** → (a): cinco azules con ±13 % por pieza.
+17. **V17 respaldo sin WebGL antiguo** → (g): rehechos con el motor actual: agua abierta a 3 m con gresite y
+    cáusticas a exposición 0,6 (`rprof=1&rfondo=3&expo=0.6`). Blanco sobre la imagen: p50 7,4:1 y p90 4,9:1 en
+    horizontal (antes 7,2 y 4,8) y 7,3 y 4,8 en vertical (antes 6,9 y 4,2). 98/133/231 KB (AVIF/WebP/JPG) y
+    81/106/186 KB, casi lo mismo que antes. Con la exposición del motor (1,4) el p90 bajaba a 2,2-2,5:1.
+18. **V18 grano en el borde de la sombra** → (a): era el ruido azul de los rayos sin filtrar; con los rayos
+    apagados por defecto ya no está (recorte junto a la punta de la gota en `f-portada-1440`).
+
+**Revisión técnica (T1-T12):**
+
+- **T1 (grave) carrera de la carga** → (c): `agua3d.js` va diferido detrás de `main.js`; ya no hay carrera
+  con `window.Agua`.
+- **T2 la entrada espera al 3D** → (c): ver V3.
+- **T3 contraste AA** → (b, f, g, h). Bloques de texto por debajo de 4,5:1 (3:1 la letra grande), medidos sin
+  text-shadow (lo conservador), en todas las posiciones de las secciones de agua:
+
+  | Estado | Mediana | p90 | Antes (p90) | v1 (p90) |
+  |---|---|---|---|---|
+  | 1440, nivel 3 | 0 de 150 | 1 («Cascada», 3,9:1) | 45 de 163 | 1 de 163 |
+  | 390, nivel 2 | 0 de 149 | 4 (el h3 «Hormigón proyectado» de 24 px, 2,8:1; tres de 17 px entre 4,0 y 4,5) | 59 de 156 | 4 de 156 |
+  | 1440, movimiento reducido | 0 de 149 | 7 (el h3, 2,4:1; seis de 15-17 px entre 3,9 y 4,3) | — | — |
+  | 390, movimiento reducido | 0 de 149 | 3 (entre 3,8 y 4,5) | — | — |
+
+  Los datos de 15 px de la portada con movimiento reducido (el caso del hallazgo) pasan en la mediana
+  (6,6-7,8:1) y en el p90 «Garantía» y «Lunes a sábado»; «En obra desde 2022», 4,2:1. Lo que queda por debajo
+  en el p90 son puntos de luz bajo renglones sueltos de las tarjetas de Piscinas; con el text-shadow de la
+  página se leen bien. Valores de la máscara: letra pequeña al 78 %, grande al 60 % (con el 52 %, el h3 se
+  quedaba en 2:1 en el p90), portada al 68 % (con el 55 %, los datos en 3,6:1) y difuminado de 10 px en la
+  pequeña: con 16 px un renglón suelto se queda en el 55 % de su sombra y el p90 de las tarjetas de Piscinas
+  bajaba a 2,6:1 (probado y descartado). **Nota de medida:** el guion de la ronda contaba también el texto que no
+  se pinta: las respuestas cerradas de Preguntas (con `::details-content` dan cajas aunque estén ocultas;
+  `checkVisibility()` es falso en las 10) y el `.solo-lector` de los precios (1 × 1 px recortado). Eran los
+  «fallos» de Preguntas y los de 1,5-2,8:1 de Piscinas; ahora se quitan del recuento.
+- **T4 peso y red** → (c): los módulos y el cielo se piden solo tras la sonda de WebGL2 y después de `load`;
+  sin WebGL2, con WebGL por software o sin WebGL no se descarga nada del 3D.
+- **T5 gobernador a 90-144 Hz** → (d): 0 recortes en 50 s a 90, 100 y 144 Hz (pinta 89,9, 100,1 y 71,9 fps:
+  a 144 Hz, uno de cada dos cuadros).
+- **T6 logo provisional** → (d, e): el SVG de la cabecera manda en los dos niveles. Reglas (en la cabecera de
+  `agua3d/logo.js`): la forma rellena y sin recortar es la silueta del mosaico (su degradado se toma
+  vertical); los demás trazos y rellenos, agrupados por color y opacidad, son hasta 3 capas de detalle (las que
+  sobren van a la última); valen `<path>`, `<circle>`, `<ellipse>`, `<rect>`, `<polygon>`, `<polyline>` y
+  `<line>`, con `transform` en ellas o en sus `<g>`, `clip-path` y grosor, remates y uniones de los trazos; no
+  valen `<use>`, `<text>`, `<image>`, máscaras, filtros ni patrones. Si no hay forma rellena, sale el logo a mano
+  y `?debug` lo dice en la consola.
+- **T7 fotograma tardío** → (d): ver V13.
+- **T8 cargador** → (c): sin WebGL el motivo es «sin WebGL»; el nivel 1 no abre un bucle propio; estado de
+  espera del relevo.
+- **T9 aviso X4000** → (d): 0 avisos de compilación (14 programas en alta y 11 en media).
+- **T10 impresión** → (d).
+- **T11 contexto WebGL** → (e): la simulación suelta sus RT sin borrarlos en el contexto nuevo: sin los 4
+  avisos INVALID_OPERATION y la imagen vuelve igual.
+- **T12 objetivos táctiles** → (g, h): los enlaces «toda la provincia de Málaga» y «provincias cercanas» y el
+  «Mira las zonas» de Preguntas tienen 44 px de alto para tocar (relleno vertical, que no mueve el renglón).
+  *Descartado* lo de la casilla «Es urgente»: se toca toda la etiqueta (`.casilla`, 44 px de alto), no solo
+  el cuadro de 24 px. *Descartado* lo de las marcas del profundímetro: solo están a 1440 (con ratón) y sus
+  30 × 44 pasan los 24 px de WCAG 2.5.8.
+
+**Descartes de la ronda:**
+
+- Un cambio de «hora del día» por tramo para romper la monotonía (V8): con la hondura (V7) y los elementos de
+  cada vaso los tramos ya no son intercambiables, y la noche del final perdería su momento.
+- `?contorno=2` (fila de contorno del logo más ancha): deja un rectángulo en el borde de la textura del logo.
+- Difuminado de 16 px en la letra pequeña (ver T3).
+- Que el final a 390 enseñe el agua además del pie (V12): al llegar abajo del todo solo cabe el pie; la noche
+  y el foco se ven en el tramo anterior (`&ir=25417`).
+
+**QA de cierre** (consola sin errores ni avisos, `ISSUES: none`, en todas): portada a 1440 y 390, con y sin
+movimiento reducido; nivel 0 (`?nivel=0`) a 1440 y 390 con los respaldos nuevos; Zonas a 1440 y 390, Método a
+390, Piscinas a 1440 y Preguntas a 390; file:// a 1440 (nivel 1). Capturas en `aqf-bloc/p01/r2f/c/` (`q-*` y
+`f-*`) y hojas de contacto en `aqf-bloc/p01/r2f/`.
+
 ## Decisiones
 
 - **Escala del mundo:** S = clamp(0,75 × ancho, 700, 1100) px por metro en el plano del agua; ojo a H = 2,2 m
@@ -521,6 +640,9 @@ Descartes y lo que queda a medias:
   el p90 del titular bajaba a 3,3:1; con 0,42 el contraste es el de la tabla de arriba. El logo no va
   horneado (el fondo es fijo y el hueco del logo se mueve con la portada; además el logo es provisional y
   se cambia con el SVG). Vertical a 780 × 1688 (2×), promediado desde 3×: a 1× se veía blando en un móvil.
+  *(Ronda 2)* Rehecho con el aspecto final: un vaso a 3 m (`rfondo=3`, `rprof=1`: gresite y cáusticas
+  anchas, como en lo hondo de la página) con la exposición a 0,6 (`expo=0.6`): con la del motor (1,4) el
+  blanco quedaba en 2,2-2,5:1 en el p90; con 0,6, en 4,9:1, lo mismo que el anterior.
 - *(Etapa 4)* **Un solo foco y en el centro:** a la escala del agua (1 m = 700-1100 px) el de al lado, a
   1,5-2 m, cae fuera de la ventana en cualquier pantalla; se ahorra el bucle. **Noche ligada al scroll** y
   no al tiempo: con movimiento reducido sale en el fotograma fijo y nada se mueve solo. Intensidad física
@@ -559,7 +681,9 @@ Servidor en la raíz (`python3 -m http.server 8000`). Todas las URL con `&limpio
 | Escalones del gobernador | `?recortes=n` (n escalones ya recortados; 99: el agua vuelve al nivel 1) |
 | Final de Contacto (noche) | `&ir=99999` con `ir.js` (el final: de noche del todo, el halo saliendo de debajo de la coronación); `&ir=17440` a 1440 y `&ir=25417` a 390 (la pared del pie al 75 % de la ventana: anochece y se ve la lente); `&noche=0` (sin el final), `&noche=0.8` (fija), `&led=10` (luz del foco) |
 | Respaldo sin WebGL | `?nivel=0` (imagen del motor y logo por CSS) |
-| Rehacer los respaldos | `tools/nube/captura.sh "…/01-bajo-el-agua/?calidad=alta&t=7.3&poster&limpio&rprof=0.42&rfondo=0.6" /tmp/r-h --widths=1600 --height=1000 --dpr=2 --no-scroll --wait=1500 --eval-file=01-bajo-el-agua/herramientas/respaldos.js` y `python3 01-bajo-el-agua/herramientas/respaldos.py /tmp/r-h/report.json /tmp/r-h/png --nombre=agua-estatica --destino=01-bajo-el-agua/img`; el vertical, con `--widths=390 --dpr=3` y `--ancho=780 --nombre=agua-estatica-movil` |
+| Rehacer los respaldos | `tools/nube/captura.sh "…/01-bajo-el-agua/?calidad=alta&t=7.3&poster&limpio&rprof=1&rfondo=3&expo=0.6" /tmp/r-h --widths=1600 --height=1000 --dpr=2 --no-scroll --wait=1500 --eval-file=01-bajo-el-agua/herramientas/respaldos.js` y `python3 01-bajo-el-agua/herramientas/respaldos.py /tmp/r-h/report.json /tmp/r-h/png --nombre=agua-estatica --prof=1 --destino=01-bajo-el-agua/img`; el vertical, con `--widths=390 --dpr=3` y `--ancho=780 --nombre=agua-estatica-movil` |
+| Lo de cada vaso (ronda 2) | con `ir.js`: skimmer `&ir=piscinas:-150`, calle con su T `&ir=metodo:-300`, rosa de los vientos `&ir=zonas:-200` (1440), sumidero `&ir=preguntas:-200`; las boquillas, en las paredes de todos |
+| Ajustes de la ronda 2 | `?vermascara` (la máscara de legibilidad), `?textolod=2.4` y `?textocaus=0.9` (desenfoque y aplanado bajo el texto), `?causgamma=1.3`, `?rodilla=0.3`, `?contorno=1` (fila clara del logo), `?rayos=0.12`, `?motas=1` y `?disp=1` (rayos, motas y dispersión, apagados por defecto) |
 | Coste de un fotograma | `Agua._nivel3.info().dibujo` (llamadas de dibujo, triángulos, texturas, programas del último fotograma) |
 
 Ejemplo: `tools/nube/captura.sh "http://127.0.0.1:8000/01-bajo-el-agua/?calidad=alta&t=7.3&limpio&gota=0.4,0.55,0.55" /tmp/…/p01 --widths=1440,390 --no-scroll --wait=1500 --eval-file=tools/nube/esperar-3d.js`.
@@ -621,6 +745,11 @@ SwiftShader cuenta lo mismo que una GPU de verdad). Por fotograma:
   (motor +2,29, glsl +1,82, cáusticas +0,33, sim +0,19). El respaldo sin WebGL baja de 229 KB (JPG de la v1)
   a 95 KB en AVIF (79 KB en vertical).
 - **Sin GPU no se mide la fluidez:** en SwiftShader, 1-3 s por fotograma. Ver «Pendiente».
+- **Tras la ronda 2**, gzip: HTML 18,3 KB, CSS 17,4, `main.js` 20,7 (la máscara por renglón), `agua.js` 16,3
+  (el logo del SVG en el nivel 1), `agua3d.js` 5,0 y el motor en 6 archivos 71,2 (glsl 27,0, motor 24,1, sim
+  5,9, logo 5,7, partículas 4,6, cáusticas 3,9): **≈ 410 KB de 3D** más el cielo, ≈ 1,85 MB en escritorio y
+  ≈ 0,8 MB en móvil. Sin rayos por defecto, el ruido azul ya no se pide. Respaldos: 98/133/231 KB y 81/106/186 KB
+  (AVIF/WebP/JPG, horizontal y vertical). 14 programas de sombreado en alta y 11 en media, sin avisos.
 
 ## Pendiente
 
@@ -654,6 +783,16 @@ en el móvil:
   rejillas: igualar tesela y exposición entre niveles.
 - Medir el arranque en el móvil real del usuario (el tope de la espera allí es de 1 s desde el primer
   pintado: en un móvil medio la entrada la hará casi siempre el nivel 1).
+
+**Abierto tras la corrección, ronda 2:**
+
+- El p90 de unos pocos renglones sueltos de las tarjetas de Piscinas (3,9-4,5:1) y del h3 «Hormigón
+  proyectado» (2,4-2,8:1, letra grande) con la luz de su tramo: la mediana pasa en todo; subir más la máscara
+  ya se ve como sombra. Si hace falta, bajar un poco la luz del tramo de Piscinas detrás de las tarjetas.
+- La rosa de los vientos está pensada para 1440 (a la derecha de la entradilla); a 390 queda fuera de la
+  primera vista de Zonas.
+- Los destellos salen quietos en los respaldos (puntos claros sueltos): en una foto de piscina también.
+- Medir con GPU real el relevo del 3D (fundido de 1,6 s tras la entrada) en el móvil del usuario.
 
 **Abierto de etapas anteriores** (decisiones conscientes o detalles menores):
 
@@ -693,6 +832,11 @@ copiar código:
   (∫ ds/r² = (atan((t − s₀)/h) + atan(s₀/h))/h), física de manual; el código es propio. Los respaldos
   (`herramientas/respaldos.js` y `.py`) y el logo en mosaico por CSS, propios; Pillow (HPND) solo en la
   herramienta, no en la página.
+- *(Ronda 2)* Propios: la máscara de legibilidad por renglón (`main.js`), la rosa de los vientos (distancia a
+  rombos con una fórmula propia y teselas cortadas por el dibujo), la línea de calle, el sumidero, las
+  boquillas y el skimmer (`elementos()` en `agua3d/glsl.js`), el filtrado del gresite por eje y la lectura del
+  SVG con formas básicas y `transform` (`agua3d/logo.js` y `agua.js`). El tono y el bloom siguen siendo los
+  del núcleo.
 
 ## Peticiones al coordinador
 
@@ -760,3 +904,7 @@ final: `<ancho>-00.jpg` sale donde dejó la página `--eval-file` (`tools/nube/i
   un módulo sin three**, para decidir el nivel antes de descargar ~800 KB (en la propuesta 1 se repiten en
   `agua3d.js` las comprobaciones baratas). (4) El primer contexto WebGL cuesta ~360 ms síncronos en Chrome
   con D3D11: conviene crearlo una sola vez por página (la sonda de `detectarCalidad` acepta `{ gl }`).
+- Corrección, ronda 2: nada del núcleo; no se ha tocado lo compartido. Para las herramientas de QA de
+  contraste (si hay alguna en `tools/verificacion/`): que no midan el texto que no se pinta, las respuestas
+  cerradas de un `<details>` con `::details-content` (dan cajas aunque estén ocultas; se descartan con
+  `el.checkVisibility()`) ni el texto `.solo-lector`; en esta propuesta eran 13 de los «fallos» de la ronda.

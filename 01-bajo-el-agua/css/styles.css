@@ -895,7 +895,7 @@ main:focus { outline: none; }
 .faq summary:hover::after { background-color: #fff; }
 .faq details[open] summary::after { transform: rotate(45deg); }
 .faq details p { max-width: 60ch; margin: 0 0 22px; color: var(--espuma); }
-.faq details a { padding-block: 2px; color: #fff; font-weight: 650; }
+.faq details a { padding-block: 12px; color: #fff; font-weight: 650; }   /* 44 px de alto para tocar */
 /* La respuesta se despliega (y se recoge) en vez de aparecer de golpe */
 @media (prefers-reduced-motion: no-preference) {
   .faq details { interpolate-size: allow-keywords; }
