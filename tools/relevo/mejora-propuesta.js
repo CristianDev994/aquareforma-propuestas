@@ -19,6 +19,8 @@ export const meta = {
 //            que en esta copia el valor por defecto es 4: no se lanza ninguna y el flujo va directo a
 //            revisión y corrección. Pasa 0-3 solo si de verdad hay que rehacer etapas (horas de trabajo cada una).
 //   rondas   rondas de revisión (visual y técnica en paralelo) + corrección (por defecto 2)
+//   notaRondas  { desde: n, texto: '…' }: nota del coordinador al final de los encargos desde la ronda n (para
+//            reanudar un flujo terminado con más rondas y otra consigna sin repetir las ya hechas)
 //   previas  { visual, tecnica }: revisiones ya hechas (con el esquema ESQ_REVISION de abajo) que se usan en
 //            la ronda 1 en lugar de lanzar ese revisor; p. ej. la técnica de P1 guardada en
 //            tools/relevo/revision-tecnica-p1-ronda1.json
@@ -250,13 +252,24 @@ ${P.contexto}
 (Lo que este resumen llama «Hoy» es la v1, antes de la mejora: el estado actual del código está en el diario de la propuesta.)
 ${comoCapturar}`
 
+// Nota del coordinador para las rondas tardías (args.notaRondas = { desde: n, texto: '…' }): se añade al final de
+// los encargos de la ronda n y siguientes, y deja los de las anteriores igual, así que al reanudar un flujo con más
+// rondas las ya hechas salen de la caché.
+const notaRonda = (ronda) => {
+  const n = args && args.notaRondas
+  return n && Number.isInteger(n.desde) && ronda >= n.desde && n.texto ? `
+
+NOTA DEL COORDINADOR PARA ESTA RONDA (manda sobre lo anterior):
+${n.texto}` : ''
+}
+
 const promptArte = (ronda) => `${contextoRevisor}
 
 ERES EL REVISOR VISUAL (ronda ${ronda}): un director de arte y técnico 3D muy exigente (piensa en estudios de visualización arquitectónica y en webs premiadas). Tu misión es TUMBAR la afirmación «esta propuesta ya tiene el máximo realismo y unas animaciones espectaculares».
 1. Haz tus propias capturas deterministas a 1440 y a 390 de los estados clave (portada, cada sección o fase importante, interacción, horas del día si las hay, final), con ?calidad=alta y también con el nivel por defecto, y secuencias de fotogramas de las animaciones firma (intro, transiciones). Compáralas con v1.
 2. Mira en especial: ${P.focoArte}
 3. Por cada defecto: qué se ve mal (con la ruta de la captura), por qué rompe el realismo o el espectáculo (luz, sombras, materiales, escala, agua, aliasing, composición, color, ritmo y curvas, cámara, transiciones, legibilidad del texto encima), dónde está en el código si lo localizas (archivo y función) y una propuesta concreta de arreglo. Gravedad: «grave» (se nota a primera vista o desmerece la propuesta), «media» (lo nota un ojo entrenado) o «leve».
-Sé concreto y honesto: no inventes defectos, pero no calles ninguno aunque cueste arreglarlo. En «veredicto», di en dos o tres frases cómo de lejos está del objetivo.`
+Sé concreto y honesto: no inventes defectos, pero no calles ninguno aunque cueste arreglarlo. En «veredicto», di en dos o tres frases cómo de lejos está del objetivo.${notaRonda(ronda)}`
 
 const promptTecnica = (ronda) => `${contextoRevisor}
 
@@ -268,7 +281,7 @@ ERES EL REVISOR TÉCNICO (ronda ${ronda}): tu misión es encontrar todo lo que e
 - Rendimiento estimado por nivel (pases, render targets, muestras, triángulos, draw calls), DPR, pausas fuera de pantalla y pestaña oculta, render bajo demanda, Gobernador; peso descargado por nivel (mídelo sumando las transferencias de red, p. ej. con un script de Playwright: require('playwright') funciona y chromium.launch() no necesita opciones) frente al presupuesto (≈ 3 MB móvil, 8-10 MB escritorio) y que el 3D no retrase el primer pintado ni el LCP frente a v1.
 - Licencias: busca en el código de la carpeta copias de Shadertoy, hashes fract(sin…)*43758, fract(p*vec2…); p += dot(…), código ajeno sin cita, librerías no autorizadas, recursos que no sean CC0 o que no estén en assets/3d/CREDITOS.md.
 - Honestidad y contenido: rótulo de recreación ilustrativa visible donde toque; ningún texto, cifra, precio o plazo nuevo fuera de docs/contexto.md (compara el texto visible de la página con el de v1 en http://127.0.0.1:8001/${P.carpeta}/ con un diff), noindex, propuesta-nav.js y ?limpio intactos.
-Gravedad: «grave» (roto, ilegal, inaccesible o engañoso), «media» (riesgo real o incumple el traspaso) o «leve». En «veredicto», di en dos o tres frases el estado técnico.`
+Gravedad: «grave» (roto, ilegal, inaccesible o engañoso), «media» (riesgo real o incumple el traspaso) o «leve». En «veredicto», di en dos o tres frases el estado técnico.${notaRonda(ronda)}`
 
 const promptCorreccion = (ronda, hallazgos) => `${contextoComun}
 ${reglas}
@@ -278,7 +291,7 @@ CORRECCIÓN, RONDA ${ronda}. Dos revisores (uno visual y otro técnico) han revi
 ${(() => { const t = JSON.stringify(hallazgos, null, 1); return t.length > 60000 ? t.slice(0, 60000) + '\n…(recortado)' : t })()}
 
 Si un hallazgo viene de una revisión de una sesión anterior (args.previas), las capturas que cita ya no existen: rehaz la captura con la URL que indique antes de juzgarlo.
-Arregla todos los graves y medios, y los leves que sean baratos, empezando por lo que más se ve. Si crees que un hallazgo es erróneo, demuéstralo (captura, comando) y apúntalo en el diario como descartado con el motivo. Después vuelve a capturar los estados afectados (1440 y 390, y --reduced-motion si toca), repite la QA mínima, pon el diario al día y guarda.`
+Arregla todos los graves y medios, y los leves que sean baratos, empezando por lo que más se ve. Si crees que un hallazgo es erróneo, demuéstralo (captura, comando) y apúntalo en el diario como descartado con el motivo. Después vuelve a capturar los estados afectados (1440 y 390, y --reduced-motion si toca), repite la QA mínima, pon el diario al día y guarda.${notaRonda(ronda)}`
 
 const ESQ_ETAPA = {
   type: 'object',

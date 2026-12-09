@@ -26,6 +26,8 @@ Los guiones trabajan en `/tmp/aqf-bloc` (capturas, scripts, cuerpo del PR; no se
 
 **Fuera de la nube** (un PC con Windows y Git Bash, por ejemplo), `mejora-propuesta.js` acepta además `args.entorno`: un texto que se añade al final de todos los encargos y manda sobre lo que digan los documentos del relevo. Sirve para decir a los agentes dónde están de verdad `/tmp/aqf-bloc` y `/tmp/aqf-antes`, que los servidores ya están en marcha, que hay GPU (`--gpu` en `captura.sh`, con los fps medidos solo así y sin otro Chrome abierto) y que los comandos que abren Chrome se lanzan con `tools/nube/turno.sh` en lugar de `flock` (ver «`nube/`» en `tools/README.md`).
 
+**Más rondas con otra consigna.** `args.notaRondas = { desde: n, texto: '…' }` añade una nota del coordinador al final de los encargos de la ronda `n` y siguientes, sin cambiar los de las anteriores. Así, un flujo ya terminado se puede reanudar (`resumeFromRunId`) con `rondas` mayor y la nota: las rondas hechas salen de la caché y solo se ejecutan las nuevas. El resto de `args`, `entorno` incluido, tiene que ser idéntico al del lanzamiento anterior. El flujo para antes si una revisión no encuentra nada, o tras una corrección si la revisión de esa ronda no tenía graves ni medios.
+
 ## Preparación (unos 10 minutos)
 
 1. **Rama.** Trabaja en la rama `mejora-3d`, nunca en `main`:
