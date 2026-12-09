@@ -154,7 +154,7 @@ export function crearCausticas(S) {
     const lado = Math.min(m.L, m.W) * 0.9, cx = (m.x0 + m.x1) / 2;
     u.uDom.value.set(cx - lado / 2, m.cz - lado / 2, 1 / lado, 1 / lado);
     u.uLuz.value.copy(LUZ_FOCOS);
-    u.uTope.value = 7;
+    u.uTope.value = 2.6;   // picos recortados: sobre la sombrilla y el pretil, un velo ondulante y no líneas duras
     pintar(rtFocos);
     return true;
   }

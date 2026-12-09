@@ -61,7 +61,7 @@ export const HORAS = {
   noche: {
     hdri: null, azimut: 51, elevacion: 8.6, clave: 0.2, solMin: 0, exposicion: 2.4, noche: 1, radio: 4,
     luna: { color: '#A9BCFF', intensidad: 0.32 },
-    proc: { cenit: '#03091A', horizonte: '#16243A', suelo: '#050B14', brillo: '#B9C8F0', dir: null, ancho: 60, fuerza: 0.35,
+    proc: { cenit: '#040B1E', horizonte: '#1E3352', suelo: '#050B14', brillo: '#B9C8F0', dir: null, ancho: 60, fuerza: 0.35,
       costa: '#4A3A3A' },
     sierra: '#1C2536', niebla: '#0E1A2A', fondoInt: 1
   }
@@ -73,8 +73,10 @@ export const NOMBRES_HORA = Object.keys(HORAS);
    a cualquier sitio y todo cambia con él sin saltos. */
 function parametrosDia(el) {
   const s = clamp((el - 7) / 43, 0, 1), k = s * s * (3 - 2 * s);
+  // mediodía más limpio (salía grisáceo y velado): menos turbidez y Mie por encima de 35° (la tarde, a 30°, igual)
+  const s2 = clamp((el - 35) / 23, 0, 1), k2 = s2 * s2 * (3 - 2 * s2);
   return {
-    turb: lerp(2.9, 2.2, k), ray: lerp(1.45, 1.25, k), mie: lerp(0.0052, 0.0045, k), g: lerp(0.82, 0.8, k),
+    turb: lerp(2.9, 2.2, k) - 0.45 * k2, ray: lerp(1.45, 1.25, k), mie: lerp(0.0052, 0.0045, k) - 0.0008 * k2, g: lerp(0.82, 0.8, k),
     clave: lerp(0.66, 0.95, k), exposicion: lerp(0.9, 0.42, k), entorno: lerp(0.8, 1, k), radio: lerp(3, 2, k),
     sierra: new THREE.Color('#F2D3BA').lerp(new THREE.Color('#FFFFFF'), Math.sqrt(k))
   };
@@ -321,7 +323,7 @@ function crearFondoMezcla(U) {
         if (r < 0.972) return 0.0;
         vec3 centro = vec3(cel) + 0.5 + (vec3(azarCelda(cel + ivec3(7, 1, 3)), azarCelda(cel + ivec3(2, 9, 5)), azarCelda(cel + ivec3(4, 6, 8))) - 0.5) * 0.5;
         float dd = length(q - centro);
-        float b = pow(azarCelda(cel + ivec3(11, 3, 17)), 6.0) * 2.2 + 0.18;
+        float b = pow(azarCelda(cel + ivec3(11, 3, 17)), 6.0) * 2.4 + 0.26;
         float parpadeo = 0.75 + 0.25 * sin(uTime * (1.3 + 3.0 * r) + r * 80.0);
         return b * parpadeo * smoothstep(0.42, 0.0, dd) * smoothstep(0.0, 0.12, d.y);
       }
@@ -420,7 +422,8 @@ export function crearCielo(S) {
   luz.shadow.bias = -0.0004; luz.shadow.normalBias = 0.03; luz.shadow.radius = 2;
   scene.add(luz, luz.target);
   const luzPiscina = new THREE.PointLight(LED_COL, 0, 16, 1.6);
-  const lucesJardin = [new THREE.PointLight(C('#FFC46B'), 0, 7, 1.8), new THREE.PointLight(C('#FFC46B'), 0, 7, 1.8)];
+  // balizas: charco de luz de 3,8 m alrededor de cada una (con 7 m, el pavimento entero quedaba ámbar)
+  const lucesJardin = [new THREE.PointLight(C('#FFC46B'), 0, 3.8, 2), new THREE.PointLight(C('#FFC46B'), 0, 3.8, 2)];
   scene.add(luzPiscina, ...lucesJardin);
   scene.fog = new THREE.Fog(C('#DCE8EE'), 140, 2600);
 

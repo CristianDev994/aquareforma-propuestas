@@ -17,9 +17,9 @@ export function crearFocosLed(S) {
   if (nivel < 2 || !S.causticas) return null;
   // foco del vaso al que va ligado, intensidad (cd), apertura (rad) y penumbra
   const DEF = [
-    { foco: 0, I: 22, ang: 0.42, pen: 0.65 },   // tela de la sombrilla (solárium, lado -x)
-    { foco: 1, I: 22, ang: 0.8, pen: 0.85 },    // pretil del fondo, detrás del vaso
-    { foco: 2, I: 45, ang: 0.3, pen: 0.7 }      // tronco de la palmera grande
+    { foco: 0, I: 20, ang: 0.46, pen: 0.92 },   // tela de la sombrilla (solárium, lado -x)
+    { foco: 1, I: 20, ang: 0.8, pen: 0.95 },    // pretil del fondo, detrás del vaso
+    { foco: 2, I: 40, ang: 0.34, pen: 0.9 }     // tronco de la palmera grande
   ].slice(0, S.calidad && S.calidad.movil ? 2 : 3);
   // la luz que sale del agua es más blanca que la del foco (el cian puro vuelve verde lima lo amarillo)
   const color = new THREE.Color().copy(U.uLedCol.value).lerp(new THREE.Color(1, 1, 1), 0.45);

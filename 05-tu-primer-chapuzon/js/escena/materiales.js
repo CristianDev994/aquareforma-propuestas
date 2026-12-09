@@ -104,7 +104,7 @@ export function crearMateriales(S) {
     tierra: std({ color: '#A37E57', map: texTierra, roughness: 1 }),
     revoco: std({ color: '#F5F3EE', roughness: 0.96 }),
     revocoSombra: std({ color: '#ECE9E2', roughness: 0.96 }),
-    muro: std({ color: '#F3F0E9', roughness: 0.96 }),
+    muro: std({ color: '#E9E4D8', roughness: 0.96 }),   // revoco de cal con años de sol (antes, #F3F0E9: sobreexpuesto)
     cristal: std({ color: '#050607', roughness: 0.06, metalness: 0, emissive: C('#FFD39A'), emissiveIntensity: 0 }),
     madera: std({ color: '#9C7556', map: texTarima, roughness: 0.82 }),
     tronco: std({ color: '#7E705E', roughness: 1, flatShading: true }),
@@ -171,7 +171,11 @@ export function crearMateriales(S) {
         '  float reguero = (1.0 - smoothstep(0.02, 0.06 + 0.05 * clamp(-ym, 0.0, 1.0), abs(xm + 0.015 * sin(ym * 7.0)))) * step(ym, -0.04) * exp(ym / 0.75);',
         // humedad al pie
         '  float pie = 1.0 - smoothstep(-3.05, -2.35, pM.y + (ruido(vec2(pM.x * 1.4, 1.5)) - 0.5) * 0.4);',
-        '  col = mix(col, col * vec3(0.66, 0.65, 0.62), clamp(chorro, 0.0, 1.0) * 0.6 * mar);',
+        // suciedad de gran escala (manchas de lluvia y salitre) y sombra bajo el goterón de la albardilla
+        '  float sucio = smoothstep(0.35, 0.85, ruido(q * vec2(0.2, 0.45) + 5.0) * 0.7 + ruido(q * vec2(0.7, 1.3) + 9.0) * 0.3);',
+        '  col *= 1.0 - 0.13 * sucio * mar;',
+        '  col *= 1.0 - 0.28 * (1.0 - smoothstep(0.0, 0.09, 0.47 - pM.y)) * step(pM.y, 0.5) * step(0.0, pM.y) * mar;',
+        '  col = mix(col, col * vec3(0.66, 0.65, 0.62), clamp(chorro, 0.0, 1.0) * 0.72 * mar);',
         '  col = mix(col, vec3(0.5, 0.42, 0.32), reguero * 0.42 * mar * bajo);',
         '  col = mix(col, col * vec3(0.62, 0.64, 0.56), pie * 0.8);',
         '  col = mix(col, vec3(0.8, 0.8, 0.78), max(aro, 0.0) * mar * bajo);',
@@ -294,23 +298,37 @@ export function crearMateriales(S) {
         S.despertar && S.despertar();
       }),
       pbr.cargar('revoco-blanco', '512').then((m) => { pbr.asignar(pbrU.revoco, m); pbr.asignar(pbrU.revocoSombra, m); pbr.asignar(pbrU.muro, m); }),
-      pbr.cargar('lona-tecnica', '512').then((m) => pbr.asignar(pbrU.lona, m)),
-      pbr.cargar('madera-tecnica', '512').then((m) => pbr.asignar(pbrU.madera, m)),
       S.texturasCesped(),
       S.texturasPalmera && S.texturasPalmera(),
-      S.texturasArboles && S.texturasArboles(),
       pbr.cargar('travertino', '512').then((m) => pbr.asignar(pbrU.piedra, m)),
       S.texturasCoronacion(S.coronacionMadera),
       S.cargarAtrezo && S.cargarAtrezo()
     ]);
+  };
+  /* Lo que apenas se ve al entrar (la lona de la sombrilla, la madera de las tumbonas, la corteza del olivo y, en
+     escritorio, las gazanias y la mesa de la terraza): después del primer fotograma completo (aqf:3d-listo), con
+     el material fundiéndose de su color liso a la textura en 0,8 s. En el móvil eran 590 kB de los 1,7 MB de
+     texturas y modelos que bajaban antes del primer fotograma. */
+  let promesaDiferidas = null;
+  S.cargarDiferidas = function () {
+    if (!S.conTexturas) return Promise.resolve();
+    return (promesaDiferidas ||= Promise.all([
+      pbr.cargar('lona-tecnica', '512').then((m) => pbr.asignar(pbrU.lona, m, true)),
+      pbr.cargar('madera-tecnica', '512').then((m) => pbr.asignar(pbrU.madera, m, true)),
+      S.texturasArboles && S.texturasArboles(),
+      S.cargarAtrezoExtra && S.cargarAtrezoExtra()
+    ]));
   };
   /* La obra (tierra, gunita), solo al acercarse a su sección */
   let promesaObra = null;
   S.cargarObra = function () {
     if (!S.conTexturas) return Promise.resolve();
     if (S.cargarAtrezoObra) S.cargarAtrezoObra();
-    return (promesaObra ||= Promise.all([pbr.cargar('hormigon-proyectado', '512'), pbr.cargar('tierra-talud', '512'), pbr.cargar('tierra', '512'),
-      pbr.cargar('acero-oxidado', '512')])
+    // en el móvil, el hormigón y la tierra de la obra salen de su ruido de procedimiento (los 940 kB de sus
+    // texturas no se notan en una pantalla pequeña y dejan el 3D del móvil por debajo de 3 MB)
+    const sinObraPBR = S.calidad && S.calidad.movil;
+    return (promesaObra ||= Promise.all([sinObraPBR ? null : pbr.cargar('hormigon-proyectado', '512'), sinObraPBR ? null : pbr.cargar('tierra-talud', '512'),
+      sinObraPBR ? null : pbr.cargar('tierra', '512'), pbr.cargar('acero-oxidado', '512')])
       .then(([h, t, ti, ac]) => {
         pbr.asignar(pbrU.ferralla, ac);
         if (h && t) {
@@ -637,7 +655,8 @@ export function crearMateriales(S) {
         '  vec3 col = env * (F + 0.1 * hilo) * (0.85 + 0.7 * hilo) + uSolCol * brillo * (0.25 + hilo) + irr * 0.3183099 * espuma * 0.9',
         '    + uSolCol * hilo * lado * 0.05 + uCol * irr * 0.3183099 * 0.05 * (1.0 - espuma);',
         // LED del canal: desde el labio hacia abajo, con algo más en los hilos (llevan la luz dentro)
-        '  col += uLedCol * uLed * uNight * (exp(-y * 2.8) * (0.55 + 0.45 * hilo) + 0.06 * hilo + 0.18 * espuma * exp(-y * 1.2));',
+        '  vec3 ledB = mix(uLedCol, vec3(dot(uLedCol, vec3(0.3333))), 0.55);',   // la espuma esparce: más blanca
+        '  col += uLed * uNight * (uLedCol * (exp(-y * 4.2) * (0.4 + 0.4 * hilo) + 0.02 * hilo * exp(-y * 1.5)) + ledB * espuma * (0.05 + 0.1 * pie) * exp(-y * 0.9));',
         // lo que tapa: el agua sobre el muro lo deja mojado (oscuro, como el revoco mojado, un 35-45 %)
         '  float a = 0.32 + 0.12 * hilo + 0.45 * F + 0.8 * espuma + 0.1 * uChorro;',
         '  float m = uOpac * smoothstep(0.0, 0.05, vUv.x) * smoothstep(0.0, 0.05, 1.0 - vUv.x);',

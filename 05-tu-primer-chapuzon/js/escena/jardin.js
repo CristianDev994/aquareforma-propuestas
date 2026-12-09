@@ -357,7 +357,9 @@ export function crearJardin(S) {
   /* Jardín: pasos de piedra hacia la casa y un arriate de lavanda junto al pretil */
   var tmpM = new THREE.Matrix4(), tmpQ = new THREE.Quaternion(), tmpS = new THREE.Vector3(), tmpP = new THREE.Vector3(), EJE_Y = new THREE.Vector3(0, 1, 0);
   var N_PASOS = 13;
-  var pasos = new THREE.InstancedMesh(abollar(new THREE.CylinderGeometry(0.3, 0.31, 0.06, 11, 1), 0.22, 41), mat.piedraCamino, N_PASOS);
+  // piedra con el canto redondeado y algo abombada (perfil de torno), abollada: antes, un cilindro de canto vivo
+  var perfilPaso = [[0.0, 0.034], [0.15, 0.033], [0.23, 0.03], [0.27, 0.024], [0.293, 0.012], [0.304, -0.006], [0.31, -0.03]].map(function (p) { return new THREE.Vector2(p[0], p[1]); });
+  var pasos = new THREE.InstancedMesh(abollar(new THREE.LatheGeometry(perfilPaso, 13), 0.22, 41), mat.piedraCamino, N_PASOS);
   pasos.castShadow = true; pasos.receiveShadow = true; pasos.frustumCulled = false; scene.add(pasos);
   var rPasos = aleatorio(57), formaPasos = [];
   for (var ip = 0; ip < N_PASOS; ip++) formaPasos.push({ rot: rPasos() * 3, sx: 0.92 + rPasos() * 0.3, sz: 0.74 + rPasos() * 0.24, dx: (rPasos() - 0.5) * 0.2 });

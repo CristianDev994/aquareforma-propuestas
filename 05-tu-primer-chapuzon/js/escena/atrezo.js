@@ -86,18 +86,23 @@ export function crearAtrezo(S) {
       });
       hayMacetas = true;
     })];
-    if (completo) {
-      pedidos.push(cargar('gazanias').then(function (m) {
+    return Promise.all(pedidos).then(function () { S.geoSucia = true; S.sombraSucia = true; S.despertar && S.despertar(); });
+  };
+  /* Escritorio: las gazanias y la mesa de la terraza, después del primer fotograma completo (materiales.js,
+     S.cargarDiferidas): apenas se ven al entrar y eran 1,4 MB antes de él */
+  S.cargarAtrezoExtra = function () {
+    if (!S.conTexturas || !completo) return Promise.resolve();
+    return Promise.all([
+      cargar('gazanias').then(function (m) {
         if (!m) return;
         m.scale.setScalar(1.15); gazanias.add(m); hayGazanias = true;
-      }));
-      pedidos.push(cargar('mesa-sillas-terraza').then(function (m) {
+      }),
+      cargar('mesa-sillas-terraza').then(function (m) {
         if (!m || !S.casa) return;
         // bajo la pérgola, delante del ventanal (coordenadas locales de la casa, paisaje.js)
         m.position.set(8.25, 0, -11.6); m.rotation.y = 0.12; S.casa.add(m);
-      }));
-    }
-    return Promise.all(pedidos).then(function () { S.geoSucia = true; S.sombraSucia = true; S.despertar && S.despertar(); });
+      })
+    ]).then(function () { S.geoSucia = true; S.sombraSucia = true; S.sucio = true; S.despertar && S.despertar(); });
   };
   /* Herramientas de la obra (escritorio): con las texturas de la obra, al acercarse a su sección */
   let promesaObra = null;

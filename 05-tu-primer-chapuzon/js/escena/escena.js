@@ -71,7 +71,14 @@ const dosFotogramas = () => new Promise((ok) => requestAnimationFrame(() => requ
 export async function iniciar() {
   const S = { t0: performance.now(), marcas: {} };
   S.marca = (n) => { S.marcas[n] = Math.round(performance.now() - S.t0); };
-  if (crearContexto(S) === false) return;
+  // sin contexto: o ya hay respaldo (?sin3d, o el de los 9 s, que ya avisó a las capturas), o la escena ya está en
+  // marcha, o falta el HTML de la escena; en este último caso, se avisa aquí (si no, AQF3D.listoPromesa no se
+  // resolvería nunca y las capturas esperarían hasta su propio límite)
+  if (crearContexto(S) === false) {
+    const h = document.documentElement;
+    if (!h.classList.contains('sin-3d') && !(window.AQF && window.AQF.escena)) { h.classList.add('sin-3d'); N.senalarListo('p5', { respaldo: true, motivo: 'sin escenario' }); }
+    return;
+  }
   if (!crearRender(S)) {
     S.html.classList.add('sin-3d');
     N.senalarListo('p5', { respaldo: true, motivo: S.nivel === 0 ? 'nivel 0' : 'sin renderer', calidad: S.calidad?.motivos });
@@ -184,6 +191,8 @@ export async function iniciar() {
     // después, sin prisa, solo las horas a las que se llega sin tocar la URL (hoy mediodía y noche, que es
     // procedural); la coreografía de horas de la etapa 3 ampliará esta lista
     if (window.AQF3D_RECURSOS && !S.fijo.hora) S.cielo.precargar(HORAS_EN_USO.filter((h) => h !== S.cielo.hora && HORAS[h].hdri));
+    // lo que apenas se ve al entrar (materiales.js): ya con la escena a la vista
+    if (S.cargarDiferidas) setTimeout(S.cargarDiferidas, 200);
   };
   // red de seguridad: aunque algo no llegue, la captura no se queda esperando
   setTimeout(() => { if (!S.marcas.listo) { S.listoFinal = () => true; S.despertar(); } }, 25000);

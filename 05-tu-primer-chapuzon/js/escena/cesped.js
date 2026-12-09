@@ -32,7 +32,7 @@ vec3 colorCesped(vec2 p, out float lejos) {
   float g2 = ruido(p * 0.55 + 7.7) * 0.7 + ruido(p * 1.3 + 2.9) * 0.3;
   float g3 = ruido(p * 2.6 + 1.3);
   lejos = smoothstep(14.0, 38.0, length(p - vec2(0.0, -3.0)) + (g1 - 0.5) * 14.0);
-  float seco = clamp(smoothstep(0.56, 0.86, g1) * 0.62 + smoothstep(0.66, 0.92, g2) * 0.25 + lejos * 0.85, 0.0, 1.0);
+  float seco = clamp(smoothstep(0.5, 0.82, g1) * 0.7 + smoothstep(0.62, 0.9, g2) * 0.3 + lejos * 0.85, 0.0, 1.0);
   vec3 c = mix(uCesVerde, uCesSeco, seco);
   c = mix(c, uCesOscuro, smoothstep(0.5, 0.8, 1.0 - g2) * 0.5 * (1.0 - lejos));
   return c * (0.86 + 0.28 * g3);
@@ -53,8 +53,9 @@ export function crearCesped(S, mat) {
   const { U } = S;   // mat: el de materiales.js (aún no está en S)
   S.uViento = S.uViento || { value: 1 };
   const uC = S.uCesped = {
-    uCesVerde: { value: new THREE.Color(0.1, 0.168, 0.044) },     // ≈ #59723A en sRGB
-    uCesSeco: { value: new THREE.Color(0.2, 0.19, 0.074) },       // pajizo
+    // verano mediterráneo: verde algo más cálido y pajizo más claro (antes, un fieltro verde oscuro uniforme)
+    uCesVerde: { value: new THREE.Color(0.112, 0.172, 0.05) },    // ≈ #5E743E en sRGB
+    uCesSeco: { value: new THREE.Color(0.25, 0.212, 0.088) },     // pajizo
     uCesOscuro: { value: new THREE.Color(0.058, 0.11, 0.032) },
     uCesCol: { value: RELLENO.col }, uCesNor: { value: RELLENO.nor }, uCesArm: { value: RELLENO.arm }, uCesUsa: { value: 0 }, uCesMedia: { value: 0.2 },
     uCamA: { value: new THREE.Vector4() }, uCamC: { value: new THREE.Vector2() }, uCamOn: { value: 0 },
@@ -98,8 +99,10 @@ export function crearCesped(S, mat) {
         // a ras de suelo se ven los costados de las briznas: más claro y amarillo
         'float rasC = pow(1.0 - clamp(vC.y, 0.0, 1.0), 3.0);',
         'colC = mix(colC, colC * vec3(1.2, 1.14, 0.8), rasC * 0.55);',
-        // canto del pavimento: sombra fina junto a él
-        'colC *= mix(1.0, mix(0.7, 1.0, smoothstep(0.0, 0.16, distRect(pC, uPav))), uPavT);',
+        // canto del pavimento: sombra fina junto a él, y la hierba pisada del paso (más corta, clara y pajiza)
+        'float dPav = distRect(pC, uPav);',
+        'colC *= mix(1.0, mix(0.7, 1.0, smoothstep(0.0, 0.16, dPav)), uPavT);',
+        'colC *= mix(vec3(1.0), vec3(1.1, 1.04, 0.8), (1.0 - smoothstep(0.12, 0.7, dPav + (ruido(pC * 3.1) - 0.5) * 0.3)) * uPavT * 0.8);',
         // pasos de piedra encajados: sombra de contacto alrededor de cada piedra
         '{ float aoP = 1.0;',
         '  for (int i = 0; i < ' + N_PASOS + '; i++) {',
@@ -149,6 +152,11 @@ export function crearCesped(S, mat) {
         '  reflectedLight.indirectDiffuse *= aoC; reflectedLight.directDiffuse *= mix(1.0, aoC, 0.5);',
         '  float contraC = pow(max(dot(normalize(-vC.xz + 1e-4), normalize(uSol.xz + 1e-4)), 0.0), 3.0) * smoothstep(0.0, 0.12, uSol.y) * (1.0 - 0.55 * uSol.y);',
         '  reflectedLight.directDiffuse *= 1.0 + contraC * (1.0 - tieC) * vec3(0.5, 0.72, 0.22);',
+        // brillo de brizna: las hojas, casi verticales y algo cerosas, devuelven el sol en un lóbulo ancho alrededor
+        // de su reflejo (más a ras de suelo); escala la luz directa, que ya lleva su sombra
+        '  vec3 hC = normalize(vC + normalize(uSol));',
+        '  float brilloC = pow(max(hC.y, 0.0), 18.0) * (0.35 + 0.65 * rasC) * smoothstep(0.0, 0.1, uSol.y) * (1.0 - tieC);',
+        '  reflectedLight.directDiffuse *= 1.0 + brilloC * vec3(0.85, 0.95, 0.7);',
         '}',
         '#include <aomap_fragment>'].join('\n'));
     // faroles sin PointLight y, de noche, la hierba menos saturada (con luz cálida tira a oliva, no a verde vivo)
@@ -156,7 +164,7 @@ export function crearCesped(S, mat) {
       '#include <lights_fragment_end>\nreflectedLight.directDiffuse += luzFaroles(vMundoS, normalize(inverseTransformDirection(normal, viewMatrix))) * BRDF_Lambert(material.diffuseColor);')
       .replace('#include <color_fragment>', '#include <color_fragment>\ndiffuseColor.rgb = mix(diffuseColor.rgb, vec3(dot(diffuseColor.rgb, vec3(0.2126, 0.7152, 0.0722))), 0.35 * uNight);');
   };
-  m.customProgramCacheKey = function () { return 'aqf-cesped-6'; };
+  m.customProgramCacheKey = function () { return 'aqf-cesped-7'; };
   m.map = null; m.color.set('#FFFFFF'); m.roughness = 0.92;
   m.needsUpdate = true;
 

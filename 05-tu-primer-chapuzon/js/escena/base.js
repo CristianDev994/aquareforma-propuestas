@@ -169,7 +169,9 @@ vec3 luzFaroles(vec3 p, vec3 n) {
     if (F.w <= 0.0) continue;
     vec3 L = F.xyz - p; float d2 = max(dot(L, L), 1e-3);
     float cosT = max(dot(L * inversesqrt(d2), n), 0.0);
-    float at = pow(d2, -0.9) * pow(clamp(1.0 - (d2 / 49.0) * (d2 / 49.0), 0.0, 1.0), 2.0);
+    // las balizas (0 y 1, como sus PointLight) alumbran un charco de 3,8 m; los ventanales (2 y 3), hasta 7 m
+    float R2 = i < 2 ? 14.44 : 49.0;
+    float at = pow(d2, i < 2 ? -1.0 : -0.9) * pow(clamp(1.0 - (d2 / R2) * (d2 / R2), 0.0, 1.0), 2.0);
     E += uFarolCol * F.w * at * cosT;
   }
   return E;

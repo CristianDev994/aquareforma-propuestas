@@ -135,11 +135,15 @@ export function crearPBR(S) {
     }
     return cache.get(clave);
   }
-  function asignar(u, m) {
+  // fundir: la textura entra fundiéndose desde el color liso (bucle.js sube uPUsa en 0,8 s): para las que
+  // llegan con la escena ya a la vista
+  S.fundidosPBR = S.fundidosPBR || [];
+  function asignar(u, m, fundir) {
     if (!u) return;
     if (!m) { u.uPUsa.value = 0; return; }
     u.uPCol.value = m.map || RELLENO.col; u.uPNor.value = m.normalMap || RELLENO.nor; u.uPArm.value = m.armMap || RELLENO.arm;
-    u.uPMedia.value = m.media; u.uPUsa.value = 1;
+    u.uPMedia.value = m.media;
+    if (fundir && !S.RM) { u.uPUsa.value = 0.001; S.fundidosPBR.push(u); } else u.uPUsa.value = 1;
     S.sucio = true; S.despertar && S.despertar();
   }
   return { cargar, asignar, res };

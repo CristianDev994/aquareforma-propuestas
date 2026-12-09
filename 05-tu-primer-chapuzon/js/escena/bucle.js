@@ -5,6 +5,7 @@
    pantalla o con la pestaña oculta. Con movimiento reducido o el reloj congelado (?t=, ?congelar),
    todo salta a su sitio y solo se pinta cuando algo cambia.
    ========================================================================== */
+import * as THREE from 'three';
 import * as N from 'aqf3d';
 import { U_FAROLES, clamp, easeInOut, lerp, suave } from './base.js';
 import { HORAS } from './cielo.js';
@@ -191,6 +192,32 @@ export function crearBucle(S) {
   // y a esa distancia de la pantalla no se nota). El AO va a media resolución si el búfer de la pantalla pasa de
   // 4 MP o su DPR de 1,5 (se decide con el DPR de la pantalla, no con el que deja el gobernador: al bajar el DPR
   // no debe subir la resolución del AO, y cambiarla recompila sus pases).
+  /* Lo que la cámara atraviesa (macetas, palmeras, sombrilla, tumbonas, faroles, mobiliario): si la cámara entra
+     en la esfera de una de sus mallas con 30 cm de margen, la malla sale de las capas de la cámara (no se pinta)
+     hasta que la cámara sale; su «visible» no se toca (lo lleva la escena). Antes, en los viajes entre vistas y al
+     arrastrar, la cámara pasaba por dentro de la maceta o de la copa de una palmera. */
+  const apartados = new Set(), esfera = new THREE.Sphere(), raicesCerca = [];
+  function apartarCercanos(enObra) {
+    if (!raicesCerca.length) {
+      [S.palmera1, S.palmera2, S.sombrilla, S.tumbona1, S.tumbona2, S.mobiliario].forEach((o) => o && raicesCerca.push(o));
+      (S.faroles || []).forEach((o) => raicesCerca.push(o));
+      if (S.atrezo) S.atrezo.macetas.forEach((o) => raicesCerca.push(o));
+    }
+    const c = camera.position;
+    for (const r of raicesCerca) r.traverse((m) => {
+      if (!m.isMesh || !m.geometry) return;
+      let cerca = false;
+      if (!enObra) {
+        // las instanciadas (hojas de la palmera), con la esfera de todas sus instancias
+        if (m.isInstancedMesh) { if (!m.boundingSphere) m.computeBoundingSphere(); esfera.copy(m.boundingSphere); }
+        else { if (!m.geometry.boundingSphere) m.geometry.computeBoundingSphere(); esfera.copy(m.geometry.boundingSphere); }
+        esfera.applyMatrix4(m.matrixWorld);
+        cerca = esfera.distanceToPoint(c) < 0.3;
+      }
+      if (cerca && !apartados.has(m)) { m.userData.capasAQF = m.layers.mask; m.layers.set(3); apartados.add(m); }
+      else if (!cerca && apartados.has(m)) { m.layers.mask = m.userData.capasAQF; apartados.delete(m); }
+    });
+  }
   let aoMitad = null, aoLejos = false, aoNivel = 1;
   const AO_INTENSIDAD = 2.2;   // la de crearPost (render.js)
   function ponerAOMitad(w, h) {
@@ -308,6 +335,10 @@ export function crearBucle(S) {
       // viaje entre vistas (botones): por tiempo real, smootherstep
       const u = clamp((performance.now() - vv.t0) / vv.dur, 0, 1), e = u * u * u * (u * (u * 6 - 15) + 10);
       for (const c in vv.desde) vista[c] = lerp(vv.desde[c], vv.hasta[c], e);
+      // en los giros largos la cámara sube antes de rodear la piscina y baja al llegar (sobre las macetas, las
+      // tumbonas y la coronación, en vez de atravesarlas a media altura); nada si el viaje entra o sale del agua
+      const giroAz = Math.abs(vv.hasta.az - vv.desde.az), alAgua = Math.max(vv.desde.agua, vv.hasta.agua);
+      vista.el += Math.min(0.3, giroAz * 0.11) * (1 - alAgua) * Math.sin(Math.PI * Math.pow(u, 0.8));
       if (u >= 1) S.viajeVista = null;
     } else {
       if (vv) S.viajeVista = null;
@@ -343,6 +374,7 @@ export function crearBucle(S) {
     const ras = Math.max(rM.agua || 0, S.vista.agua);
     S.camMinY = ras > 0.01 ? Math.min(0.12, S.marco.nivelAgua + 0.05) : 0.12;
     S.actualizarCamara(dt, inst);
+    apartarCercanos(s.obra);
 
     // chapuzón: con el reloj congelado o movimiento reducido, uno fijo de hace «hace» segundos (?chapuzon=
     // o AQF_P5_ir); con movimiento reducido, en la portada, la foto del flotador entrando en el agua
@@ -376,6 +408,15 @@ export function crearBucle(S) {
       // con la lámina pequeña en pantalla (desde el mar) el AO no aporta (contactos de centímetros a 20 m) y
       // costaba 1,2 ms en 1440 y 3,5 en el móvil: fuera, con histéresis
       if (S.reflejo) { const f = S.reflejo.fraccion; aoLejos = aoLejos ? f < 0.12 : f < 0.07; }
+    }
+    // texturas que llegan con la escena ya a la vista: se funden desde el color liso (pbr.js)
+    if (S.fundidosPBR && S.fundidosPBR.length) {
+      for (let i = S.fundidosPBR.length - 1; i >= 0; i--) {
+        const u = S.fundidosPBR[i];
+        u.uPUsa.value = inst ? 1 : Math.min(1, u.uPUsa.value + reloj.dt / 0.8);
+        if (u.uPUsa.value >= 1) S.fundidosPBR.splice(i, 1);
+      }
+      S.sucio = true;
     }
     // AO que se funde (0,7 s) en vez de saltar, al recortarlo o reponerlo el gobernador o al alejarse: con la
     // intensidad a 0 el pase se apaga (encender y apagar el AO no recompila nada)
