@@ -31,11 +31,14 @@ vec3 colorCesped(vec2 p, out float lejos) {
   float g1 = ruido(p * 0.07) * 0.62 + ruido(p * 0.21 + 3.1) * 0.38;
   float g2 = ruido(p * 0.55 + 7.7) * 0.7 + ruido(p * 1.3 + 2.9) * 0.3;
   float g3 = ruido(p * 2.6 + 1.3);
-  // verde y cuidado hasta unos 40-60 m del vaso; más allá, prado seco (ronda 3: se secaba a los 14 m y la portada
-  // se veía pajiza)
-  lejos = smoothstep(42.0, 88.0, length(p - vec2(0.0, -3.0)) + (g1 - 0.5) * 18.0);
+  // ronda 5: verde, regado y segado solo en el jardín de la casa (del muro del mar a la linde de detrás de la casa,
+  // unos 42 × 42 m con el borde irregular); fuera, prado seco con claros de tierra, como en el verano de la costa
+  // (antes, césped segado hasta 40-90 m en todas direcciones, también a los lados del muro)
+  vec2 qJ = abs(p - vec2(1.0, -15.0)) - vec2(21.0, 21.0);
+  lejos = smoothstep(-2.0, 12.0, length(max(qJ, 0.0)) + min(max(qJ.x, qJ.y), 0.0) + (g1 - 0.5) * 9.0);
   float seco = clamp(smoothstep(0.5, 0.82, g1) * 0.7 + smoothstep(0.62, 0.9, g2) * 0.3 + lejos * 0.85, 0.0, 1.0);
   vec3 c = mix(uCesVerde, uCesSeco, seco);
+  c = mix(c, vec3(0.2, 0.14, 0.08), lejos * smoothstep(0.55, 0.85, g2 * 0.7 + g3 * 0.3) * 0.55);
   c = mix(c, uCesOscuro, smoothstep(0.5, 0.8, 1.0 - g2) * 0.5 * (1.0 - lejos));
   c *= 0.86 + 0.28 * g3;
   // las dos parcelas de olivar de los lados (finca.js): tierra de labor con surcos de 0,9 m y algo de hierba seca

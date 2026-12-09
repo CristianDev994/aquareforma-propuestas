@@ -21,6 +21,17 @@ export function crearPaisaje(S) {
   var albIzq = new THREE.Mesh(new THREE.BoxGeometry(1, 1, 1), mat.revocoSombra);
   var albDer = new THREE.Mesh(new THREE.BoxGeometry(1, 1, 1), mat.revocoSombra);
   [muroIzq, muroCen, muroDer, pretilIzq, pretilDer, albIzq, albDer].forEach(function (m) { m.castShadow = true; m.receiveShadow = true; scene.add(m); });
+  /* Ronda 5: los mechinales (que mat.muro pinta cada 2,4 m a 2,3 m bajo la coronación, con su reguero) llevan su
+     tubo de PVC, que asoma 7 cm de la cara del mar; de −36 a 36 m, lo que llega a verse */
+  (function () {
+    var n = 31, tubo = new THREE.CylinderGeometry(0.052, 0.052, 0.09, 10, 1, true);
+    tubo.rotateX(Math.PI / 2);
+    var mTubo = std({ color: C('#C9CBC6'), roughness: 0.55, side: THREE.DoubleSide });
+    var tubos = new THREE.InstancedMesh(tubo, mTubo, n), m4 = new THREE.Matrix4();
+    for (var i = 0; i < n; i++) tubos.setMatrixAt(i, m4.makeTranslation((i - 15) * 2.4, -2.3, Z_BORDE + 0.3 + 0.025));
+    tubos.castShadow = true; tubos.receiveShadow = true;
+    S.tubosMechinal = tubos; scene.add(tubos);
+  })();
   // perfil: cae deprisa junto al muro (oculto tras el pretil) y se tiende al llegar a la costa
   // Fuera de la finca (|x| > 150 m) no hay muro: el llano llega al borde y la ladera arranca a su altura, sin el
   // escalón de 3 m (ronda 3: a los lados del muro el suelo se acababa y se veía el vacío, el «fin del mundo»)
@@ -33,7 +44,9 @@ export function crearPaisaje(S) {
   geoLadera.rotateX(-Math.PI / 2);
   (function () {
     var p = geoLadera.attributes.position, cols = new Float32Array(p.count * 3), c = new THREE.Color();
-    var cMat = C('#93A170'), cPino = C('#5E7452'), cSeco = C('#C2B98F'), cArena = C('#E4D8B4');
+    // ronda 5: el monte en verano, pajizo con manchas de pinar y matorral (antes, verde salvia: se leía como un
+    // talud de césped junto al muro)
+    var cMat = C('#A89D72'), cPino = C('#5E7452'), cSeco = C('#C9BC90'), cArena = C('#E4D8B4');
     for (var i = 0; i < p.count; i++) {
       // columnas más juntas cerca de la finca (~15 m junto a los extremos del muro) y más sueltas lejos (~48 m)
       var u = p.getX(i) / 3000, x = 3000 * Math.sign(u) * Math.pow(Math.abs(u), 1.6), zr = p.getZ(i) + 130;
@@ -79,6 +92,9 @@ export function crearPaisaje(S) {
         // pasto seco: manchas y una trama fina de matas de hierba
         '    float seco = ruidoValor(pL * 0.8) * 0.5 + ruidoValor(pL * 3.1) * 0.3 + ruidoValor(pL * vec2(9.0, 23.0)) * 0.2;',
         '    vec3 d = mix(vec3(1.02, 0.98, 0.8), vec3(1.26, 1.17, 0.86), seco);',
+        // ronda 5: de cerca (junto al muro, desde el mar), el grano de la hierba seca y la tierra entre las matas
+        '    float grano = ruidoValor(pL * 37.0) * 0.55 + ruidoValor(pL * vec2(83.0, 131.0)) * 0.45;',
+        '    d *= 1.0 + (grano - 0.5) * 0.32 * (1.0 - smoothstep(0.04, 0.3, pxL));',
         // la mata: más clara arriba (copa al sol) y oscura en el borde
         '    float copa = smoothstep(tam, 0.0, cel.x + borde * 0.5);',
         // hojas: grano fino de luz y sombra dentro de la copa, y tonos de lentisco (verde oscuro), coscoja (más
@@ -94,7 +110,7 @@ export function crearPaisaje(S) {
         '  }',
         '  diffuseColor.rgb *= fL; }'].join('\n'));
   };
-  matLadera.customProgramCacheKey = function () { return 'aqf-ladera-3'; };
+  matLadera.customProgramCacheKey = function () { return 'aqf-ladera-4'; };
   var laderaMar = new THREE.Mesh(geoLadera, matLadera);
   // con descarte por el frustum (la geometría no se desplaza en el shader): de espaldas al mar no se pinta
   laderaMar.geometry.computeBoundingSphere();

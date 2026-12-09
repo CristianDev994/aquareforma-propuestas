@@ -35,6 +35,10 @@ export function crearAgua(S) {
   // canal de recogida de piedra, como la coronación (ronda 3: de revoco blanco se leía como una jardinera)
   var canal = new THREE.Mesh(new THREE.BoxGeometry(1, 1, 1), mat.coronacion);
   canal.receiveShadow = true; canal.castShadow = true; scene.add(canal);
+  // ronda 5: el canal se apoya en un zócalo de muro que baja hasta la ladera (antes volaba pegado a la cara del
+  // muro, a media altura y sin nada debajo); la misma cal del muro, con su humedad al pie (mat.muro)
+  var zocaloCanal = new THREE.Mesh(new THREE.BoxGeometry(1, 1, 1), mat.muro);
+  zocaloCanal.receiveShadow = true; zocaloCanal.castShadow = true; scene.add(zocaloCanal);
   var aguaCanal = new THREE.Mesh(geoPlano, mat.aguaCanal);
   aguaCanal.layers.set(1);
   scene.add(aguaCanal);
@@ -189,5 +193,5 @@ export function crearAgua(S) {
     var t0 = caidaFlot.t0 > -50 ? caidaFlot.t0 : t;
     return v.set(derivaX(t0), S.marco.nivelAgua, derivaZ(t0));
   }
-  Object.assign(S, { agua, matDesborde, desborde, canal, aguaCanal, grupoCascada, matCascada, matHalo, halo, caidaFlot });
+  Object.assign(S, { agua, matDesborde, desborde, canal, zocaloCanal, aguaCanal, grupoCascada, matCascada, matHalo, halo, caidaFlot });
 }

@@ -137,6 +137,7 @@ export function crearObra(S) {
 
   /* ------------------------------------------------- disposición (layout) */
   S.geoSucia = true;
+  var m4Tubo = new THREE.Matrix4();
   S.marco = { x0: -4, x1: 4, z0: -1.4, z1: 2.6, cz: 0.6, nivel: -0.14 };
   function disponer(fase) {
     // fase: obra 0..8 (8 = terminada)
@@ -278,6 +279,18 @@ export function crearObra(S) {
     matDesborde.uniforms.uOpac.value = vd; matDesborde.uniforms.uAncho.value = L; matDesborde.uniforms.uAlto.value = 1.06;
     // más bajo y estrecho (30 × 52 cm): un canal de piedra pegado al muro, no un cajón
     canal.scale.set(L + 0.3, 0.3, 0.52); canal.position.set(0, -1.27, Z_BORDE + 0.57);
+    // su zócalo, de la ladera (−3,0) al fondo del canal (−1,42), 2 cm más fino a cada lado: la raya de sombra
+    S.zocaloCanal.visible = canal.visible;
+    S.zocaloCanal.scale.set(L + 0.26, 1.6, 0.5); S.zocaloCanal.position.set(0, -2.22, Z_BORDE + 0.55);
+    // los tubos de los mechinales que caen en el zócalo salen de su cara (paisaje.js)
+    if (S.tubosMechinal) {
+      var tb = S.tubosMechinal, mitadZ = (L + 0.26) / 2;
+      for (var it = 0; it < tb.count; it++) {
+        var xt = (it - 15) * 2.4, sobre = canal.visible && Math.abs(xt) < mitadZ;
+        m4Tubo.makeTranslation(xt, -2.3, Z_BORDE + (sobre ? 0.8 : 0.3) + 0.025); tb.setMatrixAt(it, m4Tubo);
+      }
+      tb.instanceMatrix.needsUpdate = true;
+    }
     aguaCanal.scale.set(L + 0.1, 1, 0.42); aguaCanal.position.set(0, -1.11, Z_BORDE + 0.56);
     mat.aguaCanal.userData.uZCanal.value = Z_BORDE + 0.35;
     matAgua.uniforms.uBorde.value.x = Z_BORDE + 0.3; matAgua.uniforms.uBorde.value.y = inf * lleno;   // .z: el rebose (bucle.js)

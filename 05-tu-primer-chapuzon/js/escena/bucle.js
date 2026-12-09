@@ -365,8 +365,10 @@ export function crearBucle(S) {
       for (const c in vv.desde) vista[c] = lerp(vv.desde[c], vv.hasta[c], e);
       // en los giros largos la cámara sube antes de rodear la piscina y baja al llegar (sobre las macetas, las
       // tumbonas y la coronación, en vez de atravesarlas a media altura); nada si el viaje entra o sale del agua
+      // (ronda 5: más alto, hasta medio radián en la media vuelta del jardín al mar: la cámara pasaba entre las
+      // palmeras, la buganvilla y el muro)
       const giroAz = Math.abs(vv.hasta.az - vv.desde.az), alAgua = Math.max(vv.desde.agua, vv.hasta.agua);
-      vista.el += Math.min(0.3, giroAz * 0.11) * (1 - alAgua) * Math.sin(Math.PI * Math.pow(u, 0.8));
+      vista.el += Math.min(0.5, giroAz * 0.17) * (1 - alAgua) * Math.sin(Math.PI * Math.pow(u, 0.8));
       if (u >= 1) S.viajeVista = null;
     } else {
       if (vv) S.viajeVista = null;
@@ -379,6 +381,8 @@ export function crearBucle(S) {
       vista.azp = lerp(vista.azp, vistaObj.azp, kv);
       vista.agua = lerp(vista.agua, vistaObj.agua, am(4));
       if (Math.abs(vista.agua - vistaObj.agua) < 0.002) vista.agua = vistaObj.agua;
+      vista.mar = lerp(vista.mar, vistaObj.mar, am(4));
+      if (Math.abs(vista.mar - vistaObj.mar) < 0.002) vista.mar = vistaObj.mar;
     }
     // entrada (ronda 5): la grúa de 3 s desde la altura de las copas hasta casi la lámina y de vuelta al encuadre
     // de lectura (camara.js, grua); en tiempo real, dura lo mismo en cualquier equipo y empieza al revelarse el

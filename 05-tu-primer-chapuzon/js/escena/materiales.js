@@ -686,33 +686,36 @@ export function crearMateriales(S) {
         'uniform samplerCube uEntorno;',
         'varying vec2 vUv; varying vec3 vPosW, vNorW;',
         GLSL_COMUN,
-        'void main(){ float s = 1.0 - vUv.y; float x = vUv.x * uAncho; float y = s * uAlto;',
-        // hilos: ruido muy estirado en vertical que baja a velocidad constante (y su pendiente de lado)
-        '  float h1 = ruido(vec2(x * 15.0, y * 1.1 - uTime * uVel));',
-        '  float h1b = ruido(vec2(x * 15.0 + 0.3, y * 1.1 - uTime * uVel));',
-        '  float h2 = ruido(vec2(x * 41.0 + 7.0, y * 2.2 - uTime * uVel * 1.35));',
-        '  float hilo = smoothstep(0.42 - 0.2 * uChorro, 0.95, h1 * 0.62 + h2 * 0.5);',
+        'void main(){ float s = 1.0 - vUv.y; float x = vUv.x * uAncho; float y = s * uAlto; float yn = y / uAlto;',
+        // ronda 5: una lámina de vidrio, no una cortina de rayas. Arriba casi lisa y transparente (deja ver el muro
+        // mojado); al caer acelera, adelgaza y se texturiza (crece), y en el último tercio se rompe en cintas: huecos
+        // por los que se ve el muro y cintas con aire, blancas. Espuma solo en el labio y donde golpea el canal
+        '  float crece = smoothstep(0.0, 0.85, yn);',
+        '  float h1 = ruido(vec2(x * 9.0, y * 0.9 - uTime * uVel));',
+        '  float h1b = ruido(vec2(x * 9.0 + 0.3, y * 0.9 - uTime * uVel));',
+        '  float h2 = ruido(vec2(x * 27.0 + 7.0, y * 1.8 - uTime * uVel * 1.35));',
+        '  float hilo = smoothstep(0.55 - 0.2 * uChorro, 0.95, h1 * 0.6 + h2 * 0.45) * (0.3 + 0.7 * crece);',
+        '  float rotura = smoothstep(0.6, 0.97, yn) * (1.0 - 0.6 * uChorro);',
+        '  float cinta = smoothstep(0.3, 0.5, ruido(vec2(x * 5.0 + 3.0, y * 0.45 - uTime * uVel * 1.1)) * 0.65 + h2 * 0.35);',
+        '  float hueco = rotura * (1.0 - cinta);',
         '  float labio = smoothstep(0.05 + 0.08 * uChorro, 0.0, y);',
-        '  float pie = smoothstep(uAlto * 0.78, uAlto, y);',
+        '  float pie = smoothstep(uAlto - 0.14, uAlto, y);',
         '  vec3 V = normalize(cameraPosition - vPosW), N = normalize(vNorW);',
         '  if (dot(N, V) < 0.0) N = -N;',
         '  vec3 T = normalize(cross(vec3(0.0, 1.0, 0.0), N) + vec3(1e-5));',
-        // ronda 3: de frente (Fresnel de 0,02) la lámina se leía como un velo gris. Ahora ondula (ondas horizontales
-        // que bajan con el agua: el labio no la suelta lisa), refleja el cielo con un mínimo del 8 % y se airea al
-        // caer (vetas blancas que crecen hacia el pie)
+        // ondas horizontales que bajan con el agua (el labio no la suelta lisa), más marcadas abajo
         '  float onda = sin(y * 9.0 - uTime * uVel * 3.0 + x * 0.7) * 0.5 + sin(y * 23.0 - uTime * uVel * 6.5 + x * 2.3) * 0.25;',
-        '  vec3 Nn = normalize(N + T * (h1b - h1) * 6.0 + vec3(0.0, 0.35, 0.0) * onda);',
-        '  float F = 0.08 + 0.92 * pow(1.0 - max(dot(Nn, V), 0.0), 5.0);',
-        '  float aire = smoothstep(0.15, 0.95, y / uAlto) * smoothstep(0.35, 0.8, h1 * 0.5 + h2 * 0.6);',
+        '  vec3 Nn = normalize(N + T * (h1b - h1) * (2.0 + 5.0 * crece) + vec3(0.0, 0.35, 0.0) * onda * (0.35 + 0.65 * crece));',
+        '  float F = 0.06 + 0.94 * pow(1.0 - max(dot(Nn, V), 0.0), 5.0);',
+        '  float aire = rotura * cinta * smoothstep(0.45, 0.85, h1 * 0.5 + h2 * 0.6);',
         '  vec3 R = reflect(-V, Nn);',
         '  vec3 env = textureLod(uEntorno, R, 1.0).rgb;',
         '  float brillo = pow(max(dot(R, normalize(uSol)), 0.0), 260.0) * 28.0 * step(0.0, uSol.y);',
         '  vec3 irr = textureLod(uEntorno, vec3(0.0, 1.0, 0.0), 5.0).rgb * 3.14159265 + uSolCol * max(uSol.y, 0.0) * 0.6;',
-        '  float espuma = clamp(labio * 0.75 + pie * (0.7 + 0.3 * h2) + hilo * (0.06 + 0.3 * uChorro) + aire * 0.5, 0.0, 1.0);',
-        // los hilos, más gruesos y con aire, también esparcen algo de luz (vetas claras) además de reflejar
+        '  float espuma = clamp(labio * 0.6 + pie * (0.55 + 0.45 * h2) + hilo * (0.04 + 0.3 * uChorro) + aire * 0.7, 0.0, 1.0);',
         '  float lado = max(dot(N, normalize(uSol)), 0.0) * step(0.0, uSol.y);',
-        '  vec3 col = env * (F + 0.1 * hilo) * (0.85 + 0.7 * hilo) + uSolCol * brillo * (0.25 + hilo) + irr * 0.3183099 * espuma * 0.9',
-        '    + uSolCol * hilo * lado * 0.05 + uCol * irr * 0.3183099 * 0.05 * (1.0 - espuma);',
+        '  vec3 col = env * F * (0.9 + 0.5 * hilo) + uSolCol * brillo * (0.3 + hilo) + irr * 0.3183099 * espuma * 0.9',
+        '    + uSolCol * hilo * lado * 0.04 + uCol * irr * 0.3183099 * 0.05 * (1.0 - espuma);',
         // el labio, donde el agua se curva al pasar el borde: un filo brillante (cielo y sol)
         '  col += (env * 0.5 + uSolCol * 0.12 * step(0.0, uSol.y)) * smoothstep(0.035, 0.0, y);',
         // LED del canal: desde el labio hacia abajo, con algo más en los hilos (llevan la luz dentro)
@@ -720,8 +723,8 @@ export function crearMateriales(S) {
         // (ronda 3: más suave; con 0,4-0,8 la lámina y el canal se veían como una barra de neón cian)
         '  col += uLed * uNight * (uLedCol * (exp(-y * 5.0) * (0.14 + 0.22 * hilo) + 0.015 * hilo * exp(-y * 1.5)) + ledB * espuma * (0.04 + 0.08 * pie) * exp(-y * 0.9));',
         // lo que tapa: el agua sobre el muro lo deja mojado (oscuro, como el revoco mojado, un 35-45 %)
-        '  float a = 0.32 + 0.12 * hilo + 0.45 * F + 0.8 * espuma + 0.1 * uChorro;',
-        '  float m = uOpac * smoothstep(0.0, 0.05, vUv.x) * smoothstep(0.0, 0.05, 1.0 - vUv.x);',
+        '  float a = 0.26 + 0.08 * hilo + 0.5 * F + 0.8 * espuma + 0.1 * uChorro;',
+        '  float m = uOpac * smoothstep(0.0, 0.05, vUv.x) * smoothstep(0.0, 0.05, 1.0 - vUv.x) * (1.0 - 0.9 * hueco);',
         '  gl_FragColor = vec4(col * m, clamp(a, 0.0, 0.95) * m);',
         '  #include <tonemapping_fragment>',
         '  #include <colorspace_fragment>',
