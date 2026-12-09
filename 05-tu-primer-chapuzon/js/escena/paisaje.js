@@ -308,8 +308,10 @@ export function crearPaisaje(S) {
   function recta(x0, x1, z) { return function (t, q) { q.x = lerp(x0, x1, t); q.z = z; }; }
   function arco(R, a0, a1) { return function (t, q) { var a = lerp(a0, a1, t) * Math.PI / 180; q.x = R * Math.cos(a); q.z = R * Math.sin(a); }; }
   // los extremos lejanos bajan al mar en una ladera larga (acababan en un tajo vertical a plena vista)
-  crearSierra(recta(700, 4700, 2500), 4000, -42, 340, 5, '#7F989A', '#A9C2C6', function (t) { return suave(0, 0.24, t) * (0.55 + 0.45 * t) * suave(1, 0.8, t); });
-  crearSierra(recta(-4700, -1100, 2900), 3600, -42, 260, 8, '#86A0A3', '#AFC6CA', function (t) { return suave(1, 0.68, t) * (0.6 + 0.4 * (1 - t)) * suave(0, 0.22, t); });
+  // ronda 4: los dos cabos más a los lados (empezaban a 700 y −1100 m): delante queda mar abierto hasta el horizonte
+  // y la costa se ve a los lados, en vez de una sierra que cerraba el mar como un lago
+  crearSierra(recta(1900, 5600, 2500), 3700, -42, 340, 5, '#7F989A', '#A9C2C6', function (t) { return suave(0, 0.3, t) * (0.5 + 0.5 * t) * suave(1, 0.8, t); });
+  crearSierra(recta(-5600, -2300, 2900), 3300, -42, 260, 8, '#86A0A3', '#AFC6CA', function (t) { return suave(1, 0.62, t) * (0.55 + 0.45 * (1 - t)) * suave(0, 0.22, t); });
   /* Tierra adentro (se ve desde el mar): lomas que suben hacia las sierras con su mosaico de cultivos
      (secano, olivares en marco de 7 m, tierra arada, regadío) y monte bajo en las laderas empinadas;
      cortijos y casas encaladas sueltos. Antes, un plano verde liso hasta la sierra. */
