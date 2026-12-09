@@ -71,9 +71,12 @@ export function crearCamara(S) {
      en móvil, debajo de los botones */
   // encuadres ajustados a ojo (giro, elevación, lente y rectángulo de pantalla que ocupa la piscina)
   var AJ = {
-    // portada: encuadra el vaso (vaso: true) a la derecha del texto, cerca, y deja salir el pavimento
-    portada: { vaso: true, az: -0.45, el: 0.32, fov: 30, ty: -0.3, x0: 0.18, x1: 1.0, y0: -0.9, y1: -0.2, dm: 0.7 },
-    portadaM: { vaso: true, az: -0.6, el: 0.34, fov: 52, ty: -0.4, dm: 0.78 },
+    // portada: el vaso entero a la derecha del texto, en tres cuartos desde el lado de las tumbonas: el mar
+    // queda en el tercio de arriba (antes pasaba de la mitad y la piscina se cortaba por la derecha), las
+    // palmeras entran por arriba y una maceta en primer término da la escala
+    portada: { vaso: true, az: -1.22, el: 0.36, fov: 32, ty: -0.3, x0: 0.1, x1: 0.96, y0: -0.88, y1: -0.05, dm: 1.0 },
+    // móvil: más cerca y más alta, la piscina ocupa el tercio de abajo (antes, una tira al pie del mar)
+    portadaM: { vaso: true, az: -1.22, el: 0.5, fov: 50, ty: -0.4, dm: 0.9 },
     obra: { x0: -0.2, x1: 1.0, y0: -0.88, y1: 0.5 }
   };
   S.AJ = AJ;   // (para ajustar encuadres con ?debug)

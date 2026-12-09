@@ -176,7 +176,13 @@
     // Sin primer fotograma a los 9 s (red lenta, sin conexión), la versión sin 3D, y ya para siempre: la escena
     // que llegue tarde no arranca (o se apaga en su primer fotograma) y la página no vuelve a cambiar. Si a los
     // 9 s la escena ya ha llegado y está compilando (GPU lenta), se le dan 7 s más.
-    const pasarASin3D = () => { if (!AQF.primerFotograma) { AQF.respaldoPorTiempo = true; html.classList.add('sin-3d'); } };
+    // (y se avisa una vez a las capturas: sin el aviso, esperar-3d.js y compañía esperaban hasta su propio límite)
+    let avisadoSin3D = false;
+    const pasarASin3D = () => {
+      if (AQF.primerFotograma) return;
+      AQF.respaldoPorTiempo = true; html.classList.add('sin-3d');
+      if (!avisadoSin3D && A3 && A3.senalarListo) { avisadoSin3D = true; A3.senalarListo('p5', { respaldo: true, motivo: 'tiempo' }); }
+    };
     let espera = setTimeout(() => { if (AQF.escena) espera = setTimeout(pasarASin3D, 7000); else pasarASin3D(); }, 9000);
     doc.addEventListener('aqf:3d-listo', () => clearTimeout(espera), { once: true });
     precargarModulos();
@@ -187,7 +193,7 @@
       .catch((err) => {
         clearTimeout(espera);
         if (window.console) console.warn('[P5] escena 3D:', err);
-        AQF.escena = false; pasarASin3D(); respaldo('error');
+        AQF.escena = false; avisadoSin3D = true; pasarASin3D(); respaldo('error');
       });
   }
 
@@ -316,10 +322,13 @@
           ' metros: entre ' + miles(a) + ' y ' + miles(b) + ' euros, orientativo.';
       }, 800);
     }
+    // «Ver de día» solo cuando la escena de verdad puede estar de noche: con LED, con 3D y fuera de la obra (en la
+    // obra la escena va de día con su time-lapse). Se repinta cuando cambian esas clases.
     function pintarChipNoche() {
       if (!chipNoche) return;
-      chipNoche.hidden = !(cfg.extras.led && html.classList.contains('con-3d'));
+      chipNoche.hidden = !(cfg.extras.led && html.classList.contains('con-3d') && !html.classList.contains('en-obra'));
     }
+    if (chipNoche && window.MutationObserver) new MutationObserver(pintarChipNoche).observe(html, { attributes: true, attributeFilter: ['class'] });
     /* El precio corre hasta la cifra nueva (0,4 s) para que se vea qué ha cambiado al tocar algo.
        Al cargar y con movimiento reducido, directo. El anuncio para lectores de pantalla va aparte. */
     const cifraPrecio = $('[data-cfg-rango]', panel);
@@ -368,7 +377,7 @@
       ledAntes = led;
       pintarChipNoche();
       doc.dispatchEvent(new CustomEvent('aqf:piscina', { detail: { tipo: cfg.tipo, largo: cfg.largo, ancho: cfg.ancho, prof: cfg.prof, gresite: cfg.gresite, coronacion: cfg.coronacion, extras: Object.assign({}, cfg.extras) } }));
-      if (porUsuario) anunciar(encendida ? 'Luces LED encendidas: así se ve de noche.' : '');
+      if (porUsuario) anunciar(encendida ? (html.classList.contains('en-obra') ? 'Luces LED encendidas.' : 'Luces LED encendidas: así se ve de noche.') : '');
     }
 
     panel.addEventListener('input', (e) => { if (e.target.type === 'range') actualizar(true); });
@@ -1028,6 +1037,17 @@
       });
     }, { rootMargin: '-45% 0px -50% 0px' });
     secciones.forEach((s) => io.observe(s));
+
+    // El rótulo «Recreación 3D ilustrativa» se aparta mientras el título y la entrada de la obra pasan por la
+    // franja de abajo de la pantalla, donde va pegado (en móvil tapaba el título); vuelve en cuanto salen
+    const rotulo = $('.escenario-rotulo'), tapan = new Set();
+    if (rotulo) {
+      const ioR = new IntersectionObserver((en) => {
+        en.forEach((e) => { if (e.isIntersecting) tapan.add(e.target); else tapan.delete(e.target); });
+        rotulo.classList.toggle('apartado', tapan.size > 0);
+      }, { rootMargin: '-84% 0px 0px 0px' });
+      $$('.historia-intro h2, .historia-intro p').forEach((el) => ioR.observe(el));
+    }
 
     // Mientras configuras la piscina en el móvil, la barra de contacto se aparta
     const disena = $('#disena');

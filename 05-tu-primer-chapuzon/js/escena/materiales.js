@@ -152,7 +152,7 @@ export function crearMateriales(S) {
   mat.muro.onBeforeCompile = function (sh) {
     sh.vertexShader = sh.vertexShader
       .replace('#include <common>', '#include <common>\nvarying vec3 vMundoM; varying vec3 vNorM;')
-      .replace('#include <begin_vertex>', '#include <begin_vertex>\nvMundoM = (modelMatrix * vec4(transformed, 1.0)).xyz; vNorM = normalize(mat3(modelMatrix) * objectNormal);');
+      .replace('#include <begin_vertex>', '#include <begin_vertex>\nvMundoM = (modelMatrix * vec4(transformed, 1.0)).xyz; vNorM = normalize(inverseTransformDirection(transformedNormal, viewMatrix));');
     sh.fragmentShader = sh.fragmentShader
       .replace('#include <common>', '#include <common>\nvarying vec3 vMundoM; varying vec3 vNorM;\n' + GLSL_COMUN)
       .replace('#include <map_fragment>', ['#include <map_fragment>',
@@ -470,7 +470,7 @@ export function crearMateriales(S) {
     sh.vertexShader = sh.vertexShader
       .replace('#include <common>', '#include <common>\n' + GLSL_EXCAVAR + '\nvarying vec3 vPosV; varying vec3 vNorV;')
       .replace('#include <begin_vertex>', '#include <begin_vertex>\ntransformed = excavarLocal(transformed);')
-      .replace('#include <worldpos_vertex>', '#include <worldpos_vertex>\nvPosV = (modelMatrix * vec4(transformed, 1.0)).xyz;\nvNorV = normalize(mat3(modelMatrix) * objectNormal);');
+      .replace('#include <worldpos_vertex>', '#include <worldpos_vertex>\nvPosV = (modelMatrix * vec4(transformed, 1.0)).xyz;\nvNorV = normalize(inverseTransformDirection(transformedNormal, viewMatrix));');
     sh.fragmentShader = sh.fragmentShader
       .replace('#include <common>', [
         '#include <common>',
@@ -494,7 +494,7 @@ export function crearMateriales(S) {
         'if (uGres < 0.999) {',   // en obra (uniforme: todo el vaso toma el mismo camino)
         '  vec3 tO, bO; marcoPlanar(nV, tO, bO);',
         '  vec2 uvO = vec2(dot(vPosV, tO), dot(vPosV, bO));',
-        // gresite en placas de 30 × 30 cm (3 × 3 teselas) que se colocan en ola: cada placa tiene su turno según
+        // gresite en placas de 30 × 30 cm (12 × 12 teselas de 2,5 cm) que se colocan en ola: cada placa tiene su turno según
         // dónde cae su centro, con algo de azar y una ola que sube y baja por la pared
         '  vec2 qP = uvO / 0.3, cP = floor(qP);',
         '  vec3 cen = vPosV + tO * ((cP.x + 0.5 - qP.x) * 0.3) + bO * ((cP.y + 0.5 - qP.y) * 0.3);',
@@ -578,31 +578,59 @@ export function crearMateriales(S) {
   /* Lámina de agua: optica.js (comparte con el vaso los colores del gresite, sus texturas y los focos) */
   var matAgua = crearMatAgua(S, uV);
 
-  /* Agua que cae: desbordante y cascada. Hilos de agua con la luz del cielo y del sol. uChorro (0-1) engorda
-     la lámina un par de segundos: el agua que rebosa al elegir la desbordante. */
+  /* Agua que cae: desbordante y cascada. Una lámina de agua clara, no una cortina: casi transparente en los
+     dos tercios de arriba (deja ver el muro mojado de detrás, que oscurece un 20-30 %), con el cielo reflejado
+     por Fresnel y los hilos como brillos (tuercen la normal de lado: vetas del reflejo y del sol), y blanca de
+     aire solo en el labio y en el quinto de abajo, donde rompe contra el canal. De noche, los LED del canal la
+     encienden desde el labio y la luz se apaga al bajar (antes, un panel de neón uniforme). Alfa premultiplicado:
+     el color es lo que suma (reflejo, brillo, espuma, LED) y el alfa, lo que tapa del muro. uChorro (0-1)
+     engorda la lámina un par de segundos: el agua que rebosa al elegir la desbordante. */
+  const PREMULT_CAIDA = { blending: THREE.CustomBlending, blendEquation: THREE.AddEquation, blendSrc: THREE.OneFactor, blendDst: THREE.OneMinusSrcAlphaFactor,
+    blendSrcAlpha: THREE.OneFactor, blendDstAlpha: THREE.OneMinusSrcAlphaFactor };
   function crearMatCaida() {
     return new THREE.ShaderMaterial({
-      transparent: true, depthWrite: false, side: THREE.DoubleSide,
+      transparent: true, depthWrite: false, side: THREE.DoubleSide, ...PREMULT_CAIDA,
       uniforms: { uTime: U.uTime, uNight: U.uNight, uLed: U.uLed, uLedCol: U.uLedCol, uEntorno: U.uEntorno, uSol: U.uSol, uSolCol: U.uSolCol,
         uCol: { value: C('#7FDCE6') }, uOpac: { value: 0 }, uVel: { value: 3.2 }, uAncho: { value: 8 }, uAlto: { value: 1 }, uChorro: { value: 0 } },
-      vertexShader: 'varying vec2 vUv; void main(){ vUv = uv; gl_Position = projectionMatrix * modelViewMatrix * vec4(position, 1.0); }',
+      vertexShader: [
+        'varying vec2 vUv; varying vec3 vPosW, vNorW;',
+        'void main(){ vUv = uv; vec4 w = modelMatrix * vec4(position, 1.0); vPosW = w.xyz;',
+        '  vNorW = normalize((vec4(normalMatrix * normal, 0.0) * viewMatrix).xyz);',
+        '  gl_Position = projectionMatrix * viewMatrix * w; }'
+      ].join('\n'),
       fragmentShader: [
-        'uniform float uTime, uNight, uLed, uOpac, uVel, uAncho, uAlto, uChorro; uniform vec3 uCol, uLedCol, uSol, uSolCol; varying vec2 vUv;',
+        'uniform float uTime, uNight, uLed, uOpac, uVel, uAncho, uAlto, uChorro; uniform vec3 uCol, uLedCol, uSol, uSolCol;',
         'uniform samplerCube uEntorno;',
+        'varying vec2 vUv; varying vec3 vPosW, vNorW;',
         GLSL_COMUN,
-        // hilos de agua: ruido muy estirado en vertical que baja a velocidad constante
         'void main(){ float s = 1.0 - vUv.y; float x = vUv.x * uAncho; float y = s * uAlto;',
+        // hilos: ruido muy estirado en vertical que baja a velocidad constante (y su pendiente de lado)
         '  float h1 = ruido(vec2(x * 15.0, y * 1.1 - uTime * uVel));',
+        '  float h1b = ruido(vec2(x * 15.0 + 0.3, y * 1.1 - uTime * uVel));',
         '  float h2 = ruido(vec2(x * 41.0 + 7.0, y * 2.2 - uTime * uVel * 1.35));',
         '  float hilo = smoothstep(0.42 - 0.2 * uChorro, 0.95, h1 * 0.62 + h2 * 0.5);',
-        '  float labio = smoothstep(0.06 + 0.1 * uChorro, 0.0, y);',
-        '  float pie = smoothstep(uAlto - 0.16, uAlto, y);',
-        '  float a = 0.16 + 0.3 * uChorro + 0.58 * hilo + 0.5 * labio + 0.45 * pie * (0.6 + 0.4 * h2);',
-        '  a *= smoothstep(0.0, 0.05, vUv.x) * smoothstep(0.0, 0.05, 1.0 - vUv.x);',
+        '  float labio = smoothstep(0.05 + 0.08 * uChorro, 0.0, y);',
+        '  float pie = smoothstep(uAlto * 0.78, uAlto, y);',
+        '  vec3 V = normalize(cameraPosition - vPosW), N = normalize(vNorW);',
+        '  if (dot(N, V) < 0.0) N = -N;',
+        '  vec3 T = normalize(cross(vec3(0.0, 1.0, 0.0), N) + vec3(1e-5));',
+        '  vec3 Nn = normalize(N + T * (h1b - h1) * 4.5);',
+        '  float F = 0.02 + 0.98 * pow(1.0 - max(dot(Nn, V), 0.0), 5.0);',
+        '  vec3 R = reflect(-V, Nn);',
+        '  vec3 env = textureLod(uEntorno, R, 1.0).rgb;',
+        '  float brillo = pow(max(dot(R, normalize(uSol)), 0.0), 260.0) * 28.0 * step(0.0, uSol.y);',
         '  vec3 irr = textureLod(uEntorno, vec3(0.0, 1.0, 0.0), 5.0).rgb * 3.14159265 + uSolCol * max(uSol.y, 0.0) * 0.6;',
-        '  vec3 col = mix(uCol, vec3(1.0), 0.18 + 0.7 * hilo + 0.6 * labio + 0.5 * pie) * irr * 0.3183099 * 0.8;',
-        '  col += uLedCol * uLed * uNight * (0.45 + 0.4 * hilo);',
-        '  gl_FragColor = vec4(col, clamp(a, 0.0, 0.92) * uOpac);',
+        '  float espuma = clamp(labio * 0.75 + pie * (0.7 + 0.3 * h2) + hilo * (0.06 + 0.3 * uChorro), 0.0, 1.0);',
+        // los hilos, más gruesos y con aire, también esparcen algo de luz (vetas claras) además de reflejar
+        '  float lado = max(dot(N, normalize(uSol)), 0.0) * step(0.0, uSol.y);',
+        '  vec3 col = env * (F + 0.1 * hilo) * (0.85 + 0.7 * hilo) + uSolCol * brillo * (0.25 + hilo) + irr * 0.3183099 * espuma * 0.9',
+        '    + uSolCol * hilo * lado * 0.05 + uCol * irr * 0.3183099 * 0.05 * (1.0 - espuma);',
+        // LED del canal: desde el labio hacia abajo, con algo más en los hilos (llevan la luz dentro)
+        '  col += uLedCol * uLed * uNight * (exp(-y * 2.8) * (0.55 + 0.45 * hilo) + 0.06 * hilo + 0.18 * espuma * exp(-y * 1.2));',
+        // lo que tapa: el agua sobre el muro lo deja mojado (oscuro, como el revoco mojado, un 35-45 %)
+        '  float a = 0.32 + 0.12 * hilo + 0.45 * F + 0.8 * espuma + 0.1 * uChorro;',
+        '  float m = uOpac * smoothstep(0.0, 0.05, vUv.x) * smoothstep(0.0, 0.05, 1.0 - vUv.x);',
+        '  gl_FragColor = vec4(col * m, clamp(a, 0.0, 0.95) * m);',
         '  #include <tonemapping_fragment>',
         '  #include <colorspace_fragment>',
         '}'

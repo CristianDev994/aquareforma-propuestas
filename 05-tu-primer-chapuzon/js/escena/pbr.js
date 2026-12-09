@@ -55,12 +55,15 @@ export function inyectarPlanar(material, { clave, tam = 1, tinte = 1, contraste 
       .replace('#include <common>', '#include <common>\nvarying vec3 vPosP; varying vec3 vNorP; varying vec2 vDespP;')
       .replace('#include <worldpos_vertex>', [
         '#include <worldpos_vertex>',
-        '{ vec4 wP = vec4(transformed, 1.0); vec3 nP = objectNormal; vDespP = vec2(0.0);',
+        '{ vec4 wP = vec4(transformed, 1.0); vDespP = vec2(0.0);',
         '#ifdef USE_INSTANCING',
-        '  wP = instanceMatrix * wP; nP = mat3(instanceMatrix) * nP;',
+        '  wP = instanceMatrix * wP;',
         '  vDespP = fract(vec2(float(gl_InstanceID) * 0.618034, float(gl_InstanceID) * 0.381966 + 0.27)) * 9.0;',
         '#endif',
-        '  vPosP = (modelMatrix * wP).xyz; vNorP = normalize(mat3(modelMatrix) * nP); }'
+        // normal en el mundo con la matriz de normales (la inversa traspuesta, que three ya aplica en transformedNormal,
+        // también a las instancias). Con mat3(modelMatrix), una escala no uniforme la torcía: el montón de tierra, que
+        // crece aplastado, salía con un flanco negro (normal hacia el suelo) y el otro quemado.
+        '  vPosP = (modelMatrix * wP).xyz; vNorP = normalize(inverseTransformDirection(transformedNormal, viewMatrix)); }'
       ].join('\n'));
     sh.fragmentShader = sh.fragmentShader
       .replace('#include <common>', [

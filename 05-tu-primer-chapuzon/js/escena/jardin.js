@@ -276,8 +276,27 @@ export function crearJardin(S) {
     pieza(new THREE.SphereGeometry(0.0085, 14, 8).scale(1, 1, 0.55).translate(xv, yv, -r - 0.0155));
     return mergeGeometries(piezas);
   }
-  var flotador = new THREE.Mesh(coloresPorSector(geoFlotador(), 8, colSol, colBlanco, 'xy'),
-    new THREE.MeshPhysicalMaterial({ vertexColors: true, roughness: 0.34, clearcoat: 1, clearcoatRoughness: 0.05 }));
+  /* PVC de flotador: la lona es fina y deja pasar la luz. A contraluz (mirando hacia el sol a través de él) y en
+     la cara que da la espalda al sol se enciende con su propio color (luz transmitida, el color al cuadrado:
+     dos veces por el pigmento), en vez de quedarse con la luz azul del cielo, que lo volvía oliva. Desde abajo,
+     el rebote del agua turquesa y del pavimento claro: la cara en sombra no se ensucia. */
+  var matFlotador = new THREE.MeshPhysicalMaterial({ vertexColors: true, roughness: 0.34, clearcoat: 1, clearcoatRoughness: 0.05 });
+  matFlotador.onBeforeCompile = function (sh) {
+    sh.uniforms.uSol = S.U.uSol; sh.uniforms.uSolCol = S.U.uSolCol;
+    sh.fragmentShader = sh.fragmentShader
+      .replace('#include <common>', '#include <common>\nuniform vec3 uSol, uSolCol;')
+      .replace('#include <lights_fragment_end>', [
+        '#include <lights_fragment_end>',
+        '{ vec3 Lv = normalize((viewMatrix * vec4(uSol, 0.0)).xyz), arribaV = (viewMatrix * vec4(0.0, 1.0, 0.0, 0.0)).xyz;',
+        '  float atras = pow(max(dot(-geometryViewDir, Lv), 0.0), 4.0), dorso = max(dot(-normal, Lv), 0.0);',
+        '  vec3 transm = diffuseColor.rgb * diffuseColor.rgb * uSolCol * (0.55 * atras + 0.32 * dorso) * step(0.0, uSol.y);',
+        '  vec3 rebote = vec3(0.6, 0.86, 0.88) * uSolCol * max(uSol.y, 0.0) * 0.16 * max(dot(normal, -arribaV), 0.0);',
+        '  reflectedLight.directDiffuse += BRDF_Lambert(vec3(1.0)) * transm;',
+        '  reflectedLight.indirectDiffuse += BRDF_Lambert(diffuseColor.rgb) * rebote; }'
+      ].join('\n'));
+  };
+  matFlotador.customProgramCacheKey = function () { return 'flotador-transl'; };
+  var flotador = new THREE.Mesh(coloresPorSector(geoFlotador(), 8, colSol, colBlanco, 'xy'), matFlotador);
   flotador.geometry.rotateX(Math.PI / 2);
   scene.add(flotador);
 

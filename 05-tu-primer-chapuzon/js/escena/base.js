@@ -100,10 +100,14 @@ const OLAS = [
   [3.52, 0.47, 0.0034, 2.6], [4.46, 0.23, 0.0014, 5.3], [5.62, 0.33, 0.0022, 0.9]
 ];
 const f4 = (v) => v.toFixed(5);
-const OLAS_GLSL = OLAS.map(([ang, lon, amp, fase]) => {
-  const k = 2 * Math.PI / lon, w = Math.sqrt(9.81 * k);
-  return `vec4(${f4(Math.cos(ang) * k)}, ${f4(Math.sin(ang) * k)}, ${f4(amp)}, ${f4(w)}), vec4(${f4(fase)}, 0.0, 0.0, 0.0)`;
+/* Las seis ondas, desenrolladas al generar el GLSL (una línea por onda, con sus constantes): con un array
+   constante indexado en un bucle, ANGLE (D3D) lo emulaba con una función de indexado dinámico (aviso X4000). */
+const OLAS_K = OLAS.map(([ang, lon, amp, fase]) => {
+  const k = 2 * Math.PI / lon;
+  return { kv: `vec2(${f4(Math.cos(ang) * k)}, ${f4(Math.sin(ang) * k)})`, kx: Math.cos(ang) * k, kz: Math.sin(ang) * k, a: f4(amp), w: f4(Math.sqrt(9.81 * k)), fase: f4(fase) };
 });
+const OLAS_ALTURA = OLAS_K.map((o) => `f = dot(${o.kv}, p) - ${o.w} * t + ${o.fase}; r += ${o.a} * vec3(sin(f), ${o.kv} * cos(f));`).join('\n  ');
+const OLAS_HESS = OLAS_K.map((o) => `s = ${o.a} * sin(dot(${o.kv}, p) - ${o.w} * t + ${o.fase}); hxx -= ${f4(o.kx * o.kx)} * s; hxz -= ${f4(o.kx * o.kz)} * s; hzz -= ${f4(o.kz * o.kz)} * s;`).join('\n  ');
 
 /* GLSL comunes: hash y ruido de valor del núcleo (sin senos ni fract(p * …)), ruido() con la firma de la
    v1, el oleaje y las cáusticas.
@@ -115,24 +119,17 @@ const OLAS_GLSL = OLAS.map(([ang, lon, amp, fase]) => {
    con el hessiano del oleaje, sin pasada extra ni textura. Implementación propia. */
 export const GLSL_COMUN = glsl('hash', 'ruidoValor') + `
 float ruido(vec2 p) { return ruidoValor(p); }
-const vec4 OLAS_AQF[${OLAS.length * 2}] = vec4[](${OLAS_GLSL.join(', ')});
 // altura y pendiente (dh/dx, dh/dz) del oleaje; fuerza escala las amplitudes
 vec3 oleajePiscina(vec2 p, float t, float fuerza) {
-  vec3 r = vec3(0.0);
-  for (int i = 0; i < ${OLAS.length}; i++) {
-    vec4 o = OLAS_AQF[i * 2]; float f = dot(o.xy, p) - o.w * t + OLAS_AQF[i * 2 + 1].x;
-    r += o.z * vec3(sin(f), o.xy * cos(f));
-  }
+  vec3 r = vec3(0.0); float f;
+  ${OLAS_ALTURA}
   return r * fuerza;
 }
 // intensidad relativa de la luz en el fondo (1 = sin oleaje): p, punto de la superficie por el que entró
 // la luz; dist, recorrido bajo el agua (m)
 float causticaPiscina(vec2 p, float t, float dist, float fuerza) {
-  float hxx = 0.0, hxz = 0.0, hzz = 0.0;
-  for (int i = 0; i < ${OLAS.length}; i++) {
-    vec4 o = OLAS_AQF[i * 2]; float s = o.z * sin(dot(o.xy, p) - o.w * t + OLAS_AQF[i * 2 + 1].x);
-    hxx -= o.x * o.x * s; hxz -= o.x * o.y * s; hzz -= o.y * o.y * s;
-  }
+  float hxx = 0.0, hxz = 0.0, hzz = 0.0, s;
+  ${OLAS_HESS}
   float l = 0.249 * dist * fuerza;   // 1 − 1/1,333
   float det = (1.0 + l * hxx) * (1.0 + l * hzz) - l * l * hxz * hxz;
   return min(1.0 / max(abs(det), 0.04), 9.0);
@@ -144,15 +141,19 @@ float causticaPiscina(vec2 p, float t, float dist, float fuerza) {
    la bitangente de una cara a partir de su normal en el mundo: así las texturas se proyectan sin depender
    de las coordenadas UV de la malla (el vaso cambia de forma con el configurador). */
 /* Niebla por rumbo (ver uNieblaAnillo en cielo.js): el color del horizonte del cielo en la dirección del píxel,
-   interpolado entre 16 rumbos. nieblaRumbo(pMundo, fogColor) se usa dentro de fog_fragment (allí ya existe
+   entre 32 rumbos con Catmull-Rom (continua en color y en pendiente: con 16 rumbos en lineal se veían costuras
+   en el resplandor del sol bajo). nieblaRumbo(pMundo, fogColor) se usa dentro de fog_fragment (allí ya existe
    fogColor); sin anillo devuelve la niebla común. */
 export const GLSL_NIEBLA_PARS = `
-uniform vec3 uNieblaAnillo[16]; uniform float uAnilloOn;
+uniform vec3 uNieblaAnillo[32]; uniform float uAnilloOn;
 vec3 nieblaRumbo(vec3 pM, vec3 comun) {
   if (uAnilloOn < 0.5) return comun;
   vec3 dv = pM - cameraPosition;
-  float f = (atan(dv.z, dv.x) / 6.2831853 + 1.0) * 16.0, fl = floor(f);
-  return mix(uNieblaAnillo[int(mod(fl, 16.0))], uNieblaAnillo[int(mod(fl + 1.0, 16.0))], f - fl);
+  float f = (atan(dv.z, dv.x) / 6.2831853 + 1.0) * 32.0, fl = floor(f), t = f - fl;
+  int i1 = int(mod(fl, 32.0));
+  vec3 p0 = uNieblaAnillo[(i1 + 31) % 32], p1 = uNieblaAnillo[i1], p2 = uNieblaAnillo[(i1 + 1) % 32], p3 = uNieblaAnillo[(i1 + 2) % 32];
+  vec3 c = 0.5 * (2.0 * p1 + (p2 - p0) * t + (2.0 * p0 - 5.0 * p1 + 4.0 * p2 - p3) * t * t + (3.0 * (p1 - p2) + p3 - p0) * t * t * t);
+  return max(c, vec3(0.0));
 }
 `;
 /* Luces sin PointLight: los dos faroles del jardín que no la tienen (los otros dos sí) y, de noche, la luz de los
@@ -195,9 +196,10 @@ void marcoPlanar(vec3 n, out vec3 t, out vec3 b) {
 }
 `;
 
-/* Gresite: teselas de 10 cm (las de verdad miden 2,5 cm; a la distancia de la vista no se leerían) sobre
-   la textura CC0 «Tiles132A» de ambientCG (assets/3d/texturas/gresite-mosaico: 12 × 12 teselas por
-   repetición, con la junta en k/12). De la textura salen el relieve de la junta (normal), su sombra (AO)
+/* Gresite: teselas de 2,5 cm, las de verdad (antes 10 cm: de cerca se leían como azulejo de piscina y no como
+   mosaico), sobre la textura CC0 «Tiles132A» de ambientCG (assets/3d/texturas/gresite-mosaico: una placa de
+   30 cm con 12 × 12 teselas por repetición, con la junta en k/12). De lejos, donde una tesela cabe en menos de
+   un píxel, el color se funde en el medio de la paleta (g.lejos, por fwidth): sin centelleo. De la textura salen el relieve de la junta (normal), su sombra (AO)
    y el brillo del esmalte (rugosidad); el color de cada tesela sale de la paleta del configurador (GRESITES),
    con el matiz de la textura dentro de cada una. Sin texturas (file:// o fallo de carga) se dibuja la junta
    a mano, como en la v1. */
@@ -213,7 +215,8 @@ struct Gresite { vec3 color; float junta; float ao; float rug; vec3 nor; float l
 Gresite gresite(vec3 p, vec3 n) {
   Gresite g;
   vec3 t, b; marcoPlanar(n, t, b);
-  vec2 q = vec2(dot(p, t), dot(p, b)) / 0.1;
+  const float TES = 0.025;   // lado de la tesela (m)
+  vec2 q = vec2(dot(p, t), dot(p, b)) / TES;
   g.uv = q / 12.0;
   vec2 cel = floor(q), f = fract(q);
   float r = azarCelda(ivec2(cel));
@@ -221,7 +224,7 @@ Gresite gresite(vec3 p, vec3 n) {
   vec3 jun = uJunta, med = uTA * 0.55 + uTB * 0.31 + uTC * 0.14;
   if (uOlaG.w > 0.5) {
     // cada tesela cambia entera: su centro (en el mundo) fija su turno, con algo de azar
-    vec3 cen = p + (t * (cel.x + 0.5 - q.x) + b * (cel.y + 0.5 - q.y)) * 0.1;
+    vec3 cen = p + (t * (cel.x + 0.5 - q.x) + b * (cel.y + 0.5 - q.y)) * TES;
     float turno = uOlaG.x + clamp((cen.x - uOlaG.y) / max(uOlaG.z, 0.1), 0.0, 1.0) * 0.85 + 0.25 * azarCelda(ivec2(cel) + ivec2(3, 5));
     float kO = smoothstep(turno, turno + 0.14, uTime);
     vec3 tesV = r < 0.55 ? uTA0 : (r < 0.86 ? uTB0 : uTC0);

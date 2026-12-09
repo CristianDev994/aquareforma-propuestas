@@ -38,20 +38,24 @@ export function crearAgua(S) {
   aguaCanal.layers.set(1);
   scene.add(aguaCanal);
 
-  /* Cascada: muro, caño y lámina curva */
+  /* Cascada: muro chapado en la piedra de la coronación con su albardilla (antes, una caja gris de revoco),
+     caño de acero y lámina curva de 1,5 m */
   var grupoCascada = new THREE.Group(); scene.add(grupoCascada);
-  var muroCascada = new THREE.Mesh(RBG ? new RBG(0.38, 1.15, 2.3, 3, 0.05) : new THREE.BoxGeometry(0.38, 1.15, 2.3), mat.revoco);
+  var muroCascada = new THREE.Mesh(RBG ? new RBG(0.38, 1.15, 2.3, 3, 0.05) : new THREE.BoxGeometry(0.38, 1.15, 2.3), mat.coronacion);
   muroCascada.castShadow = true; muroCascada.receiveShadow = true;
   muroCascada.position.set(0.19, 0.575, 0);
-  var cano = new THREE.Mesh(new THREE.BoxGeometry(0.46, 0.035, 1.3), mat.acero);
+  var albCascada = new THREE.Mesh(RBG ? new RBG(0.5, 0.06, 2.42, 2, 0.012) : new THREE.BoxGeometry(0.5, 0.06, 2.42), mat.coronacion);
+  albCascada.castShadow = true; albCascada.receiveShadow = true;
+  albCascada.position.set(0.19, 1.18, 0);
+  var cano = new THREE.Mesh(new THREE.BoxGeometry(0.46, 0.035, 1.6), mat.acero);
   cano.position.set(-0.2, 0.96, 0);
-  var matCascada = crearMatCaida(); matCascada.uniforms.uVel.value = 4.2; matCascada.uniforms.uAncho.value = 1.2; matCascada.uniforms.uAlto.value = 1.25;
+  var matCascada = crearMatCaida(); matCascada.uniforms.uVel.value = 4.2; matCascada.uniforms.uAncho.value = 1.5; matCascada.uniforms.uAlto.value = 1.25;
   var geoCascada = (function () {
     var segs = 14, pos = [], uv = [], idx = [];
     for (var s = 0; s <= segs; s++) {
       var t = s / segs;
       for (var w = 0; w <= 1; w++) {
-        pos.push(-0.42 - 0.5 * t, 0.95 - 1.12 * t * t, (w - 0.5) * 1.2);
+        pos.push(-0.42 - 0.5 * t, 0.95 - 1.12 * t * t, (w - 0.5) * 1.5);
         uv.push(w, 1 - t);
       }
       if (s < segs) { var a = s * 2; idx.push(a, a + 2, a + 1, a + 1, a + 2, a + 3); }
@@ -64,7 +68,7 @@ export function crearAgua(S) {
   })();
   var laminaCascada = new THREE.Mesh(geoCascada, matCascada);
   laminaCascada.renderOrder = 3;
-  grupoCascada.add(muroCascada, cano, laminaCascada);
+  grupoCascada.add(muroCascada, albCascada, cano, laminaCascada);
 
   /* Modo noche: halo de luz sobre el agua y el pavimento (un «bloom» barato) */
   var matHalo = new THREE.ShaderMaterial({
@@ -74,7 +78,9 @@ export function crearAgua(S) {
     fragmentShader: [
       'uniform vec3 uLedCol; uniform float uFuerza; uniform vec2 uTam; varying vec2 vP;',
       'void main(){ vec2 q = abs(vP) - uTam * 0.5; float d = length(max(q, 0.0)) + min(max(q.x, q.y), 0.0);',
-      '  float a = d < 0.0 ? 0.3 + 0.4 * exp(d * 1.3) : 0.7 * exp(-d * 0.9) + 0.3 * exp(-d * 3.5);',
+      // dentro del vaso casi nada (la luz del agua ya sale de los focos, con su caída: antes un velo cian
+      // uniforme); fuera, el resplandor que el agua encendida echa sobre la coronación y el pavimento
+      '  float a = d < 0.0 ? 0.05 + 0.5 * exp(d * 4.0) : 0.7 * exp(-d * 0.9) + 0.3 * exp(-d * 3.5);',
       '  gl_FragColor = vec4(uLedCol * a * uFuerza, 1.0);',
       '  #include <tonemapping_fragment>',
       '  #include <colorspace_fragment>',
@@ -134,8 +140,10 @@ export function crearAgua(S) {
     var cx = derivaX(caidaFlot.t0), cz = derivaZ(caidaFlot.t0);
     if (caidaFlot.activa && tau >= 0) {
       caidaFlot.activa = false;
-      if (!caidaFlot.avisado) { caidaFlot.avisado = true; salpicar(cx, cz, 1, caidaFlot.t0); doc.dispatchEvent(new Event('aqf:chapuzon')); }
+      if (!caidaFlot.avisado) { caidaFlot.avisado = true; caidaFlot.rebote = false; salpicar(cx, cz, 1, caidaFlot.t0); doc.dispatchEvent(new Event('aqf:chapuzon')); }
     }
+    // segundo chapuzón, pequeño: el flotador vuelve a hundirse tras el primer rebote (chapuzon.js, REBOTE)
+    if (caidaFlot.avisado && caidaFlot.rebote === false && tau >= 0.68) { caidaFlot.rebote = true; if (tau < 1) salpicar(cx, cz, 0.3, caidaFlot.t0 + 0.68); }
     var y, sy = 1, sxz = 1, inc = 0, giro = 0;
     if (caidaFlot.activa && caidaFlot.lateral) {
       // lanzado: avance horizontal uniforme y parábola que toca la lámina en t0, girando como un disco
@@ -144,16 +152,19 @@ export function crearAgua(S) {
       bx = cx + caidaFlot.ox * (1 - u); bz = cz + caidaFlot.oz * (1 - u);
       inc = 0.32 * (1 - u) + 0.08; giro = 7 * tau;
     } else if (caidaFlot.activa) {
-      // cayendo: parábola que toca la lámina en t0, algo estirado y girando
+      // cayendo: parábola que toca la lámina en t0, girando y estirado en la dirección del movimiento como en
+      // una foto de 1/45 s (a 7 m/s recorre 16 cm, más de la mitad de su grueso): se lee como movimiento
       y = nivel + 0.035 + 4.905 * tau * tau;
-      bx = cx; bz = cz; sy = 1.04; sxz = 0.98; inc = 0.18 * tau;
+      var vc = 9.81 * -tau / 7.4;
+      bx = cx; bz = cz; sy = 1 + 0.45 * vc * vc; sxz = 1 / Math.sqrt(sy); inc = 0.18 * tau;
     } else {
       y = nivel + 0.035 + Math.sin(t * 1.3) * 0.012;
       if (tau >= 0 && tau < 4) {
-        // aplastado al tocar, rebote amortiguado y hundimiento breve
+        // aplastado al tocar, se hunde, rebota (sale unos 3,5 cm por encima de su línea de flotación hacia
+        // 0,5 s) y vuelve a caer a los 0,68 s: el segundo chapuzón
         var e = Math.exp(-5.5 * tau), c = Math.cos(15 * tau);
         sy = 1 - 0.3 * e * c; sxz = 1 + 0.13 * e * c;
-        y -= 0.085 * Math.exp(-3.2 * tau) * Math.sin(10 * tau);
+        y -= 0.12 * Math.exp(-2.4 * tau) * Math.sin(9.2 * tau);
         var k = Math.min(tau / 1.2, 1);
         bx = cx + (bx - cx) * k; bz = cz + (bz - cz) * k;
       }

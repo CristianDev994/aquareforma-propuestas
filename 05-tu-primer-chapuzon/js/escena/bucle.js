@@ -80,12 +80,17 @@ export function crearBucle(S) {
     if (h !== 'noche' || inst || !S.cielo.completa('azul')) { azulDesde = -1; return h; }
     if (ahora === 'noche') return 'noche';
     if (ahora !== 'azul') { azulDesde = t; return 'azul'; }
-    return S.cielo.transicion >= 1 && t - azulDesde > 1.4 ? 'noche' : 'azul';
+    // paso breve (el cielo del crepúsculo tira a rosa y lila: con 1,4 s de espera y 1,1 de fundido se quedaba
+    // unos 2,5 s rosado al encender el LED); ahora, menos de un segundo de azul
+    return S.cielo.transicion >= 1 && t - azulDesde > 0.3 ? 'noche' : 'azul';
   }
   /* Sol del time-lapse de la obra (azimut y altura en grados) según la fase: un día comprimido, de la mañana
-     (sol por la derecha, desde tierra) al mediodía sobre el mar y a la hora dorada, con el agua ya dentro */
+     (sol por la derecha, desde tierra) al mediodía sobre el mar y al final de la tarde, con el agua ya dentro.
+     El día acaba con el sol a 14° y de lado respecto a la cámara del chapuzón (que mira hacia unos 340°): luz
+     lateral y cálida, agua turquesa, el flotador encendido y sombras largas. Antes acababa en la hora dorada a
+     contraluz (7°, rumbo 8°) y el cierre salía lavado: agua casi blanca, sierras planas y el flotador caqui. */
   const AZ_TARDE = HORAS.tarde.azimut, EL_TARDE = HORAS.tarde.fisico.elev;
-  const SOL_OBRA = [[0, 205, 13], [1.4, 178, 34], [3.0, 120, 60], [4.6, 66, 46], [5.9, 34, 25], [6.9, HORAS.dorada.azimut, HORAS.dorada.fisico.elev]];
+  const SOL_OBRA = [[0, 210, 13], [1.4, 182, 34], [3.0, 140, 60], [4.6, 104, 48], [5.9, 74, 28], [6.9, 56, 14]];
   const solDia = { az: AZ_TARDE, el: EL_TARDE };
   function solObra(P) {
     const K = SOL_OBRA, n = K.length;
@@ -107,24 +112,33 @@ export function crearBucle(S) {
     const tCfg = clamp(1 - rc.top / (vh * 0.85), 0, 1);
     const re = escenario.getBoundingClientRect();
     hueco.H = re.height || vh; hueco.W = re.width || window.innerWidth;
-    if (panelCfg) { const rp = panelCfg.getBoundingClientRect(); hueco.panelTop = rp.top - re.top; hueco.panelLeft = rp.left - re.left; }
+    const rp = panelCfg && panelCfg.getBoundingClientRect();
+    if (rp && rp.height) { hueco.panelTop = rp.top - re.top; hueco.panelLeft = rp.left - re.left; }
     else { hueco.panelTop = hueco.H; hueco.panelLeft = hueco.W; }
     if (vistasCfg) { const rv = vistasCfg.getBoundingClientRect(); hueco.vistasBottom = rv.height ? rv.bottom - re.top : 0; }
     if (portada && textoPortada) hueco.textoBottom = textoPortada.getBoundingClientRect().bottom - portada.getBoundingClientRect().top;
-    const res = { tCfg: tCfg, obra: false, P: 8, velo: 0, u: -1, reb: 1 };
+    const res = { tCfg: tCfg, obra: false, P: 8, velo: 0, u: -1, reb: 1, tIntro: 0 };
     if (!S.RM) {
       const ro = secObra.getBoundingClientRect(), rl = listaFases.getBoundingClientRect();
-      const tIntro = clamp(1 - ro.top / vh, 0, 1);
+      const tIntro = res.tIntro = clamp(1 - ro.top / vh, 0, 1);
       const slot = Math.max(rl.height / 8, 1);
       const u = (vh * umbralFase() - rl.top) / slot;
       res.u = u;
-      // rebobinado (en vez del velo de antes): al entrar en «Del terreno al primer chapuzón» la piscina
-      // terminada se deshace hacia atrás, de la fase 8 a la 0, mientras la cámara sube a ver el jardín
-      res.obra = tIntro > 0.1;
-      if (res.obra) {
-        res.reb = u >= 0 ? 1 : clamp((tIntro - 0.1) / 0.88, 0, 1);
-        res.P = u >= 0 ? clamp(u, 0, 8) : 8 * (1 - suave(0.3, 0.8, res.reb));
+      // La obra empieza cuando el panel del configurador ha salido de la pantalla (su borde de abajo pasa por la
+      // franja de la cabecera): mientras se ve el panel, con su precio y «Pedir presupuesto», la escena enseña el
+      // diseño elegido, y de noche si lleva LED. Antes empezaba con el panel aún a la vista (tIntro > 0,1).
+      // Rebobinado (en vez del velo de la v1): de ahí hasta que la primera fase llega a su umbral, la piscina
+      // terminada se deshace hacia atrás, de la fase 8 a la 0, mientras la cámara sube a ver el jardín.
+      if (rp && rp.height) {
+        const y0 = vh * 0.12, fin = vh * umbralFase() - 0.25 * slot;   // rl.top al acabar el rebobinado
+        const recorrido = Math.max(y0 - (fin - (rl.top - rp.bottom)), vh * 0.3);
+        res.obra = rp.bottom < y0;
+        if (res.obra) res.reb = u >= 0 ? 1 : clamp((y0 - rp.bottom) / recorrido, 0, 1);
+      } else {
+        res.obra = tIntro > 0.6;
+        if (res.obra) res.reb = u >= 0 ? 1 : clamp((tIntro - 0.6) / 0.38, 0, 1);
       }
+      if (res.obra) res.P = u >= 0 ? clamp(u, 0, 8) : 8 * (1 - suave(0.3, 0.8, res.reb));
     }
     return res;
   }
@@ -142,6 +156,7 @@ export function crearBucle(S) {
   };
 
   /* ------------------------------------------------------- bucle */
+  let lento = 0;   // segundos de escena que se ha comido la cámara lenta del chapuzón
   let activo = true, raf = 0, tiempo = reloj.t, primerFrame = true, revelado = false, listoSenalado = false, olasPreparadas = false;
   // respaldo de los 9 s antes del primer fotograma: fuera el lienzo y el contexto WebGL, la página sigue sin 3D
   function apagar() {
@@ -202,8 +217,18 @@ export function crearBucle(S) {
     ultimoPintado = ahora;
     reloj.tick(ahora);
     const inst = S.RM || reloj.congelado || primerFrame;
-    const dt = reloj.dt;
-    if (!S.RM || reloj.congelado) tiempo = reloj.t;
+    // cámara lenta del chapuzón final (en tiempo real): el reloj de la escena va a la mitad desde un poco antes
+    // del impacto hasta 0,4 s después, con rampas suaves de entrada y salida. Lo que se pierde se acumula en
+    // «lento» y el reloj de la escena nunca va hacia atrás. Con el reloj congelado no hace nada (las capturas
+    // de ?chapuzon= siguen en segundos de escena).
+    let escalaT = 1;
+    if (!reloj.congelado && !S.RM && S.caidaFlot && !S.caidaFlot.lateral && S.caidaFlot.t0 > -50) {
+      const ti = reloj.t - lento - S.caidaFlot.t0;
+      escalaT = 1 - 0.5 * suave(-0.12, -0.02, ti) * (1 - suave(0.32, 0.46, ti));
+    }
+    const dt = reloj.dt * escalaT;
+    lento += reloj.dt - dt;
+    if (!S.RM || reloj.congelado) tiempo = reloj.t - lento;
     U.uTime.value = tiempo;
     const am = (lambda) => (inst ? 1 : 1 - Math.exp(-dt * lambda));   // amortiguación exponencial
 
@@ -248,7 +273,7 @@ export function crearBucle(S) {
     // obra, pasando antes por la hora azul (un segundo, con los focos ya encendidos)
     let hora = S.fijo.hora || ((!s.obra && actual.led > 0.5 && !S.verDeDia) ? 'noche' : 'tarde');
     if (!S.fijo.hora) hora = horaConAzul(hora, tiempo, inst);
-    if (hora !== S.cielo.hora) S.cielo.fijarHora(hora, { instantaneo: inst, duracion: hora === 'azul' || S.cielo.hora === 'azul' ? 1.1 : 1.8 });
+    if (hora !== S.cielo.hora) S.cielo.fijarHora(hora, { instantaneo: inst, duracion: hora === 'azul' || S.cielo.hora === 'azul' ? 0.75 : 1.8 });
     // time-lapse de la obra (función de la fase, sin contador de días): un día de sol en el cielo físico. Sale por
     // levante con el replanteo, cruza alto sobre el mar con la obra (las sombras barren el solar) y al llenar la
     // piscina baja hasta la hora dorada del primer baño. Con el rebobinado corre hacia atrás.
@@ -311,7 +336,8 @@ export function crearBucle(S) {
     S.actualizarFlotador(reloj.dtFisica, tiempo, (P >= 7.12 && !S.caidaFlot.esperando) || S.caidaFlot.activa);
     if (S.chapuzon) S.chapuzon.actualizar(tiempo);
     if (hace !== haceVisto) { haceVisto = hace; S.olasSucias = true; }
-    if (!S.texturasObra && (s.velo > 0.01 || s.obra)) { S.texturasObra = true; S.cargarObra(); }
+    // texturas y modelos de la obra: en cuanto asoma su sección (el rebobinado empieza algo después)
+    if (!S.texturasObra && (s.tIntro > 0.05 || s.obra)) { S.texturasObra = true; S.cargarObra(); }
 
     if (S.faenas) S.faenas.actualizar(dt);
     if (S.sombraSucia) { renderer.shadowMap.needsUpdate = true; S.sombraSucia = false; }
@@ -321,7 +347,7 @@ export function crearBucle(S) {
     if (S.agua.visible) {
       if (S.olas) {
         if (S.RM || reloj.congelado) { if (!olasPreparadas || cambia || S.olasSucias) { S.olas.preparar(tiempo, hace); olasPreparadas = true; S.olasSucias = false; } }
-        else S.olas.actualizar(reloj.dtFisica, tiempo);
+        else S.olas.actualizar(Math.min(dt, reloj.dtFisica), tiempo);
         ua.uOlas.value = S.olas.textura(); ua.uHayOlas.value = 1;
       }
       const hayCaus = S.causticas ? S.causticas.render() : false;

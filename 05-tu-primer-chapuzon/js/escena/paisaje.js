@@ -4,6 +4,7 @@
    ========================================================================== */
 import * as THREE from 'three';
 import { glsl } from 'aqf3d';
+import { mergeGeometries } from 'three/addons/utils/BufferGeometryUtils.js';
 import { C, GLSL_COMUN, GLSL_NIEBLA_PARS, U_FAROLES, abollar, aleatorio, clamp, lerp, ruido2, suave } from './base.js';
 
 export function crearPaisaje(S) {
@@ -85,54 +86,89 @@ export function crearPaisaje(S) {
   var laderaMar = new THREE.Mesh(geoLadera, matLadera);
   laderaMar.frustumCulled = false;
   scene.add(laderaMar);
-  /* Pinos sueltos por la ladera (más abajo de lo que se ve desde el jardín) */
-  var N_PINOS = 80, rPin = aleatorio(83), tonosPino = ['#4E6946', '#5C7650', '#6A7F55'].map(function (h) { return C(h); });
-  var pinos = new THREE.InstancedMesh(abollar(new THREE.IcosahedronGeometry(1, 2), 0.22, 84), std({ color: '#FFFFFF', roughness: 1 }), N_PINOS);
-  pinos.frustumCulled = false;
+  /* Pinares de pino piñonero ladera abajo, en rodales (como crecen en la costa, no sueltos): tronco desnudo algo
+     inclinado, dos o tres brazos y la copa en parasol, cuatro o cinco masas aplastadas y abolladas, más claras
+     arriba que abajo. A 30-90 m, unos 300 triángulos por pino bastan (antes, semiesferas verdes). */
+  var geoPinoL = (function () {
+    var piezas = [], rr = aleatorio(84);
+    function teñir(g, hex, clara) {
+      if (g.attributes.uv) g.deleteAttribute('uv');
+      var c = C(hex), p = g.attributes.position, n = g.attributes.normal, col = new Float32Array(p.count * 3);
+      for (var i = 0; i < p.count; i++) {
+        var k = clara ? 0.62 + 0.38 * clamp(0.5 + 0.5 * n.getY(i), 0, 1) : 1;
+        col[i * 3] = c.r * k; col[i * 3 + 1] = c.g * k; col[i * 3 + 2] = c.b * k;
+      }
+      g.setAttribute('color', new THREE.BufferAttribute(col, 3));
+      return g;
+    }
+    var tronco = new THREE.CylinderGeometry(0.2, 0.34, 7.4, 6, 1, true).translate(0, 3.7, 0).rotateZ(0.07);
+    piezas.push(teñir(tronco, '#6E5646'));
+    [[0.9, 2.2, 0.3], [-0.6, 1.8, 2.4], [0.1, 1.9, 4.3]].forEach(function (b) {
+      var brazo = new THREE.CylinderGeometry(0.09, 0.15, b[1], 5, 1, true).translate(0, b[1] / 2, 0).rotateZ(b[0] * 0.55).rotateY(b[2]).translate(0.26, 6.6, 0);
+      piezas.push(teñir(brazo, '#6E5646'));
+    });
+    [[0.3, 8.0, 0, 3.3], [2.4, 7.6, 1.0, 2.5], [-1.8, 7.7, 1.2, 2.4], [1.0, 7.8, -2.1, 2.3], [-1.1, 8.3, -1.0, 2.0]].forEach(function (m, i) {
+      var g = abollar(new THREE.IcosahedronGeometry(1, 2), 0.26, 90 + i).scale(m[3] * (0.95 + rr() * 0.1), m[3] * 0.4, m[3]).translate(m[0], m[1], m[2]);
+      piezas.push(teñir(g, '#56704A', true));
+    });
+    return mergeGeometries(piezas);
+  })();
+  var rodales = [[-210, 34], [-140, 58], [-75, 30], [-20, 66], [40, 40], [95, 74], [150, 36], [215, 60], [270, 44]];
+  var N_PINOS = 72, rPin = aleatorio(83), tonosPino = ['#EEF2E6', '#FFFFFF', '#E2EAD6'].map(function (h) { return C(h); });
+  var pinos = new THREE.InstancedMesh(geoPinoL, std({ color: '#FFFFFF', roughness: 0.95, vertexColors: true }), N_PINOS);
   (function () {
     var m = new THREE.Matrix4(), q = new THREE.Quaternion(), s = new THREE.Vector3(), pp = new THREE.Vector3(), ey = new THREE.Vector3(0, 1, 0);
     for (var i = 0; i < N_PINOS; i++) {
-      var x = (rPin() - 0.5) * 520, zr = 14 + rPin() * 56, e = 1.5 + rPin() * 1.3;
-      q.setFromAxisAngle(ey, rPin() * 6); s.set(e * 1.3, e * 0.78, e * 1.2); pp.set(x, alturaLadera(x, zr) + e * 0.55, zr + Z_BORDE + 0.28);
+      var r = rodales[i % rodales.length], a = rPin() * 6.283, d = 4 + rPin() * 13;
+      var x = r[0] + Math.cos(a) * d * 1.4, zr = r[1] + Math.sin(a) * d * 0.8, e = 0.75 + rPin() * 0.45;
+      q.setFromAxisAngle(ey, rPin() * 6.283); s.set(e, e * (0.9 + rPin() * 0.2), e); pp.set(x, alturaLadera(x, zr) - 0.3, zr + Z_BORDE + 0.28);
       pinos.setMatrixAt(i, m.compose(pp, q, s));
       pinos.setColorAt(i, tonosPino[i % 3]);
     }
   })();
+  pinos.computeBoundingSphere();
   scene.add(pinos);
   var mar = new THREE.Mesh(new THREE.PlaneGeometry(9000, 6000), mat.mar);
   mar.rotation.x = -Math.PI / 2; mar.position.set(0, -42, 3030);
   scene.add(mar);
   /* Sierras y cabos: siluetas de cresta con ruido; la niebla las aclara con la distancia */
   var matSierra = new THREE.MeshBasicMaterial({ vertexColors: true, fog: true, side: THREE.DoubleSide });
-  // relieve pintado: barrancos (vetas verticales), manchas de monte y crestas más claras; sin luz (están a
-  // kilómetros: la niebla y el tinte de la hora ya las aclaran)
+  // relieve pintado: barrancos (vetas verticales), manchas de monte y crestas más claras, con luz de verdad:
+  // la cara del monte (que mira a la finca y se tumba unos 35°) lleva una normal de relieve de ruido (lomas de
+  // unos 120 m y barrancos) y el sol la ilumina por laderas: con el sol bajo y de lado, unas al sol y cálidas y
+  // otras en sombra y frías (antes, una silueta plana). La perspectiva aérea la pone la calima por altura.
   matSierra.onBeforeCompile = function (sh) {
-    sh.uniforms.uNieblaAnillo = S.U.uNieblaAnillo; sh.uniforms.uAnilloOn = S.U.uAnilloOn;
+    sh.uniforms.uNieblaAnillo = S.U.uNieblaAnillo; sh.uniforms.uAnilloOn = S.U.uAnilloOn; sh.uniforms.uSol = S.U.uSol;
     // aS: metros a lo largo de la sierra (las de tierra adentro van en arco: la x del mundo se repetiría)
     sh.vertexShader = sh.vertexShader
       .replace('#include <common>', '#include <common>\nattribute float aS; varying vec3 vMundoQ; varying float vS;')
       .replace('#include <begin_vertex>', '#include <begin_vertex>\nvMundoQ = (modelMatrix * vec4(transformed, 1.0)).xyz; vS = aS;');
     sh.fragmentShader = sh.fragmentShader
-      .replace('#include <common>', '#include <common>\nvarying vec3 vMundoQ; varying float vS;\n' + GLSL_NIEBLA_PARS + GLSL_COMUN)
+      .replace('#include <common>', '#include <common>\nuniform vec3 uSol; varying vec3 vMundoQ; varying float vS;\n' + GLSL_NIEBLA_PARS + GLSL_COMUN)
       .replace('#include <color_fragment>', ['#include <color_fragment>',
         '{ vec2 q = vec2(vS, vMundoQ.y);',
         '  float barranco = ruido(vec2(q.x / 38.0, q.y / 210.0)) * 0.55 + ruido(vec2(q.x / 15.0, q.y / 90.0)) * 0.45;',
         '  float monte = ruido(q / 60.0 + 3.7) * 0.6 + ruido(q / 22.0 + 1.1) * 0.4;',
-        // laderas al sol y en sombra: pendiente en x de un relieve de ruido (lomas de unos 120 m)
+        // relieve: pendiente a lo largo de la sierra (lomas de 120 m y barrancos de 38 m) y en altura
         '  float hA = ruido(vec2((q.x + 8.0) / 120.0, q.y / 160.0)), hB = ruido(vec2((q.x - 8.0) / 120.0, q.y / 160.0));',
-        '  float luzL = clamp(0.5 + (hA - hB) * 6.0, 0.0, 1.0);',
-        '  diffuseColor.rgb *= (0.74 + 0.4 * barranco) * mix(0.8, 1.16, luzL) * mix(1.0, 0.84, smoothstep(0.55, 0.8, monte)); }'].join('\n'))
+        '  float hC = ruido(vec2(q.x / 120.0, (q.y + 8.0) / 160.0)), hD = ruido(vec2(q.x / 120.0, (q.y - 8.0) / 160.0));',
+        '  float bA = ruido(vec2((q.x + 3.0) / 38.0, q.y / 210.0)), bB = ruido(vec2((q.x - 3.0) / 38.0, q.y / 210.0));',
+        '  vec3 nF = normalize(vec3(-vMundoQ.x, 0.0, -vMundoQ.z)), tS = vec3(-nF.z, 0.0, nF.x);',
+        '  vec3 nR = normalize(nF + vec3(0.0, 0.7, 0.0) + tS * ((hA - hB) * 11.0 + (bA - bB) * 9.0) + vec3(0.0, (hC - hD) * 6.0, 0.0));',
+        '  float sol = max(dot(nR, normalize(uSol)), 0.0) * smoothstep(-0.02, 0.06, uSol.y);',
+        '  vec3 luz = mix(vec3(0.82, 0.9, 1.06), vec3(1.0), sol) * (0.5 + 0.12 * nR.y) + vec3(1.12, 1.0, 0.84) * 0.95 * sol;',
+        '  diffuseColor.rgb *= (0.74 + 0.4 * barranco) * luz * mix(1.0, 0.84, smoothstep(0.55, 0.8, monte)); }'].join('\n'))
       // calima por altura: la niebla común (lineal de 140 a 2600 m) dejaba los cabos de 2,5 km como una silueta
       // plana; aquí pesa algo menos y es más espesa al pie que en la cresta (se lee el relieve). Sin llegar al
       // tono del cielo: con 0,95 al pie la sierra se leía como un velo pálido y translúcido, no como monte
       .replace('#include <fog_fragment>', ['#ifdef USE_FOG',
         '  float fogFactor = smoothstep(fogNear, fogFar, vFogDepth);',
         '  float hRel = clamp((vMundoQ.y + 42.0) / 380.0, 0.0, 1.0);',
-        '  fogFactor *= mix(0.8, 0.56, sqrt(hRel));',
+        '  fogFactor *= mix(0.66, 0.44, sqrt(hRel));',
         '  gl_FragColor.rgb = mix(gl_FragColor.rgb, nieblaRumbo(vMundoQ, fogColor), fogFactor);',
         '#endif'].join('\n'));
   };
-  matSierra.customProgramCacheKey = function () { return 'aqf-sierra-5'; };
+  matSierra.customProgramCacheKey = function () { return 'aqf-sierra-6'; };
   /* Sierra: tira vertical con la cresta de ruido. traza(t) da el punto (x, z) del pie a lo largo de t (0..1):
      una recta a lo largo de la costa o un arco alrededor de la finca (las de tierra adentro: así ningún
      extremo queda a la vista desde el vaso; antes acababan en un corte vertical en pleno chapuzón) */

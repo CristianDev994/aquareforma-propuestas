@@ -39,15 +39,18 @@ export const HORAS = {
     fisico: { elev: 58 }, azimut: 150, noche: 0,
     proc: { cenit: '#3F7CC4', horizonte: '#CFE3EF', suelo: '#8FA3B3', brillo: '#FFF6E2', dir: null, ancho: 24, fuerza: 0.5 }
   },
-  // final de tarde de verano: la luz de la portada, del configurador y de la obra (sol a 18°, cálido y con
-  // sombras largas); en la obra el time-lapse mueve este mismo sol hasta la hora dorada
+  // tarde de verano: la luz de la portada y del configurador. Sol a 30° y de lado (rumbo 160°: a la derecha de la
+  // cámara de la portada, que mira hacia 64°, y rasante en el muro de «Desde el mar», que mira al mar): el fondo
+  // del vaso al sol (agua turquesa luminosa), sombras largas que se leen y cielo azul de verano. Con el sol
+  // delante (rumbo 90°, ronda 1) el vaso quedaba a contraluz y el agua salía azul petróleo. En la obra el
+  // time-lapse mueve este mismo sol hasta el final de la tarde del primer baño
   tarde: {
-    fisico: { elev: 18 }, azimut: 90, noche: 0,
+    fisico: { elev: 30 }, azimut: 160, noche: 0,
     proc: { cenit: '#3F79C0', horizonte: '#DCE3E4', suelo: '#7F8C88', brillo: '#FFE2B8', dir: null, ancho: 18, fuerza: 0.8 }
   },
-  // hora dorada: el sol a 7° y el mar con su camino de oro (?hora=dorada; el chapuzón llega a ella por la obra)
+  // hora dorada (?hora=dorada): el sol a 7° sobre el mar, algo a la derecha de la portada, con su camino de oro
   dorada: {
-    fisico: { elev: 7 }, azimut: 8, noche: 0,
+    fisico: { elev: 7 }, azimut: 100, noche: 0,
     proc: { cenit: '#4E73B0', horizonte: '#F0C9A0', suelo: '#6F7C8C', brillo: '#FFC67A', dir: null, ancho: 10, fuerza: 1.2 }
   },
   azul: {
@@ -77,6 +80,9 @@ function parametrosDia(el) {
   };
 }
 
+/* Rumbos del anillo de calima (base.js, nieblaRumbo): 32, cada 11,25° (con 16 y en lineal se veían las costuras
+   en el resplandor del sol bajo, que cambia deprisa con el rumbo) */
+const N_ANILLO = 32;
 const linealDe = (hex) => new THREE.Color(hex);   // three convierte los hex de sRGB a lineal
 /* ?azimut=grados cambia el azimut del sol de todas las horas de día (para probar encuadres y sombras) */
 const AZ_URL = parseFloat(new URLSearchParams(location.search).get('azimut'));
@@ -399,9 +405,9 @@ export function crearCielo(S) {
     uSol: { value: new THREE.Vector3(0, 1, 0) }, uSolCol: { value: new THREE.Color(1, 1, 1) },
     uLuna: { value: dirDe(HORAS.noche.azimut, HORAS.noche.elevacion) },
     uEntorno: { value: null }, uExposicion: { value: 1 }, uDetalle: { value: 1 }, uCausticas: { value: 1 },
-    // calima por dirección: el horizonte del cielo físico en 16 rumbos (la niebla de sierras y mar toma el color
+    // calima por dirección: el horizonte del cielo físico en 32 rumbos (la niebla de sierras y mar toma el color
     // del cielo que tienen detrás, no el de mirar al sol); uAnilloOn = 0 con otros cielos o sin posproceso
-    uNieblaAnillo: { value: Array.from({ length: 16 }, () => new THREE.Color()) }, uAnilloOn: { value: 0 }
+    uNieblaAnillo: { value: Array.from({ length: N_ANILLO }, () => new THREE.Color()) }, uAnilloOn: { value: 0 }
   };
   S.LED_COL = LED_COL;
 
@@ -437,8 +443,8 @@ export function crearCielo(S) {
     const hor = new THREE.Color(m.horizonte[0] * esc, m.horizonte[1] * esc, m.horizonte[2] * esc);
     const visto = neutro([hor.r, hor.g, hor.b], F.exposicion);
     const anillo = [], dA = new THREE.Vector3();
-    for (let j = 0; j < 16; j++) {
-      const a = j / 16 * 2 * Math.PI, r = radianciaFisica(F, dir, dA.set(Math.cos(a) * 0.99966, 0.026, Math.sin(a) * 0.99966));
+    for (let j = 0; j < N_ANILLO; j++) {
+      const a = j / N_ANILLO * 2 * Math.PI, r = radianciaFisica(F, dir, dA.set(Math.cos(a) * 0.99966, 0.026, Math.sin(a) * 0.99966));
       anillo.push(new THREE.Color(r[0] * esc, r[1] * esc, r[2] * esc));
     }
     return {

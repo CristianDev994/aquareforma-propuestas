@@ -173,7 +173,9 @@ export function crearObra(S) {
     var hCen = 3.0 - 0.04 * inf;
     muroCen.visible = gap1 - gap0 > 0.01;
     muroCen.scale.set(Math.max(gap1 - gap0, 0.001), hCen, 0.3); muroCen.position.set((gap0 + gap1) / 2, -3.0 + hCen / 2, Z_BORDE + 0.15);
-    var pretilH = 0.5;
+    // con desbordante, el pretil baja a 28 cm: a ras de agua, el de medio metro a los lados del rebosadero se
+    // leía como un bloque suelto flotando junto a la lámina
+    var pretilH = 0.5 - 0.22 * inf;
     // el pretil enrasado con la cara del muro que da al mar (sin escalón a la vista) y su albardilla, que
     // vuela 5 cm a cada lado
     pretilIzq.scale.set(150 + gap0, pretilH, 0.24); pretilIzq.position.set((-150 + gap0) / 2, pretilH / 2, Z_BORDE + 0.18);
@@ -195,8 +197,8 @@ export function crearObra(S) {
     grupoCascada.position.set(x1 + 0.32, 0, cz);
     grupoCascada.scale.set(1, Math.max(actual.casc, 0.001), 1);
     matCascada.uniforms.uOpac.value = vc;
-    // la lámina de la cascada llega al agua a 0,59 m de la pared y mide 1,2 m de ancho
-    matAgua.uniforms.uCaida.value.set(x1 - 0.59, cz, vc, 0.55);
+    // la lámina de la cascada llega al agua a 0,59 m de la pared y mide 1,5 m de ancho
+    matAgua.uniforms.uCaida.value.set(x1 - 0.59, cz, vc, 0.7);
 
     // playa
     var orilla = x0 + Math.min(2.4, L * 0.3) * playa * (0.14 / 0.42);
