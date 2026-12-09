@@ -67,8 +67,10 @@ export function crearRender(S) {
   const scene = new THREE.Scene();
   const camera = new THREE.PerspectiveCamera(36, 1, 0.1, 7000);
   Object.assign(S, { renderer, lienzo, scene, camera });
-  // los módulos del posproceso se piden ya (en paralelo con la construcción de la escena)
-  if (S.nivel >= 2) S.promesaPost = Promise.all([import('postprocessing'), S.nivel >= 2 ? import('n8ao') : null]).catch(() => null);
+  // los módulos del posproceso se piden ya (en paralelo con la construcción de la escena). Ronda 4: N8AO solo
+  // fuera del móvil, que no lleva AO (crearPost): se bajaba y se evaluaba para nada (105 KB) y, con su Pass.js
+  // descubierto tarde, retrasaba el primer fotograma del móvil con red lenta
+  if (S.nivel >= 2) S.promesaPost = Promise.all([import('postprocessing'), S.calidad.movil ? null : import('n8ao')]).catch(() => null);
   return true;
 }
 
@@ -300,33 +302,52 @@ export async function subirPorPartes(S) {
 export function crearPrecalentar(S) {
   const enReposo = window.requestIdleCallback ? (f) => requestIdleCallback(f, { timeout: 2500 }) : (f) => setTimeout(f, 250);
   let pendiente = false;
+  /* Variantes con los focos LED visibles (luces.js), por partes de doce objetos de primer nivel (ronda 3, TBT: de una
+     vez eran 0,4 s seguidos en un móvil con la CPU × 4); compile() es síncrono y cada parte toma las luces al
+     llamarla. La promesa se cumple cuando todas están listas en la GPU. Ronda 4: luces.js no hace visibles los
+     focos hasta entonces y pide una pasada urgente (una parte por tarea, sin esperar al reposo) en cada
+     encendido: un LED marcado antes de acabar el precalentado, o con materiales que han cambiado después (texturas
+     y modelos que llegan tarde), tampoco compila en pleno fotograma. Lo ya compilado sale de la caché de three
+     (unos ms por pasada); el agua se enciende al momento y los reflejos llegan en cuanto están */
+  let pasoLed = null, urgenteLed = false;
+  S.compilarLed = function (urgente) {
+    if (urgente) urgenteLed = true;
+    if (pasoLed) return pasoLed;
+    const { renderer, scene, camera } = S, focos = S.focosLed ? S.focosLed.luces : [];
+    if (!focos.length) return Promise.resolve();
+    const hijos = scene.children.filter((o) => !o.isLight), promesas = [];
+    let i = 0;
+    pasoLed = new Promise((fin) => {
+      const acabar = () => { pasoLed = null; urgenteLed = false; fin(); };
+      const seguir = () => (urgenteLed ? cederR().then(parte) : enReposo(parte));
+      const parte = () => {
+        if (renderer.getContext().isContextLost()) { acabar(); return; }
+        const prevP = renderer.getRenderTarget(), visP = focos.map((l) => l.visible);
+        try {
+          renderer.setRenderTarget(S.post ? S.post.composer.inputBuffer : null);
+          focos.forEach((l) => { l.visible = true; });
+          for (const tope = Math.min(i + 12, hijos.length); i < tope; i++) promesas.push(renderer.compileAsync(hijos[i], camera, scene).catch(() => {}));
+        } catch (err) {
+          i = hijos.length;
+        } finally {
+          focos.forEach((l, k) => { l.visible = visP[k]; });
+          renderer.setRenderTarget(prevP);
+        }
+        if (i < hijos.length) seguir();
+        else Promise.all(promesas).then(acabar, acabar);
+      };
+      seguir();
+    });
+    return pasoLed;
+  };
   function compilar() {
     pendiente = false;
-    const { renderer, scene, camera } = S;
+    const { renderer, camera } = S;
     if (renderer.getContext().isContextLost()) return;
     S.marca('precalentar');
     const prev = renderer.getRenderTarget(), focos = S.focosLed ? S.focosLed.luces : [], vis = focos.map((l) => l.visible);
-    // ronda 3 (TBT): por partes de doce objetos de primer nivel, una por momento de reposo (de una vez eran 0,4 s
-    // seguidos en un móvil con la CPU × 4); compile() es síncrono: cada parte toma las luces al llamarla
-    const hijos = scene.children.filter((o) => !o.isLight);
-    let i = 0;
-    const parte = () => {
-      if (renderer.getContext().isContextLost()) return;
-      const prevP = renderer.getRenderTarget(), visP = focos.map((l) => l.visible);
-      try {
-        renderer.setRenderTarget(S.post ? S.post.composer.inputBuffer : null);
-        focos.forEach((l) => { l.visible = true; });
-        for (const fin = Math.min(i + 12, hijos.length); i < fin; i++) renderer.compileAsync(hijos[i], camera, scene).catch(() => {});
-      } catch (err) {
-        i = hijos.length;
-      } finally {
-        focos.forEach((l, k) => { l.visible = visP[k]; });
-        renderer.setRenderTarget(prevP);
-      }
-      if (i < hijos.length) enReposo(parte);
-    };
     try {
-      enReposo(parte);
+      S.compilarLed();   // lo primero: cubre el LED marcado nada más llegar
       renderer.setRenderTarget(S.post ? S.post.composer.inputBuffer : null);
       if (S.dof) {
         const mats = new Set(), coger = (o) => { if (o && o.isMaterial) mats.add(o); else if (o && o.fullscreenMaterial) mats.add(o.fullscreenMaterial); };

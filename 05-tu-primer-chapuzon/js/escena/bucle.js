@@ -63,7 +63,7 @@ export function crearBucle(S) {
     const led = suma / 4;
     U.uLed.value = led;
     luzPiscina.intensity = led * (S.focosLed ? 4.5 : 7);
-    if (S.focosLed) S.focosLed.encender(S.faseObra >= 7);
+    if (S.focosLed) S.focosLed.encender(S.faseObra >= 7, inst);
     matHalo.uniforms.uFuerza.value = led * (S.post ? 0.16 : 0.3);   // con posproceso, el bloom ya hace el halo
     halo.visible = led > 0.002 && S.faseObra >= 6;
     const farol = suave(0.25, 0.9, n);
@@ -166,7 +166,10 @@ export function crearBucle(S) {
   // Hasta arrancar() no se pinta: con GPU y caché, texturas, atrezo y jardín llegan (y llaman a despertar) antes
   // de que escena.js acabe de compilar y defina S.revelar; el primer fotograma tiene que ser el compilado.
   let arrancado = false;
-  function despertar() { if (!raf && activo && arrancado) raf = requestAnimationFrame(bucle); }
+  // pedido: alguien de fuera (una textura que llega, el configurador, el contexto recuperado, un redimensionado)
+  // necesita un fotograma aunque la escena esté dormida en reposo (ronda 4)
+  let pedido = true;
+  function despertar() { pedido = true; if (!raf && activo && arrancado) raf = requestAnimationFrame(bucle); }
 
   /* Alto de las tarjetas de fase y su hueco inferior (móvil): marcan cuándo cambia la fase */
   let tarjetaAlto = 300, tarjetaAbajo = 130;
@@ -237,20 +240,36 @@ export function crearBucle(S) {
   if (doc.fonts && doc.fonts.ready) doc.fonts.ready.then(medirTarjetas);
 
   // Tope de fotogramas: 60 por segundo (las pantallas de 120-240 Hz pintaban el doble o el cuádruple sin ganar
-  // nada) y 30 en el móvil cuando nada se mueve (ni scroll ni dedo en 1,5 s, sin chapuzón ni entrada). Con el
-  // tope de 30, el gobernador no cuenta esos fotogramas (su duración es la del tope, no la del pintado).
+  // nada) y menos cuando nada se mueve (ni scroll ni dedo, sin chapuzón, entrada, viaje de vista ni cambio de
+  // cielo). Ronda 4 (batería): en el móvil, 30 fps a los 1,5 s, 20 a los 12 s y, a los 40 s, la escena se queda
+  // en su último fotograma hasta el siguiente scroll, toque o tecla (como con movimiento reducido); en escritorio,
+  // 30 a los 4 s y 20 al minuto. Con tope, el gobernador no cuenta esos fotogramas (su duración es la del tope).
+  // El chapuzón entero va a 60 (ronda 4: en el móvil bajaba a 30 a mitad de la corona): mientras viven sus gotas.
+  const REPOSO = S.calidad.movil ? [[1500, 30], [12000, 20], [40000, 0]] : [[4000, 30], [60000, 20]];
   let ultimoPintado = -1e9, actividad = 0, aTreinta = false;
-  const marcarActividad = () => { actividad = performance.now(); };
-  ['scroll', 'pointerdown', 'pointermove', 'keydown'].forEach((ev) => window.addEventListener(ev, marcarActividad, { passive: true }));
+  const marcarActividad = () => { actividad = performance.now(); if (!raf && activo && arrancado) raf = requestAnimationFrame(bucle); };
+  ['scroll', 'pointerdown', 'pointermove', 'keydown', 'touchstart'].forEach((ev) => window.addEventListener(ev, marcarActividad, { passive: true }));
+  function topeReposo(ahora) {
+    const quieto = ahora - actividad;
+    if (S.caidaFlot.activa || S.entrada < 1 || S.cielo.transicion < 1 || S.viajeVista || (S.fundidosPBR && S.fundidosPBR.length)) return 60;
+    if (S.caidaFlot.t0 > -50 && reloj.t - lento - S.caidaFlot.t0 < 3.4) return 60;   // gotas y anillos (chapuzon.js)
+    let fps = 60;
+    for (const [ms, f] of REPOSO) if (quieto > ms) fps = f;
+    return fps;
+  }
+  // los fotogramas que compilan programas nuevos (la primera vez que se ve algo) no cuentan para el gobernador:
+  // un parón de compilación no dice nada de lo que cuesta pintar (ronda 4: tras encender los LED recortaba el AO)
+  let programasVistos = -1;
   function bucle(ahora) {
     raf = 0;
     if (!activo) return;
     if (!primerFrame && !reloj.congelado && !S.RM) {
-      // ronda 3: también en escritorio, tras 4 s sin tocar nada (en reposo solo se mueve el agua)
-      aTreinta = ahora - actividad > (S.calidad.movil ? 1500 : 4000) && !S.caidaFlot.activa && S.entrada >= 1 && S.cielo.transicion >= 1;
-      if (ahora - ultimoPintado < (aTreinta ? 1000 / 30 : 1000 / 60) - 4) { raf = requestAnimationFrame(bucle); return; }
+      const fps = topeReposo(ahora);
+      aTreinta = fps < 60;
+      if (fps === 0) { if (!pedido) return; }   // dormida: quieta en su último fotograma hasta la siguiente actividad
+      else if (ahora - ultimoPintado < 1000 / fps - 4) { raf = requestAnimationFrame(bucle); return; }
     }
-    ultimoPintado = ahora;
+    ultimoPintado = ahora; pedido = false;
     reloj.tick(ahora);
     const inst = S.RM || reloj.congelado || primerFrame;
     // cámara lenta del chapuzón final (en tiempo real): el reloj de la escena va a la mitad desde un poco antes
@@ -441,6 +460,8 @@ export function crearBucle(S) {
     if (S.finca) S.finca.mirar(camera);
     if (S.post) S.post.render(dt); else renderer.render(S.scene, camera);
     S.scene.matrixWorldAutoUpdate = true;   // fuera del fotograma (compilar, capturas), como siempre
+    const nProg = renderer.info.programs ? renderer.info.programs.length : 0;
+    if (nProg !== programasVistos) { if (programasVistos >= 0 && S.gobernador) S.gobernador.ignorar(1500); programasVistos = nProg; }
     if (S.gobernador && !primerFrame && !aTreinta) S.gobernador.registrar(reloj.dtMs, ahora);
 
     // primer fotograma compilado: la página pasa a su versión 3D y se avisa (aqf:3d-listo) aunque el póster siga

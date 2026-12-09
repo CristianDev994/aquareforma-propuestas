@@ -140,8 +140,13 @@
       const c = doc.createElement('canvas');
       const gl = c.getContext('webgl2');
       if (!gl) return false;
-      const dbg = gl.getExtension('WEBGL_debug_renderer_info');
-      const r = String(gl.getParameter(dbg ? dbg.UNMASKED_RENDERER_WEBGL : gl.RENDERER) || '');
+      // el nombre de la GPU como lo lee el núcleo (leerRenderer): gl.RENDERER, que en Chrome y Safari ya es el real,
+      // y la extensión solo si viene vacío o enmascarado (Firefox avisa en la consola si se pide sin más; ronda 4)
+      let r = String(gl.getParameter(gl.RENDERER) || '');
+      if (!r || /^webkit webgl$/i.test(r)) {
+        const dbg = gl.getExtension('WEBGL_debug_renderer_info');
+        if (dbg) r = String(gl.getParameter(dbg.UNMASKED_RENDERER_WEBGL) || r);
+      }
       webglSoftware = /swiftshader|llvmpipe|softpipe|lavapipe|software|basic render/i.test(r);
       const ext = gl.getExtension('WEBGL_lose_context');
       if (ext) ext.loseContext();
@@ -161,12 +166,22 @@
     try {
       const mapa = JSON.parse(doc.querySelector('script[type="importmap"]').textContent).imports;
       urls.push(mapa.three, mapa.aqf3d);
-      // el posproceso (postprocessing y N8AO, ~220 KB) solo en los niveles 2 y 3: ni con WebGL por software ni
-      // con ?calidad=baja / ?nivel=1, que pintan directo (ronda 3: el nivel 1 se los bajaba sin usarlos)
-      // (las mismas cuentas que detectarCalidad en el núcleo: ?calidad=baja|media|alta|ultra, ?nivel=número)
+      // ronda 4: three.module importa three.core (la build partida): sin precargarlo se descubría al llegar el primero
+      if (/three\.module(\.min)?\.js$/.test(mapa.three || '')) urls.push(mapa.three.replace(/three\.module(\.min)?\.js$/, 'three.core$1.js'));
+      // el posproceso (postprocessing, ~115 KB) solo en los niveles 2 y 3: ni con WebGL por software ni con
+      // ?calidad=baja / ?nivel=1, que pintan directo (ronda 3: el nivel 1 se lo bajaba sin usarlo). Ronda 4: N8AO
+      // (~105 KB, y su Pass.js de three) solo fuera del móvil, que no lleva AO; y los móviles justos (nivel 1), nada.
+      // Las mismas cuentas que detectarCalidad en el núcleo: ?calidad=baja|media|alta|ultra, ?nivel=número, el
+      // móvil por puntero grueso y pantalla < 900 px, y núcleos o memoria justos (salvo en iPhone y iPad)
       const q = new URLSearchParams(location.search), pc = (q.get('calidad') || '').toLowerCase(), pn = Math.round(parseFloat(q.get('nivel')));
       const nivelUrl = Number.isFinite(pn) ? pn : ({ baja: 1, media: 2, alta: 3, ultra: 3 })[pc];
-      if (nivelUrl === undefined ? !webglSoftware : nivelUrl >= 2) urls.push(mapa.postprocessing, mapa.n8ao);
+      const nav = navigator, ua = nav.userAgent || '', ios = /iP(hone|ad|od)/.test(ua) || (/Macintosh/.test(ua) && nav.maxTouchPoints > 1);
+      const movil = !!(window.matchMedia && matchMedia('(pointer: coarse)').matches) && Math.min(screen.width, screen.height) < 900;
+      const nucleos = ios ? 0 : nav.hardwareConcurrency || 0, memoria = ios ? 0 : nav.deviceMemory || 0;
+      const justo = (nucleos && nucleos <= (movil ? 4 : 2)) || (memoria && memoria <= (movil ? 3 : 2));
+      const nivel = nivelUrl !== undefined ? nivelUrl : webglSoftware ? 1 : (movil ? 2 : 3) - (justo ? 1 : 0);
+      if (nivel >= 2) urls.push(mapa.postprocessing);
+      if (nivel >= 2 && !movil) urls.push(mapa.n8ao, mapa['three/addons/'] + 'postprocessing/Pass.js');
       ADDONS.forEach((a) => urls.push(mapa['three/addons/'] + a));
     } catch (e) { /* sin mapa legible: solo los módulos propios */ }
     urls.filter(Boolean).forEach((u) => { const l = doc.createElement('link'); l.rel = 'modulepreload'; l.href = u; doc.head.appendChild(l); });
@@ -1054,17 +1069,32 @@
     }, { rootMargin: '-45% 0px -50% 0px' });
     secciones.forEach((s) => io.observe(s));
 
-    // El rótulo «Recreación 3D ilustrativa» se aparta mientras el título y la entrada de la obra pasan por la
-    // franja de abajo de la pantalla, donde va pegado (en móvil tapaba el título); vuelve en cuanto salen
-    const rotulo = $('.escenario-rotulo'), tapan = new Set();
+    // El rótulo «Recreación 3D ilustrativa» se aparta solo mientras un texto le pasa de verdad por encima: el título
+    // y la entrada de la obra, la tarjeta de fase que se ve y la caja final con «Pedir presupuesto con mi diseño» (a
+    // 360 × 740 le tapaba media palabra al botón, ronda 3). Ronda 4: antes lo apartaba cualquiera de ellos en todo el
+    // sexto de abajo de la pantalla, también las tarjetas invisibles y las que aún iban por detrás de la barra de
+    // contacto, y en el móvil se veía en un 11 % de la obra; ahora se mira el cruce con su propia caja (8 px de margen)
+    const rotulo = $('.escenario-rotulo');
     if (rotulo) {
-      const ioR = new IntersectionObserver((en) => {
-        en.forEach((e) => { if (e.isIntersecting) tapan.add(e.target); else tapan.delete(e.target); });
-        rotulo.classList.toggle('apartado', tapan.size > 0);
-      }, { rootMargin: '-84% 0px 0px 0px' });
-      // y las tarjetas de fase y la caja final con «Pedir presupuesto con mi diseño» (a 360 × 740 le tapaba media
-      // palabra al botón, ronda 3)
-      $$('.historia-intro h2, .historia-intro p, .fase-tarjeta, .historia-fin-caja').forEach((el) => ioR.observe(el));
+      const textos = $$('.historia-intro h2, .historia-intro p, .historia-fin-caja'), tarjetas = $$('.fase-tarjeta');
+      const cruza = (el, r) => { const a = el.getBoundingClientRect(); return a.width > 0 && a.bottom > r.top - 8 && a.top < r.bottom + 8 && a.right > r.left - 8 && a.left < r.right + 8; };
+      let pendiente = false;
+      const mirar = () => {
+        pendiente = false;
+        const r = rotulo.getBoundingClientRect();
+        if (!r.width || r.bottom < 0 || r.top > innerHeight) return;
+        // las tarjetas de fase, solo la que se ve (las demás están a opacidad 0) o todas sin 3D / con movimiento reducido
+        const todas = html.classList.contains('rm') || html.classList.contains('sin-3d');
+        const tapa = textos.some((el) => cruza(el, r)) ||
+          tarjetas.some((el) => (todas || el.parentElement.classList.contains('activa') || el.matches(':focus-within')) && cruza(el, r));
+        rotulo.classList.toggle('apartado', tapa);
+      };
+      const pedir = () => { if (!pendiente) { pendiente = true; requestAnimationFrame(mirar); } };
+      addEventListener('scroll', pedir, { passive: true });
+      addEventListener('resize', pedir);
+      // la tarjeta activa cambia con el scroll (bucle.js) y entra con su transición: se vuelve a mirar al terminarla
+      tarjetas.forEach((el) => el.addEventListener('transitionend', pedir));
+      pedir();
     }
 
     // Mientras configuras la piscina en el móvil, la barra de contacto se aparta

@@ -217,6 +217,9 @@ button { cursor: pointer; }
 .rm .escenario-rotulo, .sin-3d .escenario-rotulo { position: absolute; z-index: 1; right: 0; bottom: auto; top: calc(100vh - 44px); margin: 0 16px 0 0; }
 @supports (height: 100svh) { .rm .escenario-rotulo, .sin-3d .escenario-rotulo { top: calc(100svh - 44px); } }
 .con-3d .config-rotulo { display: block; align-self: flex-end; margin-top: auto; transition: opacity .4s ease; }
+/* ronda 4: en escritorio, pegado al borde de abajo de la pantalla mientras se ve su hueco (al entrar en el
+   configurador desde arriba, el pie del hueco aún quedaba fuera y no se veía ningún rótulo) */
+@media (min-width: 900px) { .con-3d .config-rotulo { position: sticky; bottom: 16px; } }
 .con-3d:not(.cfg-activa) .config-rotulo { opacity: 0; }
 @media (max-width: 899px) {
   .escenario-rotulo { bottom: calc(76px + env(safe-area-inset-bottom)); margin-right: 12px; }
