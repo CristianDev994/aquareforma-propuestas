@@ -259,11 +259,12 @@ export function crearPaisaje(S) {
         '  cK = mix(vec3(0.27, 0.22, 0.12), cK, 0.6);',
         '  cK *= mix(0.88, 1.0, smoothstep(0.0, 3.0 + pxK, borde));',
         '  cK *= 0.88 + 0.24 * ruido(pK / 33.0);',
-        // junto a la finca, el prado seco del jardín (sin costura con el césped)
-        '  cK = mix(cK, vec3(0.2, 0.19, 0.075), 1.0 - smoothstep(-260.0, -190.0, pK.y));',
+        // junto a la finca, el prado seco en que acaba el césped (cesped.js), y el mosaico de cultivos a partir de
+        // unos 150 m del borde (antes, la mezcla iba al revés: el mosaico pegado al césped y el prado lejos)
+        '  cK = mix(cK, vec3(0.23, 0.2, 0.08) * (0.9 + 0.2 * ruido(pK / 9.0)), smoothstep(-320.0, -190.0, pK.y + 40.0 * (ruido(pK / 70.0) - 0.5)));',
         '  diffuseColor.rgb = cK; }'].join('\n'));
   };
-  matCampo.customProgramCacheKey = function () { return 'aqf-campo'; };
+  matCampo.customProgramCacheKey = function () { return 'aqf-campo-2'; };
   var campo = new THREE.Mesh(geoCampo, matCampo);
   campo.receiveShadow = false; campo.frustumCulled = false;
   campo.layers.set(1);   // fuera del reflejo plano: a cientos de metros y a ras del horizonte, el pretil lo tapa

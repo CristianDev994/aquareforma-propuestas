@@ -140,6 +140,10 @@ export function crearCesped(S, mat) {
         '  vec3 cT = uTierraTono * mix(1.0, clamp(lumC(texture(uTierraC, pT / 1.3).rgb) / max(uTierraMedia, 1e-3), 0.55, 1.5), uTierraUsa);',
         '  colC = mix(colC, cT * 0.92, tieC);',
         '}',
+        // fondo de la finca (se ve desde el mar): el césped regado pasa a prado seco antes de su borde (z = -160),
+        // con una linde irregular, y el campo sigue con el mismo prado (paisaje.js): sin línea recta
+        'float finC = 1.0 - smoothstep(-158.0, -112.0, pC.y + 14.0 * (ruido(pC * 0.035) - 0.5));',
+        'colC = mix(colC, vec3(0.23, 0.2, 0.08) * (0.9 + 0.2 * ruido(pC / 9.0)), finC * 0.9);',
         'diffuseColor.rgb = colC;'].join('\n'))
       .replace('#include <roughnessmap_fragment>', '#include <roughnessmap_fragment>\nroughnessFactor = mix(mix(roughnessFactor, mix(0.74, 1.0, aA.g), uCesUsa), 0.95, tieC);')
       .replace('#include <normal_fragment_maps>', ['#include <normal_fragment_maps>',
@@ -167,7 +171,7 @@ export function crearCesped(S, mat) {
       '#include <lights_fragment_end>\nreflectedLight.directDiffuse += luzFaroles(vMundoS, normalize(inverseTransformDirection(normal, viewMatrix))) * BRDF_Lambert(material.diffuseColor);')
       .replace('#include <color_fragment>', '#include <color_fragment>\ndiffuseColor.rgb = mix(diffuseColor.rgb, vec3(dot(diffuseColor.rgb, vec3(0.2126, 0.7152, 0.0722))), 0.35 * uNight);');
   };
-  m.customProgramCacheKey = function () { return 'aqf-cesped-8'; };
+  m.customProgramCacheKey = function () { return 'aqf-cesped-9'; };
   m.map = null; m.color.set('#FFFFFF'); m.roughness = 0.92;
   m.needsUpdate = true;
 
