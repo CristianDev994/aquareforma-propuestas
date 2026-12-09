@@ -291,12 +291,13 @@
      (1/8, como mucho 4096 de alto) con cada renglón de texto de esos bloques (Range.getClientRects), algo
      ensanchado y difuminado. R: cuánto se oscurece el agua justo detrás (letra de menos de 24 px, un 78 %;
      la grande, un 52 %, que con un 38 % se quedaba en 2,75:1 de mediana en Piscinas con movimiento
-     reducido; en la portada, que ya lleva su velo, algo más de la mitad, y la grande al 38 %), con un
-     difuminado que crece con la letra (10 px en la de 16 px; ~29 px en un titular de 64 px); G: dónde hay
+     reducido; en la portada, que ya lleva su velo, un 68 % de eso, y la grande al 38 %: los datos de 15 px de
+     abajo, con el 55 %, se quedaban en 3,6-4,5:1 en el p90 con movimiento reducido), con un difuminado que
+     crece con la letra (16 px hasta la de 35 px; ~29 px en un titular de 64 px); G: dónde hay
      texto, más ancho (las cáusticas y el mosaico se desenfocan y se aplanan). Así el agua solo se oscurece
      pegada a la letra, como una sombra suave, y el resto del vaso sigue con su luz; la tabla de arriba queda
      para el modo sin textura */
-  const MASCARA = { escala: 1 / 8, pequena: 0.78, grande: 0.52, grandePortada: 0.38, portada: 0.55, halo: 10, texto: 44 };
+  const MASCARA = { escala: 1 / 8, pequena: 0.78, grande: 0.52, grandePortada: 0.38, portada: 0.68, halo: 16, texto: 44 };
   let lienzoMascara = null, lienzoRenglones = null;
   function mascaraTexto(sy) {
     if (!Agua.mascaraTexto) return;
@@ -350,8 +351,8 @@
           if (cs.visibility === 'hidden' || cs.display === 'none') continue;
           const fs = parseFloat(cs.fontSize) || 16, grande = fs >= 24 || (fs >= 18.66 && (parseInt(cs.fontWeight, 10) || 400) >= 700);
           const r = portada ? MASCARA.portada * (grande ? MASCARA.grandePortada : MASCARA.pequena) : (grande ? MASCARA.grande : MASCARA.pequena);
-          // El difuminado crece con la letra: el de la pequeña (10 px) detrás de un titular de 64 px dejaba una caja
-          // de bordes casi rectos; con ~0,45 de la letra es una sombra que se apaga lejos de los renglones
+          // El difuminado crece con la letra: con el de la pequeña (10 px) detrás de un titular de 64 px quedaba una
+          // caja de bordes casi rectos; con ~0,45 de la letra es una sombra que se apaga lejos de los renglones
           const radio = Math.max(MASCARA.halo, 0.45 * fs);
           const rg = document.createRange();
           rg.selectNodeContents(n);

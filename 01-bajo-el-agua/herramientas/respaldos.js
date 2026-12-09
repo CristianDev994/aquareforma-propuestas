@@ -11,11 +11,14 @@
                   con comas: un PNG por valor)
      rfondo=0.6   data-prof del fondo (su hondura: 0 → 1 m, 3 → 3 m)
      rt=7.3       instante del agua (s)
-   Ejemplo (1600 × 1000 a 2×; el vertical, con --widths=390 y la misma --dpr=2):
-     tools/nube/captura.sh "http://127.0.0.1:8000/01-bajo-el-agua/?calidad=alta&t=7.3&poster&limpio&rprof=0.42" \
+     expo=0.6     (del motor) la exposición: los de serie van a 0,6 para que el blanco quede ≥ 4,5:1 en el p90
+   Los de serie (9 de diciembre): rprof=1&rfondo=3&expo=0.6. El horizontal, 1600 × 1000 a 2×; el vertical,
+   con --widths=390 --dpr=3 y respaldos.py --ancho=780 --nombre=agua-estatica-movil:
+     tools/nube/captura.sh "http://127.0.0.1:8000/01-bajo-el-agua/?calidad=alta&t=7.3&poster&limpio&rprof=1&rfondo=3&expo=0.6" \
        /tmp/resp-h --widths=1600 --height=1000 --dpr=2 --no-scroll --wait=1500 \
        --eval-file=01-bajo-el-agua/herramientas/respaldos.js
-     python3 01-bajo-el-agua/herramientas/respaldos.py /tmp/resp-h/report.json /tmp/resp-h/png
+     python3 01-bajo-el-agua/herramientas/respaldos.py /tmp/resp-h/report.json /tmp/resp-h/png \
+       --nombre=agua-estatica --prof=1 --destino=01-bajo-el-agua/img
    Código propio. */
 const limite = new Promise((r) => setTimeout(() => r('tiempo agotado'), 120000));
 const listo = window.AQF3D && (window.AQF3D.listoPromesa

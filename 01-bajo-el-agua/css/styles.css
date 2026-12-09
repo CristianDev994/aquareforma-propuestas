@@ -118,7 +118,8 @@ q { quotes: '“' '”'; }
 /* Motor 3D (agua3d.js): encima del nivel 1 mientras se funde; sin fundido en capturas y movimiento reducido */
 .agua #agua-lienzo-3d { position: absolute; inset: 0; }
 .agua canvas.al-instante { transition: none; }
-/* Sin WebGL: un fotograma fijo del motor 3D (agua abierta a 1,4 m; herramientas/respaldos.js lo rehace),
+/* Sin WebGL: un fotograma fijo del motor 3D (agua abierta a 3 m con la exposición a 0,6, para que el texto
+   blanco quede por encima de 4,5:1 en el p90 de la imagen; herramientas/respaldos.js lo rehace),
    en AVIF, WebP o JPG, y en vertical en las pantallas verticales. Solo se descarga si hace falta. */
 .sin-webgl .agua {
   background: url(../img/agua-estatica.jpg) center / cover no-repeat,
@@ -842,6 +843,8 @@ main:focus { outline: none; }
 .zonas__lista a:hover { background-size: 100% 2px; }
 .zonas__resto { margin: 30px 0 0; font-size: 1.25rem; }
 .zonas__resto a { color: #fff; font-weight: 650; }
+/* (enlaces en línea: el relleno vertical no mueve el renglón y deja la zona que se toca en 44 px de alto) */
+.zonas__resto a { padding-block: 10px; }
 
 /* ---------- Equipo (seco) ---------- */
 .equipo__rejilla { display: grid; gap: 52px; }
