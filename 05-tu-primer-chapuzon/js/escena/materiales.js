@@ -1,0 +1,559 @@
+/* ==========================================================================
+   Aquareforma · Propuesta 5 · escena 3D · materiales.js
+   Texturas de lienzo (césped, losas, tarima, tierra, oleaje del mar) y materiales: los estándar de
+   three (con variaciones inyectadas: cal, césped, mar) y los propios del vaso, la lámina de agua y el
+   agua que cae. Todos se iluminan con el mismo cielo (IBL de cielo.js) y la misma luz direccional.
+   ========================================================================== */
+import * as THREE from 'three';
+import { C, GLSL_COMUN, GLSL_GRESITE, GLSL_PERFIL, aleatorio, variarSuelo } from './base.js';
+import { crearMatAgua } from './optica.js';
+import { RELLENO, crearPBR, inyectarPlanar } from './pbr.js';
+import { crearCesped } from './cesped.js';
+
+export function crearMateriales(S) {
+  const { U, doc, renderer } = S;
+  Object.assign(S, { crearMatCaida });
+  /* ------------------------------------------------------------- texturas */
+  var maxAniso = renderer.capabilities.getMaxAnisotropy();
+  function lienzoTex(tam, pintar, repetir) {
+    var c = doc.createElement('canvas'); c.width = c.height = tam;
+    pintar(c.getContext('2d'), tam);
+    var t = new THREE.CanvasTexture(c);
+    t.colorSpace = THREE.SRGBColorSpace;
+    t.anisotropy = Math.min(8, maxAniso);
+    if (repetir) { t.wrapS = t.wrapT = THREE.RepeatWrapping; }
+    return t;
+  }
+  var texLosas = lienzoTex(512, function (x, s) {
+    x.fillStyle = '#c9c3b8'; x.fillRect(0, 0, s, s);
+    var r = aleatorio(5);
+    for (var i = 0; i < 4; i++) for (var j = 0; j < 4; j++) {
+      var v = 238 + Math.floor(r() * 12 - 6);
+      x.fillStyle = 'rgb(' + v + ',' + (v - 2) + ',' + (v - 6) + ')';
+      x.fillRect(i * 128 + 2, j * 128 + 2, 124, 124);
+      for (var k = 0; k < 120; k++) {
+        x.fillStyle = 'rgba(140,128,110,' + (r() * 0.09) + ')';
+        x.fillRect(i * 128 + 2 + r() * 122, j * 128 + 2 + r() * 122, 1 + r() * 3, 1 + r() * 2);
+      }
+    }
+  }, true);
+  var texTarima = lienzoTex(512, function (x, s) {
+    var r = aleatorio(9);
+    x.fillStyle = '#7d7468'; x.fillRect(0, 0, s, s);
+    for (var j = 0; j < 8; j++) {
+      var v = 222 + Math.floor(r() * 26 - 13);
+      x.fillStyle = 'rgb(' + v + ',' + (v - 6) + ',' + (v - 12) + ')';
+      x.fillRect(0, j * 64 + 2, s, 60);
+      for (var k = 0; k < 26; k++) {
+        x.strokeStyle = 'rgba(90,70,50,' + (0.05 + r() * 0.12) + ')';
+        x.lineWidth = 1 + r();
+        var y = j * 64 + 4 + r() * 56;
+        x.beginPath(); x.moveTo(0, y);
+        x.bezierCurveTo(s * 0.3, y + r() * 6 - 3, s * 0.7, y + r() * 6 - 3, s, y);
+        x.stroke();
+      }
+      x.fillStyle = 'rgba(70,55,40,.45)';
+      x.fillRect(Math.floor(r() * s), j * 64 + 2, 2, 60);
+    }
+  }, true);
+  var texTierra = lienzoTex(256, function (x, s) {
+    x.fillStyle = '#d2c2ac'; x.fillRect(0, 0, s, s);
+    var r = aleatorio(3);
+    for (var i = 0; i < 2600; i++) {
+      var v = 150 + Math.floor(r() * 100);
+      x.fillStyle = 'rgba(' + v + ',' + (v - 18) + ',' + (v - 40) + ',' + (0.2 + r() * 0.4) + ')';
+      var t = 1 + r() * 3; x.fillRect(r() * s, r() * s, t, t);
+    }
+  }, true);
+  var texPunto = lienzoTex(64, function (x, s) {
+    var g = x.createRadialGradient(s / 2, s / 2, 0, s / 2, s / 2, s / 2);
+    g.addColorStop(0, 'rgba(255,255,255,1)'); g.addColorStop(0.45, 'rgba(255,255,255,.85)'); g.addColorStop(1, 'rgba(255,255,255,0)');
+    x.fillStyle = g; x.fillRect(0, 0, s, s);
+  }, false);
+  /* Oleaje del mar: la pendiente de un ruido de valor periódico (32 celdas por lado) guardada en una
+     textura que se repite (R = pendiente en x, G = en z; 0,5 = agua plana). Leerla con mipmaps cuesta
+     mucho menos que calcular ruido en cada píxel y, a lo lejos, se suaviza sola en vez de centellear. */
+  var texOlas = (function () {
+    var N = 256, R = 32, k = N / R, r = aleatorio(21), red = new Float32Array(R * R), datos = new Uint8Array(N * N * 4);
+    for (var i = 0; i < R * R; i++) red[i] = r();
+    for (var y = 0; y < N; y++) for (var x = 0; x < N; x++) {
+      var gx = x / k, gy = y / k, xi = Math.floor(gx), yi = Math.floor(gy), fx = gx - xi, fy = gy - yi;
+      var x1 = (xi + 1) % R, y1 = (yi + 1) % R;
+      var a = red[yi * R + xi], b = red[yi * R + x1], c = red[y1 * R + xi], d = red[y1 * R + x1];
+      var ux = fx * fx * (3 - 2 * fx), uy = fy * fy * (3 - 2 * fy), dux = 6 * fx * (1 - fx), duy = 6 * fy * (1 - fy);
+      var k1 = b - a, k2 = c - a, k4 = a - b - c + d, o = (y * N + x) * 4;
+      datos[o] = Math.round(127.5 + 85 * dux * (k1 + k4 * uy));       // 85 = 127,5 / 1,5 (pendiente máxima)
+      datos[o + 1] = Math.round(127.5 + 85 * duy * (k2 + k4 * ux));
+      datos[o + 2] = 128; datos[o + 3] = 255;
+    }
+    var t = new THREE.DataTexture(datos, N, N, THREE.RGBAFormat, THREE.UnsignedByteType);
+    t.wrapS = t.wrapT = THREE.RepeatWrapping;
+    t.magFilter = THREE.LinearFilter; t.minFilter = THREE.LinearMipmapLinearFilter; t.generateMipmaps = true;
+    t.anisotropy = Math.min(4, maxAniso);
+    t.needsUpdate = true;
+    return t;
+  })();
+
+  /* ------------------------------------------------------------ materiales */
+  var std = function (o) { return new THREE.MeshStandardMaterial(o); };
+  var mat = {
+    cesped: std({ color: '#FFFFFF', roughness: 0.92 }),   // lo pinta cesped.js
+    ladera: std({ color: '#9EA874', roughness: 1 }),
+    suelo: std({ color: '#F2EEE4', map: texLosas, roughness: 0.92 }),
+    coronacion: std({ color: '#EFE8DA', map: texLosas, roughness: 0.85 }),
+    tierra: std({ color: '#A37E57', map: texTierra, roughness: 1 }),
+    revoco: std({ color: '#F5F3EE', roughness: 0.96 }),
+    revocoSombra: std({ color: '#ECE9E2', roughness: 0.96 }),
+    muro: std({ color: '#F3F0E9', roughness: 0.96 }),
+    cristal: std({ color: '#050607', roughness: 0.06, metalness: 0, emissive: C('#FFD39A'), emissiveIntensity: 0 }),
+    madera: std({ color: '#9C7556', map: texTarima, roughness: 0.82 }),
+    tronco: std({ color: '#7E705E', roughness: 1, flatShading: true }),
+    olivo: std({ color: '#8E9D6E', roughness: 0.95 }),
+    cipres: std({ color: '#3E5C3C', roughness: 1 }),
+    palmera: std({ color: '#4F7B42', roughness: 0.9, side: THREE.DoubleSide }),
+    arbusto: std({ color: '#6A9156', roughness: 1 }),
+    blanco: std({ color: '#F7F7F3', roughness: 0.6 }),
+    cojin: std({ color: '#FBFBF7', roughness: 0.9 }),
+    flotador: std({ color: '#FFC83D', roughness: 0.55 }),
+    gris: std({ color: '#D8DDDF', roughness: 0.7 }),
+    oscuro: std({ color: '#2F3B40', roughness: 0.6 }),
+    acero: std({ color: '#C9D1D4', roughness: 0.3, metalness: 0.7 }),
+    ferralla: std({ color: '#5E4537', roughness: 0.85, metalness: 0.2 }),
+    estaca: std({ color: '#B58A5A', roughness: 0.9 }),
+    cordel: std({ color: '#FFC83D', roughness: 0.6, emissive: C('#FFC83D'), emissiveIntensity: 0.25 }),
+    pintura: std({ color: '#FFFFFF', roughness: 0.8, emissive: C('#FFFFFF'), emissiveIntensity: 0.15 }),
+    farol: std({ color: '#3C4549', roughness: 0.6 }),
+    faroLuz: std({ color: '#FFF4D6', emissive: C('#FFC46B'), emissiveIntensity: 0.0, roughness: 0.4 }),
+    led: new THREE.MeshBasicMaterial({ color: C('#E8FFFF') }),
+    mar: new THREE.MeshPhysicalMaterial({ color: '#1C5F78', roughness: 0.08, metalness: 0, ior: 1.333 }),
+    monte: std({ color: '#7F9A93', roughness: 1, flatShading: true }),
+    aguaCanal: std({ color: '#5CCAD6', roughness: 0.1 }),
+    vertices: std({ vertexColors: true, roughness: 0.6, side: THREE.DoubleSide }),
+    piedraCamino: std({ color: '#DCD4C3', roughness: 0.95 }),
+    lavandaHoja: std({ color: '#7E9572', roughness: 1 }),
+    lavandaFlor: std({ color: '#FFFFFF', roughness: 0.9 })
+  };
+  /* Encalado: el blanco de la cal nunca es plano */
+  mat.revoco.onBeforeCompile = function (sh) {
+    sh.vertexShader = sh.vertexShader
+      .replace('#include <common>', '#include <common>\nvarying vec3 vMundoR;')
+      .replace('#include <begin_vertex>', '#include <begin_vertex>\nvMundoR = (modelMatrix * vec4(transformed, 1.0)).xyz;');
+    sh.fragmentShader = sh.fragmentShader
+      .replace('#include <common>', '#include <common>\nvarying vec3 vMundoR;\n' + GLSL_COMUN)
+      .replace('#include <map_fragment>', '#include <map_fragment>\n{ vec2 q = vec2(vMundoR.x + vMundoR.z, vMundoR.y);' +
+        ' float c = ruido(q * vec2(0.9, 1.6)) * 0.6 + ruido(q * 4.3 + 2.0) * 0.4;' +
+        ' diffuseColor.rgb *= 0.935 + 0.09 * c - 0.06 * (1.0 - smoothstep(-2.9, -1.2, vMundoR.y)); }');
+  };
+  mat.revoco.customProgramCacheKey = function () { return 'aqf-revoco'; };
+  /* Muro de contención (se ve desde el mar): la misma cal con lo que deja el tiempo en la cara que da al
+     mar; la del jardín queda limpia. Chorretones grises que nacen bajo la albardilla (vetas finas, unas
+     largas y otras cortas), mechinales de drenaje cada 2,4 m con su reguero de cal y óxido, y la franja de
+     humedad y salpicaduras al pie, donde empieza la ladera. */
+  mat.muro.onBeforeCompile = function (sh) {
+    sh.vertexShader = sh.vertexShader
+      .replace('#include <common>', '#include <common>\nvarying vec3 vMundoM; varying vec3 vNorM;')
+      .replace('#include <begin_vertex>', '#include <begin_vertex>\nvMundoM = (modelMatrix * vec4(transformed, 1.0)).xyz; vNorM = normalize(mat3(modelMatrix) * objectNormal);');
+    sh.fragmentShader = sh.fragmentShader
+      .replace('#include <common>', '#include <common>\nvarying vec3 vMundoM; varying vec3 vNorM;\n' + GLSL_COMUN)
+      .replace('#include <map_fragment>', ['#include <map_fragment>',
+        '{ vec3 pM = vMundoM; float mar = step(0.5, vNorM.z), bajo = step(pM.y, -0.05);',
+        '  vec2 q = vec2(pM.x + pM.z, pM.y);',
+        '  float c = ruido(q * vec2(0.9, 1.6)) * 0.6 + ruido(q * 4.3 + 2.0) * 0.4;',
+        '  vec3 col = diffuseColor.rgb * (0.935 + 0.09 * c);',
+        // chorretones
+        '  float vet = ruido(vec2(pM.x * 5.0, 0.5)) * 0.6 + ruido(vec2(pM.x * 19.0, 4.5)) * 0.4;',
+        '  float largo = 0.25 + 2.6 * ruido(vec2(pM.x * 0.8, 9.5)) * ruido(vec2(pM.x * 2.9, 2.5));',
+        '  float d = max(0.0, 0.47 - pM.y);',
+        '  float chorro = smoothstep(0.5, 0.78, vet + 0.08 * ruido(vec2(pM.x * 40.0, pM.y * 3.0))) * exp(-d / largo) + 0.3 * exp(-d / 0.1);',
+        // mechinales
+        '  float xm = (fract(pM.x / 2.4 + 0.5) - 0.5) * 2.4, ym = pM.y + 2.3, rm = length(vec2(xm, ym));',
+        '  float hueco = 1.0 - smoothstep(0.044, 0.052, rm), aro = 1.0 - smoothstep(0.058, 0.066, rm) - hueco;',
+        '  float reguero = (1.0 - smoothstep(0.02, 0.06 + 0.05 * clamp(-ym, 0.0, 1.0), abs(xm + 0.015 * sin(ym * 7.0)))) * step(ym, -0.04) * exp(ym / 0.75);',
+        // humedad al pie
+        '  float pie = 1.0 - smoothstep(-3.05, -2.35, pM.y + (ruido(vec2(pM.x * 1.4, 1.5)) - 0.5) * 0.4);',
+        '  col = mix(col, col * vec3(0.66, 0.65, 0.62), clamp(chorro, 0.0, 1.0) * 0.6 * mar);',
+        '  col = mix(col, vec3(0.5, 0.42, 0.32), reguero * 0.42 * mar * bajo);',
+        '  col = mix(col, col * vec3(0.62, 0.64, 0.56), pie * 0.8);',
+        '  col = mix(col, vec3(0.8, 0.8, 0.78), max(aro, 0.0) * mar * bajo);',
+        '  col = mix(col, vec3(0.03), hueco * mar * bajo);',
+        '  diffuseColor.rgb = col; }'].join('\n'));
+  };
+  mat.muro.customProgramCacheKey = function () { return 'aqf-muro'; };
+  /* Vidrio de la casa: detrás, la habitación en penumbra (el suelo algo más claro) y visillos de lino
+     recogidos a los lados de cada hoja, distintos en cada una; delante, el reflejo del cielo con el Fresnel
+     del propio material (dieléctrico pulido). De noche (bucle.js), la luz cálida de dentro, más viva tras
+     los visillos. Las UV de cada vidrio van de 0 al número de hojas en u (paisaje.js). */
+  const uDiaV = S.uDiaV = { value: 1 };
+  mat.cristal.onBeforeCompile = function (sh) {
+    sh.uniforms.uDiaV = uDiaV;
+    sh.vertexShader = sh.vertexShader
+      .replace('#include <common>', '#include <common>\nvarying vec2 vUvV;')
+      .replace('#include <begin_vertex>', '#include <begin_vertex>\nvUvV = uv;');
+    sh.fragmentShader = sh.fragmentShader
+      .replace('#include <common>', '#include <common>\nvarying vec2 vUvV; uniform float uDiaV;\n' + GLSL_COMUN)
+      .replace('#include <emissivemap_fragment>', ['#include <emissivemap_fragment>',
+        '{ float hV = floor(vUvV.x), u = fract(vUvV.x), v = vUvV.y;',
+        '  float a = azar(hV + 0.37), b = azar(hV + 5.1);',
+        '  float izq = 0.1 + 0.32 * a, der = 0.1 + 0.32 * b;',
+        '  float pl = 0.68 + 0.32 * (0.6 * sin(u * 90.0 + a * 6.0) + 0.4 * sin(u * 37.0 + 1.3));',
+        '  float vis = max(1.0 - smoothstep(izq - 0.015, izq + 0.015, u), smoothstep(1.0 - der - 0.015, 1.0 - der + 0.015, u));',
+        '  vis *= smoothstep(0.0, 0.02, v) * (1.0 - smoothstep(0.975, 1.0, v));',
+        '  vec3 dentro = mix(vec3(0.02, 0.018, 0.016), vec3(0.06, 0.052, 0.044), smoothstep(0.3, 0.0, v));',
+        '  dentro += vec3(0.028, 0.025, 0.021) * smoothstep(0.4, 0.8, v) * (0.55 + 0.45 * ruido(vec2(vUvV.x * 2.3, 1.5)));',
+        '  vec3 diaV = mix(dentro, vec3(0.42, 0.4, 0.37) * pl * mix(0.8, 1.0, v), vis * 0.88);',
+        '  totalEmissiveRadiance = diaV * uDiaV + totalEmissiveRadiance * mix(0.5, 1.0, vis) * (0.75 + 0.25 * smoothstep(0.0, 0.6, v)); }'].join('\n'));
+  };
+  mat.cristal.customProgramCacheKey = function () { return 'aqf-cristal'; };
+  variarSuelo(mat.ladera, false, 0.05);
+  /* Pasos de piedra encajados en el césped: sombra de contacto (oclusión) alrededor de cada piedra
+     (cesped.js). jardin.js pone su sitio: centro, giro y radios de la elipse que pisa cada una. */
+  const N_PASOS = 13;
+  const uPasos = S.uPasos = {
+    uPasosA: { value: Array.from({ length: N_PASOS }, () => new THREE.Vector4(0, -999, 1, 0)) },
+    uPasosB: { value: Array.from({ length: N_PASOS }, () => new THREE.Vector2(0.3, 0.3)) }
+  };
+  /* Ferralla: barras de acero corrugado con óxido (textura CC0 por pbr.js) que desaparecen bajo la gunita
+     a medida que se proyecta: la misma frontera (uHorm, uSpan y el mismo ruido) con la que el vaso pinta
+     el hormigón. También en su sombra (customDepthMaterial). */
+  /* Y se coloca barra a barra: cada barra (instancia) tiene su turno (aRev, obra.js) y crece desde un extremo
+     cuando le llega (uFer, de 0 a 1 en la fase 2). */
+  const uFer = S.uFer = { value: 1 };
+  function bajoGunita(material) {
+    material.onBeforeCompile = function (sh) {
+      sh.uniforms.uHorm = uV.uHorm; sh.uniforms.uSpan = uV.uSpan; sh.uniforms.uFer = uFer;
+      sh.vertexShader = sh.vertexShader
+        .replace('#include <common>', '#include <common>\nvarying vec3 vPosF;\n#ifdef USE_INSTANCING\nattribute float aRev; uniform float uFer;\n#endif')
+        .replace('#include <begin_vertex>', ['#include <begin_vertex>',
+          '#ifdef USE_INSTANCING',
+          '{ float lr = clamp((uFer * 1.25 - aRev) / 0.2, 0.0, 1.0); lr = lr * lr * (3.0 - 2.0 * lr);',
+          '  transformed.x = (transformed.x + 0.5) * lr - 0.5; transformed *= step(0.0005, lr); }',
+          '#endif',
+          '{ vec4 wF = vec4(transformed, 1.0);',
+          '#ifdef USE_INSTANCING', '  wF = instanceMatrix * wF;', '#endif', '  vPosF = (modelMatrix * wF).xyz; }'].join('\n'));
+      sh.fragmentShader = sh.fragmentShader
+        .replace('#include <common>', '#include <common>\nvarying vec3 vPosF; uniform float uHorm; uniform vec2 uSpan;\n' + GLSL_COMUN)
+        .replace('#include <clipping_planes_fragment>', ['#include <clipping_planes_fragment>',
+          '{ float nzF = ruido(vPosF.xz * 2.6 + vPosF.y * 3.0);',
+          '  float sxF = (vPosF.x - uSpan.x) / max(uSpan.y - uSpan.x, 0.01) + (nzF - 0.5) * 0.14;',
+          '  if (sxF < uHorm * 1.2 - 0.1) discard; }'].join('\n'));
+    };
+  }
+  bajoGunita(mat.ferralla);
+  mat.ferrallaSombra = new THREE.MeshDepthMaterial();
+  bajoGunita(mat.ferrallaSombra);
+  mat.ferrallaSombra.customProgramCacheKey = function () { return 'aqf-ferralla-sombra'; };
+
+  /* PBR con texturas CC0 (pbr.js). Hasta que llegan, el color plano de siempre; con texturas, el lienzo
+     de losas y tarima sobra (solo queda como respaldo con file://). */
+  const pbr = S.pbr = crearPBR(S);
+  const pbrU = S.pbrU = {
+    coronacion: inyectarPlanar(mat.coronacion, { clave: 'coronacion', tam: 1.2, contraste: 0.7, rug: [0.42, 0.86], normal: 1.0, porPieza: 1 }),
+    suelo: inyectarPlanar(mat.suelo, { clave: 'suelo', tam: 2.0, contraste: 0.5, rug: [0.5, 0.95], normal: 1.0 }),
+    revoco: inyectarPlanar(mat.revoco, { clave: 'revoco', tam: 2.2, contraste: 0.6, rug: [0.86, 1.0], normal: 0.7 }),
+    revocoSombra: inyectarPlanar(mat.revocoSombra, { clave: 'revocoSombra', tam: 2.2, contraste: 0.6, rug: [0.86, 1.0], normal: 0.7 }),
+    muro: inyectarPlanar(mat.muro, { clave: 'muro', tam: 2.2, contraste: 0.7, rug: [0.86, 1.0], normal: 0.8 }),
+    madera: inyectarPlanar(mat.madera, { clave: 'madera', tam: 1.5, rug: [0.55, 0.9], normal: 1.0 }),
+    tierra: inyectarPlanar(mat.tierra, { clave: 'tierra', tam: 1.3, rug: [0.85, 1.0], normal: 1.2 }),
+    lona: inyectarPlanar(mat.vertices, { clave: 'lona', tam: 0.4, rug: [0.72, 0.95], normal: 0.8 }),
+    ferralla: inyectarPlanar(mat.ferralla, { clave: 'ferralla', tam: 0.5, contraste: 0.9, rug: [0.55, 1.0], normal: 0.6 }),
+    piedra: inyectarPlanar(mat.piedraCamino, { clave: 'piedra', tam: 0.9, contraste: 1.3, rug: [0.55, 0.95], normal: 1.2, porPieza: 1 })
+  };
+  S.conTexturas = !!window.AQF3D_RECURSOS;
+  if (S.conTexturas) {
+    mat.coronacion.map = null; mat.suelo.map = null; mat.madera.map = null; mat.tierra.map = null;
+  }
+  /* Césped (cesped.js): después de inyectar la tierra, que clona para el borde irregular de la obra */
+  crearCesped(S, mat);
+  /* Coronación y pavimento según el acabado elegido: piedra (travertino y caliza) o madera (tarima) */
+  let juegoCoronacion = null;
+  S.texturasCoronacion = function (madera) {
+    const clave = madera ? 'madera' : 'piedra';
+    if (!S.conTexturas || clave === juegoCoronacion) return S.promesaCoronacion || Promise.resolve();
+    juegoCoronacion = clave;
+    const a = pbr.cargar(madera ? 'madera-tecnica' : 'travertino', '512'), b = pbr.cargar(madera ? 'madera-tecnica' : 'caliza-pavimento', '512');
+    pbrU.coronacion.uPEsc.value = 1 / (madera ? 1.5 : 1.2); pbrU.suelo.uPEsc.value = 1 / (madera ? 1.5 : 2.0);
+    return (S.promesaCoronacion = Promise.all([a, b]).then(([mc, ms]) => {
+      if (juegoCoronacion !== clave) return;
+      pbr.asignar(pbrU.coronacion, mc); pbr.asignar(pbrU.suelo, ms);
+    }));
+  };
+  /* Lo que se ve al entrar (gresite 1k en escritorio: es lo que se mira de cerca; lo demás, 512) */
+  S.cargarTexturas = function () {
+    if (!S.conTexturas) return Promise.resolve();
+    return Promise.all([
+      pbr.cargar('gresite-mosaico', pbr.res('1k')).then((m) => {
+        if (!m) return;
+        uV.uGresCol.value = m.map || RELLENO.col; uV.uGresNor.value = m.normalMap || RELLENO.nor; uV.uGresArm.value = m.armMap || RELLENO.arm;
+        uV.uGresMedia.value = m.media; uV.uGresUsa.value = m.map && m.armMap ? 1 : 0;
+        S.despertar && S.despertar();
+      }),
+      pbr.cargar('revoco-blanco', '512').then((m) => { pbr.asignar(pbrU.revoco, m); pbr.asignar(pbrU.revocoSombra, m); pbr.asignar(pbrU.muro, m); }),
+      pbr.cargar('lona-tecnica', '512').then((m) => pbr.asignar(pbrU.lona, m)),
+      pbr.cargar('madera-tecnica', '512').then((m) => pbr.asignar(pbrU.madera, m)),
+      S.texturasCesped(),
+      S.texturasPalmera && S.texturasPalmera(),
+      S.texturasArboles && S.texturasArboles(),
+      pbr.cargar('travertino', '512').then((m) => pbr.asignar(pbrU.piedra, m)),
+      S.texturasCoronacion(S.coronacionMadera),
+      S.cargarAtrezo && S.cargarAtrezo()
+    ]);
+  };
+  /* La obra (tierra, gunita), solo al acercarse a su sección */
+  let promesaObra = null;
+  S.cargarObra = function () {
+    if (!S.conTexturas) return Promise.resolve();
+    if (S.cargarAtrezoObra) S.cargarAtrezoObra();
+    return (promesaObra ||= Promise.all([pbr.cargar('hormigon-proyectado', '512'), pbr.cargar('tierra-talud', '512'), pbr.cargar('tierra', '512'),
+      pbr.cargar('acero-oxidado', '512')])
+      .then(([h, t, ti, ac]) => {
+        pbr.asignar(pbrU.ferralla, ac);
+        if (h && t) {
+          uV.uHormCol.value = h.map || RELLENO.col; uV.uHormNor.value = h.normalMap || RELLENO.nor; uV.uHormMedia.value = h.media;
+          uV.uTierraCol.value = t.map || RELLENO.col; uV.uTierraNor.value = t.normalMap || RELLENO.nor; uV.uTierraMedia.value = t.media;
+          uV.uObraUsa.value = 1;
+        }
+        pbr.asignar(pbrU.tierra, ti); S.texturaTierraCesped(ti);
+        S.despertar && S.despertar();
+      }));
+  };
+
+  /* Mar: material físico (IOR del agua) con la normal de un oleaje de Gerstner propio: nueve trenes de
+     ondas de 2 a 62 m que llegan de mar adentro con direcciones abiertas (mar de fondo y mar de viento),
+     con la velocidad de las ondas en aguas profundas (ω = √(g·k)) y crestas algo agudas (empinamiento Q).
+     Fórmula de la normal de las ondas de Gerstner (Gerstner, 1802; Tessendorf, «Simulating Ocean Water»,
+     2001), escrita aquí. Cada onda se apaga cuando cabe en pocos píxeles (sin centelleo a lo lejos) y encima
+     va el rizado fino de la textura de oleaje. Refleja el cielo real (IBL) con su Fresnel; el sol (o la luna)
+     deja su camino de destellos, que a lo lejos se ensancha como en el mar de verdad. Cerca de la costa, más
+     turquesa. */
+  mat.mar.onBeforeCompile = function (sh) {
+    sh.uniforms.uTime = U.uTime; sh.uniforms.uNight = U.uNight; sh.uniforms.uOlas = { value: texOlas }; sh.uniforms.uDetalle = U.uDetalle;
+    sh.vertexShader = sh.vertexShader
+      .replace('#include <common>', '#include <common>\nvarying vec3 vMundoM;')
+      .replace('#include <begin_vertex>', '#include <begin_vertex>\nvMundoM = (modelMatrix * vec4(transformed, 1.0)).xyz;');
+    sh.fragmentShader = sh.fragmentShader
+      .replace('#include <common>', [
+        '#include <common>',
+        'varying vec3 vMundoM; uniform float uTime, uNight, uDetalle;',
+        'uniform sampler2D uOlas;',
+        // (dirección de avance en grados de atan2(z, x), longitud de onda en m, empinamiento k·A, fase)
+        'const vec4 ONDAS_MAR[9] = vec4[](vec4(-100.0, 62.0, 0.04, 0.0), vec4(-78.0, 41.0, 0.045, 1.3), vec4(-117.0, 27.0, 0.05, 2.1),',
+        '  vec4(-68.0, 17.0, 0.055, 4.2), vec4(-126.0, 11.0, 0.06, 0.7), vec4(-94.0, 7.3, 0.065, 3.3), vec4(-58.0, 4.9, 0.065, 5.1),',
+        '  vec4(-138.0, 3.3, 0.065, 2.6), vec4(-86.0, 2.2, 0.06, 1.9));',
+        'vec3 normalMar(vec2 p, float t, float px) {',
+        '  vec3 n = vec3(0.0, 1.0, 0.0);',
+        '  for (int i = 0; i < 9; i++) {',
+        '    vec4 o = ONDAS_MAR[i];',
+        '    float a = radians(o.x), k = 6.2831853 / o.y, w = sqrt(9.81 * k);',
+        '    vec2 D = vec2(cos(a), sin(a));',
+        '    float kA = o.z * 0.85 * smoothstep(2.5, 7.0, o.y / px);',
+        '    float f = k * dot(D, p) - w * t + o.w;',
+        '    n.xz -= D * (kA * cos(f));',
+        '    n.y -= 0.6 * kA * sin(f);',
+        '  }',
+        // rizado fino (textura de pendientes con mipmaps, isótropa)
+        '  vec2 r1 = texture(uOlas, p / 46.0 + vec2(t * 0.011, -t * 0.019)).rg * 2.0 - 1.0;',
+        '  vec2 r2 = texture(uOlas, p / 17.0 + vec2(-t * 0.023, -t * 0.031) + 0.37).rg * 2.0 - 1.0;',
+        '  n.xz -= (r1 * 0.05 + r2 * 0.035 * uDetalle) * smoothstep(0.6, 3.0, 2.0 / px);',
+        '  return normalize(n);',
+        '}'
+      ].join('\n'))
+      .replace('#include <map_fragment>', [
+        '#include <map_fragment>',
+        // cerca de la costa (arena bajo poca agua) el azul tira a turquesa
+        '{ float orilla = 1.0 - smoothstep(0.0, 320.0, vMundoM.z - 80.0);',
+        '  diffuseColor.rgb *= mix(vec3(1.0), vec3(0.85, 1.25, 1.12), orilla); }'
+      ].join('\n'))
+      .replace('#include <roughnessmap_fragment>', [
+        '#include <roughnessmap_fragment>',
+        'float distMar = length(cameraPosition - vMundoM);',
+        'roughnessFactor = mix(0.05, 0.22, smoothstep(60.0, 2200.0, distMar));'
+      ].join('\n'))
+      .replace('#include <normal_fragment_maps>', [
+        '#include <normal_fragment_maps>',
+        '{ float px = max(length(fwidth(vMundoM.xz)), 1e-3);',
+        '  vec3 nM = normalMar(vMundoM.xz, uTime, px);',
+        '  normal = normalize((viewMatrix * vec4(nM, 0.0)).xyz); }'
+      ].join('\n'));
+  };
+  mat.mar.customProgramCacheKey = function () { return 'aqf-mar-3'; };
+
+  /* Vaso: material físico de three (luz del cielo, sol, sombras y niebla de la escena) con el gresite PBR
+     (base.js: paleta del configurador + textura CC0 con la junta hundida, su sombra y el esmalte) y la
+     obra por fases inyectados: tierra, gunita (hormigón proyectado), lámina impermeable y gresite.
+     El esmalte es una capa de barniz (clearcoat) suave que solo llevan las teselas, no la junta.
+     Bajo el agua no se pinta: lo dibuja la lámina (optica.js), que traza el vaso a través del agua.
+     Justo encima del agua, una franja mojada (más oscura y brillante) que sube y baja con el oleaje. */
+  const uV = {
+    uAgua: { value: 1 }, uNivel: { value: -0.14 }, uExc: { value: 1 },
+    uTA: { value: C('#24B3C2') }, uTB: { value: C('#43C7D3') }, uTC: { value: C('#158DA0') }, uJunta: { value: C('#D0EBEE') }, uFondo: { value: C('#077A8E') },
+    uTA0: { value: C('#24B3C2') }, uTB0: { value: C('#43C7D3') }, uTC0: { value: C('#158DA0') }, uJunta0: { value: C('#D0EBEE') }, uOlaG: { value: new THREE.Vector4(0, -4, 8, 0) },
+    uHorm: { value: 1 }, uImp: { value: 1 }, uGres: { value: 1 }, uSpan: { value: new THREE.Vector2(-4, 4) },
+    uLeds: { value: [new THREE.Vector3(), new THREE.Vector3(), new THREE.Vector3(), new THREE.Vector3()] },
+    uTierra: { value: C('#8E6C4B') }, uHormigon: { value: C('#94958F') }, uLamina: { value: C('#8FA9B6') },
+    uGresCol: { value: RELLENO.col }, uGresNor: { value: RELLENO.nor }, uGresArm: { value: RELLENO.arm }, uGresUsa: { value: 0 }, uGresMedia: { value: 0.4 },
+    uHormCol: { value: RELLENO.col }, uHormNor: { value: RELLENO.nor }, uTierraCol: { value: RELLENO.col }, uTierraNor: { value: RELLENO.nor },
+    uObraUsa: { value: 0 }, uHormMedia: { value: 0.5 }, uTierraMedia: { value: 0.5 },
+    uMitad: { value: new THREE.Vector3(4, 2, 0.6) }   // medio largo, medio ancho y centro (z) del vaso (excavación irregular)
+  };
+  /* Excavación (vértice): la máquina avanza de la zona de pie a la honda y deja una rampa; hasta que llega la
+     gunita, las paredes salen hacia fuera y el fondo hacia abajo con un ruido de 2 a 12 cm (la tierra
+     excavada no es lisa). El desplazamiento solo depende de la posición, así que el suelo y las paredes, que
+     comparten aristas, se mueven igual y no se abren grietas. Lo usan el vaso y su sombra. */
+  const GLSL_EXCAVAR = [
+    'uniform float uExc, uHorm; uniform vec2 uSpan; uniform vec3 uMitad;',
+    GLSL_COMUN,
+    'vec3 excavar(vec3 p) {',
+    '  float sxE = (p.x - uSpan.x) / max(uSpan.y - uSpan.x, 0.01);',
+    '  float kE = clamp((uExc * 1.35 - sxE) / 0.35, 0.0, 1.0); kE = kE * kE * (3.0 - 2.0 * kE);',
+    '  p.y = min(p.y * kE, -0.004 * uExc);',
+    '  float gun = smoothstep(-0.06, 0.06, uHorm * 1.2 - 0.1 - sxE);',
+    '  float hondo = smoothstep(0.0, 0.28, -p.y) * (1.0 - gun) * step(0.001, uExc);',
+    '  float a1 = ruido(p.xz * 1.7 + p.y * 2.3), a2 = ruido(p.xz * 4.9 + p.y * 5.1 + 17.0);',
+    '  float a = 0.02 + 0.075 * a1 + 0.03 * a2;',
+    '  float ex = sign(p.x) * smoothstep(uMitad.x - 0.45, uMitad.x - 0.01, abs(p.x));',
+    '  float zc = p.z - uMitad.z, ez = sign(zc) * smoothstep(uMitad.y - 0.45, uMitad.y - 0.01, abs(zc));',
+    '  return p + vec3(ex * a, -(0.012 + 0.05 * a1 * a2 + 0.025 * a2), ez * a) * hondo;',
+    '}',
+    // en el mundo (los peldaños comparten material y van escalados): el desplazamiento vuelve a lo local
+    'vec3 excavarLocal(vec3 t) { vec3 w = (modelMatrix * vec4(t, 1.0)).xyz; return t + inverse(mat3(modelMatrix)) * (excavar(w) - w); }'
+  ].join('\n');
+  var matVaso = new THREE.MeshPhysicalMaterial({ color: 0xffffff, roughness: 0.6, metalness: 0, clearcoat: 1, clearcoatRoughness: 0.07 });
+  matVaso.uniforms = uV;          // obra.js mueve estos uniformes como antes
+  matVaso.userData.u = uV;
+  matVaso.onBeforeCompile = function (sh) {
+    Object.assign(sh.uniforms, uV, { uTime: U.uTime, uSol: U.uSol, uSolCol: U.uSolCol });
+    sh.vertexShader = sh.vertexShader
+      .replace('#include <common>', '#include <common>\n' + GLSL_EXCAVAR + '\nvarying vec3 vPosV; varying vec3 vNorV;')
+      .replace('#include <begin_vertex>', '#include <begin_vertex>\ntransformed = excavarLocal(transformed);')
+      .replace('#include <worldpos_vertex>', '#include <worldpos_vertex>\nvPosV = (modelMatrix * vec4(transformed, 1.0)).xyz;\nvNorV = normalize(mat3(modelMatrix) * objectNormal);');
+    sh.fragmentShader = sh.fragmentShader
+      .replace('#include <common>', [
+        '#include <common>',
+        'uniform float uTime, uAgua, uNivel, uHorm, uImp, uGres, uObraUsa, uHormMedia, uTierraMedia;',
+        'uniform vec3 uTierra, uHormigon, uLamina, uSol, uSolCol;',
+        'uniform vec2 uSpan;',
+        'uniform sampler2D uHormCol, uHormNor, uTierraCol, uTierraNor;',
+        'varying vec3 vPosV; varying vec3 vNorV;',
+        GLSL_COMUN, GLSL_PERFIL, GLSL_GRESITE
+      ].join('\n'))
+      .replace('#include <map_fragment>', [
+        'vec3 nV = normalize(vNorV);',
+        'Gresite gV = gresite(vPosV, nV);',
+        'float nz = ruido(vPosV.xz * 2.6 + vPosV.y * 3.0); float nz2 = ruido(vPosV.xz * 11.0 + vPosV.y * 9.0);',
+        'float sx = (vPosV.x - uSpan.x) / max(uSpan.y - uSpan.x, 0.01) + (nz - 0.5) * 0.14;',
+        'float frH = uHorm * 1.2 - 0.1;',
+        'float zH = step(sx, frH), zI = step(sx, uImp * 1.2 - 0.1), zG = 1.0;',
+        'vec3 norW = gV.nor;',
+        'vec3 baseV = gV.color;',
+        'float rugV = mix(0.42, 0.9, gV.junta);',
+        'if (uGres < 0.999) {',   // en obra (uniforme: todo el vaso toma el mismo camino)
+        '  vec3 tO, bO; marcoPlanar(nV, tO, bO);',
+        '  vec2 uvO = vec2(dot(vPosV, tO), dot(vPosV, bO));',
+        // gresite en placas de 30 × 30 cm (3 × 3 teselas) que se colocan en ola: cada placa tiene su turno según
+        // dónde cae su centro, con algo de azar y una ola que sube y baja por la pared
+        '  vec2 qP = uvO / 0.3, cP = floor(qP);',
+        '  vec3 cen = vPosV + tO * ((cP.x + 0.5 - qP.x) * 0.3) + bO * ((cP.y + 0.5 - qP.y) * 0.3);',
+        '  float hP = azarCelda(ivec2(cP) + ivec2(int(nV.x * 3.0) * 101 + 91, int(nV.z * 3.0) * 57 + 37));',
+        '  float ordP = (cen.x - uSpan.x) / max(uSpan.y - uSpan.x, 0.01) + 0.05 * hP + 0.035 * sin(cen.y * 6.0 + cen.z * 2.1 + cen.x * 0.8);',
+        '  float edadG = uGres * 1.2 - 0.1 - ordP;',
+        '  zG = step(0.0, edadG);',
+        '  vec2 fP = abs(fract(qP) - 0.5);',
+        '  float costura = smoothstep(0.47, 0.5, max(fP.x, fP.y)) * (1.0 - smoothstep(0.0, 0.06, edadG));',   // placa recién puesta: se ve su borde
+        '  vec3 hc = texture(uHormCol, uvO / 1.23).rgb, hn = texture(uHormNor, uvO / 1.23).xyz * 2.0 - 1.0;',
+        '  vec3 tc = texture(uTierraCol, uvO / 2.0).rgb, tn = texture(uTierraNor, uvO / 2.0).xyz * 2.0 - 1.0;',
+        '  vec3 tierra = mix(uTierra * (0.74 + 0.4 * nz) * (0.88 + 0.24 * nz2), uTierra * tc / uTierraMedia * 0.62, uObraUsa);',
+        '  vec3 horm = mix(uHormigon * (0.86 + 0.2 * nz2), uHormigon * clamp(dot(hc, vec3(0.2126, 0.7152, 0.0722)) / uHormMedia, 0.6, 1.4), uObraUsa);',
+        // gunita: recién proyectada está húmeda (oscura y con brillo) y se seca detrás del frente
+        '  float humedo = (1.0 - smoothstep(0.0, 0.2, frH - sx)) * step(uHorm, 0.999);',
+        '  horm *= mix(1.0, 0.6, humedo);',
+        '  vec3 lam = uLamina * (0.94 + 0.1 * nz);',
+        '  baseV = mix(mix(mix(tierra, horm, zH), lam, zI), gV.color * (1.0 - 0.55 * costura), zG);',
+        '  rugV = mix(mix(mix(1.0, mix(0.93, 0.36, humedo), zH), 0.5, zI), rugV, zG);',
+        // la tierra excavada es irregular (excavar() en el vértice): su normal sale de la propia superficie
+        '  vec3 nD = normalize(cross(dFdx(vPosV), dFdy(vPosV))); nD *= sign(dot(nD, nV) + 1e-4);',
+        '  vec3 nBase = normalize(mix(nV, nD, 0.65 * (1.0 - zH)));',
+        '  vec3 nT = normalize(tO * tn.x + bO * tn.y + nBase * tn.z), nH = normalize(tO * hn.x * (1.0 - 0.6 * humedo) + bO * hn.y * (1.0 - 0.6 * humedo) + nV * hn.z);',
+        '  norW = normalize(mix(nBase, mix(mix(nT, nH, zH), nV, zI), uObraUsa));',
+        '  norW = zG > 0.5 ? gV.nor : norW;',
+        '}',
+        // franja mojada sobre la lámina y vaso vacío más oscuro cuanto más hondo
+        'float mojado = uAgua * (1.0 - smoothstep(uNivel + 0.004, uNivel + 0.03 + 0.012 * sin(vPosV.x * 3.1 + vPosV.z * 1.7 + uTime * 1.3), vPosV.y)) * step(uNivel - 0.02, vPosV.y);',
+        'baseV *= (1.0 - 0.25 * mojado) * (1.0 - (1.0 - uAgua) * 0.22 * smoothstep(0.02, 1.7, -vPosV.y));',
+        'rugV = mix(rugV, 0.12, mojado);',
+        'diffuseColor.rgb *= baseV;'
+      ].join('\n'))
+      .replace('#include <roughnessmap_fragment>', '#include <roughnessmap_fragment>\nroughnessFactor = rugV;')
+      .replace('#include <normal_fragment_maps>', '#include <normal_fragment_maps>\nnormal = normalize((viewMatrix * vec4(norW, 0.0)).xyz);')
+      .replace('#include <lights_physical_fragment>', [
+        '#include <lights_physical_fragment>',
+        'material.clearcoat = clamp(zG * (1.0 - gV.junta) * (0.6 - 0.3 * gV.lejos) + 0.4 * mojado, 0.0, 1.0);'
+      ].join('\n'))
+      .replace('#include <aomap_fragment>', [
+        '{ float ambientOcclusion = mix(1.0, gV.ao, zG);',
+        '  reflectedLight.indirectDiffuse *= ambientOcclusion;',
+        '  clearcoatSpecularIndirect *= ambientOcclusion;',
+        '  #if defined( USE_ENVMAP )',
+        '  float dotNVV = saturate( dot( geometryNormal, geometryViewDir ) );',
+        '  reflectedLight.indirectSpecular *= computeSpecularOcclusion( dotNVV, ambientOcclusion, material.roughness );',
+        '  #endif',
+        '}',
+        // vaso en obra: dentro del hoyo la luz indirecta no es la del cielo azul sino la que devuelven la
+        // tierra y el hormigón (más neutra), más el rebote del fondo soleado en las paredes (sin GI real)
+        'if (uGres < 0.999) {',
+        '  float hueco = smoothstep(0.05, 0.9, -vPosV.y) * (1.0 - zG), pared = 1.0 - abs(nV.y);',
+        '  vec3 ind = reflectedLight.indirectDiffuse;',
+        '  ind = mix(ind, vec3(dot(ind, vec3(0.2126, 0.7152, 0.0722))) * vec3(1.06, 1.0, 0.9), hueco * (0.35 + 0.4 * pared));',
+        '  ind += uSolCol * max(uSol.y, 0.0) * 0.1 * pared * hueco * BRDF_Lambert(diffuseColor.rgb) * vec3(1.0, 0.93, 0.85);',
+        '  reflectedLight.indirectDiffuse = ind;',
+        '}',
+        '#include <aomap_fragment>'
+      ].join('\n'));
+  };
+  matVaso.customProgramCacheKey = function () { return 'aqf-vaso-5'; };
+  /* Sombra del vaso con el mismo desplazamiento de la excavación (vaso.js la pone como customDepthMaterial) */
+  S.matVasoSombra = new THREE.MeshDepthMaterial();
+  S.matVasoSombra.onBeforeCompile = function (sh) {
+    Object.assign(sh.uniforms, { uExc: uV.uExc, uHorm: uV.uHorm, uSpan: uV.uSpan, uMitad: uV.uMitad });
+    sh.vertexShader = sh.vertexShader
+      .replace('#include <common>', '#include <common>\n' + GLSL_EXCAVAR)
+      .replace('#include <begin_vertex>', '#include <begin_vertex>\ntransformed = excavarLocal(transformed);');
+  };
+  S.matVasoSombra.customProgramCacheKey = function () { return 'aqf-vaso-sombra'; };
+
+  /* Lámina de agua: optica.js (comparte con el vaso los colores del gresite, sus texturas y los focos) */
+  var matAgua = crearMatAgua(S, uV);
+
+  /* Agua que cae: desbordante y cascada. Hilos de agua con la luz del cielo y del sol. uChorro (0-1) engorda
+     la lámina un par de segundos: el agua que rebosa al elegir la desbordante. */
+  function crearMatCaida() {
+    return new THREE.ShaderMaterial({
+      transparent: true, depthWrite: false, side: THREE.DoubleSide,
+      uniforms: { uTime: U.uTime, uNight: U.uNight, uLed: U.uLed, uLedCol: U.uLedCol, uEntorno: U.uEntorno, uSol: U.uSol, uSolCol: U.uSolCol,
+        uCol: { value: C('#7FDCE6') }, uOpac: { value: 0 }, uVel: { value: 3.2 }, uAncho: { value: 8 }, uAlto: { value: 1 }, uChorro: { value: 0 } },
+      vertexShader: 'varying vec2 vUv; void main(){ vUv = uv; gl_Position = projectionMatrix * modelViewMatrix * vec4(position, 1.0); }',
+      fragmentShader: [
+        'uniform float uTime, uNight, uLed, uOpac, uVel, uAncho, uAlto, uChorro; uniform vec3 uCol, uLedCol, uSol, uSolCol; varying vec2 vUv;',
+        'uniform samplerCube uEntorno;',
+        GLSL_COMUN,
+        // hilos de agua: ruido muy estirado en vertical que baja a velocidad constante
+        'void main(){ float s = 1.0 - vUv.y; float x = vUv.x * uAncho; float y = s * uAlto;',
+        '  float h1 = ruido(vec2(x * 15.0, y * 1.1 - uTime * uVel));',
+        '  float h2 = ruido(vec2(x * 41.0 + 7.0, y * 2.2 - uTime * uVel * 1.35));',
+        '  float hilo = smoothstep(0.42 - 0.2 * uChorro, 0.95, h1 * 0.62 + h2 * 0.5);',
+        '  float labio = smoothstep(0.06 + 0.1 * uChorro, 0.0, y);',
+        '  float pie = smoothstep(uAlto - 0.16, uAlto, y);',
+        '  float a = 0.16 + 0.3 * uChorro + 0.58 * hilo + 0.5 * labio + 0.45 * pie * (0.6 + 0.4 * h2);',
+        '  a *= smoothstep(0.0, 0.05, vUv.x) * smoothstep(0.0, 0.05, 1.0 - vUv.x);',
+        '  vec3 irr = textureLod(uEntorno, vec3(0.0, 1.0, 0.0), 5.0).rgb * 3.14159265 + uSolCol * max(uSol.y, 0.0) * 0.6;',
+        '  vec3 col = mix(uCol, vec3(1.0), 0.18 + 0.7 * hilo + 0.6 * labio + 0.5 * pie) * irr * 0.3183099 * 0.8;',
+        '  col += uLedCol * uLed * uNight * (0.45 + 0.4 * hilo);',
+        '  gl_FragColor = vec4(col, clamp(a, 0.0, 0.92) * uOpac);',
+        '  #include <tonemapping_fragment>',
+        '  #include <colorspace_fragment>',
+        '}'
+      ].join('\n')
+    });
+  }
+
+  Object.assign(S, { texLosas, texTarima, texPunto, std, mat, matVaso, matAgua });
+}

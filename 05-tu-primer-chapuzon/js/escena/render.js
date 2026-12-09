@@ -1,0 +1,147 @@
+/* ==========================================================================
+   Aquareforma · Propuesta 5 · escena 3D · render.js
+   Renderer, niveles de calidad (0-3, del núcleo), posproceso y gobernador.
+   Nivel 0: sin 3D (respaldo de la página). Nivel 1 (WebGL por software, equipos justos): pintado
+   directo con tono neutro, sin pasadas extra. Nivel 2 (móvil, GPU integrada): posproceso con oclusión
+   ambiental N8AO a media resolución, bloom y SMAA. Nivel 3 (escritorio con GPU): N8AO completa,
+   SMAA alto, fondo 4k y sombras de 2048.
+   El gobernador recorta en este orden si el fotograma no llega: AO → reflejos (el plano y el detalle de la
+   brisa) → bloom → ondas (cáusticas por malla y analíticas) → DPR.
+   ========================================================================== */
+import * as THREE from 'three';
+import * as N from 'aqf3d';
+
+export function crearRender(S) {
+  const { escenario, AQF } = S;
+  const calidad = S.calidad = N.detectarCalidad();
+  S.nivel = calidad.nivel;
+  if (calidad.nivel <= 0) return false;
+  let renderer;
+  try {
+    // con posproceso el antialiasing lo hace SMAA; en el nivel 1 directo, el MSAA del lienzo (salvo por software)
+    renderer = new THREE.WebGLRenderer({ antialias: calidad.nivel <= 1 && !calidad.software, powerPreference: 'high-performance',
+      stencil: false });
+  } catch (err) {
+    return false;
+  }
+  AQF.escena = true;
+  const lienzo = renderer.domElement;
+  lienzo.className = 'escenario-lienzo';
+  lienzo.setAttribute('aria-hidden', 'true');
+  escenario.insertBefore(lienzo, escenario.firstChild);
+  renderer.outputColorSpace = THREE.SRGBColorSpace;
+  S.tono = String(N.param('tono', 'neutral')).toLowerCase() === 'agx' ? 'agx' : 'neutral';
+  renderer.toneMapping = S.tono === 'agx' ? THREE.AgXToneMapping : THREE.NeutralToneMapping;
+  renderer.toneMappingExposure = 1;
+  renderer.shadowMap.enabled = true;
+  renderer.shadowMap.type = THREE.PCFShadowMap;   // r187: suavizado con shadow.radius (PCFSoftShadowMap ya no existe)
+  renderer.shadowMap.autoUpdate = false;
+  S.dprMax = calidad.dprMax;
+  S.dpr = calidad.dpr;
+  renderer.setPixelRatio(S.dpr);
+
+  /* Tope de radiancia de los materiales de three: el destello del sol en el mar (rugosidad mínima de three,
+     sol bajo de la hora dorada) puede pasar de 65504, el máximo de los búferes HalfFloat del posproceso;
+     ese Inf se extiende con el bloom y deja la imagen en negro. 64 (antes de la exposición) sigue dando un
+     destello que satura y brilla. */
+  const chunk = THREE.ShaderChunk.opaque_fragment, sin = 'gl_FragColor = vec4( outgoingLight, diffuseColor.a );';
+  if (chunk.includes(sin)) THREE.ShaderChunk.opaque_fragment = chunk.replace(sin, 'gl_FragColor = vec4( min( outgoingLight, vec3( 64.0 ) ), diffuseColor.a );');
+
+  const scene = new THREE.Scene();
+  const camera = new THREE.PerspectiveCamera(36, 1, 0.1, 7000);
+  Object.assign(S, { renderer, lienzo, scene, camera });
+  // los módulos del posproceso se piden ya (en paralelo con la construcción de la escena)
+  if (S.nivel >= 2) S.promesaPost = Promise.all([import('postprocessing'), S.nivel >= 2 ? import('n8ao') : null]).catch(() => null);
+  return true;
+}
+
+/* Contexto WebGL perdido (el navegador lo quita por falta de memoria, un fallo del controlador o al suspender
+   la pestaña en el móvil) y recuperado. Mientras falta se ve el póster en vez de un lienzo vacío; al volver,
+   three sube otra vez geometrías y texturas, el núcleo rehace el PMREM de los cielos y aquí se recompone lo
+   que se pinta una sola vez (el entorno mezclado de cielo.js, el mapa de sombras y las ondas congeladas) y se
+   pide un fotograma, que con el reloj fijo o con movimiento reducido nadie más pediría. El gobernador no
+   cuenta los fotogramas de la recarga: se vuelven a compilar todos los programas. */
+export function vigilarContexto(S) {
+  const { lienzo, escenario } = S;
+  let perdido = false, estabaListo = false;
+  lienzo.addEventListener('webglcontextlost', (e) => {
+    e.preventDefault();   // three ya lo hace; sin él, el navegador no devuelve el contexto
+    if (perdido) return;
+    perdido = true;
+    estabaListo = escenario.classList.contains('listo');
+    escenario.classList.remove('listo');
+  });
+  N.alRecuperarContexto(S.renderer, () => {
+    if (!perdido) return;
+    perdido = false;
+    if (S.cielo && S.cielo.recomponer) S.cielo.recomponer();
+    S.sombraSucia = true; S.geoSucia = true; S.olasSucias = true;
+    if (S.gobernador) S.gobernador.ignorar(4000);
+    if (S.despertar) S.despertar();
+    // el lienzo vuelve a fundirse sobre el póster cuando ya tiene el primer fotograma
+    if (estabaListo) requestAnimationFrame(() => requestAnimationFrame(() => escenario.classList.add('listo')));
+  });
+}
+
+/* Posproceso (niveles 2 y 3). AO con radio de escala de jardín; bloom solo para lo que pasa de 1,2
+   (destellos del sol en el agua, LED de noche): el cielo no brilla de más. */
+export async function crearPost(S) {
+  const { renderer, scene, camera, nivel } = S;
+  if (nivel < 2) return null;
+  await S.promesaPost;
+  try {
+    S.post = await N.crearPosproceso(renderer, scene, camera, {
+      nivel, tonemapping: S.tono, exposicion: renderer.toneMappingExposure,
+      ao: { radio: 0.9, caida: 0.6, intensidad: 2.2, mitad: nivel < 3, calidad: nivel >= 3 ? 'Medium' : 'Performance' },
+      bloom: { intensidad: 0.42, umbral: 1.15, radio: 0.62 }
+    });
+  } catch (err) {
+    console.warn('[P5] posproceso no disponible:', err);
+    S.post = null;
+    renderer.toneMapping = S.tono === 'agx' ? THREE.AgXToneMapping : THREE.NeutralToneMapping;
+  }
+  if (S.post) crearDof(S);
+  return S.post;
+}
+
+/* Profundidad de campo del chapuzón (pmndrs postprocessing, Zlib): un EffectPass propio justo antes del
+   tono (en HDR) que solo se enciende con la cámara a ras de agua; el resto del tiempo no cuesta nada.
+   Foco y bokeh en metros (bucle.js los pone cada fotograma). */
+async function crearDof(S) {
+  try {
+    const PP = await import('postprocessing');
+    const { composer, tono } = S.post;
+    const efecto = new PP.DepthOfFieldEffect(S.camera, { focusDistance: 2.5, focusRange: 1.6, bokehScale: S.nivel >= 3 ? 2.6 : 2.0, resolutionScale: 0.5 });
+    const paso = new PP.EffectPass(S.camera, efecto);
+    paso.enabled = false;
+    const i = composer.passes.findIndex((p) => p.effects && p.effects.includes(tono));
+    composer.addPass(paso, i < 0 ? undefined : i);
+    S.dof = { efecto, paso };
+  } catch (err) {
+    S.dof = null;
+    if (N.depurar) console.info('[P5] sin profundidad de campo:', err);
+  }
+}
+
+/* Gobernador: escalones de recorte, del primero al último */
+export function crearGobernador(S) {
+  const escalones = [];
+  if (S.post?.n8ao) escalones.push('ao');
+  escalones.push('reflejo');
+  if (S.post?.bloom) escalones.push('bloom');
+  escalones.push('ondas', 'dpr', 'dpr2');
+  S.gobernador = new N.Gobernador({
+    escalones, presupuestoMs: S.calidad.movil ? 1000 / 30 : 1000 / 60,
+    alCambiar: ({ nombre, recortado, p90 }) => {
+      if (nombre === 'ao') S.post.activar('ao', !recortado);
+      else if (nombre === 'bloom') S.post.activar('bloom', !recortado);
+      else if (nombre === 'reflejo') { S.U.uDetalle.value = recortado ? 0 : 1; if (S.reflejo) S.reflejo.activo = !recortado; }
+      else if (nombre === 'ondas') { S.U.uCausticas.value = recortado ? 0 : 1; if (S.causticas) S.causticas.activo = !recortado; }
+      else if (nombre === 'dpr') { S.dpr = recortado ? Math.max(1, S.dprMax * 0.75) : S.dprMax; S.redimensionar(); }
+      else if (nombre === 'dpr2') { S.dpr = recortado ? 1 : Math.max(1, S.dprMax * 0.75); S.redimensionar(); }
+      if (N.depurar) console.info('[P5] gobernador:', nombre, recortado ? 'recortado' : 'repuesto', 'p90', p90.toFixed(1), 'ms');
+      S.sucio = true;
+    }
+  });
+  return S.gobernador;
+}

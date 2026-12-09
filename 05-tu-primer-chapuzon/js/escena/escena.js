@@ -1,0 +1,191 @@
+/* ==========================================================================
+   Aquareforma · Propuesta 5 «Tu primer chapuzón» · escena 3D · escena.js (entrada)
+   Piscina configurable + obra paso a paso, con three.js 0.187 (vendor/, por assets/3d/importmap.js) y
+   el núcleo común aqf3d. js/main.js la carga con import() cuando la página ya está pintada.
+   Módulos (todos comparten el contexto S):
+     contexto  página y preferencias          render    renderer, niveles, posproceso, gobernador
+     cielo     horas, IBL, sol, niebla        materiales texturas y materiales
+     vaso      vaso, suelos, coronación       agua      lámina, desborde, cascada, halo, flotador
+     chapuzon  corona, gotas y chorro del chapuzón (GPU, función del instante del impacto)
+     jardin    vegetación y mobiliario        paisaje   terraza, ladera, mar, sierras, casa
+     finca     cipreses de la linde, pinos, olivos, monte bajo de la ladera y buganvillas (muro y pérgola)
+     atrezo    modelos CC0: macetones, gazanias, mesa y sillas; pala, pico y escalera de la obra
+     config    estado del configurador        obra      disposición por fases (obra 0..8)
+     faenas    lo que se mueve en cada fase de la obra (estacas, cordel, polvo, boquilla, mangueras)
+     camara    encuadres, vistas y arrastre   bucle     scroll, hora, luces de noche y pintado
+     optica    lámina de agua (refracción)    olas      ondas en la GPU
+     causticas cáusticas por malla            reflejo   reflejo plano de la lámina
+     luces     focos LED con cookie de cáusticas (noche)
+     pbr       texturas CC0 y su proyección
+   Parámetros (para capturas deterministas; ver docs/analisis-3d/progreso-05.md):
+     ?calidad=baja|media|alta|ultra (núcleo) · ?hora=mediodia|dorada|azul|noche · ?noche (= hora
+     noche + LED) · ?fase=0..8 (obra; admite decimales) · ?vista=jardin|arriba|agua|mar (configurador)
+     · ?seccion=disena|obra · ?t=segundos o ?congelar (reloj fijo) · ?tono=agx · ?debug
+     · ?chapuzon=s (con el reloj congelado: el chapuzón de hace s segundos: flotador, corona, gotas,
+       espuma, ondas y pulso de cáusticas)
+     y los del configurador (js/main.js): ?tipo= ?largo= ?ancho= ?prof= ?gresite= ?coronacion= ?extras=
+   Las medidas son las de una recreación ilustrativa: no es una obra real de Aquareforma.
+   ========================================================================== */
+import * as N from 'aqf3d';
+import { crearContexto } from './contexto.js';
+import { crearRender, crearPost, crearGobernador, vigilarContexto } from './render.js';
+import { crearCielo, HORAS } from './cielo.js';
+import { crearMateriales } from './materiales.js';
+import { crearVaso } from './vaso.js';
+import { crearAgua } from './agua.js';
+import { crearJardin } from './jardin.js';
+import { crearPaisaje } from './paisaje.js';
+import { crearFinca } from './finca.js';
+import { crearAtrezo } from './atrezo.js';
+import { crearConfig } from './config.js';
+import { crearObra } from './obra.js';
+import { crearFaenas } from './faenas.js';
+import { crearChapuzon } from './chapuzon.js';
+import { crearCamara } from './camara.js';
+import { crearBucle } from './bucle.js';
+import { crearOlas } from './olas.js';
+import { crearCausticas } from './causticas.js';
+import { crearReflejo } from './reflejo.js';
+import { crearFocosLed } from './luces.js';
+
+/* Horas a las que la página llega sola (sin ?hora=): mediodía y, con el LED encendido, noche */
+const HORAS_EN_USO = ['mediodia', 'noche'];
+
+function leerParametros() {
+  const q = new URLSearchParams(location.search);
+  const num = (n) => { const v = parseFloat(q.get(n)); return Number.isFinite(v) ? v : null; };
+  let hora = (q.get('hora') || '').toLowerCase().normalize('NFD').replace(/[̀-ͯ]/g, '');
+  if (q.has('noche')) hora = 'noche';
+  if (!HORAS[hora]) hora = null;
+  const vista = q.get('vista');
+  return {
+    hora, fase: num('fase'), vista: ['jardin', 'arriba', 'agua', 'mar'].includes(vista) ? vista : null,
+    seccion: q.get('seccion') || (num('fase') !== null ? 'obra' : vista ? 'disena' : null)
+  };
+}
+
+const esperar = (ms) => new Promise((ok) => setTimeout(ok, ms));
+const dosFotogramas = () => new Promise((ok) => requestAnimationFrame(() => requestAnimationFrame(ok)));
+
+export async function iniciar() {
+  const S = { t0: performance.now(), marcas: {} };
+  S.marca = (n) => { S.marcas[n] = Math.round(performance.now() - S.t0); };
+  if (crearContexto(S) === false) return;
+  if (!crearRender(S)) {
+    S.html.classList.add('sin-3d');
+    N.senalarListo('p5', { respaldo: true, motivo: S.nivel === 0 ? 'nivel 0' : 'sin renderer', calidad: S.calidad?.motivos });
+    return;
+  }
+  S.marca('renderer');
+  S.fijo = leerParametros();
+  if (N.depurar) {
+    window.AQF_P5 = S;
+    /* Capturas de varios estados en una sola carga (solo con ?debug): desplaza a la fase o sección pedida,
+       fija el reloj, la edad del chapuzón y la vista, y espera a que el fotograma esté completo */
+    window.AQF_P5_ir = async ({ fase, seccion, t, chapuzon, vista, intro, led, rebose } = {}) => {
+      if (t !== undefined) S.reloj.t = t;
+      if (chapuzon !== undefined) S.chapuzonFijo = chapuzon;
+      if (led !== undefined) S.ledFijo = led;          // s desde que se encendieron los LED (uno tras otro)
+      if (rebose !== undefined) S.reboseFijo = rebose; // s desde que se eligió la desbordante
+      let y = null;
+      if (fase !== undefined) y = S.scrollDeFase(fase);
+      else if (seccion === 'disena') y = S.secConfig.getBoundingClientRect().top + window.scrollY + 2;
+      else if (seccion === 'portada') y = 0;
+      else if (seccion === 'intro') y = S.secObra.getBoundingClientRect().top + window.scrollY - innerHeight * (1 - (intro ?? 0.5));
+      if (y !== null) window.scrollTo({ top: y, left: 0, behavior: 'instant' });
+      if (vista) S.doc.querySelector('[data-vista="' + vista + '"]')?.click();
+      S.geoSucia = true; S.olasSucias = true; S.despertar();
+      const f0 = S.reloj.fotograma;
+      while (S.reloj.fotograma < f0 + 3 || !S.listoFinal()) { await esperar(60); S.despertar(); }
+      await dosFotogramas();
+      return { fase: S.faseObra, fotograma: S.reloj.fotograma };
+    };
+  }
+
+  crearCielo(S);
+  crearMateriales(S);
+  crearVaso(S);
+  crearAgua(S);
+  crearJardin(S);
+  crearPaisaje(S);
+  crearFinca(S);
+  crearAtrezo(S);
+  crearConfig(S);
+  crearObra(S);
+  crearFaenas(S);
+  crearChapuzon(S);
+  // agua física: ondas en la GPU, cáusticas por malla y reflejo plano (estos dos, niveles 2 y 3)
+  crearOlas(S);
+  crearCausticas(S);
+  crearFocosLed(S);   // focos LED con el cookie de cáusticas (necesita causticas)
+  crearReflejo(S);
+  // capa 1: lo que la cámara principal ve pero el reflejo plano no (el cielo lo pone el entorno; lo demás
+  // queda bajo el plano del agua)
+  [S.fondoCielo, S.mar, S.laderaMar, S.pinos].forEach((o) => o && o.layers.set(1));
+  S.camera.layers.enable(1);
+  // texturas PBR de lo que se ve al entrar (la obra, al acercarse a su sección o si la URL la pide)
+  S.texturasListas = false;
+  const promesaTexturas = Promise.race([S.cargarTexturas(), esperar(9000)]).then(() => { S.texturasListas = true; S.despertar && S.despertar(); });
+  if (S.fijo.seccion === 'obra') S.cargarObra();
+  crearCamara(S);
+  S.cielo.fijarHora(S.fijo.hora || 'mediodia', { instantaneo: true });
+  S.marca('escena');
+
+  await crearPost(S);
+  S.marca('posproceso');
+  const bucle = crearBucle(S);
+  crearGobernador(S);
+  vigilarContexto(S);   // contexto WebGL perdido y recuperado: póster mientras falta, y se recompone al volver
+
+  // estado pedido por la URL: sección, fase de obra y vista del configurador
+  if (S.fijo.seccion) {
+    if (S.doc.fonts && S.doc.fonts.ready) await Promise.race([S.doc.fonts.ready, esperar(1500)]);
+    S.medirTarjetas();
+    let y = null;
+    if (S.fijo.seccion === 'obra') y = S.scrollDeFase(S.fijo.fase ?? 0);
+    else if (S.fijo.seccion === 'disena') y = S.secConfig.getBoundingClientRect().top + window.scrollY + 2;
+    if (y !== null) window.scrollTo({ top: y, left: 0, behavior: 'instant' });
+    if (S.fijo.vista) S.doc.querySelector('[data-vista="' + S.fijo.vista + '"]')?.click();
+  }
+
+  // primer fotograma: con los programas ya compilados (en paralelo si el navegador sabe)
+  const rt = S.post ? S.post.composer.inputBuffer : null;
+  S.renderer.setRenderTarget(rt);
+  S.camera.aspect = (S.escenario.clientWidth || innerWidth) / (S.escenario.clientHeight || innerHeight);
+  S.camera.updateProjectionMatrix();
+  await N.compilar(S.renderer, S.scene, S.camera);
+  S.renderer.setRenderTarget(null);
+  S.marca('compilado');
+
+  // aviso final para capturas: la hora con su HDR, sin transiciones, y la cámara en su sitio
+  let cieloListo = false;
+  S.cielo.listo().then(() => { cieloListo = true; S.marca('cielo'); S.despertar(); });
+  let obraLista = S.fijo.seccion !== 'obra';
+  if (!obraLista) Promise.race([S.cargarObra(), esperar(9000)]).then(() => { obraLista = true; S.despertar(); });
+  void promesaTexturas;
+  S.listoFinal = () => cieloListo && S.texturasListas && obraLista && S.entrada >= 1 && S.cielo.transicion >= 1;
+  // Con el póster a la vista, el lienzo no se funde encima hasta tener el cielo HDR y las texturas: el primer
+  // fotograma (cielo provisional, colores planos) se vería distinto del póster. Tope de 8 s.
+  let tPrimero = 0;
+  S.revelar = () => {
+    if (!S.conPoster) return true;
+    tPrimero = tPrimero || performance.now();
+    return (cieloListo && S.texturasListas && S.cielo.transicion >= 1) || performance.now() - tPrimero > 8000;
+  };
+  S.senalar = () => {
+    S.marca('listo');
+    const f = S.cielo.fuente;
+    N.senalarListo('p5', {
+      nivel: S.nivel, calidad: S.calidad.motivos, software: S.calidad.software, dpr: S.dpr, post: !!S.post,
+      hora: S.cielo.hora, hdri: !!f.entorno, exposicion: +S.renderer.toneMappingExposure.toFixed(3), fase: S.faseObra,
+      tiempos: S.marcas, medidas: S.cielo.medidas()
+    });
+    // después, sin prisa, solo las horas a las que se llega sin tocar la URL (hoy mediodía y noche, que es
+    // procedural); la coreografía de horas de la etapa 3 ampliará esta lista
+    if (window.AQF3D_RECURSOS && !S.fijo.hora) S.cielo.precargar(HORAS_EN_USO.filter((h) => h !== S.cielo.hora && HORAS[h].hdri));
+  };
+  // red de seguridad: aunque algo no llegue, la captura no se queda esperando
+  setTimeout(() => { if (!S.marcas.listo) { S.listoFinal = () => true; S.despertar(); } }, 25000);
+  bucle.arrancar();
+  await dosFotogramas();
+}

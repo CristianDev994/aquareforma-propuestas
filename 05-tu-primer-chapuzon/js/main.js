@@ -3,7 +3,7 @@
    Script clásico con defer (funciona con doble clic, file://). Sin librerías.
    - Precios: un único objeto PRECIOS (justo debajo). Diego debe confirmarlos.
    - Configurador: su estado vive en window.AQF.config y avisa a la escena 3D
-     (js/escena-piscina.js) con el evento 'aqf:piscina'.
+     (js/escena/, módulos ES) con el evento 'aqf:piscina'.
    ========================================================================== */
 (function () {
   'use strict';
@@ -130,6 +130,8 @@
     return suma / n * c.largo * c.ancho;
   }
 
+  const URL_ESCENA = new URL('escena/escena.js', (document.currentScript && document.currentScript.src) || location.href.replace(/[^/]*$/, 'js/')).href;
+
   /* ------------------------------------------------- 3D: ¿se puede? */
   function hayWebGL2() {
     try {
@@ -142,15 +144,27 @@
     } catch (e) { return false; }
   }
   function preparar3D() {
-    if (html.classList.contains('sin-3d')) return; // ?sin3d en la URL
-    if (!hayWebGL2()) { html.classList.add('sin-3d'); return; }
+    const A3 = window.AQF3D;
+    const respaldo = (motivo) => {
+      html.classList.add('sin-3d');
+      if (A3 && A3.senalarListo) A3.senalarListo('p5', { respaldo: true, motivo: motivo });
+    };
+    if (html.classList.contains('sin-3d')) { respaldo('sin3d'); return; } // ?sin3d en la URL
+    // Con doble clic (file://) el navegador no carga módulos locales: versión sin 3D, sin errores
+    if (!window.AQF3D_RECURSOS) { respaldo('file'); return; }
+    if (!hayWebGL2()) { respaldo('sin-webgl2'); return; }
     const pasarASin3D = () => { if (!AQF.escena) { AQF.respaldoPorTiempo = true; html.classList.add('sin-3d'); } };
-    const espera = setTimeout(pasarASin3D, 9000); // si three.js no llega (sin conexión), la versión sin 3D
+    const espera = setTimeout(pasarASin3D, 9000); // si la escena no llega (sin conexión), la versión sin 3D
     doc.addEventListener('aqf:3d-listo', () => clearTimeout(espera), { once: true });
-    window.addEventListener('error', (e) => {
-      const t = e.target;
-      if (t && t.tagName === 'SCRIPT' && t.type === 'module') { clearTimeout(espera); pasarASin3D(); }
-    }, true);
+    // La escena (módulos ES: js/escena/) se carga después de la página: no retrasa el primer pintado
+    import(URL_ESCENA)
+      // aqf:escena-lista (contrato de la v1): el código de la escena ha llegado y arranca
+      .then((m) => { doc.dispatchEvent(new Event('aqf:escena-lista')); return m.iniciar(); })
+      .catch((err) => {
+        clearTimeout(espera);
+        if (window.console) console.warn('[P5] escena 3D:', err);
+        AQF.escena = false; pasarASin3D(); respaldo('error');
+      });
   }
 
   /* ---------------------------------------------- portada: el título flota */
@@ -367,6 +381,14 @@
     });
     doc.addEventListener('aqf:3d-listo', pintarChipNoche);
 
+    // Parámetros para capturas: ?tipo=desbordante&largo=10&ancho=4&prof=1.8&gresite=azul&coronacion=madera
+    // &extras=led,escalera (?noche enciende también el LED)
+    const q = new URLSearchParams(location.search);
+    if (q.has('tipo')) marcar('tipo', q.get('tipo'));
+    ['largo', 'ancho', 'prof'].forEach((k) => { const v = parseFloat(q.get(k)), r = $('#cfg-' + k); if (r && Number.isFinite(v)) r.value = String(v); });
+    if (q.has('gresite')) marcar('gresite', q.get('gresite'));
+    if (q.has('coronacion')) marcar('coronacion', q.get('coronacion'));
+    (q.get('extras') || '').split(',').concat(q.has('noche') ? ['led'] : []).forEach((v) => { const c = v && casillaExtra(v); if (c) c.checked = true; });
     // El tipo «con cascada» y la casilla de cascada van siempre juntos (también si el navegador recuerda el formulario)
     if (radio('tipo') === 'cascada') casillaExtra('cascada').checked = true;
     actualizar(false);

@@ -177,14 +177,31 @@ button { cursor: pointer; }
   pointer-events: none;
 }
 @supports (height: 100lvh) { .escenario { height: 100lvh; margin-bottom: -100lvh; } }
-.escenario-lienzo { position: absolute; inset: 0; width: 100% !important; height: 100% !important; opacity: 0; transition: opacity .9s ease; }
+.escenario-lienzo { position: absolute; z-index: 1; inset: 0; width: 100% !important; height: 100% !important; opacity: 0; transition: opacity .9s ease; }
 .escenario.listo .escenario-lienzo { opacity: 1; }
 .escenario.interactivo .escenario-lienzo { pointer-events: auto; cursor: grab; touch-action: pan-y; }
 .escenario.arrastrando .escenario-lienzo { cursor: grabbing; }
 .escenario-velo { position: absolute; inset: 0; z-index: 2; background: var(--gresite); opacity: 0; pointer-events: none; }
-.escenario-foto { display: none; position: absolute; inset: 0; width: 100%; height: 100%; object-fit: cover; }
-.sin-3d .escenario-foto { display: block; }
+/* Póster (fotograma de la propia escena): primer pintado y versión sin 3D. La piscina queda abajo a la derecha
+   (abajo en vertical), así que al recortar se conserva esa esquina. Cuando el lienzo ya se ha fundido encima, se oculta. */
+.escenario-foto { position: absolute; inset: 0; width: 100%; height: 100%; object-fit: cover; object-position: 100% 100%; }
+@media (max-aspect-ratio: 1/1) { .escenario-foto { object-position: 50% 100%; } }
+.escenario.listo .escenario-foto { visibility: hidden; transition: visibility 0s linear 1s; }
+.sin-3d .escenario-foto { visibility: visible; transition: none; }
 .viaje > section { position: relative; z-index: 1; pointer-events: none; }
+/* Rótulo de honestidad: la escena y su póster son recreaciones ilustrativas, nunca una obra real. Se ve con el
+   póster y con el 3D; en el configurador va en su hueco (el del escenario quedaría bajo el panel). */
+.escenario-rotulo, .config-rotulo {
+  display: none; margin: 0; padding: 6px 11px; border-radius: var(--r-pastilla);
+  background: rgba(5, 48, 74, .8); color: #fff; font: 600 12.5px/1.2 var(--f-texto); letter-spacing: .01em; pointer-events: none;
+}
+.escenario-rotulo { display: block; position: absolute; z-index: 1; right: 16px; bottom: 16px; transition: opacity .4s ease; }
+.con-3d.cfg-activa .escenario.listo .escenario-rotulo { opacity: 0; }
+.con-3d .config-rotulo { display: block; align-self: flex-end; margin-top: auto; }
+@media (max-width: 899px) {
+  .escenario-rotulo { right: 12px; bottom: calc(76px + env(safe-area-inset-bottom)); }
+  .con-3d .config-rotulo { margin-right: 12px; }
+}
 
 /* Portada */
 .portada { min-height: 100vh; min-height: 100svh; display: flex; align-items: flex-start; }
@@ -235,7 +252,7 @@ button { cursor: pointer; }
   .es-noche .portada::before { background: radial-gradient(ellipse 58% 78% at 14% 34%, rgba(3, 22, 39, .7) 0%, rgba(3, 22, 39, .35) 50%, rgba(3, 22, 39, 0) 76%); }
   .portada-in { padding-top: calc(var(--cab-alto) + clamp(28px, 7vh, 88px)); }
 }
-.sin-3d .portada::before { background: linear-gradient(90deg, rgba(246, 251, 252, .92) 0%, rgba(246, 251, 252, .75) 45%, rgba(246, 251, 252, .1) 80%); }
+/* sin 3D: el póster es un fotograma de la misma escena, así que vale el mismo velo que con el 3D */
 
 /* Configurador: en móvil, 3D arriba y hoja de controles abajo (con precio y botón fijos);
    en escritorio, la piscina a la izquierda y el panel a la derecha */
@@ -252,6 +269,13 @@ button { cursor: pointer; }
 .config-vistas .chip[aria-pressed="true"] { background: var(--abismo); color: #fff; }
 .con-3d.es-noche .config-vistas .chip[aria-pressed="false"] { background: rgba(5, 48, 74, .82); color: #fff; border-color: rgba(255, 255, 255, .3); }
 .con-3d.es-noche .config-vistas .chip[aria-pressed="true"] { background: #fff; color: var(--abismo); border-color: #fff; }
+/* Foco sobre el 3D: detrás hay mar, césped, cielo o noche y el contorno azul se perdía en el mar (1,1-1,3:1).
+   Contorno blanco por fuera y un anillo por dentro del color que contrasta con el propio botón, que se ve
+   sobre cualquier fondo (y en móvil no lo recorta la fila deslizante) */
+.config-vistas .chip:focus-visible { outline-color: #fff; box-shadow: inset 0 0 0 3px var(--piscina), 0 6px 16px -10px rgba(5, 48, 74, .5); }
+.config-vistas .chip[aria-pressed="true"]:focus-visible,
+.con-3d.es-noche .config-vistas .chip[aria-pressed="false"]:focus-visible { box-shadow: inset 0 0 0 3px #fff, 0 6px 16px -10px rgba(5, 48, 74, .5); }
+.con-3d.es-noche .config-vistas .chip[aria-pressed="true"]:focus-visible { box-shadow: inset 0 0 0 3px var(--piscina), 0 6px 16px -10px rgba(5, 48, 74, .5); }
 /* Móvil: la fila de vistas se desliza; el borde se desvanece para que se note que hay más */
 @media (max-width: 899px) {
   .config-vistas { -webkit-mask-image: linear-gradient(90deg, #000 calc(100% - 44px), transparent); mask-image: linear-gradient(90deg, #000 calc(100% - 44px), transparent); padding-right: 40px; }
@@ -265,13 +289,14 @@ button { cursor: pointer; }
 .sin-3d .config-vistas, .sin-3d .config-pista { display: none; }
 
 .config-panel {
-  position: relative; flex: 0 1 auto; max-height: 60%; overflow-y: auto;
+  position: relative; flex: 0 1 auto; max-height: 60%; display: flex; flex-direction: column; overflow: hidden;
   pointer-events: auto; background: var(--blanco);
   border-radius: 28px 28px 0 0;
-  padding: 14px 16px 0;
   box-shadow: 0 -20px 50px -30px rgba(5, 48, 74, .45);
-  scrollbar-width: thin;
 }
+/* El desplazamiento va en un envoltorio interior recortado (clip-path): el panel como contenedor
+   de desplazamiento con esquinas redondeadas dejaba en Chrome un rectángulo claro bajo él al salir de pantalla */
+.config-desliza { flex: 1 1 auto; min-height: 0; overflow-y: auto; clip-path: inset(0); padding: 14px 16px 0; scrollbar-width: thin; }
 .config-cab { display: flex; flex-direction: column; gap: 4px; margin-bottom: 10px; }
 .config-cab h2 { font-size: 24px; letter-spacing: -.02em; }
 .config-intro { display: none; font-size: 15px; color: var(--tinta); line-height: 1.45; }
@@ -416,9 +441,8 @@ input[type="range"]:focus-visible::-moz-range-thumb { box-shadow: 0 0 0 3px var(
     padding: 8px 14px; border-radius: var(--r-pastilla); background: rgba(255, 255, 255, .9); color: var(--abismo);
     font: 600 14px/1 var(--f-titulo); box-shadow: 0 6px 16px -10px rgba(5, 48, 74, .5);
   }
-  .config-panel {
-    max-height: calc(100vh - var(--cab-alto) - 36px); border-radius: var(--r-hoja); padding: 22px 24px 0; box-shadow: var(--sombra-flotante);
-  }
+  .config-panel { max-height: calc(100vh - var(--cab-alto) - 36px); border-radius: var(--r-hoja); box-shadow: var(--sombra-flotante); }
+  .config-desliza { padding: 22px 24px 0; }
   .config-cab { margin-bottom: 14px; }
   .config-cab h2 { font-size: 40px; }
   .config-intro { display: block; }
@@ -470,6 +494,15 @@ input[type="range"]:focus-visible::-moz-range-thumb { box-shadow: 0 0 0 3px var(
 .historia-intro { min-height: 100vh; display: grid; place-content: center; text-align: center; padding-block: 120px; pointer-events: auto; }
 .historia-intro h2 { font-size: clamp(40px, 6.4vw, 92px); line-height: .96; letter-spacing: -.035em; max-width: 12ch; margin-inline: auto; }
 .historia-intro p { margin: 22px auto 0; max-width: 52ch; font-size: clamp(18px, 1.5vw, 21px); line-height: 1.5; color: var(--tinta); }
+/* Con 3D, detrás del título se ve la piscina rebobinándose hasta el solar: un halo claro bajo el texto
+   (contraste AA sobre cualquier fotograma) en vez del velo de antes */
+.con-3d:not(.rm) .historia-intro { position: relative; isolation: isolate; }
+.con-3d:not(.rm) .historia-intro::before {
+  content: ""; position: absolute; z-index: -1; inset: 0 calc(-1 * var(--margen)); pointer-events: none;
+  background: radial-gradient(ellipse 44% 40% at 50% 50%, rgba(246, 251, 252, .95) 0 62%, rgba(246, 251, 252, 0) 100%);
+}
+/* En móvil el halo ocupa todo el ancho (la caja sale hasta los bordes de la pantalla: sin cantos rectos) */
+@media (max-width: 699px) { .con-3d:not(.rm) .historia-intro::before { background: radial-gradient(ellipse 120% 40% at 50% 50%, rgba(246, 251, 252, .95) 0 62%, rgba(246, 251, 252, 0) 100%); } }
 .fases { list-style: none; }
 .fase { position: relative; min-height: 112vh; display: flex; flex-direction: column; justify-content: flex-end; padding: 0 12px; }
 .fase-tarjeta {

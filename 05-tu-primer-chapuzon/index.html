@@ -28,12 +28,13 @@
 <link rel="preconnect" href="https://api.fontshare.com" crossorigin>
 <link rel="preconnect" href="https://cdn.fontshare.com" crossorigin>
 <link rel="preconnect" href="https://images.unsplash.com">
-<link rel="preconnect" href="https://cdn.jsdelivr.net" crossorigin>
 <!-- Tipografías: Pally (títulos, Fontshare) y Atkinson Hyperlegible Next (lectura, Google Fonts) -->
 <link rel="stylesheet" href="https://api.fontshare.com/v2/css?f%5B%5D=pally@500,700&display=swap">
 <link rel="stylesheet" href="https://fonts.googleapis.com/css2?family=Atkinson+Hyperlegible+Next:ital,wght@0,400;0,500;0,700;1,400&display=swap">
 <link rel="stylesheet" href="css/styles.css">
 
+<!-- Mapa de módulos 3D compartido (three, postprocessing, n8ao y núcleo aqf3d desde vendor/): antes de cualquier import() -->
+<script src="../assets/3d/importmap.js"></script>
 <script>
   /* Antes de pintar: movimiento reducido y modo sin 3D (?sin3d para probar la alternativa) */
   (function (h) {
@@ -169,10 +170,14 @@
   <div class="viaje" data-viaje>
     <div class="escenario" data-escenario>
       <div class="escenario-velo" data-velo aria-hidden="true"></div>
-      <!-- Alternativa sin WebGL: foto de ejemplo (se sustituirá por una piscina de Aquareforma) -->
-      <img class="escenario-foto" src="https://images.unsplash.com/photo-1543489822-c49534f3271f?w=1600&q=80&auto=format&fit=crop"
-        srcset="https://images.unsplash.com/photo-1543489822-c49534f3271f?w=800&q=80&auto=format&fit=crop 800w, https://images.unsplash.com/photo-1543489822-c49534f3271f?w=1600&q=80&auto=format&fit=crop 1600w, https://images.unsplash.com/photo-1543489822-c49534f3271f?w=2400&q=80&auto=format&fit=crop 2400w"
-        sizes="100vw" alt="" width="1600" height="900" loading="lazy" fetchpriority="high" decoding="async">
+      <!-- Póster: un fotograma de esta misma escena 3D (reloj fijo, calidad alta, a 2×) para el primer pintado y
+           para la versión sin WebGL; la escena lo releva con un fundido. Recreación ilustrativa, rotulada como el 3D -->
+      <picture>
+        <source media="(max-aspect-ratio: 1/1)" srcset="img/poster-movil.webp 390w, img/poster-movil@2x.webp 780w" sizes="100vw" width="390" height="844">
+        <img class="escenario-foto" src="img/poster-escritorio.webp" srcset="img/poster-escritorio.webp 1440w, img/poster-escritorio@2x.webp 2880w"
+          sizes="100vw" alt="" width="1440" height="900" fetchpriority="high" decoding="async">
+      </picture>
+      <p class="escenario-rotulo" aria-hidden="true">Recreación 3D ilustrativa</p>
     </div>
 
     <section id="inicio" class="portada" aria-labelledby="t-portada">
@@ -215,9 +220,11 @@
           <button type="button" class="chip chip-noche" data-dianoche aria-pressed="false" hidden><svg class="ico" aria-hidden="true"><use href="#i-sol"/></svg><span>Ver de día</span></button>
         </div>
         <p class="config-pista" aria-hidden="true"><svg class="ico" aria-hidden="true"><use href="#i-giro"/></svg>Arrastra para girarla</p>
+        <p class="config-rotulo" aria-hidden="true">Recreación 3D ilustrativa</p>
       </div>
 
       <div class="config-panel" data-config>
+        <div class="config-desliza">
         <div class="config-cab">
           <h2 id="t-config">Diseña tu piscina</h2>
           <p class="config-intro">Elige forma, medidas y acabados. La ves al momento, con su precio orientativo.</p>
@@ -334,6 +341,7 @@
             <a class="enlace-sec enlace-email" data-cfg-email href="mailto:dwvg2025@hotmail.com"><svg class="ico" aria-hidden="true"><use href="#i-mail"/></svg><span>o envíalo por email</span></a>
           </div>
           <p class="config-regalo"><svg class="ico" aria-hidden="true"><use href="#i-gota"/></svg>Con tu presupuesto te regalamos nuestra guía de mantenimiento de piscina.</p>
+        </div>
         </div>
       </div>
     </section>
@@ -1009,24 +1017,6 @@
 </dialog>
 
 <script src="js/main.js" defer></script>
-<script src="js/escena-piscina.js" defer></script>
-<script type="importmap">
-{
-  "imports": {
-    "three": "https://cdn.jsdelivr.net/npm/three@0.170.0/build/three.module.min.js",
-    "three/addons/": "https://cdn.jsdelivr.net/npm/three@0.170.0/examples/jsm/"
-  }
-}
-</script>
-<script type="module">
-  /* three.js desde CDN con importmap (funciona también con doble clic, file://).
-     La escena vive en js/escena-piscina.js (script clásico) y recibe THREE aquí. */
-  import * as THREE from 'three';
-  import { RoundedBoxGeometry } from 'three/addons/geometries/RoundedBoxGeometry.js';
-  const arrancar = () => window.AQF_escena3D && window.AQF_escena3D(THREE, { RoundedBoxGeometry });
-  if (window.AQF_escena3D) arrancar();
-  else document.addEventListener('aqf:escena-lista', arrancar, { once: true });
-</script>
 <!-- Navegador entre propuestas: solo para la presentación, se quita en producción -->
 <script src="../assets/propuesta-nav.js" defer></script>
 </body>

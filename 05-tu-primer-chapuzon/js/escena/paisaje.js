@@ -1,0 +1,290 @@
+/* ==========================================================================
+   Aquareforma · Propuesta 5 · escena 3D · paisaje.js
+   Terraza (muros y pretil), ladera hacia la costa con pinos, mar, sierras y casa encalada.
+   ========================================================================== */
+import * as THREE from 'three';
+import { glsl } from 'aqf3d';
+import { C, GLSL_COMUN, abollar, aleatorio, clamp, lerp, ruido2, suave } from './base.js';
+
+export function crearPaisaje(S) {
+  const { Z_BORDE, mat, scene, std } = S;
+  /* Terraza: muro de contención, pretil con su albardilla (vuela 5 cm a cada lado: la raya de sombra que
+     tienen todos los muros de verdad) y ladera. El muro lleva su propia cal (mat.muro: chorretones,
+     mechinales y humedad al pie en la cara del mar). obra.js los dimensiona con el hueco del desbordante. */
+  var muroIzq = new THREE.Mesh(new THREE.BoxGeometry(1, 1, 1), mat.muro);
+  var muroCen = new THREE.Mesh(new THREE.BoxGeometry(1, 1, 1), mat.muro);
+  var muroDer = new THREE.Mesh(new THREE.BoxGeometry(1, 1, 1), mat.muro);
+  var pretilIzq = new THREE.Mesh(new THREE.BoxGeometry(1, 1, 1), mat.muro);
+  var pretilDer = new THREE.Mesh(new THREE.BoxGeometry(1, 1, 1), mat.muro);
+  var albIzq = new THREE.Mesh(new THREE.BoxGeometry(1, 1, 1), mat.revocoSombra);
+  var albDer = new THREE.Mesh(new THREE.BoxGeometry(1, 1, 1), mat.revocoSombra);
+  [muroIzq, muroCen, muroDer, pretilIzq, pretilDer, albIzq, albDer].forEach(function (m) { m.castShadow = true; m.receiveShadow = true; scene.add(m); });
+  // perfil: cae deprisa junto al muro (oculto tras el pretil) y se tiende al llegar a la costa
+  var alturaLadera = function (x, zr) {
+    var t = clamp((zr - 1.5) / 115, 0, 1);
+    return -3.02 - 45 * (1 - (1 - t) * (1 - t)) + (ruido2(x * 0.018, zr * 0.03) - 0.5) * 6 * suave(4, 34, zr);
+  };
+  var geoLadera = new THREE.PlaneGeometry(6000, 260, 200, 60);
+  geoLadera.rotateX(-Math.PI / 2);
+  (function () {
+    var p = geoLadera.attributes.position, cols = new Float32Array(p.count * 3), c = new THREE.Color();
+    var cMat = C('#93A170'), cPino = C('#5E7452'), cSeco = C('#C2B98F'), cArena = C('#E4D8B4');
+    for (var i = 0; i < p.count; i++) {
+      var x = p.getX(i), zr = p.getZ(i) + 130;
+      var y = alturaLadera(x, zr);
+      p.setXYZ(i, x, y, zr + Z_BORDE + 0.28);
+      var n1 = ruido2(x * 0.05 + 11, zr * 0.07), n2 = ruido2(x * 0.13 + 40, zr * 0.16 + 9);
+      c.copy(cMat).lerp(cPino, suave(0.5, 0.74, n1) * 0.9).lerp(cSeco, suave(0.6, 0.84, n2) * 0.55);
+      c.lerp(cArena, clamp((-39.2 - y) / 1.4, 0, 1));
+      cols[i * 3] = c.r; cols[i * 3 + 1] = c.g; cols[i * 3 + 2] = c.b;
+    }
+    geoLadera.setAttribute('color', new THREE.BufferAttribute(cols, 3));
+    geoLadera.computeVertexNormals();
+  })();
+  /* Monte bajo pintado sobre la ladera (se ve desde arriba y desde el mar): matas de lentisco y coscoja
+     (celdas de Worley de 1,6 m, no todas con mata) con su sombra hacia el mar, pasto seco entre ellas,
+     claros y piedras sueltas. Multiplica el color por vértice (las manchas grandes de pinar y la arena de
+     la orilla). De lejos, cuando una mata ocupa menos de dos píxeles, su tono medio (sin centelleo). */
+  var matLadera = std({ vertexColors: true, roughness: 1 });
+  matLadera.onBeforeCompile = function (sh) {
+    sh.vertexShader = sh.vertexShader
+      .replace('#include <common>', '#include <common>\nvarying vec3 vMundoL;')
+      .replace('#include <begin_vertex>', '#include <begin_vertex>\nvMundoL = (modelMatrix * vec4(transformed, 1.0)).xyz;');
+    sh.fragmentShader = sh.fragmentShader
+      .replace('#include <common>', '#include <common>\nvarying vec3 vMundoL;\n' + glsl('hash', 'ruidoValor', 'celular'))
+      .replace('#include <color_fragment>', ['#include <color_fragment>',
+        '{ vec2 pL = vMundoL.xz; float pxL = length(fwidth(pL)) * 1.6;',
+        '  float lejos = smoothstep(0.35, 1.1, pxL);',
+        '  vec3 fL = vec3(0.9);',
+        '  if (lejos < 0.999) {',
+        '    float claro = smoothstep(0.3, 0.75, ruidoValor(pL / 7.0) * 0.7 + ruidoValor(pL / 2.3) * 0.3);',
+        '    float borde = (ruidoValor(pL * 5.0) - 0.5) * 0.16 + (ruidoValor(pL * 13.0) - 0.5) * 0.08;',
+        '    vec3 cel = celular(pL / 1.5 + (ruidoValor(pL * 0.9) - 0.5) * 0.4);',
+        '    float umbral = 0.25 + 0.5 * claro, hay = step(umbral, cel.z), tam = 0.3 + 0.16 * fract(cel.z * 7.31);',
+        '    float mata = (1.0 - smoothstep(tam - 0.06, tam + 0.04, cel.x + borde)) * hay;',
+        // sombra de la mata en el suelo, hacia el mar y algo a levante, difusa
+        '    vec2 pS = pL - vec2(0.18, -0.38);',
+        '    vec3 celS = celular(pS / 1.5 + (ruidoValor(pS * 0.9) - 0.5) * 0.4);',
+        '    float tamS = 0.3 + 0.16 * fract(celS.z * 7.31);',
+        '    float sombra = (1.0 - smoothstep(tamS - 0.1, tamS + 0.16, celS.x)) * step(umbral, celS.z) * (1.0 - mata);',
+        '    vec3 celP = celular(pL / 0.5); float piedra = (1.0 - smoothstep(0.09, 0.17, celP.x + borde * 0.5)) * step(0.88, celP.z) * (1.0 - mata);',
+        // pasto seco: manchas y una trama fina de matas de hierba
+        '    float seco = ruidoValor(pL * 0.8) * 0.5 + ruidoValor(pL * 3.1) * 0.3 + ruidoValor(pL * vec2(9.0, 23.0)) * 0.2;',
+        '    vec3 d = mix(vec3(1.02, 0.98, 0.8), vec3(1.26, 1.17, 0.86), seco);',
+        // la mata: más clara arriba (copa al sol) y oscura en el borde
+        '    float copa = smoothstep(tam, 0.0, cel.x + borde * 0.5);',
+        '    vec3 verde = mix(vec3(0.26, 0.36, 0.2), vec3(0.4, 0.5, 0.27), fract(cel.z * 3.7)) * mix(0.62, 1.12, copa);',
+        '    d *= 1.0 - 0.5 * sombra;',
+        '    d = mix(d, verde, mata);',
+        '    d = mix(d, vec3(1.4, 1.36, 1.28) * (0.8 + 0.3 * ruidoValor(pL * 11.0)), piedra);',
+        '    fL = mix(d, fL, lejos);',
+        '  }',
+        '  diffuseColor.rgb *= fL; }'].join('\n'));
+  };
+  matLadera.customProgramCacheKey = function () { return 'aqf-ladera'; };
+  var laderaMar = new THREE.Mesh(geoLadera, matLadera);
+  laderaMar.frustumCulled = false;
+  scene.add(laderaMar);
+  /* Pinos sueltos por la ladera (más abajo de lo que se ve desde el jardín) */
+  var N_PINOS = 80, rPin = aleatorio(83), tonosPino = ['#4E6946', '#5C7650', '#6A7F55'].map(function (h) { return C(h); });
+  var pinos = new THREE.InstancedMesh(abollar(new THREE.IcosahedronGeometry(1, 2), 0.22, 84), std({ color: '#FFFFFF', roughness: 1 }), N_PINOS);
+  pinos.frustumCulled = false;
+  (function () {
+    var m = new THREE.Matrix4(), q = new THREE.Quaternion(), s = new THREE.Vector3(), pp = new THREE.Vector3(), ey = new THREE.Vector3(0, 1, 0);
+    for (var i = 0; i < N_PINOS; i++) {
+      var x = (rPin() - 0.5) * 520, zr = 14 + rPin() * 56, e = 1.5 + rPin() * 1.3;
+      q.setFromAxisAngle(ey, rPin() * 6); s.set(e * 1.3, e * 0.78, e * 1.2); pp.set(x, alturaLadera(x, zr) + e * 0.55, zr + Z_BORDE + 0.28);
+      pinos.setMatrixAt(i, m.compose(pp, q, s));
+      pinos.setColorAt(i, tonosPino[i % 3]);
+    }
+  })();
+  scene.add(pinos);
+  var mar = new THREE.Mesh(new THREE.PlaneGeometry(9000, 6000), mat.mar);
+  mar.rotation.x = -Math.PI / 2; mar.position.set(0, -42, 3030);
+  scene.add(mar);
+  /* Sierras y cabos: siluetas de cresta con ruido; la niebla las aclara con la distancia */
+  var matSierra = new THREE.MeshBasicMaterial({ vertexColors: true, fog: true, side: THREE.DoubleSide });
+  // relieve pintado: barrancos (vetas verticales), manchas de monte y crestas más claras; sin luz (están a
+  // kilómetros: la niebla y el tinte de la hora ya las aclaran)
+  matSierra.onBeforeCompile = function (sh) {
+    sh.vertexShader = sh.vertexShader
+      .replace('#include <common>', '#include <common>\nvarying vec3 vMundoQ;')
+      .replace('#include <begin_vertex>', '#include <begin_vertex>\nvMundoQ = (modelMatrix * vec4(transformed, 1.0)).xyz;');
+    sh.fragmentShader = sh.fragmentShader
+      .replace('#include <common>', '#include <common>\nvarying vec3 vMundoQ;\n' + GLSL_COMUN)
+      .replace('#include <color_fragment>', ['#include <color_fragment>',
+        '{ vec2 q = vMundoQ.xy;',
+        '  float barranco = ruido(vec2(q.x / 38.0, q.y / 210.0)) * 0.55 + ruido(vec2(q.x / 15.0, q.y / 90.0)) * 0.45;',
+        '  float monte = ruido(q / 60.0 + 3.7) * 0.6 + ruido(q / 22.0 + 1.1) * 0.4;',
+        // laderas al sol y en sombra: pendiente en x de un relieve de ruido (lomas de unos 120 m)
+        '  float hA = ruido(vec2((q.x + 8.0) / 120.0, q.y / 160.0)), hB = ruido(vec2((q.x - 8.0) / 120.0, q.y / 160.0));',
+        '  float luzL = clamp(0.5 + (hA - hB) * 6.0, 0.0, 1.0);',
+        '  diffuseColor.rgb *= (0.74 + 0.4 * barranco) * mix(0.8, 1.16, luzL) * mix(1.0, 0.84, smoothstep(0.55, 0.8, monte)); }'].join('\n'))
+      // calima por altura: la niebla común (lineal de 140 a 2600 m) dejaba los cabos de 2,5 km como una silueta
+      // plana; aquí pesa algo menos y es más espesa al pie, junto al mar, que en la cresta (se lee el relieve)
+      .replace('#include <fog_fragment>', ['#ifdef USE_FOG',
+        '  float fogFactor = smoothstep(fogNear, fogFar, vFogDepth);',
+        '  float hRel = clamp((vMundoQ.y + 42.0) / 380.0, 0.0, 1.0);',
+        '  fogFactor *= mix(0.95, 0.64, sqrt(hRel));',
+        '  gl_FragColor.rgb = mix(gl_FragColor.rgb, fogColor, fogFactor);',
+        '#endif'].join('\n'));
+  };
+  matSierra.customProgramCacheKey = function () { return 'aqf-sierra-3'; };
+  function crearSierra(x0, x1, z, base, alto, semilla, colCresta, colPie, perfil) {
+    var r = aleatorio(semilla), N = 48, v = [], i;
+    for (i = 0; i <= N + 1; i++) v.push(r());
+    var n1 = function (t, f, o) { var x = (t * f + o) % N, j = Math.floor(x), k = x - j; k = k * k * (3 - 2 * k); return v[j] * (1 - k) + v[j + 1] * k; };
+    var seg = 360, pos = [], col = [], idx = [], cA = C(colCresta), cB = C(colPie);
+    for (var s = 0; s <= seg; s++) {
+      var t = s / seg, x = lerp(x0, x1, t);
+      // tres octavas para la forma y dos finas para que la cresta no sea una curva lisa (roquedos, collados)
+      var h = alto * (0.5 * n1(t, 4, 0) + 0.28 * n1(t, 11, 7) + 0.16 * n1(t, 29, 19) + 0.04 * n1(t, 67, 31) + 0.02 * n1(t, 151, 5)) * (perfil ? perfil(t) : 1);
+      pos.push(x, base + h, z, x, base - 80, z);
+      col.push(cA.r, cA.g, cA.b, cB.r, cB.g, cB.b);
+      if (s < seg) { var a = s * 2; idx.push(a, a + 1, a + 2, a + 2, a + 1, a + 3); }
+    }
+    var g = new THREE.BufferGeometry();
+    g.setAttribute('position', new THREE.Float32BufferAttribute(pos, 3));
+    g.setAttribute('color', new THREE.Float32BufferAttribute(col, 3));
+    g.setIndex(idx);
+    var m = new THREE.Mesh(g, matSierra); m.frustumCulled = false;
+    scene.add(m);
+    return m;
+  }
+  // la costa sigue hacia levante: un cabo largo que baja al mar
+  crearSierra(700, 3900, 2500, -42, 340, 5, '#7F989A', '#A9C2C6', function (t) { return suave(0, 0.3, t) * (0.55 + 0.45 * t); });
+  crearSierra(-3900, -1100, 2900, -42, 260, 8, '#86A0A3', '#AFC6CA', function (t) { return suave(1, 0.6, t) * (0.6 + 0.4 * (1 - t)); });
+  /* Tierra adentro (se ve desde el mar): lomas que suben hacia las sierras con su mosaico de cultivos
+     (secano, olivares en marco de 7 m, tierra arada, regadío) y monte bajo en las laderas empinadas;
+     cortijos y casas encaladas sueltos. Antes, un plano verde liso hasta la sierra. */
+  function alturaCampo(x, z) {
+    var d = Math.max(0, -z - 170);
+    var n = ruido2(x / 520 + 3.1, z / 520) * 0.6 + ruido2(x / 210 + 7.7, z / 210 + 1.3) * 0.3 + ruido2(x / 90, z / 90 + 5) * 0.1;
+    return -0.05 + suave(0, 1500, d) * (20 + 170 * n) + suave(0, 400, d) * 5 * (ruido2(x / 60, z / 60) - 0.5);
+  }
+  var geoCampo = new THREE.PlaneGeometry(6000, 3000, 240, 120);
+  geoCampo.rotateX(-Math.PI / 2); geoCampo.translate(0, 0, -1660);
+  (function () {
+    var p = geoCampo.attributes.position;
+    for (var i = 0; i < p.count; i++) p.setY(i, alturaCampo(p.getX(i), p.getZ(i)));
+    geoCampo.computeVertexNormals();
+  })();
+  var matCampo = std({ color: '#FFFFFF', roughness: 1 });
+  matCampo.onBeforeCompile = function (sh) {
+    sh.vertexShader = sh.vertexShader
+      .replace('#include <common>', '#include <common>\nvarying vec3 vMundoK; varying vec3 vNorK;')
+      .replace('#include <begin_vertex>', '#include <begin_vertex>\nvMundoK = (modelMatrix * vec4(transformed, 1.0)).xyz; vNorK = normal;');
+    sh.fragmentShader = sh.fragmentShader
+      .replace('#include <common>', '#include <common>\nvarying vec3 vMundoK; varying vec3 vNorK;\n' + GLSL_COMUN)
+      .replace('#include <map_fragment>', ['#include <map_fragment>',
+        '{ vec2 pK = vMundoK.xz; float pxK = max(length(fwidth(pK)), 1e-3);',
+        '  vec2 qK = pK + 70.0 * vec2(ruido(pK / 420.0), ruido(pK / 420.0 + 7.3)) - 35.0;',
+        '  vec2 tamK = vec2(190.0, 130.0); ivec2 celda = ivec2(floor(qK / tamK)); float tipo = azarCelda(celda);',
+        '  vec3 SECANO = vec3(0.42, 0.36, 0.17), TIERRA = vec3(0.36, 0.25, 0.14), OLIVO = vec3(0.12, 0.15, 0.08), ARADO = vec3(0.3, 0.19, 0.1), VERDE = vec3(0.13, 0.19, 0.07), MONTE = vec3(0.09, 0.12, 0.06);',
+        '  vec3 cK;',
+        '  if (tipo < 0.3) cK = SECANO * (0.9 + 0.2 * azarCelda(celda + ivec2(7, 3)));',
+        '  else if (tipo < 0.64) {',
+        // olivar: copas en marco de 7 m; a lo lejos (copas de menos de 2 píxeles), su color medio
+        '    vec2 g = pK / 7.0, gi = floor(g), gf = fract(g) - 0.5 - (azar2(gi) - 0.5) * 0.3;',
+        '    float copa = 1.0 - smoothstep(0.2, 0.33, length(gf)), vis = 1.0 - smoothstep(1.2, 3.0, pxK / 7.0 * 6.0);',
+        '    cK = mix(mix(TIERRA, OLIVO, 0.32), mix(TIERRA, OLIVO, copa), vis);',
+        '  } else if (tipo < 0.8) cK = ARADO * (0.9 + 0.2 * azarCelda(celda + ivec2(1, 9)));',
+        '  else cK = VERDE;',
+        // monte bajo en las pendientes, más arriba y lejos; lindes algo más oscuras
+        '  float pend = 1.0 - normalize(vNorK).y;',
+        '  cK = mix(cK, MONTE, clamp(smoothstep(0.08, 0.22, pend) + smoothstep(1400.0, 2600.0, -pK.y) * 0.5, 0.0, 0.85));',
+        '  vec2 fq = fract(qK / tamK); float borde = min(min(fq.x, 1.0 - fq.x) * tamK.x, min(fq.y, 1.0 - fq.y) * tamK.y);',
+        '  cK *= mix(0.78, 1.0, smoothstep(0.0, 3.0 + pxK, borde));',
+        '  cK *= 0.88 + 0.24 * ruido(pK / 33.0);',
+        // junto a la finca, el prado seco del jardín (sin costura con el césped)
+        '  cK = mix(cK, vec3(0.2, 0.19, 0.075), 1.0 - smoothstep(-260.0, -190.0, pK.y));',
+        '  diffuseColor.rgb = cK; }'].join('\n'));
+  };
+  matCampo.customProgramCacheKey = function () { return 'aqf-campo'; };
+  var campo = new THREE.Mesh(geoCampo, matCampo);
+  campo.receiveShadow = false; campo.frustumCulled = false;
+  scene.add(campo);
+  /* Casas encaladas y cortijos sueltos por las lomas (instancias: paredes y tejados de teja) */
+  (function () {
+    var N = 70, r = aleatorio(97);
+    var cuerpo = new THREE.BoxGeometry(1, 1, 1).translate(0, 0.5, 0);
+    var tejado = new THREE.ConeGeometry(0.74, 0.38, 4, 1).rotateY(Math.PI / 4).translate(0, 1.19, 0);
+    var mP = new THREE.InstancedMesh(cuerpo, std({ color: '#EDE8DF', roughness: 0.9 }), N);
+    var mT = new THREE.InstancedMesh(tejado, std({ color: '#A85E45', roughness: 0.85 }), N);
+    // arboleda de cada cortijo (algarrobos, olivos, eucaliptos): masas oscuras que lo asientan en la loma
+    var NA = N * 3, mA = new THREE.InstancedMesh(abollar(new THREE.IcosahedronGeometry(1, 1), 0.25, 98), std({ color: '#FFFFFF', roughness: 1 }), NA);
+    var tonosA = ['#3F5233', '#4A5C38', '#55653D'].map(function (h) { return C(h); });
+    var m = new THREE.Matrix4(), q = new THREE.Quaternion(), sc = new THREE.Vector3(), pp = new THREE.Vector3(), ey = new THREE.Vector3(0, 1, 0);
+    var n = 0, na = 0;
+    for (var i = 0; i < 400 && n < N; i++) {
+      var x = (r() - 0.5) * 3200, z = -230 - Math.pow(r(), 1.4) * 1500;
+      if (Math.abs(x) < 160 && z > -330) continue;
+      var y = alturaCampo(x, z), w = 8 + r() * 7, d = 7 + r() * 5, h = r() < 0.4 ? 6 : 3.6;
+      q.setFromAxisAngle(ey, r() * 6.28);
+      // el tejado a su altura; las paredes bajan 3 m bajo tierra (en ladera no queda el cubo en el aire)
+      sc.set(w, h, d); pp.set(x, y - 0.3, z); m.compose(pp, q, sc); mT.setMatrixAt(n, m);
+      sc.set(w, h + 3, d); pp.set(x, y - 3.3, z); m.compose(pp, q, sc); mP.setMatrixAt(n, m);
+      n++;
+      for (var k = 0; k < 3 && na < NA; k++) {
+        var a = r() * 6.28, dd = 9 + r() * 9, e = 2.6 + r() * 2.2, xa = x + Math.cos(a) * dd, za = z + Math.sin(a) * dd;
+        q.setFromAxisAngle(ey, r() * 6.28); sc.set(e * 1.15, e * 0.85, e); pp.set(xa, alturaCampo(xa, za) + e * 0.6, za);
+        m.compose(pp, q, sc); mA.setMatrixAt(na, m); mA.setColorAt(na, tonosA[na % 3]); na++;
+      }
+    }
+    mP.count = mT.count = n; mA.count = na;
+    [mP, mT, mA].forEach(function (o) { o.frustumCulled = false; scene.add(o); });
+    mA.layers.set(1);   // fuera del reflejo plano (a cientos de metros no se verían)
+  })();
+  crearSierra(-3200, 3200, -980, 0, 240, 13, '#738F72', '#93A889');
+  crearSierra(-4200, 4200, -1950, -10, 640, 21, '#8DA3AE', '#A9BDC4');
+
+  /* Casa encalada con pérgola. Las fachadas al mar son losas con los huecos recortados (la ventana queda
+     metida 17 cm, con su sombra), vidrio oscuro que refleja el cielo y carpintería de aluminio con montantes;
+     pérgola de madera de vigas finas. Coordenadas locales (la casa se gira y se coloca abajo). */
+  var casa = new THREE.Group(); scene.add(casa);
+  (function () {
+    var matCarp = std({ color: '#3B4044', roughness: 0.45, metalness: 0.6 });
+    function caja(w, h, d, m, x, y, z) { var o = new THREE.Mesh(new THREE.BoxGeometry(w, h, d), m); o.position.set(x, y, z); o.castShadow = true; o.receiveShadow = true; casa.add(o); return o; }
+    // fachada en el plano x = x0 (mira a −x) de ancho z0..z1 y alto y0..y1 con huecos [z0, z1, y0, y1]
+    function fachada(x0, z0, z1, y0, y1, huecos, grosor) {
+      var sh = new THREE.Shape();
+      sh.moveTo(z0, y0); sh.lineTo(z1, y0); sh.lineTo(z1, y1); sh.lineTo(z0, y1); sh.lineTo(z0, y0);
+      huecos.forEach(function (h) {
+        var p = new THREE.Path(); p.moveTo(h[0], h[2]); p.lineTo(h[0], h[3]); p.lineTo(h[1], h[3]); p.lineTo(h[1], h[2]); p.lineTo(h[0], h[2]);
+        sh.holes.push(p);
+      });
+      var g = new THREE.ExtrudeGeometry(sh, { depth: grosor, bevelEnabled: false });
+      g.rotateY(-Math.PI / 2); g.translate(x0 + grosor, 0, 0);
+      var o = new THREE.Mesh(g, mat.revoco); o.castShadow = true; o.receiveShadow = true; casa.add(o);
+      // en cada hueco: vidrio metido y carpintería (marco y montantes cada ~1,45 m)
+      huecos.forEach(function (h) {
+        var ancho = h[1] - h[0], alto = h[3] - h[2], xc = x0 + 0.17, zc = (h[0] + h[1]) / 2, yc = (h[2] + h[3]) / 2;
+        var paneles = Math.max(1, Math.round(ancho / 1.45));
+        // u de 0 al número de hojas: cada hoja tiene sus visillos (mat.cristal)
+        var geoV = new THREE.PlaneGeometry(ancho, alto), uvV = geoV.attributes.uv;
+        for (var iv = 0; iv < uvV.count; iv++) uvV.setX(iv, uvV.getX(iv) * paneles);
+        var vid = new THREE.Mesh(geoV, mat.cristal); vid.rotation.y = -Math.PI / 2; vid.position.set(xc + 0.01, yc, zc); casa.add(vid);
+        caja(0.07, 0.06, ancho, matCarp, xc, h[3] - 0.03, zc); caja(0.07, 0.06, ancho, matCarp, xc, h[2] + 0.03, zc);
+        caja(0.07, alto, 0.06, matCarp, xc, yc, h[0] + 0.03); caja(0.07, alto, 0.06, matCarp, xc, yc, h[1] - 0.03);
+        for (var k = 1; k < paneles; k++) caja(0.09, alto, 0.05, matCarp, xc - 0.01, yc, h[0] + ancho * k / paneles);
+        caja(grosor - 0.17 + 0.05, 0.04, ancho + 0.06, mat.revocoSombra, x0 + (grosor - 0.17) / 2 - 0.02, h[2] - 0.02, zc);   // alféizar
+      });
+    }
+    // planta baja: volumen de 11 × 3,4 × 8,5 con la fachada al mar recortada (ventanal corredizo de 5,8 m)
+    caja(10.75, 3.4, 8.5, mat.revoco, 15.625, 1.7, -11.5);
+    fachada(9.97, -15.75, -7.25, 0, 3.4, [[-14.1, -8.3, 0.06, 2.5]], 0.28);
+    // planta alta retranqueada con su ventana apaisada
+    caja(6.25, 3.1, 5.5, mat.revoco, 17.625, 4.95, -12.5);
+    fachada(14.22, -15.25, -9.75, 3.4, 6.5, [[-13.9, -10.7, 4.25, 5.85]], 0.28);
+    caja(11.3, 0.18, 8.8, mat.revocoSombra, 15.5, 3.45, -11.5);     // cornisa
+    caja(6.6, 0.14, 5.8, mat.revocoSombra, 17.55, 6.55, -12.5);     // remate de la planta alta
+    // pérgola de madera: dos pilares, jácena y once vigas finas sobre el ventanal
+    [[6.8, -14.6], [6.8, -8.35]].forEach(function (p) { caja(0.15, 2.95, 0.15, mat.madera, p[0], 1.475, p[1]); });
+    caja(0.16, 0.2, 6.6, mat.madera, 6.8, 3.02, -11.5);
+    for (var i = 0; i < 11; i++) caja(3.45, 0.18, 0.08, mat.madera, 8.4, 3.12, -14.65 + i * 0.63);
+  })();
+  /* La casa queda al fondo del jardín, de cara al mar: solo se ve al mirar desde el mar */
+  casa.rotation.y = Math.PI / 2;
+  casa.position.set(7.5, 0, -26.5);
+  Object.assign(S, { muroIzq, muroCen, muroDer, pretilIzq, pretilDer, albIzq, albDer, matSierra, mar, laderaMar, pinos, casa, alturaLadera });
+}

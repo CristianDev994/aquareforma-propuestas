@@ -1,0 +1,239 @@
+/* ==========================================================================
+   Aquareforma · Propuesta 5 «Tu primer chapuzón» · escena 3D
+   base.js — utilidades comunes: curvas, azar, colores del configurador, perfil del vaso,
+   ruido en CPU y los fragmentos de GLSL propios (oleaje y cáusticas).
+   Código propio. Las técnicas publicadas que se reimplementan llevan su cita al lado.
+   Unidades: metros. y = 0 es el nivel del jardín; el mar queda hacia +z.
+   ========================================================================== */
+import * as THREE from 'three';
+import { glsl } from 'aqf3d';
+
+export const clamp = (v, a, b) => (v < a ? a : v > b ? b : v);
+export const lerp = (a, b, t) => a + (b - a) * t;
+export const suave = (a, b, x) => { const t = clamp((x - a) / (b - a), 0, 1); return t * t * (3 - 2 * t); };
+export const easeOutBack = (t) => { const c1 = 1.5, c3 = c1 + 1; return 1 + c3 * Math.pow(t - 1, 3) + c1 * Math.pow(t - 1, 2); };
+export const easeInOut = (t) => (t < 0.5 ? 4 * t * t * t : 1 - Math.pow(-2 * t + 2, 3) / 2);
+export const C = (hex) => new THREE.Color(hex);
+
+/* mulberry32 (Tommy Ettinger, dominio público): mismas formas en cada carga */
+export function aleatorio(semilla) {
+  return function () {
+    semilla |= 0; semilla = semilla + 0x6D2B79F5 | 0;
+    let t = Math.imul(semilla ^ semilla >>> 15, 1 | semilla);
+    t = t + Math.imul(t ^ t >>> 7, 61 | t) ^ t;
+    return ((t ^ t >>> 14) >>> 0) / 4294967296;
+  };
+}
+
+/* Hash entero «lowbias32» de Chris Wellons (hash-prospector, dominio público), el mismo que usa el GLSL
+   del núcleo, y ruido de valor con interpolación suave en CPU (sustituye al hash de senos de la v1). */
+function hash32(x) {
+  x ^= x >>> 16; x = Math.imul(x, 0x7feb352d); x ^= x >>> 15; x = Math.imul(x, 0x846ca68b); x ^= x >>> 16;
+  return x >>> 0;
+}
+const azarCelda = (x, y) => hash32((x | 0) ^ hash32(((y | 0) + 0x9e3779b9) | 0)) / 4294967296;
+export function ruido2(x, y) {
+  const xi = Math.floor(x), yi = Math.floor(y);
+  let u = x - xi, v = y - yi;
+  u = u * u * (3 - 2 * u); v = v * v * (3 - 2 * v);
+  return lerp(lerp(azarCelda(xi, yi), azarCelda(xi + 1, yi), u), lerp(azarCelda(xi, yi + 1), azarCelda(xi + 1, yi + 1), u), v);
+}
+
+/* Abolla una geometría: desplaza cada vértice (los que coinciden en posición, a la vez) en su dirección
+   desde el origen; formas orgánicas repetibles con la semilla. */
+export function abollar(geo, fuerza, semilla) {
+  const r = aleatorio(semilla), p = geo.attributes.position, v = new THREE.Vector3(), desp = {};
+  for (let i = 0; i < p.count; i++) {
+    v.fromBufferAttribute(p, i);
+    const clave = v.x.toFixed(3) + ',' + v.y.toFixed(3) + ',' + v.z.toFixed(3);
+    if (desp[clave] === undefined) desp[clave] = 1 + (r() - 0.5) * fuerza;
+    v.multiplyScalar(desp[clave]);
+    p.setXYZ(i, v.x, v.y, v.z);
+  }
+  geo.computeVertexNormals();
+  return geo;
+}
+
+/* Colores del gresite: a/b/c = teselas, junta, agua (tinte) y fondo (agua profunda) */
+export const GRESITES = {
+  blanco:   { a: '#E8F1F2', b: '#D5E4E6', c: '#F5F9F9', junta: '#C2D2D5', agua: '#8FE0E6', fondo: '#4FBCCA' },
+  azul:     { a: '#2E6EAD', b: '#3D84C3', c: '#1E5A95', junta: '#CCDAE4', agua: '#3C98D2', fondo: '#0D4B82' },
+  turquesa: { a: '#24B3C2', b: '#43C7D3', c: '#158DA0', junta: '#D0EBEE', agua: '#3CC8D4', fondo: '#077A8E' },
+  arena:    { a: '#D8C8A3', b: '#C9B78E', c: '#E5D9BB', junta: '#EDE5D4', agua: '#7DD5C4', fondo: '#2F958C' },
+  grafito:  { a: '#4A5459', b: '#3C454A', c: '#5C666B', junta: '#89959A', agua: '#2C6E7D', fondo: '#0F3A46' }
+};
+/* Coronación (albardilla) y pavimento que la acompaña */
+export const CORONACIONES = {
+  'piedra-clara': { color: '#EFE8DA', suelo: '#F2EEE4', madera: false },
+  'piedra-arena': { color: '#D9C29C', suelo: '#E3D3B5', madera: false },
+  'madera':       { color: '#A57A58', suelo: '#B08664', madera: true }
+};
+
+/* Perfil del vaso: zona poco profunda a la izquierda, zona honda a la derecha.
+   'playa' (0..1) añade una rampa desde el borde (0 m) hasta 0,42 m; con playa = 0 o 1 da exactamente
+   lo mismo que profundidad() de js/main.js (el volumen en m³ del configurador sale de ahí). Aquí playa
+   puede valer algo intermedio para animar el cambio de tipo. */
+export function profundidad(x, L, D, playa) {
+  const s = Math.min(1.1, D);
+  const t = (x + L / 2) / L;
+  let d = s + (D - s) * suave(0.42, 0.74, t);
+  if (playa > 0.001) {
+    const b = Math.min(2.4, L * 0.3) * playa;
+    const xb = x + L / 2;
+    if (xb < b) d = Math.min(d, 0.42 * (xb / b));
+    else if (xb < b + 0.4) d = Math.min(d, 0.42 + (s - 0.42) * suave(0, 1, (xb - b) / 0.4));
+  }
+  return d;
+}
+
+/* ---------------------------------------------------------------- oleaje de la piscina
+   Brisa sobre la lámina: trenes de ondas planas de 0,2 a 0,6 m con la dispersión de aguas profundas
+   (w = √(g·k)). La misma suma da la normal del agua y, con su hessiano, las cáusticas del fondo: así lo
+   que brilla abajo corresponde a lo que se mueve arriba. */
+const OLAS = [
+  // dirección (rad), longitud de onda (m), amplitud (m), fase
+  [0.35, 0.56, 0.0042, 0.0], [1.42, 0.39, 0.0028, 1.7], [2.31, 0.29, 0.0019, 4.1],
+  [3.52, 0.47, 0.0034, 2.6], [4.46, 0.23, 0.0014, 5.3], [5.62, 0.33, 0.0022, 0.9]
+];
+const f4 = (v) => v.toFixed(5);
+const OLAS_GLSL = OLAS.map(([ang, lon, amp, fase]) => {
+  const k = 2 * Math.PI / lon, w = Math.sqrt(9.81 * k);
+  return `vec4(${f4(Math.cos(ang) * k)}, ${f4(Math.sin(ang) * k)}, ${f4(amp)}, ${f4(w)}), vec4(${f4(fase)}, 0.0, 0.0, 0.0)`;
+});
+
+/* GLSL comunes: hash y ruido de valor del núcleo (sin senos ni fract(p * …)), ruido() con la firma de la
+   v1, el oleaje y las cáusticas.
+   Cáusticas por la razón de áreas: la luz que cruza una superficie ondulada se desvía y el fondo recibe
+   más luz donde el haz se concentra. La intensidad es el inverso del área en que se convierte cada trozo
+   de superficie al proyectarse en el fondo, es decir 1/|det J| del mapa de refracción
+   F(p) = p + λ·∇h(p), con λ ≈ (1 − 1/n)·distancia: J = I + λ·H(h). Es el principio que usa «WebGL Water»
+   de Evan Wallace (MIT) con una malla proyectada y derivadas de pantalla; aquí se calcula analíticamente
+   con el hessiano del oleaje, sin pasada extra ni textura. Implementación propia. */
+export const GLSL_COMUN = glsl('hash', 'ruidoValor') + `
+float ruido(vec2 p) { return ruidoValor(p); }
+const vec4 OLAS_AQF[${OLAS.length * 2}] = vec4[](${OLAS_GLSL.join(', ')});
+// altura y pendiente (dh/dx, dh/dz) del oleaje; fuerza escala las amplitudes
+vec3 oleajePiscina(vec2 p, float t, float fuerza) {
+  vec3 r = vec3(0.0);
+  for (int i = 0; i < ${OLAS.length}; i++) {
+    vec4 o = OLAS_AQF[i * 2]; float f = dot(o.xy, p) - o.w * t + OLAS_AQF[i * 2 + 1].x;
+    r += o.z * vec3(sin(f), o.xy * cos(f));
+  }
+  return r * fuerza;
+}
+// intensidad relativa de la luz en el fondo (1 = sin oleaje): p, punto de la superficie por el que entró
+// la luz; dist, recorrido bajo el agua (m)
+float causticaPiscina(vec2 p, float t, float dist, float fuerza) {
+  float hxx = 0.0, hxz = 0.0, hzz = 0.0;
+  for (int i = 0; i < ${OLAS.length}; i++) {
+    vec4 o = OLAS_AQF[i * 2]; float s = o.z * sin(dot(o.xy, p) - o.w * t + OLAS_AQF[i * 2 + 1].x);
+    hxx -= o.x * o.x * s; hxz -= o.x * o.y * s; hzz -= o.y * o.y * s;
+  }
+  float l = 0.249 * dist * fuerza;   // 1 − 1/1,333
+  float det = (1.0 + l * hxx) * (1.0 + l * hzz) - l * l * hxz * hxz;
+  return min(1.0 / max(abs(det), 0.04), 9.0);
+}
+`;
+
+/* Perfil del vaso y gresite en GLSL (los comparten el vaso, la lámina de agua y las cáusticas).
+   profundidadG() hace la misma cuenta que profundidad() (pr = L, D, playa). marcoPlanar() da la tangente y
+   la bitangente de una cara a partir de su normal en el mundo: así las texturas se proyectan sin depender
+   de las coordenadas UV de la malla (el vaso cambia de forma con el configurador). */
+export const GLSL_PERFIL = `
+float profundidadG(float x, vec3 pr) {
+  float L = pr.x, D = pr.y, playa = pr.z;
+  float s = min(1.1, D);
+  float t = (x + L * 0.5) / L;
+  float d = s + (D - s) * smoothstep(0.42, 0.74, t);
+  if (playa > 0.001) {
+    float b = min(2.4, L * 0.3) * playa;
+    float xb = x + L * 0.5;
+    if (xb < b) d = min(d, 0.42 * (xb / b));
+    else if (xb < b + 0.4) d = min(d, 0.42 + (s - 0.42) * smoothstep(0.0, 1.0, (xb - b) / 0.4));
+  }
+  return d;
+}
+void marcoPlanar(vec3 n, out vec3 t, out vec3 b) {
+  t = abs(n.y) > 0.6 ? vec3(1.0, 0.0, 0.0) : normalize(cross(vec3(0.0, 1.0, 0.0), n));
+  t = normalize(t - n * dot(n, t));
+  b = cross(n, t);
+}
+`;
+
+/* Gresite: teselas de 10 cm (las de verdad miden 2,5 cm; a la distancia de la vista no se leerían) sobre
+   la textura CC0 «Tiles132A» de ambientCG (assets/3d/texturas/gresite-mosaico: 12 × 12 teselas por
+   repetición, con la junta en k/12). De la textura salen el relieve de la junta (normal), su sombra (AO)
+   y el brillo del esmalte (rugosidad); el color de cada tesela sale de la paleta del configurador (GRESITES),
+   con el matiz de la textura dentro de cada una. Sin texturas (file:// o fallo de carga) se dibuja la junta
+   a mano, como en la v1. */
+export const GLSL_GRESITE = `
+uniform sampler2D uGresCol, uGresNor, uGresArm;
+uniform float uGresUsa, uGresMedia;
+uniform vec3 uTA, uTB, uTC, uJunta;
+// ola de teselas al cambiar de gresite (configurador): paleta anterior (uTA0…) y frente que recorre el vaso
+// tesela a tesela; uOlaG = (inicio en s, x de salida, largo, activa)
+uniform vec3 uTA0, uTB0, uTC0, uJunta0;
+uniform vec4 uOlaG;
+struct Gresite { vec3 color; float junta; float ao; float rug; vec3 nor; float lejos; vec2 uv; };
+Gresite gresite(vec3 p, vec3 n) {
+  Gresite g;
+  vec3 t, b; marcoPlanar(n, t, b);
+  vec2 q = vec2(dot(p, t), dot(p, b)) / 0.1;
+  g.uv = q / 12.0;
+  vec2 cel = floor(q), f = fract(q);
+  float r = azarCelda(ivec2(cel));
+  vec3 tes = r < 0.55 ? uTA : (r < 0.86 ? uTB : uTC);
+  vec3 jun = uJunta, med = uTA * 0.55 + uTB * 0.31 + uTC * 0.14;
+  if (uOlaG.w > 0.5) {
+    // cada tesela cambia entera: su centro (en el mundo) fija su turno, con algo de azar
+    vec3 cen = p + (t * (cel.x + 0.5 - q.x) + b * (cel.y + 0.5 - q.y)) * 0.1;
+    float turno = uOlaG.x + clamp((cen.x - uOlaG.y) / max(uOlaG.z, 0.1), 0.0, 1.0) * 0.85 + 0.25 * azarCelda(ivec2(cel) + ivec2(3, 5));
+    float kO = smoothstep(turno, turno + 0.14, uTime);
+    vec3 tesV = r < 0.55 ? uTA0 : (r < 0.86 ? uTB0 : uTC0);
+    tes = mix(tesV, tes, kO) * (1.0 + 0.4 * sin(3.14159265 * kO));
+    jun = mix(uJunta0, uJunta, kO);
+    med = mix(uTA0 * 0.55 + uTB0 * 0.31 + uTC0 * 0.14, med, smoothstep(uOlaG.x, uOlaG.x + 1.1, uTime));
+  }
+  tes *= 0.93 + 0.14 * azarCelda(ivec2(cel) + ivec2(7, 13));
+  vec2 fw = fwidth(q);
+  g.lejos = clamp(max(fw.x, fw.y) * 2.2 - 0.35, 0.0, 1.0);
+  // junta dibujada (sin texturas) y la de la textura (rugosidad alta = junta de cemento)
+  vec2 sj = smoothstep(vec2(0.075) - fw, vec2(0.075) + fw, f) * smoothstep(vec2(0.075) - fw, vec2(0.075) + fw, 1.0 - f);
+  float juntaProc = 1.0 - sj.x * sj.y;
+  vec3 tc = texture(uGresCol, g.uv).rgb;
+  vec3 ta = texture(uGresArm, g.uv).rgb;
+  vec3 tn = texture(uGresNor, g.uv).xyz * 2.0 - 1.0;
+  float juntaTex = smoothstep(0.42, 0.72, ta.g);
+  g.junta = mix(juntaProc, juntaTex, uGresUsa);
+  float matiz = mix(1.0, clamp(dot(tc, vec3(0.2126, 0.7152, 0.0722)) / uGresMedia, 0.78, 1.22), uGresUsa * (1.0 - g.junta));
+  g.color = mix(mix(tes * matiz, jun, g.junta * 0.9), mix(med, jun, 0.12), g.lejos);
+  g.ao = mix(1.0, ta.r, uGresUsa);
+  g.rug = mix(mix(0.16, 0.85, g.junta * (1.0 - g.lejos)), ta.g, uGresUsa);
+  g.nor = normalize(mix(n, t * tn.x + b * tn.y + n * tn.z, uGresUsa));
+  return g;
+}
+`;
+
+/* Césped vivo: manchas grandes, matas y franjas de cortacésped. Se inyecta en el material
+   estándar de three.js para conservar luces y sombras. */
+export function variarSuelo(material, franjas, escala) {
+  material.onBeforeCompile = function (sh) {
+    sh.vertexShader = sh.vertexShader
+      .replace('#include <common>', '#include <common>\nvarying vec3 vMundoS;')
+      .replace('#include <begin_vertex>', '#include <begin_vertex>\nvMundoS = (modelMatrix * vec4(transformed, 1.0)).xyz;');
+    sh.fragmentShader = sh.fragmentShader
+      .replace('#include <common>', '#include <common>\nvarying vec3 vMundoS;\n' + GLSL_COMUN)
+      .replace('#include <map_fragment>', '#include <map_fragment>\n' + [
+        '{ vec2 pz = vMundoS.xz * ' + (escala || 1).toFixed(4) + ';',
+        '  float g1 = ruido(pz * 0.07) * 0.62 + ruido(pz * 0.21 + 3.1) * 0.38;',
+        '  float g2 = ruido(pz * 1.3 + 7.7);',
+        '  vec3 v = vec3(0.8 + 0.34 * g1) * (0.93 + 0.12 * g2);',
+        // lejos de la piscina, el césped cuidado se vuelve prado seco
+        franjas ? '  float lejos = smoothstep(14.0, 38.0, length(vMundoS.xz - vec2(0.0, -3.0)) + (g1 - 0.5) * 14.0);' : '  float lejos = 0.0;',
+        franjas ? '  v *= 0.95 + 0.075 * smoothstep(0.25, 0.75, 0.5 + 0.5 * sin(pz.x * 2.0944)) * (1.0 - lejos);' : '',
+        '  v = mix(v, v * vec3(1.12, 1.05, 0.72), max(smoothstep(0.6, 0.86, g1) * 0.55, lejos * 0.7));',
+        '  diffuseColor.rgb *= v; }'
+      ].join('\n'));
+  };
+  material.customProgramCacheKey = function () { return 'aqf-suelo-' + (franjas ? 1 : 0) + '-' + (escala || 1); };
+}

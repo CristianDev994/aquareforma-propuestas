@@ -1,0 +1,140 @@
+/* ==========================================================================
+   Aquareforma · Propuesta 5 · escena 3D · pbr.js
+   Materiales PBR con texturas CC0 de assets/3d/texturas (Poly Haven y ambientCG; ver CREDITOS.md),
+   cargadas con cargarMaterial() del núcleo: color, normal y ARM (oclusión, rugosidad, metal).
+   - Proyección planar en el mundo (marcoPlanar, base.js): no dependen de las coordenadas UV de cada malla
+     (piezas instanciadas, suelos con hueco que cambian con el configurador, cajas escaladas). Las piezas
+     instanciadas (coronación) desplazan la textura por pieza y varían un poco el tono: cada piedra es otra.
+   - Tinte: con «tinte» = 1 la textura solo aporta su variación de luminancia (dividida por su media) y el
+     color es el de la paleta de la propuesta (coronación, pavimento, cal); con 0 se usa su color.
+   - Hasta que llegan (o si fallan, o con file://) se pintan con el color plano de siempre, sin errores ni
+     recompilar: las texturas de relleno son de 1 × 1 y uPUsa = 0.
+   - Peso por fases: lo que se ve al entrar se carga al empezar; lo de la obra (tierra, gunita), al acercarse
+     a la sección de la obra. Móvil y nivel 1: 512; escritorio: 1k en lo que se ve grande.
+   Código propio.
+   ========================================================================== */
+import * as THREE from 'three';
+import * as N from 'aqf3d';
+import { GLSL_PERFIL } from './base.js';
+
+function pixel(r, g, b, a, srgb) {
+  const t = new THREE.DataTexture(new Uint8Array([r, g, b, a]), 1, 1, THREE.RGBAFormat);
+  t.colorSpace = srgb ? THREE.SRGBColorSpace : THREE.NoColorSpace;
+  t.needsUpdate = true;
+  return t;
+}
+export const RELLENO = { col: pixel(255, 255, 255, 255, true), nor: pixel(128, 128, 255, 255, false), arm: pixel(255, 255, 0, 255, false) };
+
+/* Luminancia media (lineal) de una textura de color ya cargada: para que la variación sea ±, no un oscurecido */
+function luminanciaMedia(tex) {
+  try {
+    const img = tex && tex.image;
+    if (!img || !img.width) return 0.5;
+    const c = document.createElement('canvas'); c.width = c.height = 16;
+    const x = c.getContext('2d', { willReadFrequently: true });
+    x.drawImage(img, 0, 0, 16, 16);
+    const d = x.getImageData(0, 0, 16, 16).data, lin = (v) => { v /= 255; return v <= 0.04045 ? v / 12.92 : Math.pow((v + 0.055) / 1.055, 2.4); };
+    let s = 0;
+    for (let i = 0; i < d.length; i += 4) s += 0.2126 * lin(d[i]) + 0.7152 * lin(d[i + 1]) + 0.0722 * lin(d[i + 2]);
+    return Math.max(0.02, s / 256);
+  } catch (e) { return 0.5; }
+}
+
+/* Inyección en un MeshStandard/PhysicalMaterial (encadena el onBeforeCompile que ya tuviera). */
+export function inyectarPlanar(material, { clave, tam = 1, tinte = 1, contraste = 1, normal = 1, rug = [0.5, 1], ao = 1, porPieza = 0 }) {
+  const u = {
+    uPCol: { value: RELLENO.col }, uPNor: { value: RELLENO.nor }, uPArm: { value: RELLENO.arm }, uPUsa: { value: 0 },
+    uPEsc: { value: 1 / tam }, uPMedia: { value: 0.5 }, uPTinte: { value: tinte }, uPNormal: { value: normal },
+    uPRug: { value: new THREE.Vector2(rug[0], rug[1]) }, uPAo: { value: ao }, uPPieza: { value: porPieza }, uPContraste: { value: contraste }
+  };
+  const previo = material.onBeforeCompile, clavePrevia = material.customProgramCacheKey;
+  material.onBeforeCompile = function (sh, r) {
+    if (previo && previo !== THREE.Material.prototype.onBeforeCompile) previo.call(this, sh, r);
+    Object.assign(sh.uniforms, u);
+    sh.vertexShader = sh.vertexShader
+      .replace('#include <common>', '#include <common>\nvarying vec3 vPosP; varying vec3 vNorP; varying vec2 vDespP;')
+      .replace('#include <worldpos_vertex>', [
+        '#include <worldpos_vertex>',
+        '{ vec4 wP = vec4(transformed, 1.0); vec3 nP = objectNormal; vDespP = vec2(0.0);',
+        '#ifdef USE_INSTANCING',
+        '  wP = instanceMatrix * wP; nP = mat3(instanceMatrix) * nP;',
+        '  vDespP = fract(vec2(float(gl_InstanceID) * 0.618034, float(gl_InstanceID) * 0.381966 + 0.27)) * 9.0;',
+        '#endif',
+        '  vPosP = (modelMatrix * wP).xyz; vNorP = normalize(mat3(modelMatrix) * nP); }'
+      ].join('\n'));
+    sh.fragmentShader = sh.fragmentShader
+      .replace('#include <common>', [
+        '#include <common>',
+        'varying vec3 vPosP; varying vec3 vNorP; varying vec2 vDespP;',
+        'uniform sampler2D uPCol, uPNor, uPArm; uniform float uPUsa, uPEsc, uPMedia, uPTinte, uPNormal, uPAo, uPPieza, uPContraste; uniform vec2 uPRug;',
+        GLSL_PERFIL
+      ].join('\n'))
+      .replace('#include <map_fragment>', [
+        '#include <map_fragment>',
+        'vec3 nGP = normalize(vNorP);',
+        '#ifdef DOUBLE_SIDED',
+        'nGP *= gl_FrontFacing ? 1.0 : -1.0;',
+        '#endif',
+        'vec3 tGP, bGP; marcoPlanar(nGP, tGP, bGP);',
+        'vec2 uvP = vec2(dot(vPosP, tGP), dot(vPosP, bGP)) * uPEsc + vDespP * uPPieza;',
+        'vec3 cP = texture(uPCol, uvP).rgb; vec3 nPm = texture(uPNor, uvP).xyz * 2.0 - 1.0; vec3 aP = texture(uPArm, uvP).rgb;',
+        'float lumP = dot(cP, vec3(0.2126, 0.7152, 0.0722)) / max(uPMedia, 1e-3);',
+        'vec3 detP = mix(cP / max(uPMedia, 1e-3), vec3(clamp(1.0 + (lumP - 1.0) * uPContraste, 0.55, 1.5)), uPTinte);',
+        'diffuseColor.rgb *= mix(vec3(1.0), detP, uPUsa) * (1.0 + (fract(vDespP.x * 3.7) - 0.5) * 0.09 * uPPieza);'
+      ].join('\n'))
+      .replace('#include <roughnessmap_fragment>', '#include <roughnessmap_fragment>\nroughnessFactor = mix(roughnessFactor, mix(uPRug.x, uPRug.y, aP.g), uPUsa);')
+      .replace('#include <normal_fragment_maps>', [
+        '#include <normal_fragment_maps>',
+        'if (uPUsa > 0.5) {',
+        '  vec3 nwP = normalize(tGP * nPm.x * uPNormal + bGP * nPm.y * uPNormal + nGP * nPm.z);',
+        '  normal = normalize((viewMatrix * vec4(nwP, 0.0)).xyz);',
+        '}'
+      ].join('\n'))
+      .replace('#include <aomap_fragment>', [
+        '{ float ambientOcclusion = mix(1.0, (aP.r - 1.0) * uPAo + 1.0, uPUsa);',
+        '  reflectedLight.indirectDiffuse *= ambientOcclusion;',
+        '  #if defined( USE_CLEARCOAT )',
+        '  clearcoatSpecularIndirect *= ambientOcclusion;',
+        '  #endif',
+        '  #if defined( USE_ENVMAP ) && defined( STANDARD )',
+        '  float dotNVP = saturate( dot( geometryNormal, geometryViewDir ) );',
+        '  reflectedLight.indirectSpecular *= computeSpecularOcclusion( dotNVP, ambientOcclusion, material.roughness );',
+        '  #endif',
+        '}',
+        '#include <aomap_fragment>'
+      ].join('\n'));
+  };
+  material.customProgramCacheKey = function () {
+    return (clavePrevia && clavePrevia !== THREE.Material.prototype.customProgramCacheKey ? clavePrevia.call(this) : '') + '|pbr-' + clave;
+  };
+  material.userData.pbr = u;
+  material.needsUpdate = true;
+  return u;
+}
+
+/* Cargador con caché. asignar(): pone las texturas de un juego en los uniformes de un material inyectado. */
+export function crearPBR(S) {
+  const cache = new Map();
+  const pequeno = S.calidad.movil || S.nivel < 2;
+  const res = (grande) => (pequeno ? '512' : grande);
+  function cargar(nombre, resolucion = '512') {
+    if (!window.AQF3D_RECURSOS) return Promise.resolve(null);
+    const clave = nombre + '|' + resolucion;
+    if (!cache.has(clave)) {
+      cache.set(clave, N.cargarMaterial(nombre, { resolucion, renderer: S.renderer }).then((m) => {
+        if (!m || (!m.map && !m.normalMap && !m.armMap)) return null;
+        m.media = m.map ? luminanciaMedia(m.map) : 0.5;
+        return m;
+      }).catch((err) => { console.warn('[P5] textura', nombre, err); return null; }));
+    }
+    return cache.get(clave);
+  }
+  function asignar(u, m) {
+    if (!u) return;
+    if (!m) { u.uPUsa.value = 0; return; }
+    u.uPCol.value = m.map || RELLENO.col; u.uPNor.value = m.normalMap || RELLENO.nor; u.uPArm.value = m.armMap || RELLENO.arm;
+    u.uPMedia.value = m.media; u.uPUsa.value = 1;
+    S.sucio = true; S.despertar && S.despertar();
+  }
+  return { cargar, asignar, res };
+}

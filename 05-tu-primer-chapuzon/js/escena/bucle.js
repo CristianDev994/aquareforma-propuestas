@@ -1,0 +1,314 @@
+/* ==========================================================================
+   Aquareforma · Propuesta 5 · escena 3D · bucle.js
+   Scroll y modos (portada, configurador, obra), hora del día, colores, luces de noche y bucle de
+   pintado con reloj de tiempo real (sin cámara lenta en equipos lentos), gobernador y pausa fuera de
+   pantalla o con la pestaña oculta. Con movimiento reducido o el reloj congelado (?t=, ?congelar),
+   todo salta a su sitio y solo se pinta cuando algo cambia.
+   ========================================================================== */
+import * as N from 'aqf3d';
+import { clamp, easeInOut, lerp, suave } from './base.js';
+
+export function crearBucle(S) {
+  const { U, actual, objetivo, colGres, colGresObj, camera, disponer, doc, esMovil, escenario, html, hueco, lanzarFlotador,
+    listaFases, matAgua, matVaso, mqRM, panelCfg, portada, renderer, secConfig, secObra, tarjetas, textoPortada, velo, viaje,
+    vistasCfg, luzPiscina, lucesJardin, mat, halo, matHalo } = S;
+  const reloj = S.reloj = new N.Reloj({ tFijo: 5 });
+
+  /* --------------------------------------------------------- colores y luces de noche */
+  /* Colores del gresite. Al cambiarlo en el configurador, las teselas cambian una a una en una ola que
+     recorre el vaso de la zona de pie a la honda (base.js, GLSL_GRESITE); el tinte del agua y el color del
+     fondo se funden. Con movimiento reducido, de golpe. */
+  const TESELAS = ['a', 'b', 'c', 'junta'], OLA_G = 1.4;
+  function aplicarColoresGres(k, t) {
+    const u = matVaso.userData.u;
+    const cambia = TESELAS.some(function (c) { return !colGres[c].equals(colGresObj[c]); });
+    if (cambia) {
+      if (S.RM || reloj.congelado) u.uOlaG.value.w = 0;
+      else {
+        // la paleta que se ve pasa a ser la «anterior» y la nueva entra por la ola
+        u.uTA0.value.copy(colGres.a); u.uTB0.value.copy(colGres.b); u.uTC0.value.copy(colGres.c); u.uJunta0.value.copy(colGres.junta);
+        u.uOlaG.value.set(t, S.marco.x0, S.marco.L, 1);
+      }
+      TESELAS.forEach(function (c) { colGres[c].copy(colGresObj[c]); });
+    }
+    // (con movimiento reducido config.js ya ha copiado la paleta: aquí solo se pasa a los uniformes)
+    u.uTA.value.copy(colGres.a); u.uTB.value.copy(colGres.b); u.uTC.value.copy(colGres.c); u.uJunta.value.copy(colGres.junta);
+    if (u.uOlaG.value.w > 0.5 && t - u.uOlaG.value.x > OLA_G) u.uOlaG.value.w = 0;
+    ['agua', 'fondo'].forEach(function (c) { colGres[c].lerp(colGresObj[c], k); });
+    u.uFondo.value.copy(colGres.fondo);
+    matAgua.uniforms.uTinte.value.copy(colGres.agua);
+  }
+  /* Luces de noche. Los cuatro LED del vaso se encienden uno tras otro, en corro (cerca y fondo del lado del
+     solárium, luego fondo y cerca del otro), con un pequeño destello al prender; cada uno lleva su foco de
+     cáusticas (luces.js) sobre la sombrilla, el pretil o la palmera. Los faroles del jardín, con la noche.
+     Con movimiento reducido o el reloj congelado, todo a la vez. */
+  const ORDEN_LED = [0, 2, 3, 1], PASO_LED = 0.34;
+  let esNoche = false, ledEncendido = false, tLed = -100;
+  function aplicarLucesNoche(t, inst) {
+    const n = U.uNight.value, fuerza = actual.led * suave(0.3, 0.9, n);
+    if (fuerza > 0.01 && !ledEncendido) { ledEncendido = true; tLed = inst ? -100 : t; }
+    else if (fuerza <= 0.01) ledEncendido = false;
+    if (S.ledFijo != null && ledEncendido) tLed = t - S.ledFijo;   // capturas: encendido de hace S.ledFijo s
+    const on = U.uLedOn.value;
+    let suma = 0;
+    for (let k = 0; k < 4; k++) {
+      const ti = tLed + k * PASO_LED, dt = t - ti - 0.12;
+      const e = tLed < -50 ? 1 : suave(ti, ti + 0.12, t) * (1 + 0.45 * Math.exp(-dt * dt / 0.006));
+      on.setComponent(ORDEN_LED[k], fuerza * e);
+      suma += fuerza * e;
+    }
+    const led = suma / 4;
+    U.uLed.value = led;
+    luzPiscina.intensity = led * (S.focosLed ? 6 : 9);
+    if (S.focosLed) S.focosLed.encender(S.faseObra >= 7);
+    matHalo.uniforms.uFuerza.value = led * (S.post ? 0.16 : 0.3);   // con posproceso, el bloom ya hace el halo
+    halo.visible = led > 0.002 && S.faseObra >= 6;
+    const farol = suave(0.25, 0.9, n);
+    mat.cristal.emissiveIntensity = farol * 1.4;
+    if (S.uDiaV) S.uDiaV.value = 1 - 0.85 * farol;   // la habitación tras el vidrio, con luz de día
+    mat.faroLuz.emissiveIntensity = farol * 3.0;
+    lucesJardin.forEach(function (l) { l.intensity = farol * 3.2; });
+    if ((n > 0.5) !== esNoche) { esNoche = n > 0.5; html.classList.toggle('es-noche', esNoche); }
+  }
+
+  /* ------------------------------------------------- scroll y modos */
+  S.enConfig = false; S.faseObra = 8; let modoObra = false, faseActiva = -1;
+  function leerScroll() {
+    const vh = window.innerHeight;
+    const rc = secConfig.getBoundingClientRect();
+    const tCfg = clamp(1 - rc.top / (vh * 0.85), 0, 1);
+    const re = escenario.getBoundingClientRect();
+    hueco.H = re.height || vh; hueco.W = re.width || window.innerWidth;
+    if (panelCfg) { const rp = panelCfg.getBoundingClientRect(); hueco.panelTop = rp.top - re.top; hueco.panelLeft = rp.left - re.left; }
+    else { hueco.panelTop = hueco.H; hueco.panelLeft = hueco.W; }
+    if (vistasCfg) { const rv = vistasCfg.getBoundingClientRect(); hueco.vistasBottom = rv.height ? rv.bottom - re.top : 0; }
+    if (portada && textoPortada) hueco.textoBottom = textoPortada.getBoundingClientRect().bottom - portada.getBoundingClientRect().top;
+    const res = { tCfg: tCfg, obra: false, P: 8, velo: 0, u: -1, reb: 1 };
+    if (!S.RM) {
+      const ro = secObra.getBoundingClientRect(), rl = listaFases.getBoundingClientRect();
+      const tIntro = clamp(1 - ro.top / vh, 0, 1);
+      const slot = Math.max(rl.height / 8, 1);
+      const u = (vh * umbralFase() - rl.top) / slot;
+      res.u = u;
+      // rebobinado (en vez del velo de antes): al entrar en «Del terreno al primer chapuzón» la piscina
+      // terminada se deshace hacia atrás, de la fase 8 a la 0, mientras la cámara sube a ver el jardín
+      res.obra = tIntro > 0.1;
+      if (res.obra) {
+        res.reb = u >= 0 ? 1 : clamp((tIntro - 0.1) / 0.88, 0, 1);
+        res.P = u >= 0 ? clamp(u, 0, 8) : 8 * (1 - suave(0.3, 0.8, res.reb));
+      }
+    }
+    return res;
+  }
+  /* En móvil la tarjeta va abajo, pegada encima de la barra de contacto. La fase cambia cuando su
+     tarjeta ya ha subido a su sitio: así nunca se enciende escondida tras las barras fijas. */
+  function umbralFase() {
+    const vh = window.innerHeight;
+    return esMovil() ? clamp((vh - tarjetaAbajo - tarjetaAlto - 10) / vh, 0.25, 0.86) : 0.5;
+  }
+  /* Scroll que deja la obra en la fase P (para ?fase=): la inversa de leerScroll */
+  S.scrollDeFase = function (P) {
+    const vh = window.innerHeight, rl = listaFases.getBoundingClientRect();
+    const slot = Math.max(rl.height / 8, 1), arriba = rl.top + window.scrollY;
+    return Math.max(0, arriba - (vh * umbralFase() - clamp(P, 0, 8) * slot));
+  };
+
+  /* ------------------------------------------------------- bucle */
+  let activo = true, raf = 0, tiempo = reloj.t, primerFrame = true, listoSenalado = false, olasPreparadas = false;
+  const chapuzonHace = Math.max(0, parseFloat(new URLSearchParams(location.search).get('chapuzon')) || 0);
+  const CHAPUZON_RM = 0.2;   // s tras el impacto: corona arriba, gotas en el aire y el flotador aplastado
+  let haceVisto = -1, infAntes = actual.inf, tRebose = -100;
+  // Hasta arrancar() no se pinta: con GPU y caché, texturas, atrezo y jardín llegan (y llaman a despertar) antes
+  // de que escena.js acabe de compilar y defina S.revelar; el primer fotograma tiene que ser el compilado.
+  let arrancado = false;
+  function despertar() { if (!raf && activo && arrancado) raf = requestAnimationFrame(bucle); }
+
+  /* Alto de las tarjetas de fase y su hueco inferior (móvil): marcan cuándo cambia la fase */
+  let tarjetaAlto = 300, tarjetaAbajo = 130;
+  function medirTarjetas() {
+    let alto = 0;
+    tarjetas.forEach(function (li) { const c = li.querySelector('.fase-tarjeta'); if (c) alto = Math.max(alto, c.offsetHeight); });
+    if (alto) tarjetaAlto = alto;
+    const c0 = tarjetas[0] && tarjetas[0].querySelector('.fase-tarjeta');
+    const b = c0 ? parseFloat(getComputedStyle(c0).bottom) : NaN;
+    if (b > 0) tarjetaAbajo = b;
+  }
+  S.medirTarjetas = medirTarjetas;
+  function redimensionar() {
+    const w = escenario.clientWidth || window.innerWidth, h = escenario.clientHeight || window.innerHeight;
+    renderer.setPixelRatio(S.dpr);
+    renderer.setSize(w, h, false);
+    if (S.post) S.post.setSize(w, h, false);
+    camera.aspect = w / h;
+    medirTarjetas();
+    despertar();
+  }
+  S.redimensionar = redimensionar;
+  window.addEventListener('resize', redimensionar);
+  redimensionar();
+  if (doc.fonts && doc.fonts.ready) doc.fonts.ready.then(medirTarjetas);
+
+  function bucle(ahora) {
+    raf = 0;
+    if (!activo) return;
+    reloj.tick(ahora);
+    const inst = S.RM || reloj.congelado || primerFrame;
+    const dt = reloj.dt;
+    if (!S.RM || reloj.congelado) tiempo = reloj.t;
+    U.uTime.value = tiempo;
+    const am = (lambda) => (inst ? 1 : 1 - Math.exp(-dt * lambda));   // amortiguación exponencial
+
+    const s = leerScroll();
+    S.enConfig = s.tCfg > 0.55 && !s.obra;
+    escenario.classList.toggle('interactivo', S.enConfig);
+    if (velo) velo.style.opacity = s.velo.toFixed(3);
+
+    // parámetros de la piscina hacia su objetivo
+    const k = am(6);
+    let cambia = false;
+    Object.keys(objetivo).forEach(function (c) {
+      const d = objetivo[c] - actual[c];
+      if (Math.abs(d) > 0.0005) { actual[c] += d * k; cambia = true; } else actual[c] = objetivo[c];
+    });
+    aplicarColoresGres(am(5), tiempo);
+    // desbordante: al elegirla, el agua sube hasta el borde y rebosa con fuerza un par de segundos (lámina
+    // más gruesa y espuma en el borde; el seno que deja junto al borde lo pone olas.js)
+    if (!inst && infAntes < 0.5 && actual.inf >= 0.5) tRebose = tiempo;
+    infAntes = actual.inf;
+    if (S.reboseFijo != null) tRebose = tiempo - S.reboseFijo;   // capturas: rebose de hace S.reboseFijo s
+    const tr = tiempo - tRebose, chorro = tr > 0 && tr < 6 ? suave(0, 0.3, tr) * Math.exp(-tr / 1.4) : 0;
+    matAgua.uniforms.uBorde.value.z = chorro;
+    S.matDesborde.uniforms.uChorro.value = chorro;
+
+    // fase de obra
+    const P = s.obra ? s.P : 8;
+    if (P !== S.faseObra || cambia || S.geoSucia) {
+      disponer(P);
+      S.geoSucia = false;
+      if (s.obra && S.faseObra < 7.12 && P >= 7.12 && !inst) lanzarFlotador();
+    }
+    if (s.obra !== modoObra) { modoObra = s.obra; html.classList.toggle('en-obra', modoObra); }
+    S.faseObra = P;
+    const fa = s.obra ? Math.min(Math.floor(clamp(s.u, 0, 7.999)), 7) : -1;
+    if (fa !== faseActiva) {
+      faseActiva = fa;
+      tarjetas.forEach(function (t, i) { t.classList.toggle('activa', i === fa); });
+    }
+
+    // hora: la fijada por la URL o, como antes, la noche cuando hay LED (salvo «Ver de día») fuera de la obra
+    const hora = S.fijo.hora || ((!s.obra && actual.led > 0.5 && !S.verDeDia) ? 'noche' : 'mediodia');
+    if (hora !== S.cielo.hora) S.cielo.fijarHora(hora, { instantaneo: inst });
+    // time-lapse de la obra (función de la fase, sin contador de días): el sol barre el solar dos veces y
+    // pasan nubes; se apaga antes del llenado para que el chapuzón tenga su sol de siempre
+    const wL = s.obra && !S.fijo.hora ? 1 - suave(6.3, 6.9, P) : 0;
+    const nube = Math.max(0, Math.sin(P * 2.6 + 0.4)) * Math.max(0, Math.sin(P * 1.15 + 1.1));
+    S.cielo.fijarLapso(wL * 0.62 * Math.sin(P * 1.75), 1 - wL * 0.55 * nube * nube);
+    const cielo = S.cielo.actualizar(dt, inst);
+    aplicarLucesNoche(tiempo, inst);
+
+    // cámara
+    const { vista, vistaObj, rA, rB, rM } = S;
+    const kv = am(6);
+    vista.az = lerp(vista.az, vistaObj.az, kv);
+    vista.el = lerp(vista.el, vistaObj.el, kv);
+    vista.dist = lerp(vista.dist, vistaObj.dist, kv);
+    vista.ty = lerp(vista.ty, vistaObj.ty, kv);
+    vista.tz = lerp(vista.tz, vistaObj.tz, kv);
+    vista.azp = lerp(vista.azp, vistaObj.azp, kv);
+    vista.agua = lerp(vista.agua, vistaObj.agua, am(4));
+    if (Math.abs(vista.agua - vistaObj.agua) < 0.002) vista.agua = vistaObj.agua;
+    if (s.obra) S.rigObra(rM, s.P, s.reb);
+    else {
+      S.rigPortada(rA); S.rigConfig(rB);
+      if (!S.RM) S.micro(rA, tiempo);
+      const tt = S.RM ? (s.tCfg > 0.5 ? 1 : 0) : easeInOut(s.tCfg);
+      S.mezclarRig(rA, rB, tt, rM);
+      rM.agua = 0;
+    }
+    if (reloj.congelado) S.entrada = 1;
+    if (S.entrada < 1) { // grúa de entrada (tiempo real: dura lo mismo en cualquier equipo)
+      S.entrada = Math.min(1, S.entrada + dt / 2.6);
+      const e = 1 - easeInOut(S.entrada);
+      rM.el += e * 0.42; rM.dist *= 1 + e * 0.5; rM.az -= e * 0.25;
+    }
+    S.aplicarRig(rM);
+    // a ras de agua (chapuzón de la obra y vista «A ras de agua») la cámara puede bajar hasta la lámina
+    const ras = Math.max(rM.agua || 0, S.vista.agua);
+    S.camMinY = ras > 0.01 ? Math.min(0.12, S.marco.nivelAgua + 0.05) : 0.12;
+    S.actualizarCamara(dt, inst);
+
+    // chapuzón: con el reloj congelado o movimiento reducido, uno fijo de hace «hace» segundos (?chapuzon=
+    // o AQF_P5_ir); con movimiento reducido, en la portada, la foto del flotador entrando en el agua
+    const fijo = S.RM || reloj.congelado;
+    const hace = fijo ? (S.chapuzonFijo ?? (chapuzonHace || (S.RM && !s.obra && s.tCfg < 0.5 ? CHAPUZON_RM : 0))) : 0;
+    if (fijo && !S.caidaFlot.activa) S.fijarChapuzon(tiempo, hace);
+    S.actualizarFlotador(reloj.dtFisica, tiempo, P >= 7.12 || S.caidaFlot.activa);
+    if (S.chapuzon) S.chapuzon.actualizar(tiempo);
+    if (hace !== haceVisto) { haceVisto = hace; S.olasSucias = true; }
+    if (!S.texturasObra && (s.velo > 0.01 || s.obra)) { S.texturasObra = true; S.cargarObra(); }
+
+    if (S.faenas) S.faenas.actualizar(dt);
+    if (S.sombraSucia) { renderer.shadowMap.needsUpdate = true; S.sombraSucia = false; }
+    // agua: ondas (pasos fijos en tiempo real; congeladas, una vez y deterministas), cáusticas y reflejo,
+    // antes del pintado principal (el reflejo ya deja hecho el mapa de sombras si tocaba)
+    const ua = matAgua.uniforms;
+    if (S.agua.visible) {
+      if (S.olas) {
+        if (S.RM || reloj.congelado) { if (!olasPreparadas || cambia || S.olasSucias) { S.olas.preparar(tiempo, hace); olasPreparadas = true; S.olasSucias = false; } }
+        else S.olas.actualizar(reloj.dtFisica, tiempo);
+        ua.uOlas.value = S.olas.textura(); ua.uHayOlas.value = 1;
+      }
+      const hayCaus = S.causticas ? S.causticas.render() : false;
+      if (S.focosLed && U.uLed.value > 0.001) S.causticas.renderFocos();   // cookie de los focos LED
+      ua.uHayCaus.value = hayCaus ? 1 : 0;
+      if (hayCaus) { ua.uCaus.value = S.causticas.textura; ua.uCausDom.value.copy(S.causticas.dominio); }
+      const hayRefl = S.reflejo ? S.reflejo.render() : false;
+      ua.uHayReflejo.value = hayRefl ? 1 : 0;
+      if (hayRefl) { ua.uReflejo.value = S.reflejo.textura; ua.uReflejoMat.value.copy(S.reflejo.matriz); }
+    }
+    // profundidad de campo a ras de agua (chapuzón de la obra): foco en el flotador
+    if (S.dof) {
+      const dof = s.obra ? clamp((rM.agua || 0) * 2 - 0.6, 0, 1) : 0;
+      S.dof.paso.enabled = dof > 0;
+      if (dof > 0) {
+        const c = S.dof.efecto.cocMaterial;
+        c.focusDistance = camera.position.distanceTo(S.flotador.position);
+        c.focusRange = 2.6 + 6 * (1 - dof);
+        S.dof.efecto.bokehScale = (S.nivel >= 3 ? 2.2 : 1.7) * dof;
+      }
+    }
+    if (S.finca) S.finca.mirar(camera);
+    if (S.post) S.post.render(dt); else renderer.render(S.scene, camera);
+    if (S.gobernador && !primerFrame) S.gobernador.registrar(reloj.dtMs, ahora);
+
+    if (primerFrame && S.revelar()) {
+      primerFrame = false;
+      escenario.classList.add('listo');
+      html.classList.remove('sin-3d');
+      html.classList.add('con-3d');
+      S.marca('primerFotograma');
+      doc.dispatchEvent(new Event('aqf:3d-listo'));
+      if (!S.RM && !reloj.congelado) setTimeout(function () { if (!modoObra) lanzarFlotador(); }, 900);
+      else doc.dispatchEvent(new Event('aqf:chapuzon'));
+    }
+    if (!listoSenalado && S.listoFinal && S.listoFinal()) { listoSenalado = true; S.senalar(); }
+
+    // con movimiento normal se pinta sin parar mientras se ve; si no, solo mientras algo cambie
+    if (!S.RM && !reloj.congelado) raf = requestAnimationFrame(bucle);
+    else if (cielo || cambia || S.geoSucia || !listoSenalado) raf = requestAnimationFrame(bucle);
+  }
+
+  /* Pausa fuera de pantalla y con la pestaña oculta: hacen falta las dos condiciones para pintar */
+  N.vigilar(viaje, function (visible) {
+    const antes = activo;
+    activo = visible;
+    if (activo && !antes) { reloj.reanudar(); despertar(); }
+    if (!activo) reloj.pausar();
+  }, { margen: '80px 0px' });
+  window.addEventListener('scroll', function () { if (S.RM || reloj.congelado) despertar(); }, { passive: true });
+  mqRM.addEventListener && mqRM.addEventListener('change', function (e) { S.RM = e.matches; despertar(); });
+
+  Object.assign(S, { despertar, aplicarColoresGres });
+  disponer(8);
+  return { arrancar() { arrancado = true; despertar(); } };
+}
