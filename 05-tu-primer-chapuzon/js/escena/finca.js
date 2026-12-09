@@ -22,6 +22,7 @@ export function crearFinca(S) {
   const V3 = (x, y, z) => new THREE.Vector3(x, y, z);
   const m4 = new THREE.Matrix4(), q = new THREE.Quaternion(), q2 = new THREE.Quaternion(), sc = new THREE.Vector3(), pp = new THREE.Vector3(), EY = new THREE.Vector3(0, 1, 0), EX = new THREE.Vector3(1, 0, 0);
   const BUG = ['#C2347E', '#D4509A', '#B82A72'];
+  const estaticos = [];   // lo que no se mueve nunca (escena.js le quita el recálculo de matrices)
   function instanciar(geo, material, lista, sombra) {
     const im = new THREE.InstancedMesh(geo, material, lista.length);
     lista.forEach(function (d, i) {
@@ -32,7 +33,7 @@ export function crearFinca(S) {
     });
     im.castShadow = !!sombra; im.receiveShadow = true;
     im.computeBoundingSphere();
-    scene.add(im);
+    scene.add(im); estaticos.push(im);
     return im;
   }
 
@@ -93,7 +94,7 @@ export function crearFinca(S) {
 
   /* 3. Dos olivos más por el césped (comparten la geometría del olivo del jardín) */
   [[-11, -25, 1.9, 0.95], [5.5, -24, 4.4, 1.05]].forEach(function (d) {
-    const o = A.olivo.clone(); o.position.set(d[0], 0, d[1]); o.rotation.y = d[2]; o.scale.setScalar(d[3]); scene.add(o);
+    const o = A.olivo.clone(); o.position.set(d[0], 0, d[1]); o.rotation.y = d[2]; o.scale.setScalar(d[3]); scene.add(o); estaticos.push(o);
   });
 
   /* 3b. Olivar a los dos lados de la finca (ronda 3: desde el mar, el prado liso hasta la linde se leía como un
@@ -213,6 +214,7 @@ export function crearFinca(S) {
     S.casa.add(m);
   })();
 
+  S.estaticos = (S.estaticos || []).concat(estaticos);
   S.finca = {
     /* El monte bajo solo se ve con la cámara fuera de la terraza (desde el mar) o mirando muy de arriba
        (por encima del pretil, la visual baja más deprisa que la ladera): en la portada, el jardín y casi

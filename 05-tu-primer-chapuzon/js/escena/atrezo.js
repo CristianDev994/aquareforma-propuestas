@@ -41,7 +41,15 @@ export function crearAtrezo(S) {
       const c = new THREE.Group();
       g.scene.position.set(-(caja.min.x + caja.max.x) / 2, -caja.min.y, -(caja.min.z + caja.max.z) / 2);
       c.add(g.scene);
-      return c;
+      // ronda 3 (TBT): sus programas se compilan en paralelo antes de entrar en la escena (antes, en el primer
+      // fotograma que los veía: una tarea larga de 0,6 s tras el revelado en escritorio)
+      const r = S.renderer;
+      if (!r || !S.camera || !r.extensions.has('KHR_parallel_shader_compile') || r.getContext().isContextLost()) return c;
+      const prev = r.getRenderTarget();
+      r.setRenderTarget(S.post ? S.post.composer.inputBuffer : null);
+      const listo = r.compileAsync(c, S.camera, S.scene).catch(function () {});
+      r.setRenderTarget(prev);
+      return listo.then(function () { return c; });
     }).catch(function () { return null; });
   }
 

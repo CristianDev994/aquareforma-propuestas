@@ -385,6 +385,10 @@ export function crearBucle(S) {
     // agua: ondas (pasos fijos en tiempo real; congeladas, una vez y deterministas), cáusticas y reflejo,
     // antes del pintado principal (el reflejo ya deja hecho el mapa de sombras si tocaba)
     const ua = matAgua.uniforms;
+    // ronda 3 (CPU): las matrices de la escena se recalculan una vez por fotograma; antes, en cada
+    // renderer.render de la escena (el reflejo y el pase principal), dos recorridos de unos 450 objetos
+    S.scene.updateMatrixWorld();
+    S.scene.matrixWorldAutoUpdate = false;
     if (S.agua.visible) {
       if (S.olas) {
         if (S.RM || reloj.congelado) { if (!olasPreparadas || cambia || S.olasSucias) { S.olas.preparar(tiempo, hace); olasPreparadas = true; S.olasSucias = false; } }
@@ -436,6 +440,7 @@ export function crearBucle(S) {
     }
     if (S.finca) S.finca.mirar(camera);
     if (S.post) S.post.render(dt); else renderer.render(S.scene, camera);
+    S.scene.matrixWorldAutoUpdate = true;   // fuera del fotograma (compilar, capturas), como siempre
     if (S.gobernador && !primerFrame && !aTreinta) S.gobernador.registrar(reloj.dtMs, ahora);
 
     // primer fotograma compilado: la página pasa a su versión 3D y se avisa (aqf:3d-listo) aunque el póster siga

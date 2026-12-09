@@ -28,7 +28,7 @@
    ========================================================================== */
 import * as N from 'aqf3d';
 import { crearContexto } from './contexto.js';
-import { crearRender, crearPost, crearGobernador, crearPrecalentar, vigilarContexto } from './render.js';
+import { crearRender, crearPost, crearGobernador, crearPrecalentar, compilarPorPartes, subirPorPartes, vigilarContexto } from './render.js';
 import { crearCielo, HORAS } from './cielo.js';
 import { crearMateriales } from './materiales.js';
 import { crearVaso } from './vaso.js';
@@ -69,10 +69,17 @@ function leerParametros() {
 
 const esperar = (ms) => new Promise((ok) => setTimeout(ok, ms));
 const dosFotogramas = () => new Promise((ok) => requestAnimationFrame(() => requestAnimationFrame(ok)));
+// ronda 3 (TBT): un respiro entre bloques de trabajo largo (scheduler.yield si el navegador lo tiene)
+const ceder = () => (globalThis.scheduler && typeof globalThis.scheduler.yield === 'function' ? globalThis.scheduler.yield() : esperar(0));
 
 export async function iniciar() {
   const S = { t0: performance.now(), marcas: {} };
-  S.marca = (n) => { S.marcas[n] = Math.round(performance.now() - S.t0); };
+  // también como marcas de User Timing (aqf:…): se ven en el perfil de DevTools junto a las tareas largas
+  S.marca = (n) => {
+    S.marcas[n] = Math.round(performance.now() - S.t0);
+    try { performance.mark('aqf:' + n); } catch (e) { /* sin User Timing */ }
+    if (N.depurar && S.renderer) (S.programasEn ||= {})[n] = S.renderer.info.programs.map((p) => p.name);   // programas compilados en cada hito
+  };
   // sin contexto: o ya hay respaldo (?sin3d, o el de los 9 s, que ya avisó a las capturas), o la escena ya está en
   // marcha, o falta el HTML de la escena; en este último caso, se avisa aquí (si no, AQF3D.listoPromesa no se
   // resolvería nunca y las capturas esperarían hasta su propio límite)
@@ -91,6 +98,9 @@ export async function iniciar() {
     return;
   }
   S.marca('renderer');
+  // hasta que exista el bucle (bucle.js la sustituye): la construcción cede el hilo entre bloques y un cambio del
+  // configurador en ese rato (config.js) no debe dar error
+  S.despertar = () => {};
   S.fijo = leerParametros();
   if (N.depurar) {
     window.AQF_P5 = S;
@@ -116,18 +126,23 @@ export async function iniciar() {
     };
   }
 
+  // ronda 3 (TBT): la construcción, en cinco tareas en vez de una (era 1,1 s seguida en un móvil con la CPU × 4)
   crearCielo(S);
   crearMateriales(S);
+  await ceder();
   crearVaso(S);
   crearAgua(S);
   crearJardin(S);
+  await ceder();
   crearPaisaje(S);
   crearFinca(S);
+  await ceder();
   crearAtrezo(S);
   crearConfig(S);
   crearObra(S);
   crearFaenas(S);
   crearMaquina(S);   // miniexcavadora de la excavación (ronda 3)
+  await ceder();
   crearChapuzon(S);
   // agua física: ondas en la GPU, cáusticas por malla y reflejo plano (estos dos, niveles 2 y 3)
   crearOlas(S);
@@ -137,6 +152,13 @@ export async function iniciar() {
   // capa 1: lo que la cámara principal ve pero el reflejo plano no (el cielo lo pone el entorno; lo demás
   // queda bajo el plano del agua)
   [S.fondoCielo, S.mar, S.laderaMar, S.pinos].forEach((o) => o && o.traverse((c) => c.layers.set(1)));
+  // ronda 3 (CPU: updateMatrixWorld se llevaba 1,1-1,4 ms por fotograma con la CPU × 4): lo que no se mueve nunca
+  // (la casa, los pinares, la ladera, el mar y los árboles de la finca) deja de recalcular sus matrices
+  [S.casa, S.pinos, S.laderaMar, S.mar, ...(S.estaticos || [])].forEach((o) => {
+    if (!o) return;
+    o.updateMatrixWorld(true);
+    o.traverse((c) => { c.matrixAutoUpdate = false; c.matrixWorldAutoUpdate = false; });
+  });
   S.camera.layers.enable(1);
   // texturas PBR de lo que se ve al entrar (la obra, al acercarse a su sección o si la URL la pide)
   S.texturasListas = false;
@@ -169,9 +191,11 @@ export async function iniciar() {
   S.renderer.setRenderTarget(rt);
   S.camera.aspect = (S.escenario.clientWidth || innerWidth) / (S.escenario.clientHeight || innerHeight);
   S.camera.updateProjectionMatrix();
-  await N.compilar(S.renderer, S.scene, S.camera);
-  S.renderer.setRenderTarget(null);
+  await compilarPorPartes(S);
   S.marca('compilado');
+  await subirPorPartes(S);
+  S.renderer.setRenderTarget(null);
+  S.marca('subido');
 
   // aviso final para capturas: la hora con su HDR, sin transiciones, y la cámara en su sitio
   let cieloListo = false;

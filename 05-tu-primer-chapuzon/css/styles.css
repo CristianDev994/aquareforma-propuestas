@@ -312,9 +312,10 @@ button { cursor: pointer; }
 .config-vistas .chip[aria-pressed="true"]:focus-visible,
 .con-3d.es-noche .config-vistas .chip[aria-pressed="false"]:focus-visible { box-shadow: inset 0 0 0 3px #fff, 0 6px 16px -10px rgba(5, 48, 74, .5); }
 .con-3d.es-noche .config-vistas .chip[aria-pressed="true"]:focus-visible { box-shadow: inset 0 0 0 3px var(--piscina), 0 6px 16px -10px rgba(5, 48, 74, .5); }
-/* Móvil: la fila de vistas se desliza; el borde se desvanece para que se note que hay más */
+/* Móvil: la fila de vistas se desliza. Ronda 3: el borde ya no se desvanece (el texto del chip cortado se fundía
+   con el 3D: «Desde el mar» quedaba en 3,6:1 a 390); el chip cortado en seco ya dice que hay más */
 @media (max-width: 899px) {
-  .config-vistas { -webkit-mask-image: linear-gradient(90deg, #000 calc(100% - 44px), transparent); mask-image: linear-gradient(90deg, #000 calc(100% - 44px), transparent); padding-right: 40px; }
+  .config-vistas { padding-right: 40px; }
 }
 .config-pista { display: none; }
 .config-ilustracion { display: none; margin: 0; pointer-events: none; }

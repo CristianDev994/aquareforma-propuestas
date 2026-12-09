@@ -49,7 +49,7 @@ export function crearReflejo(S) {
     return r.x1 > r.x0 && r.y1 > r.y0 ? r : { x0: 0, x1: 0, y0: 0, y1: 0 };
   }
   const rP = { x0: 0, x1: 0, y0: 0, y1: 0 }, rR = { x0: 0, x1: 0, y0: 0, y1: 0 };
-  let fraccion = 1, pintando = true;
+  let fraccion = 1, pintando = true, saltar = false, valido = false;
 
   function render() {
     const m = S.marco;
@@ -61,10 +61,17 @@ export function crearReflejo(S) {
     const rp = rectLamina(camera, m, h, rP);
     fraccion = rp ? (rp.x1 - rp.x0) * (rp.y1 - rp.y0) / 4 : 1;
     pintando = pintando ? fraccion >= 0.07 : fraccion >= 0.09;   // con histéresis: el agua no parpadea en el umbral
-    if (!pintando) return false;
+    if (!pintando) { valido = false; return false; }
     renderer.getDrawingBufferSize(tam);
     const w = Math.max(2, Math.round(tam.x * escala)), hh = Math.max(2, Math.round(tam.y * escala));
-    if (rt.width !== w || rt.height !== hh) rt.setSize(w, hh);
+    if (rt.width !== w || rt.height !== hh) { rt.setSize(w, hh); valido = false; }
+    // ronda 3 (CPU del móvil: el reflejo son 60-100 llamadas de dibujo): en el móvil se repinta un fotograma sí y
+    // otro no; entre medias el agua usa el anterior con su matriz (van juntos, así que no se descuadra: solo llega
+    // un fotograma tarde, y las ondas lo deforman igual). Con el reloj congelado (capturas), siempre
+    if (S.calidad.movil && !(S.reloj && S.reloj.congelado)) {
+      saltar = !saltar;
+      if (saltar && valido) return true;
+    }
 
     // cámara reflejada: posición, dirección y eje vertical, reflejados en el plano y = h
     camera.updateMatrixWorld();
@@ -107,6 +114,7 @@ export function crearReflejo(S) {
       renderer.setRenderTarget(rt);   // aplica el recorte
     }
     renderer.render(scene, cam);
+    valido = true;
     rt.scissorTest = false;
     renderer.setRenderTarget(rtPrevio);
     renderer.setClearColor(colorPrevio, alfaPrevio);

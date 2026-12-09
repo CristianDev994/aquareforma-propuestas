@@ -316,11 +316,14 @@ export function crearMateriales(S) {
      el material fundiéndose de su color liso a la textura en 0,8 s. En el móvil eran 590 kB de los 1,7 MB de
      texturas y modelos que bajaban antes del primer fotograma. */
   let promesaDiferidas = null;
+  const subirYAsignar = (u) => (m) => (S.subirTexturas ? S.subirTexturas([m]) : Promise.resolve()).then(() => pbr.asignar(u, m, true));
   S.cargarDiferidas = function () {
     if (!S.conTexturas) return Promise.resolve();
+    S.marca('diferidas');
     return (promesaDiferidas ||= Promise.all([
-      pbr.cargar('lona-tecnica', '512').then((m) => pbr.asignar(pbrU.lona, m, true)),
-      pbr.cargar('madera-tecnica', '512').then((m) => pbr.asignar(pbrU.madera, m, true)),
+      // ronda 3 (TBT): subidas a la GPU en reposo antes de asignarse (antes, en el primer fotograma que las usaba)
+      pbr.cargar('lona-tecnica', '512').then(subirYAsignar(pbrU.lona)),
+      pbr.cargar('madera-tecnica', '512').then(subirYAsignar(pbrU.madera)),
       S.texturasArboles && S.texturasArboles(),
       S.cargarAtrezoExtra && S.cargarAtrezoExtra()
     ]));
@@ -329,6 +332,7 @@ export function crearMateriales(S) {
   let promesaObra = null;
   S.cargarObra = function () {
     if (!S.conTexturas) return Promise.resolve();
+    if (!promesaObra) S.marca('obra');
     if (S.cargarAtrezoObra) S.cargarAtrezoObra();
     // en el móvil, el hormigón y la tierra de la obra salen de su ruido de procedimiento (los 940 kB de sus
     // texturas no se notan en una pantalla pequeña y dejan el 3D del móvil por debajo de 3 MB)

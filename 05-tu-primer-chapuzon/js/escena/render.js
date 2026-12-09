@@ -173,7 +173,7 @@ export function crearGobernador(S) {
   // apagaba cada pocos segundos en un equipo justo (revisión de la ronda 2). Con 30 s (y la espera que se
   // dobla si vuelve a bajar enseguida) apenas oscila; y el AO se funde en 0,7 s en vez de saltar (bucle.js)
   S.gobernador = new N.Gobernador({
-    escalones, presupuestoMs: S.calidad.movil ? 1000 / 30 : 1000 / 60, subirTrasMs: 30000, ventanaMs: 1500, enfriamientoMs: 1500,
+    escalones, presupuestoMs: S.calidad.movil ? 1000 / 40 : 1000 / 60, subirTrasMs: 30000, ventanaMs: 1500, enfriamientoMs: 1500,
     alCambiar: ({ nombre, recortado, p90 }) => {
       if (nombre === 'ao') S.aoGob = !recortado;   // bucle.js lo funde
       else if (nombre === 'bloom') S.post.activar('bloom', !recortado);
@@ -201,6 +201,97 @@ export function crearGobernador(S) {
   return S.gobernador;
 }
 
+/* Ronda 3 (TBT): la compilación inicial, por partes y con un respiro entre ellas: compileAsync de la escena entera
+   preparaba ~75 programas en una sola tarea (450 ms en un móvil con la CPU × 4). Cada parte es un puñado de
+   objetos de primer nivel con las luces de la escena (todas cuelgan directamente de ella: ninguna se cuenta dos
+   veces). También los materiales de pantalla completa del posproceso (AO, bloom, SMAA, el pase de efectos), que
+   antes se compilaban de golpe en el primer fotograma: el último pase pinta en pantalla y se compila así. */
+const cederR = () => (globalThis.scheduler && typeof globalThis.scheduler.yield === 'function' ? globalThis.scheduler.yield() : new Promise((ok) => setTimeout(ok, 0)));
+function materialesDePases(S) {
+  const lista = [], visto = new Set(), recorridos = new Set();
+  const coger = (m, pantalla) => { if (m && m.isMaterial && !visto.has(m)) { visto.add(m); lista.push([m, pantalla]); } };
+  const util = (v) => v && typeof v === 'object' && !v.isTexture && !v.isObject3D && !v.isWebGLRenderer && !v.isRenderTarget && !v.isWebGLRenderTarget &&
+    !v.isBufferGeometry && !(v instanceof Map) && !(v instanceof Set) && !ArrayBuffer.isView(v);
+  // efectos y pases internos (N8AO, bloom, SMAA, DoF): materiales, pases con material y cuádriceps con .material
+  const recorrer = (v, nivel) => {
+    if (!util(v) || recorridos.has(v)) return;
+    recorridos.add(v);
+    if (v.isMaterial) { coger(v, false); return; }
+    if (v.fullscreenMaterial) coger(v.fullscreenMaterial, false);
+    if (v.material && v.material.isMaterial) coger(v.material, false);
+    if (nivel > 0) (Array.isArray(v) ? v : Object.values(v)).forEach((w) => recorrer(w, nivel - 1));
+  };
+  S.post.composer.passes.forEach((p) => {
+    if (p.effects && typeof p.recompile === 'function') { try { p.recompile(); } catch (e) { /* sin recompile */ } }
+    coger(p.fullscreenMaterial, !!p.renderToScreen);
+    recorridos.add(p);
+    [].concat(p.effects || [], Object.values(p)).forEach((v) => recorrer(v, 3));
+  });
+  return lista;
+}
+// el triángulo de pantalla completa de postprocessing (posición y uv, sin normales): con un plano de three (que
+// lleva normales) la clave del programa no coincidía y el pase se volvía a compilar al pintarse
+function geoPantalla(S) {
+  const p = S.post && S.post.composer.passes.find((x) => x.screen && x.screen.geometry);
+  return p ? p.screen.geometry : new THREE.PlaneGeometry(2, 2);
+}
+export async function compilarPorPartes(S) {
+  const { renderer, scene, camera } = S;
+  if (!renderer.extensions.has('KHR_parallel_shader_compile')) { renderer.compile(scene, camera); return; }
+  const destino = renderer.getRenderTarget(), promesas = [];
+  try {
+    const hijos = scene.children.filter((o) => !o.isLight);
+    for (let i = 0; i < hijos.length; i += 12) {
+      renderer.setRenderTarget(destino);
+      for (let k = i; k < Math.min(i + 12, hijos.length); k++) promesas.push(renderer.compileAsync(hijos[k], camera, scene).catch(() => {}));
+      await cederR();
+    }
+    if (S.post) {
+      const geo = geoPantalla(S), aPantalla = new THREE.Scene(), aTextura = new THREE.Scene();
+      materialesDePases(S).forEach(([m, pantalla]) => { const q = new THREE.Mesh(geo, m); q.frustumCulled = false; (pantalla ? aPantalla : aTextura).add(q); });
+      renderer.setRenderTarget(null);
+      promesas.push(renderer.compileAsync(aPantalla, camera).catch(() => {}));
+      renderer.setRenderTarget(S.post.composer.inputBuffer);
+      promesas.push(renderer.compileAsync(aTextura, camera).catch(() => {}));
+    }
+  } catch (e) {
+    if (N.depurar) console.info('[P5] compilar por partes:', e);
+  } finally {
+    renderer.setRenderTarget(destino);
+  }
+  await Promise.all(promesas);
+}
+
+/* Ronda 3 (TBT): geometrías y texturas a la GPU por partes antes del primer fotograma (antes, todas en él: unos
+   0,6 s seguidos en un móvil con la CPU × 4). Cada parte pinta en un objetivo de 1 × 1 un puñado de objetos de
+   primer nivel con la cámara del primer fotograma (lo que no ve no se sube, como antes) y sin tocar el mapa de
+   sombras (los programas son los mismos: ya están compilados) */
+export async function subirPorPartes(S) {
+  const { renderer, scene, camera } = S;
+  if (renderer.getContext().isContextLost()) return;
+  const destino = renderer.getRenderTarget(), rt = new THREE.WebGLRenderTarget(1, 1);
+  const hijos = scene.children.filter((o) => !o.isLight), vis = hijos.map((o) => o.visible);
+  const sombra = renderer.shadowMap.needsUpdate;
+  try {
+    for (let i = 0; i < hijos.length; i += 12) {
+      hijos.forEach((o, k) => { o.visible = vis[k] && k >= i && k < i + 12; });
+      renderer.shadowMap.needsUpdate = false;
+      renderer.setRenderTarget(rt);
+      renderer.render(scene, camera);
+      hijos.forEach((o, k) => { o.visible = vis[k]; });
+      await cederR();
+      if (renderer.getContext().isContextLost()) break;
+    }
+  } catch (e) {
+    if (N.depurar) console.info('[P5] subir por partes:', e);
+  } finally {
+    hijos.forEach((o, k) => { o.visible = vis[k]; });
+    renderer.shadowMap.needsUpdate = sombra;
+    renderer.setRenderTarget(destino);
+    rt.dispose();
+  }
+}
+
 /* Ronda 3: lo que se estrena más tarde se compila en reposo tras el revelado, en paralelo y sin pintar
    (compileAsync con KHR_parallel_shader_compile): las variantes con los focos LED encendidos (apagados no están
    en la escena), la profundidad de campo del chapuzón y lo que cambió al llegar texturas (la obra). Así ni el
@@ -213,12 +304,30 @@ export function crearPrecalentar(S) {
     pendiente = false;
     const { renderer, scene, camera } = S;
     if (renderer.getContext().isContextLost()) return;
+    S.marca('precalentar');
     const prev = renderer.getRenderTarget(), focos = S.focosLed ? S.focosLed.luces : [], vis = focos.map((l) => l.visible);
+    // ronda 3 (TBT): por partes de doce objetos de primer nivel, una por momento de reposo (de una vez eran 0,4 s
+    // seguidos en un móvil con la CPU × 4); compile() es síncrono: cada parte toma las luces al llamarla
+    const hijos = scene.children.filter((o) => !o.isLight);
+    let i = 0;
+    const parte = () => {
+      if (renderer.getContext().isContextLost()) return;
+      const prevP = renderer.getRenderTarget(), visP = focos.map((l) => l.visible);
+      try {
+        renderer.setRenderTarget(S.post ? S.post.composer.inputBuffer : null);
+        focos.forEach((l) => { l.visible = true; });
+        for (const fin = Math.min(i + 12, hijos.length); i < fin; i++) renderer.compileAsync(hijos[i], camera, scene).catch(() => {});
+      } catch (err) {
+        i = hijos.length;
+      } finally {
+        focos.forEach((l, k) => { l.visible = visP[k]; });
+        renderer.setRenderTarget(prevP);
+      }
+      if (i < hijos.length) enReposo(parte);
+    };
     try {
+      enReposo(parte);
       renderer.setRenderTarget(S.post ? S.post.composer.inputBuffer : null);
-      focos.forEach((l) => { l.visible = true; });
-      renderer.compileAsync(scene, camera).catch(() => {});   // compile() es síncrono: ya ha tomado las luces
-      focos.forEach((l, i) => { l.visible = vis[i]; });
       if (S.dof) {
         const mats = new Set(), coger = (o) => { if (o && o.isMaterial) mats.add(o); else if (o && o.fullscreenMaterial) mats.add(o.fullscreenMaterial); };
         try { S.dof.paso.recompile(); } catch (e) { /* sin recompile en esta versión */ }
@@ -227,7 +336,7 @@ export function crearPrecalentar(S) {
           coger(v);
           if (v && typeof v === 'object' && !v.isMaterial && !v.isTexture && !v.isCamera && !(v instanceof Map)) Object.values(v).forEach(coger);
         });
-        const esc = new THREE.Scene(), geo = new THREE.PlaneGeometry(2, 2);
+        const esc = new THREE.Scene(), geo = geoPantalla(S);
         mats.forEach((m) => { const q = new THREE.Mesh(geo, m); q.frustumCulled = false; esc.add(q); });
         renderer.compileAsync(esc, camera).catch(() => {});
       }
@@ -238,16 +347,28 @@ export function crearPrecalentar(S) {
       renderer.setRenderTarget(prev);
     }
   }
-  const cola = [];
+  // ronda 3 (TBT): antes de subirla, la imagen se descodifica fuera del hilo principal (HTMLImageElement.decode;
+  // TextureLoader no lo hace y texImage2D la descodificaba en el acto); el lote avisa al terminar
+  const cola = [], avisos = [], enCurso = new Set();
   function subirUna() {
     const t = cola.shift();
-    if (t && !S.renderer.getContext().isContextLost()) S.renderer.initTexture(t);
-    if (cola.length) enReposo(subirUna);
+    if (t) enCurso.add(t);
+    const hecho = () => {
+      if (t && !S.renderer.getContext().isContextLost()) S.renderer.initTexture(t);
+      if (t) enCurso.delete(t);
+      for (let k = avisos.length - 1; k >= 0; k--) if (avisos[k].ts.every((x) => !cola.includes(x) && !enCurso.has(x))) { avisos[k].ok(); avisos.splice(k, 1); }
+      if (cola.length) enReposo(subirUna);
+    };
+    const img = t && t.image;
+    if (img && typeof img.decode === 'function') img.decode().then(() => enReposo(hecho), () => enReposo(hecho));
+    else hecho();
   }
   S.subirTexturas = function (lotes) {
-    const antes = cola.length;
-    lotes.forEach((o) => { if (o) Object.values(o).forEach((t) => { if (t && t.isTexture && !cola.includes(t)) cola.push(t); }); });
-    if (!antes && cola.length) enReposo(subirUna);
+    const antes = cola.length, ts = [];
+    lotes.forEach((o) => { if (o) Object.values(o).forEach((t) => { if (t && t.isTexture) { ts.push(t); if (!cola.includes(t)) cola.push(t); } }); });
+    if (!antes && !enCurso.size && cola.length) enReposo(subirUna);
+    if (ts.every((x) => !cola.includes(x) && !enCurso.has(x))) return Promise.resolve();
+    return new Promise((ok) => avisos.push({ ts, ok }));
   };
   S.precalentar = function () { if (!pendiente) { pendiente = true; enReposo(compilar); } };
   return S.precalentar;
