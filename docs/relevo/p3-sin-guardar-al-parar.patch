@@ -1,0 +1,68 @@
+diff --git a/03-del-plano-a-tu-casa/css/styles.css b/03-del-plano-a-tu-casa/css/styles.css
+index 4e7d272..3bfc55d 100644
+--- a/03-del-plano-a-tu-casa/css/styles.css
++++ b/03-del-plano-a-tu-casa/css/styles.css
+@@ -200,6 +200,10 @@ html.menu-abierto [data-propuesta-nav] { display: none; }
+ /* Sin WebGL y con la foto de fondo: velo oscuro para que el texto se lea */
+ .stage.no-webgl.is-terminado.is-static .stage__fallback::after { content: ""; position: absolute; inset: 0; background: linear-gradient(90deg, rgba(5, 48, 74, .88) 0%, rgba(5, 48, 74, .6) 48%, rgba(5, 48, 74, .15) 80%); }
+ .stage.is-3d .stage__fallback { opacity: 0; visibility: hidden; }
++/* El lienzo es opaco: una vez fundido (.5 s), el fondo de debajo no se ve y se deja de pintar. Antes, al empezar
++   el cielo (t 0,66), su degradado se rasterizaba de nuevo en cada fotograma y el primero costaba ≈ 55 ms con la
++   GPU real (Chrome compilaba el sombreador de ese dibujo). Si se pierde el contexto, .is-3d se va y vuelve. */
++.stage.is-3d .stage__bg { visibility: hidden; transition: visibility 0s .6s; }
+ .stage__canvas { position: absolute; inset: 0; width: 100%; height: 100%; display: block; opacity: 0; transition: opacity .5s ease; touch-action: pan-y; cursor: grab; }
+ .stage.is-3d .stage__canvas { opacity: 1; }
+ .stage__canvas.is-drag { cursor: grabbing; }
+@@ -240,9 +244,11 @@ html.menu-abierto [data-propuesta-nav] { display: none; }
+   will-change: transform; transition: opacity .3s;
+ }
+ .hotspot__dot { position: relative; width: 44px; height: 44px; display: grid; place-items: center; flex: none; }
++/* (el aro, con borde y contorno: con dos box-shadow de extensión, el primer dibujo de los puntos, al llegar
++   al terminado, tardaba ≈ 60 ms con la GPU real mientras Chrome compilaba ese sombreador; se ve igual) */
+ .hotspot__dot::before {
+-  content: ""; width: 16px; height: 16px; border-radius: 50%;
+-  background: #fff; box-shadow: 0 0 0 3px var(--abismo), 0 0 0 7px rgba(30, 184, 201, .45);
++  content: ""; width: 22px; height: 22px; border-radius: 50%;
++  background: #fff padding-box; border: 3px solid var(--abismo); outline: 4px solid rgba(30, 184, 201, .45); outline-offset: 0;
+   transition: transform .2s, background-color .2s;
+ }
+ .hotspot__txt {
+@@ -255,7 +261,7 @@ html.menu-abierto [data-propuesta-nav] { display: none; }
+ .hotspot--abajo .hotspot__txt, .hotspot--arriba .hotspot__txt { position: absolute; left: 22px; transform: translateX(-50%); margin: 0; }
+ .hotspot--abajo .hotspot__txt { top: calc(100% - 4px); }
+ .hotspot--arriba .hotspot__txt { bottom: calc(100% - 4px); }
+-.hotspot:hover .hotspot__dot::before, .hotspot:focus-visible .hotspot__dot::before, .hotspot.is-activo .hotspot__dot::before { transform: scale(1.2); background: var(--traza); }
++.hotspot:hover .hotspot__dot::before, .hotspot:focus-visible .hotspot__dot::before, .hotspot.is-activo .hotspot__dot::before { transform: scale(1.2); background-color: var(--traza); }
+ .hotspot:focus-visible { outline: none; }
+ /* Anillo de foco de los puntos: amarillo entre dos azules (el rótulo por dentro y una banda por fuera), para que
+    se lea igual sobre el cielo claro, la fachada blanca, el césped o el agua de la maqueta */
+@@ -267,7 +273,7 @@ html.menu-abierto [data-propuesta-nav] { display: none; }
+ .hotspot:not(.is-guia):not(.is-activo):not(.is-resalta):not(:hover):not(:focus-visible) .hotspot__txt { position: absolute; width: 1px; height: 1px; padding: 0; overflow: hidden; clip: rect(0 0 0 0); clip-path: inset(50%); white-space: nowrap; outline: 0; box-shadow: none; }
+ /* (maqueta.js mide su ancho una vez con todos a la vista, para colocarlos sin tapar otro punto) */
+ .hotspots.is-medir .hotspot .hotspot__txt { position: static; width: auto; height: auto; padding: 6px 9px 7px; overflow: visible; clip: auto; clip-path: none; }
+-.hotspot.is-resalta .hotspot__dot::before { transform: scale(1.2); background: var(--traza); }
++.hotspot.is-resalta .hotspot__dot::before { transform: scale(1.2); background-color: var(--traza); }
+ /* Con una ficha abierta la maqueta hace su plano de cámara: los demás puntos se apartan */
+ .stage.is-ficha .hotspot { opacity: 0; }
+ .stage.is-ficha .hotspot:not(.is-activo) .hotspot__txt { display: none; }
+diff --git a/03-del-plano-a-tu-casa/js/maqueta.js b/03-del-plano-a-tu-casa/js/maqueta.js
+index 3815ea1..6d91b79 100644
+--- a/03-del-plano-a-tu-casa/js/maqueta.js
++++ b/03-del-plano-a-tu-casa/js/maqueta.js
+@@ -2269,11 +2269,14 @@
+     // reflejo. Sin él, la primera pasada por la obra daba tirones de 35-70 ms al aparecer cada material nuevo
+     // (medido con la GPU real; en una segunda carga, con los programas ya en la caché del navegador, no había).
+     {
+-      const ocultos = [];
+-      scene.traverse((o) => { if (!o.visible) { ocultos.push(o); o.visible = true; } });
++      const ocultos = [], fueraDeCuadro = [];
++      // (y sin recorte por el encuadre: con la cámara del plano, el olivar y el campo quedaban fuera y su primer
++      // dibujo, al aparecer el mundo, subía sus búferes de golpe: un cuadro de ≈ 60 ms con la GPU real)
++      scene.traverse((o) => { if (!o.visible) { ocultos.push(o); o.visible = true; } if (o.frustumCulled) { fueraDeCuadro.push(o); o.frustumCulled = false; } });
+       sombrasSucias = true;
+       try { dibujar(); } catch (e) { if (N.depurar) console.info('Maqueta 3D: calentamiento', e); }
+       ocultos.forEach((o) => { o.visible = false; });
++      fueraDeCuadro.forEach((o) => { o.frustumCulled = true; });
+       sombrasSucias = true; claveReflejo = '';
+     }
+     // El reloj de la intro empieza al mostrar el lienzo (antes la plumilla arrancaba ya en s ≈ 0,5, con el

@@ -8,6 +8,8 @@ Al terminar cada punto, cambia su estado en la tabla del apartado 1 y guarda est
 
 ## 1. Lista de comprobación
 
+> **9 de diciembre de 2026 · cambio de plan pedido por el usuario.** La 1 (con sus dos rondas terminadas) y la 3 (parada a mitad de su corrección 2) se han publicado en `main` tal como estaban, «incluidos los fallos», en `3ff4b8e`: sus carpetas, `vendor/` y `assets/3d/`. Su parte de la entrega (capturas y textos del índice, antes y después, peso) se queda sin hacer. Todo el esfuerzo pasa a la 5, que sigue en la rama hasta terminarla: revisión y corrección ronda a ronda hasta que no queden hallazgos graves ni medios. Lo que queda de esta lista vale ahora solo para la 5 y para lo común (índice, `compartir.jpg`, README y el PR con lo que queda de la rama).
+
 | # | Entregable | Estado | Cómo se ha comprobado |
 |---|---|---|---|
 | 1 | Auditoría de licencias del diff completo | **Hecha** (8 de diciembre). Los 38 recursos son CC0 1.0 con su prueba en `recursos.json`; de los 169 archivos de `assets/3d/{atlas,hdri,modelos,texturas}` solo `hdri/soles.json` no está registrado, y es propio (sección «Recursos propios» de `CREDITOS.md`). Licencias comprobadas en su página: «WebGL Water» (MIT, cabecera de su `main.js`), hash-prospector (Unlicense), curvas de Penner (MIT y BSD-3), FidelityFX CAS (MIT) y mulberry32 (CC0). Arreglado: el aviso MIT de meshoptimizer se perdía al minificar (`tools/vendor.mjs` y los dos `meshopt_*.module.js`). `tools/recursos3d.py` ya funciona en Windows | Patrones prohibidos y citas (pasos 1.2 y 1.3): nada. Script de cruce de `recursos.json` con `git ls-files`; `texto_creditos()` regenera `CREDITOS.md` idéntico |

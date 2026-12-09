@@ -1,6 +1,7 @@
 # Relevo · Propuesta 3 · «Del plano a tu casa» (`03-del-plano-a-tu-casa/`)
 
 Estado a 7 de diciembre de 2026, hacia las 20:00 UTC, para un agente que llega sin contexto. Rama `mejora-3d`
+**Actualizado el 9 de diciembre:** parada a mitad de la corrección 2 a petición del usuario y publicada tal como estaba; el resumen está al principio de §4.
 (último commit de la P3: `0c49d99`, que solo toca el diario; el último con código es `82508b5`). **No toques
 `main`** (ni merge ni push): el usuario no ha dado el visto bueno.
 
@@ -128,6 +129,14 @@ hagas capturas ni comparaciones sobre ellas.
 - **Un iPhone de verdad** (§4, observación 2).
 
 ## 4. Hallazgos de la ronda 1
+
+> **9 de diciembre de 2026 · revisión parada a petición del usuario y publicada tal como está.**
+>
+> - **Ronda 1.** Revisión visual (20 hallazgos: 3 graves, 10 medios y 7 leves) y técnica (10: 3 medios y 7 leves). Corrección 1 (`a247406`, `c1791de`, `9b94642` y `68e6402`): 16 arreglados, 9 descartados y 9 pendientes (en el diario).
+> - **Ronda 2.** Revisión visual (20: 3 graves, 10 medios y 7 leves) y técnica (11: 4 medios y 7 leves). La corrección 2 iba por la mitad cuando el usuario pidió dejar la 3 como estaba y publicarla, «incluidos los fallos», para dedicar todo el esfuerzo a la 5. Quedaron hechos los commits (a) a (i) y el diario, de `254e915` a `f99e495`: puntales, plumilla, cielo del plano final, maquinaria y figura de escala, gunita y ferralla, llenado, montón y sección del terreno, planta de arquitecto, time-lapse de los botones Plano y Terminado, móvil y tableta en vertical, interiores, detalles de obra y los avisos al restaurar el contexto.
+> - **Sin hacer de la ronda 2** (ningún commit los cita): póster del inicio con red lenta, contraste de los rótulos con movimiento reducido, portada quieta a partir de unos 4 s, puntos de las fichas que tapan la casa en el final, render en reposo, gobernador cuando el cuello es la CPU, cotas fantasma al entrar en la excavación, documentación del relevo desfasada y las dos decisiones abiertas (tramo de obra largo y agua que no responde al toque).
+> - **Sin guardar al parar:** tres ajustes de rendimiento sin probar (no pintar el fondo que queda debajo del lienzo opaco, el aro de los puntos sin dos `box-shadow` y el calentamiento sin recorte por encuadre). Están en `docs/relevo/p3-sin-guardar-al-parar.patch` y no entran ni en la rama ni en lo publicado.
+> - **Publicada** en `main` (GitHub Pages) el 9 de diciembre, en `3ff4b8e`, con el estado de la rama en `d901570`.
 
 > **8 de diciembre de 2026 · arreglado en el núcleo común** (`assets/3d/nucleo3d.js`). (1) Los iPhone y iPad ya no bajan al nivel 1: `detectarCalidad()` no usa los núcleos ni la memoria que da WebKit (los recorta a 4 o menos) y los deja en el nivel 2 de partida; si no llegan, baja el gobernador. Probado con `tools/verificacion/p1/pw/extra.mjs iphone` en las tres: nivel 2 con 4, 6 y 8 núcleos. (2) Al restaurar el contexto WebGL, el núcleo rehace en su sitio el PMREM de cada cielo de `cargarCielo()` y avisa a quien se apunte con `alRecuperarContexto(renderer, fn)`. Con `tools/verificacion/nucleo/contexto.mjs` (SwiftShader, 1440, `?calidad=alta`): la 1, luma 104,5 → 104,5 y con el reflejo del cielo (antes −20,5 %); la 3, imagen igual y de unos 40 avisos `INVALID_OPERATION` a 3; la 5 en tiempo real, +0,4 % (antes −13,2 %), y con el reloj fijo vuelve a pintar en 1,3 s con la misma luma (antes no repintaba en 60 s: +48,7 %). (3) La guarda de NaN e Inf del tono y del bloom mira los bits del float (`floatBitsToUint`): con D3D/ANGLE (Chrome en Windows) `isnan()` se podía optimizar y no hacía nada (aviso X3577 al compilar). En la 3, `js/maqueta.js` rehace su PMREM en el mismo render target (`pmremDe(datos, destino)`) en vez de crear otro y liberar el del contexto perdido. Las observaciones 2 y 3 están, pues, hechas.
 

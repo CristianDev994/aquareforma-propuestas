@@ -358,7 +358,7 @@ Luma Rec. 709 de 0 a 255 (salvo los contrastes locales).
 > 3. **Detalles:** la rosa de los vientos de Zonas está pensada para 1440 (a 390 queda fuera de la primera vista); en los respaldos fijos los destellos salen como puntos claros quietos; las gotas grandes y tardías de la corona no dejan su propio anillo.
 > 4. **Peticiones al coordinador** (diario), ninguna bloquea: que las herramientas de contraste no midan el texto que no se ve (respuestas cerradas y `.solo-lector`); y del núcleo, el PMREM de `cargarCielo` horneado o precompilado (~200 ms de tarea larga), fbm de octavas fijas (compila lento con D3D11), `detectarCalidad` en un módulo sin three y un solo contexto WebGL por página.
 > 5. **Sin verificar:** iPhone y Safari, táctil real, pantalla OLED y lectores de pantalla («Pendiente» del diario).
-> 6. **Entrega (coordinador):** el punto 6 de la lista de abajo, en marcha.
+> 6. **Publicada** en `main` (GitHub Pages) el 9 de diciembre, en `3ff4b8e`, tal como estaba, a petición del usuario, que pidió dedicar todo el esfuerzo a la 5. Su parte de la entrega (capturas y textos del índice, antes y después, peso) se queda sin hacer.
 
 Para cada punto: qué, dónde y cómo comprobarlo.
 
