@@ -69,7 +69,7 @@ export function crearBucle(S) {
     if (S.uDiaV) S.uDiaV.value = 1 - 0.85 * farol;   // la habitación tras el vidrio, con luz de día
     mat.faroLuz.emissiveIntensity = farol * 3.0;
     lucesJardin.forEach(function (l) { l.intensity = farol * 3.2; });
-    U_FAROLES.uFaroles.value.forEach(function (f) { f.w = S.faroles[0].visible ? farol * 3.2 : 0; });   // los dos sin PointLight
+    U_FAROLES.uFaroles.value.forEach(function (f, i) { f.w = i < 2 ? (S.faroles[0].visible ? farol * 3.2 : 0) : farol * 4.5; });   // faroles sin PointLight y ventanales
     if ((n > 0.5) !== esNoche) { esNoche = n > 0.5; html.classList.toggle('es-noche', esNoche); }
   }
 

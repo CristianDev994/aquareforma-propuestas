@@ -379,12 +379,17 @@ export function crearJardin(S) {
       var t = i / (N_PASOS - 1), u = 1 - t, f = formaPasos[i];
       var px = u * u * ax + 2 * u * t * bx + t * t * cx + f.dx, pz = u * u * az + 2 * u * t * bz + t * t * cz;
       if (obras && dentro(px, pz)) continue;
-      // encajada en el césped (asoma 2-3 cm) y con su sombra de contacto en el césped (materiales.js)
-      tmpQ.setFromAxisAngle(EJE_Y, f.rot); tmpS.set(f.sx, 1, f.sz); tmpP.set(px, -0.02, pz);
+      // encajada en el césped (asoma 1 cm, más las abolladuras) y con su sombra de contacto en el césped (materiales.js)
+      tmpQ.setFromAxisAngle(EJE_Y, f.rot); tmpS.set(f.sx, 1, f.sz); tmpP.set(px, -0.026, pz);
       if (S.uPasos) { S.uPasos.uPasosA.value[n].set(px, pz, Math.cos(f.rot), Math.sin(f.rot)); S.uPasos.uPasosB.value[n].set(0.31 * f.sx, 0.31 * f.sz); }
       pasos.setMatrixAt(n++, tmpM.compose(tmpP, tmpQ, tmpS));
     }
     pasos.count = n; pasos.instanceMatrix.needsUpdate = true;
+    // y de la última piedra a la terraza de la casa, un camino de grava con una curva suave (cesped.js)
+    if (S.uCesped && S.finTerraza) {
+      var fx = S.finTerraza.x, fz = S.finTerraza.z, mx = (cx + fx) / 2, mz = (cz + fz) / 2, lx = -(fz - cz), lz = fx - cx, ll = Math.hypot(lx, lz) || 1;
+      S.uCesped.uCamA.value.set(cx, cz, fx, fz); S.uCesped.uCamC.value.set(mx + lx / ll * 2.5, mz + lz / ll * 2.5); S.uCesped.uCamOn.value = 1;
+    }
     if (S.uPasos) for (var iq = n; iq < N_PASOS; iq++) S.uPasos.uPasosA.value[iq].set(0, -999, 1, 0);
     // lavanda: dos filas al tresbolillo junto al pretil, pasado el pavimento
     n = 0;

@@ -57,6 +57,7 @@ export function crearCesped(S, mat) {
     uCesSeco: { value: new THREE.Color(0.2, 0.19, 0.074) },       // pajizo
     uCesOscuro: { value: new THREE.Color(0.058, 0.11, 0.032) },
     uCesCol: { value: RELLENO.col }, uCesNor: { value: RELLENO.nor }, uCesArm: { value: RELLENO.arm }, uCesUsa: { value: 0 }, uCesMedia: { value: 0.2 },
+    uCamA: { value: new THREE.Vector4() }, uCamC: { value: new THREE.Vector2() }, uCamOn: { value: 0 },
     uTierraC: { value: RELLENO.col }, uTierraUsa: { value: 0 }, uTierraMedia: { value: 0.13 }, uTierraTono: { value: mat.tierra.color },
     uPav: { value: new THREE.Vector4(-7, -3.2, 5.4, 4) },     // rectángulo del pavimento (x0, z0, x1, z1)
     uPavT: { value: 0 },                                      // 1 si hay pavimento
@@ -78,7 +79,7 @@ export function crearCesped(S, mat) {
       .replace('#include <common>', ['#include <common>', 'varying vec3 vMundoS;', GLSL_COMUN, GLSL_CESPED, GLSL_FAROLES, 'uniform float uNight;',
         'uniform sampler2D uCesCol, uCesNor, uCesArm, uTierraC;',
         'uniform float uCesUsa, uCesMedia, uTierraUsa, uTierraMedia, uHuecoT, uPavT; uniform vec3 uTierraTono, uSol;',
-        'uniform vec4 uPav, uHueco;',
+        'uniform vec4 uPav, uHueco, uCamA; uniform vec2 uCamC; uniform float uCamOn;',
         'uniform vec4 uPasosA[' + N_PASOS + ']; uniform vec2 uPasosB[' + N_PASOS + '];',
         'float lumC(vec3 c) { return dot(c, vec3(0.2126, 0.7152, 0.0722)); }'].join('\n'))
       .replace('#include <map_fragment>', ['#include <map_fragment>',
@@ -109,6 +110,20 @@ export function crearCesped(S, mat) {
         '    aoP *= mix(0.6, 1.0, smoothstep(-0.01, 0.09, dm));',
         '  }',
         '  colC *= aoP; }',
+        // camino de grava desde la última piedra hasta la terraza de la casa (bézier cuadrática en 10 tramos)
+        'if (uCamOn > 0.5) {',
+        '  float dCam = 1e3; vec2 pa = uCamA.xy;',
+        '  for (int k = 1; k <= 10; k++) {',
+        '    float t = float(k) / 10.0; vec2 pb = mix(mix(uCamA.xy, uCamC, t), mix(uCamC, uCamA.zw, t), t);',
+        '    vec2 ab = pb - pa, ap = pC - pa; float h = clamp(dot(ap, ab) / dot(ab, ab), 0.0, 1.0);',
+        '    dCam = min(dCam, length(ap - ab * h)); pa = pb;',
+        '  }',
+        '  float bordeG = dCam - 0.5 - 0.1 * (ruido(pC * 2.7) - 0.5);',
+        '  float grava = 1.0 - smoothstep(-0.04, 0.04, bordeG);',
+        '  vec3 cG = vec3(0.34, 0.3, 0.24) * (0.78 + 0.44 * ruido(pC * 31.0)) * (0.9 + 0.2 * ruido(pC * 4.3 + 2.0));',
+        '  colC *= mix(0.84, 1.0, smoothstep(0.0, 0.3, bordeG));',   // la hierba del borde, pisada y más corta
+        '  colC = mix(colC, cG, grava);',
+        '}',
         // obra: hierba pisada y manchas de tierra alrededor del hueco
         'float tieC = 0.0;',
         'if (uHuecoT > 0.001) {',
@@ -141,7 +156,7 @@ export function crearCesped(S, mat) {
       '#include <lights_fragment_end>\nreflectedLight.directDiffuse += luzFaroles(vMundoS, normalize(inverseTransformDirection(normal, viewMatrix))) * BRDF_Lambert(material.diffuseColor);')
       .replace('#include <color_fragment>', '#include <color_fragment>\ndiffuseColor.rgb = mix(diffuseColor.rgb, vec3(dot(diffuseColor.rgb, vec3(0.2126, 0.7152, 0.0722))), 0.35 * uNight);');
   };
-  m.customProgramCacheKey = function () { return 'aqf-cesped-5'; };
+  m.customProgramCacheKey = function () { return 'aqf-cesped-6'; };
   m.map = null; m.color.set('#FFFFFF'); m.roughness = 0.92;
   m.needsUpdate = true;
 
@@ -220,7 +235,9 @@ function crearBriznas(S, uC) {
   // instancias: franjas de 0,45 m junto al pavimento (≈ 200 matas/m²) y de 0,35 m al pie del pretil
   const banda = [];
   const add = (lado, n) => { for (let i = 0; i < n; i++) banda.push(lado, rnd(), Math.pow(rnd(), 1.4), rnd()); };
-  add(0, 1500); add(1, 700); add(2, 700); add(3, 2600);
+  // 4: al borde de cada piedra del camino (la hierba le muerde el canto); 5: el césped de delante del pavimento,
+  // más tupido junto a él (d con potencia 1,4), para que el primer término no sea una alfombra lisa
+  add(0, 1500); add(1, 700); add(2, 700); add(3, 2600); add(4, 1300); add(5, 4200);
   g.setAttribute('aBanda', new THREE.InstancedBufferAttribute(new Float32Array(banda), 4));
   g.instanceCount = banda.length / 4;
 
@@ -238,7 +255,13 @@ function crearBriznas(S, uC) {
         'if (lado < 0.5) raiz = vec2(mix(uPav.x - 0.45, uPav.z + 0.45, s), uPav.y - 0.03 - d * 0.45);',
         'else if (lado < 1.5) raiz = vec2(uPav.x - 0.03 - d * 0.45, mix(uPav.y, uPav.w - 0.3, s));',
         'else if (lado < 2.5) raiz = vec2(uPav.z + 0.03 + d * 0.45, mix(uPav.y, uPav.w - 0.3, s));',
-        'else { raiz = vec2(mix(-26.0, 26.0, s), uZBorde - 0.03 - d * 0.35); if (uPavT > 0.5 && raiz.x > uPav.x - 0.5 && raiz.x < uPav.z + 0.5) vivo = 0.0; }',
+        'else if (lado < 3.5) { raiz = vec2(mix(-26.0, 26.0, s), uZBorde - 0.03 - d * 0.35); if (uPavT > 0.5 && raiz.x > uPav.x - 0.5 && raiz.x < uPav.z + 0.5) vivo = 0.0; }',
+        'else if (lado < 4.5) {',
+        '  int iP = int(min(floor(s * ' + NP + '.0), ' + (NP - 1) + '.0)); vec4 a = uPasosA[iP]; vec2 b = uPasosB[iP];',
+        '  float an = fract(s * ' + NP + '.0) * 6.2831853; vec2 e = vec2(cos(an), sin(an)) * (b + 0.045 + d * 0.16);',
+        '  raiz = a.xy + vec2(a.z * e.x + a.w * e.y, -a.w * e.x + a.z * e.y);',
+        '  if (a.y < -900.0) vivo = 0.0;',
+        '} else raiz = vec2(mix(uPav.x - 7.0, uPav.z + 2.5, s), uPav.y - 0.5 - d * 7.5);',
         'if (lado < 2.5 && uPavT < 0.5) vivo = 0.0;',
         // dentro del hueco de la obra no hay hierba; junto a él, pisada
         'float pisada = 0.0;',
@@ -267,7 +290,7 @@ function crearBriznas(S, uC) {
         // la base de la mata, en su propia sombra; la punta, más clara y algo pajiza
         'diffuseColor.rgb = vColB * mix(0.5, 1.15, vTB) * mix(vec3(1.0), vec3(1.12, 1.07, 0.8), smoothstep(0.65, 1.0, vTB) * 0.6);'].join('\n'));
   };
-  m.customProgramCacheKey = function () { return 'aqf-briznas-1'; };
+  m.customProgramCacheKey = function () { return 'aqf-briznas-2'; };
   const malla = new THREE.Mesh(g, m);
   malla.frustumCulled = false;
   malla.receiveShadow = true;

@@ -446,6 +446,17 @@ input[type="range"]:focus-visible::-moz-range-thumb { box-shadow: 0 0 0 3px var(
 @media (min-width: 640px) and (max-width: 899px) {
   .config-panel { width: min(640px, 100%); margin-inline: auto; }
 }
+/* Móvil en horizontal (390 px de alto): la hoja no cabe bajo la piscina y la tapaba; el panel va a la derecha,
+   a toda altura y con su propio desplazamiento, como en escritorio, y camara.js encuadra la piscina a su izquierda
+   (en pantallas apaisadas ya mide el hueco por el borde izquierdo del panel) */
+@media (max-width: 899px) and (orientation: landscape) and (max-height: 500px) {
+  .config { display: grid; grid-template-columns: minmax(0, 1fr) minmax(300px, 46%); align-items: stretch; gap: 10px; min-height: 0; padding: 8px 8px 8px 0; }
+  .config-hueco { padding: 4px 0 0; }
+  .config-panel { width: auto; max-height: none; margin: 0; border-radius: 20px; box-shadow: var(--sombra-flotante); }
+  .config-desliza { padding-top: 12px; }
+  .sin-3d .config { padding-left: 8px; }
+  .sin-3d .config-hueco { padding: 8px; }
+}
 
 @media (min-width: 900px) {
   .config {

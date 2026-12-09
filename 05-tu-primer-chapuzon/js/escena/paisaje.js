@@ -4,7 +4,7 @@
    ========================================================================== */
 import * as THREE from 'three';
 import { glsl } from 'aqf3d';
-import { C, GLSL_COMUN, GLSL_NIEBLA_PARS, abollar, aleatorio, clamp, lerp, ruido2, suave } from './base.js';
+import { C, GLSL_COMUN, GLSL_NIEBLA_PARS, U_FAROLES, abollar, aleatorio, clamp, lerp, ruido2, suave } from './base.js';
 
 export function crearPaisaje(S) {
   const { Z_BORDE, mat, scene, std } = S;
@@ -224,7 +224,16 @@ export function crearPaisaje(S) {
     var N = 70, r = aleatorio(97);
     var cuerpo = new THREE.BoxGeometry(1, 1, 1).translate(0, 0.5, 0);
     var tejado = new THREE.ConeGeometry(0.74, 0.38, 4, 1).rotateY(Math.PI / 4).translate(0, 1.19, 0);
-    var mP = new THREE.InstancedMesh(cuerpo, std({ color: '#EDE8DF', roughness: 0.9 }), N);
+    var matP = std({ color: '#EDE8DF', roughness: 0.9 });
+    // asentadas: el pie de la pared, más oscuro (sombra de contacto y salpicaduras de tierra), para que no floten
+    matP.onBeforeCompile = function (sh) {
+      sh.vertexShader = sh.vertexShader.replace('#include <common>', '#include <common>\nvarying float vSobreSuelo;')
+        .replace('#include <begin_vertex>', '#include <begin_vertex>\nvSobreSuelo = (instanceMatrix * vec4(transformed, 1.0)).y - (instanceMatrix[3].y + 3.3);');
+      sh.fragmentShader = sh.fragmentShader.replace('#include <common>', '#include <common>\nvarying float vSobreSuelo;')
+        .replace('#include <map_fragment>', '#include <map_fragment>\ndiffuseColor.rgb *= mix(0.45, 1.0, smoothstep(-0.4, 1.6, vSobreSuelo));');
+    };
+    matP.customProgramCacheKey = function () { return 'aqf-cortijo-1'; };
+    var mP = new THREE.InstancedMesh(cuerpo, matP, N);
     var mT = new THREE.InstancedMesh(tejado, std({ color: '#A85E45', roughness: 0.85 }), N);
     // arboleda de cada cortijo (algarrobos, olivos, eucaliptos): masas oscuras que lo asientan en la loma
     var NA = N * 3, mA = new THREE.InstancedMesh(abollar(new THREE.IcosahedronGeometry(1, 1), 0.25, 98), std({ color: '#FFFFFF', roughness: 1 }), NA);
@@ -295,7 +304,13 @@ export function crearPaisaje(S) {
     caja(6.25, 3.1, 5.5, mat.revoco, 17.625, 4.95, -12.5);
     fachada(14.22, -15.25, -9.75, 3.4, 6.5, [[-13.9, -10.7, 4.25, 5.85]], 0.28);
     caja(11.3, 0.18, 8.8, mat.revocoSombra, 15.5, 3.45, -11.5);     // cornisa
-    caja(6.6, 0.14, 5.8, mat.revocoSombra, 17.55, 6.55, -12.5);     // remate de la planta alta
+    // tejado de teja a cuatro aguas sobre la planta alta (casa encalada de la costa, no un cubo) y azotea abajo
+    var matTeja = std({ color: '#A4573B', roughness: 0.82 });
+    var teja = new THREE.Mesh(new THREE.ConeGeometry(Math.SQRT1_2, 1, 4, 1).rotateY(Math.PI / 4).translate(0, 0.5, 0), matTeja);
+    teja.scale.set(6.95, 1.35, 6.15); teja.position.set(17.625, 6.5, -12.5); teja.castShadow = true; teja.receiveShadow = true; casa.add(teja);
+    caja(6.45, 0.1, 5.7, mat.revocoSombra, 17.625, 6.52, -12.5);     // alero
+    // terraza bajo la pérgola, de la misma piedra que los pasos del jardín, un escalón sobre el césped
+    caja(3.7, 0.11, 7.5, mat.piedraCamino, 8.13, 0.04, -11.5);
     // pérgola de madera: dos pilares, jácena y once vigas finas sobre el ventanal
     [[6.8, -14.6], [6.8, -8.35]].forEach(function (p) { caja(0.15, 2.95, 0.15, mat.madera, p[0], 1.475, p[1]); });
     caja(0.16, 0.2, 6.6, mat.madera, 6.8, 3.02, -11.5);
@@ -304,5 +319,13 @@ export function crearPaisaje(S) {
   /* La casa queda al fondo del jardín, de cara al mar: solo se ve al mirar desde el mar */
   casa.rotation.y = Math.PI / 2;
   casa.position.set(7.5, 0, -26.5);
+  // de noche, la luz de los ventanales sale a la terraza y al césped (base.js, U_FAROLES[2] y [3])
+  casa.updateMatrixWorld(true);
+  [-12.9, -9.5].forEach(function (zl, i) {
+    var v = casa.localToWorld(new THREE.Vector3(9.45, 1.5, zl));
+    U_FAROLES.uFaroles.value[2 + i].set(v.x, v.y, v.z, 0);
+  });
+  // el camino de grava del jardín acaba en el borde de la terraza (cesped.js)
+  S.finTerraza = casa.localToWorld(new THREE.Vector3(6.2, 0, -11.5));
   Object.assign(S, { muroIzq, muroCen, muroDer, pretilIzq, pretilDer, albIzq, albDer, matSierra, mar, laderaMar, pinos, casa, alturaLadera });
 }

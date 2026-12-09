@@ -129,7 +129,7 @@ export function crearMateriales(S) {
     monte: std({ color: '#7F9A93', roughness: 1, flatShading: true }),
     aguaCanal: new THREE.MeshPhysicalMaterial({ color: '#2E8F99', roughness: 0.05, metalness: 0, ior: 1.333 }),
     vertices: std({ vertexColors: true, roughness: 0.6, side: THREE.DoubleSide }),
-    piedraCamino: std({ color: '#DCD4C3', roughness: 0.95 }),
+    piedraCamino: std({ color: '#C6B69C', roughness: 0.95 }),   // arenisca, no galleta clara
     lavandaHoja: std({ color: '#7E9572', roughness: 1 }),
     lavandaFlor: std({ color: '#FFFFFF', roughness: 0.9 })
   };
@@ -195,7 +195,8 @@ export function crearMateriales(S) {
         '{ float hV = floor(vUvV.x), u = fract(vUvV.x), v = vUvV.y;',
         '  float a = azar(hV + 0.37), b = azar(hV + 5.1);',
         '  float izq = 0.1 + 0.32 * a, der = 0.1 + 0.32 * b;',
-        '  float pl = 0.68 + 0.32 * (0.6 * sin(u * 90.0 + a * 6.0) + 0.4 * sin(u * 37.0 + 1.3));',
+        // pliegues anchos y suaves del lino (antes, 90 rayas por hoja: un código de barras)
+        '  float pl = 0.8 + 0.2 * (0.6 * sin(u * 26.0 + a * 6.0) + 0.4 * sin(u * 11.0 + 1.3));',
         '  float vis = max(1.0 - smoothstep(izq - 0.015, izq + 0.015, u), smoothstep(1.0 - der - 0.015, 1.0 - der + 0.015, u));',
         '  vis *= smoothstep(0.0, 0.02, v) * (1.0 - smoothstep(0.975, 1.0, v));',
         '  vec3 dentro = mix(vec3(0.02, 0.018, 0.016), vec3(0.06, 0.052, 0.044), smoothstep(0.3, 0.0, v));',
@@ -203,7 +204,9 @@ export function crearMateriales(S) {
         '  vec3 diaV = mix(dentro, vec3(0.42, 0.4, 0.37) * pl * mix(0.8, 1.0, v), vis * 0.88);',
         '  totalEmissiveRadiance = diaV * uDiaV + totalEmissiveRadiance * mix(0.5, 1.0, vis) * (0.75 + 0.25 * smoothstep(0.0, 0.6, v)); }'].join('\n'));
   };
-  mat.cristal.customProgramCacheKey = function () { return 'aqf-cristal'; };
+  mat.cristal.customProgramCacheKey = function () { return 'aqf-cristal-2'; };
+  // doble acristalamiento: cuatro caras de vidrio (≈ 4 % cada una) reflejan el cielo y el mar bastante más que una
+  mat.cristal.envMapIntensity = 2.6;
   variarSuelo(mat.ladera, false, 0.05);
   /* Pasos de piedra encajados en el césped: sombra de contacto (oclusión) alrededor de cada piedra
      (cesped.js). jardin.js pone su sitio: centro, giro y radios de la elipse que pisa cada una. */
