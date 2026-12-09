@@ -23,6 +23,10 @@
 <!-- LOGO PROVISIONAL como icono: sustituir por el archivo original de Diego -->
 <link rel="icon" href="../assets/logo-aquareforma.svg" type="image/svg+xml">
 
+<!-- Póster de la portada (el elemento más grande del primer pintado): se pide antes que las hojas de estilo y que el
+     script bloqueante del mapa de módulos; las dos condiciones son las del <picture> (nunca se bajan los dos) -->
+<link rel="preload" as="image" href="img/poster-movil.webp" imagesrcset="img/poster-movil.webp 390w, img/poster-movil@2x.webp 780w" imagesizes="100vw" media="(max-aspect-ratio: 1/1)" fetchpriority="high">
+<link rel="preload" as="image" href="img/poster-escritorio.webp" imagesrcset="img/poster-escritorio.webp 1440w, img/poster-escritorio@2x.webp 2880w" imagesizes="100vw" media="not all and (max-aspect-ratio: 1/1)" fetchpriority="high">
 <link rel="preconnect" href="https://fonts.googleapis.com">
 <link rel="preconnect" href="https://fonts.gstatic.com" crossorigin>
 <link rel="preconnect" href="https://api.fontshare.com" crossorigin>
