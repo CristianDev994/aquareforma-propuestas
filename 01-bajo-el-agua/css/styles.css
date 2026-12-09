@@ -115,10 +115,24 @@ q { quotes: '“' '”'; }
 }
 .agua canvas { display: block; width: 100%; height: 100%; opacity: 0; transition: opacity 1.1s ease; }
 .agua canvas.lista { opacity: 1; }
-/* Sin WebGL: fotograma fijo del mismo agua */
+/* Motor 3D (agua3d.js): encima del nivel 1 mientras se funde; sin fundido en capturas y movimiento reducido */
+.agua #agua-lienzo-3d { position: absolute; inset: 0; }
+.agua canvas.al-instante { transition: none; }
+/* Sin WebGL: un fotograma fijo del motor 3D (agua abierta a 3 m con la exposición a 0,6, para que el texto
+   blanco quede por encima de 4,5:1 en el p90 de la imagen; herramientas/respaldos.js lo rehace),
+   en AVIF, WebP o JPG, y en vertical en las pantallas verticales. Solo se descarga si hace falta. */
 .sin-webgl .agua {
   background: url(../img/agua-estatica.jpg) center / cover no-repeat,
               radial-gradient(110% 80% at 72% 28%, #1A8DB0 0%, #0B6990 45%, #05304A 100%);
+  background-image: image-set(url(../img/agua-estatica.avif) type('image/avif'), url(../img/agua-estatica.webp) type('image/webp'), url(../img/agua-estatica.jpg) type('image/jpeg')),
+                    radial-gradient(110% 80% at 72% 28%, #1A8DB0 0%, #0B6990 45%, #05304A 100%);
+}
+@media (orientation: portrait) {
+  .sin-webgl .agua {
+    background-image: url(../img/agua-estatica-movil.jpg), radial-gradient(110% 80% at 72% 28%, #1A8DB0 0%, #0B6990 45%, #05304A 100%);
+    background-image: image-set(url(../img/agua-estatica-movil.avif) type('image/avif'), url(../img/agua-estatica-movil.webp) type('image/webp'), url(../img/agua-estatica-movil.jpg) type('image/jpeg')),
+                      radial-gradient(110% 80% at 72% 28%, #1A8DB0 0%, #0B6990 45%, #05304A 100%);
+  }
 }
 .sin-webgl .agua canvas { display: none; }
 
@@ -271,6 +285,12 @@ main:focus { outline: none; }
   stroke-dasharray: 2 44 9 96 1 128 5 70 2 160; opacity: .9;
 }
 .orilla__menisco { fill: none; stroke: rgba(5, 48, 74, .22); stroke-width: 1; }
+/* Con el agua 3D, la línea del DOM es el canto de la coronación: el menisco y sus brillos los pinta el 3D, más abajo */
+.agua-3d .orilla__brillo { display: none; }
+/* Con el agua 3D, lo que flota deja su sombra de verdad en el fondo (más abajo, por el sol): la del CSS queda
+   en un contacto suave */
+.agua-3d .agua-sec .foto { box-shadow: 0 14px 26px -20px rgba(2, 20, 34, .6); }
+.agua-3d .corchera-env { filter: drop-shadow(0 6px 4px rgba(1, 16, 28, .35)); }
 
 /* ---------- Inicio ---------- */
 .hero {
@@ -317,6 +337,8 @@ main:focus { outline: none; }
 .hero__promesa, .hero__entradilla, .hero__datos {
   text-shadow: 0 1px 2px rgba(2, 22, 36, .6), 0 0 10px rgba(2, 22, 36, .4), 0 2px 22px rgba(2, 22, 36, .5);
 }
+/* (Los datos no llevan banda oscura propia: con el 3D, detrás de todo el bloque las cáusticas pierden sus
+   filamentos más claros; un solo velo, el del titular) */
 .hero__datos li { display: inline-flex; align-items: center; gap: 10px; }
 .hero__datos li::before {
   content: ''; width: 8px; height: 8px; flex: none;
@@ -329,11 +351,11 @@ main:focus { outline: none; }
 @media (max-width: 639px) {
   .hero__ctas .boton { width: 100%; }
   .hero__datos { flex-direction: column; }
-  /* En móvil el texto ocupa casi toda la pantalla: la sombra baja hasta los datos y se aparta
-     de la esquina de arriba a la derecha, donde está el logo en el fondo */
+  /* En móvil el texto ocupa casi toda la pantalla: la sombra baja hasta los datos y se apaga antes del
+     borde de su caja (debajo queda el logo del fondo, en agua libre, y se vería el corte) */
   .hero__contenido::before {
-    inset: -12% -40% -20% -40%;
-    background: radial-gradient(70% 62% at 34% 58%, rgba(3, 28, 45, .72), rgba(3, 28, 45, .46) 62%, rgba(3, 28, 45, 0));
+    inset: -12% -40% -30% -40%;
+    background: radial-gradient(72% 50% at 34% 50%, rgba(3, 28, 45, .72), rgba(3, 28, 45, .46) 62%, rgba(3, 28, 45, 0));
   }
 }
 
@@ -346,10 +368,31 @@ main:focus { outline: none; }
 }
 @media (max-width: 1180px) { .hero__mosaico { right: -4%; width: 34vw; --alfa: .75; } }
 @media (max-width: 767px) {
-  /* En el móvil el logo va junto al titular, arriba a la derecha: entero, en el agua que deja libre
-     el titular y fuera de la sombra del texto (antes quedaba detrás de la promesa y apenas se leía) */
-  .hero__mosaico { right: -8%; top: calc(var(--alto-cab) + 12px); width: 50vw; transform: none; --alfa: 1; }
+  /* En el móvil el logo va arriba a la derecha, junto al titular y entero, en la primera pantalla (como en
+     la v1; debajo de los datos no se veía sin bajar): es el elemento firma y la gota de la entrada cae sobre
+     él. Lo bastante estrecho para no meterse bajo el titular (en el móvil ocupa unos 220 px) y por debajo de
+     la pared de arriba, que en perspectiva tapa los ~85 px de fondo que tiene delante (en el 3D) */
+  .hero__mosaico { right: max(6px, 2vw); top: calc(var(--alto-cab) + 84px); width: min(34vw, 210px); transform: none; --alfa: 1; }
 }
+/* Sin WebGL, el logo del fondo lo pone el CSS: el mismo SVG de la cabecera (fácil de cambiar), con las
+   juntas del gresite encima (solo dentro de la silueta: la máscara) y apagado por el agua */
+.sin-webgl .hero__mosaico {
+  --t: 17px;
+  background: url(../../assets/logo-aquareforma.svg) center / contain no-repeat;
+  opacity: calc(.6 * var(--alfa));
+  filter: saturate(.8);
+}
+@supports ((mask-image: none) or (-webkit-mask-image: none)) {
+  .sin-webgl .hero__mosaico {
+    background:
+      linear-gradient(90deg, rgba(3, 30, 46, .6) 0 1.5px, transparent 1.5px) center / var(--t) var(--t),
+      linear-gradient(rgba(3, 30, 46, .6) 0 1.5px, transparent 1.5px) center / var(--t) var(--t),
+      url(../../assets/logo-aquareforma.svg) center / contain no-repeat;
+    -webkit-mask: url(../../assets/logo-aquareforma.svg) center / contain no-repeat;
+    mask: url(../../assets/logo-aquareforma.svg) center / contain no-repeat;
+  }
+}
+@media (max-width: 767px) { .sin-webgl .hero__mosaico { --t: 13px; } }
 
 .hero__pista {
   position: absolute; right: var(--margen); bottom: 112px; margin: 0;
@@ -372,30 +415,49 @@ main:focus { outline: none; }
 .hero__gota-caida svg { width: 100%; height: 100%; }
 
 @media (prefers-reduced-motion: no-preference) {
+  /* Más corta que en la v1 (la gota cae en 0,42 s desde 0,05 s y el texto emerge desde 0,5 s, en 1 s): el
+     titular está entero ~0,3 s después de empezar a emerger, en torno a 1,5 s desde que se navega */
   .js .hero__gota-caida {
-    animation: caer .6s cubic-bezier(.55, 0, 1, .45) .3s both, desaparecer .22s linear .9s forwards;
+    animation: caer .42s cubic-bezier(.5, 0, .9, .55) .05s both, desaparecer .2s linear .47s forwards;
   }
-  .js .hero__flota { animation: emerger 1.3s var(--ease-agua) .86s both; }
-  .js .hero__pista { animation: aparecer .8s ease 2.4s both; }
+  .js .hero__flota {
+    animation: emerger 1s var(--ease-agua) .5s both;
+    /* El texto sale del agua desde la gota con un borde suave (48 px), como la luz del fondo, que sigue a
+       este mismo radio (main.js, frenteIntro): con el borde duro del clip-path, un botón a medio revelar
+       quedaba en media luna. --ref es el radio de referencia de la caja (main.js); al acabar, sin máscara */
+    -webkit-mask-image: radial-gradient(circle at var(--ox, 9%) var(--oy, 26%), #000 calc(var(--em) * var(--ref, 70vmax) - 48px), transparent calc(var(--em) * var(--ref, 70vmax)));
+    mask-image: radial-gradient(circle at var(--ox, 9%) var(--oy, 26%), #000 calc(var(--em) * var(--ref, 70vmax) - 48px), transparent calc(var(--em) * var(--ref, 70vmax)));
+  }
+  .js .hero__flota.emergido { -webkit-mask-image: none; mask-image: none; }
+  .js .hero__pista { animation: aparecer .8s ease 1.9s both; }
   /* El titular "bajo el agua": refracción sutil (la anima main.js). Solo con ratón y pantalla densa:
      Chrome desplaza los píxeles sin suavizar y a 1x los bordes de la letra salen dentados */
   @media (hover: hover) and (pointer: fine) and (min-resolution: 1.5dppx) {
     .js .hero__titulo { filter: url(#refraccion); }
   }
 }
+/* En perspectiva (main.js pone --gx y --gy): la gota nace más grande y desplazada hacia fuera del centro de la
+   ventana y se encoge hacia su punto; su sombra se acerca y se enfoca. Con un brillo propio (no es un icono plano) */
 @keyframes caer {
-  0% { transform: translateY(-42vh) scale(.6, .85); opacity: 0; }
-  20% { opacity: 1; }
-  100% { transform: translateY(0) scale(1, 1.12); opacity: 1; }
+  0% { transform: translate(var(--gx, 0px), var(--gy, -42vh)) scale(1.6); opacity: 0;
+       filter: drop-shadow(0 0 2px rgba(255, 255, 255, .7)) drop-shadow(22px 34px 7px rgba(2, 22, 36, .28)); }
+  25% { opacity: 1; }
+  100% { transform: translate(0, 0) scale(1, 1.12); opacity: 1;
+         filter: drop-shadow(0 0 1px rgba(255, 255, 255, .8)) drop-shadow(2px 3px 1.5px rgba(2, 22, 36, .5)); }
 }
 @keyframes desaparecer {
   from { opacity: 1; transform: scale(1.3, .55); }
   to { opacity: 0; transform: scale(1.9, .15); }
 }
+/* Sin filter: blur(): desenfocar un titular tan grande en cada fotograma (y compilar sus sombreadores la
+   primera vez) daba saltos de 50 a 150 ms en la primera visita, también en la v1 */
+/* (--em: el radio del círculo, en veces --ref; registrado para que se interpole. Sin @property, el texto sale
+   de golpe a mitad de la animación; sin máscaras, sin revelado) */
+@property --em { syntax: '<number>'; inherits: false; initial-value: 1.8; }
 @keyframes emerger {
-  from { clip-path: circle(0% at 9% 26%); transform: translateY(12px); filter: blur(6px); opacity: .4; }
-  55% { filter: blur(0); opacity: 1; }
-  to { clip-path: circle(160% at 9% 26%); transform: none; filter: none; opacity: 1; }
+  from { --em: 0; transform: translateY(12px); opacity: .4; }
+  55% { opacity: 1; }
+  to { --em: 1.8; transform: none; opacity: 1; }
 }
 @keyframes aparecer { from { opacity: 0; } to { opacity: 1; } }
 @keyframes onda { from { transform: scale(1); opacity: .9; } to { transform: scale(2.5); opacity: 0; } }
@@ -781,6 +843,8 @@ main:focus { outline: none; }
 .zonas__lista a:hover { background-size: 100% 2px; }
 .zonas__resto { margin: 30px 0 0; font-size: 1.25rem; }
 .zonas__resto a { color: #fff; font-weight: 650; }
+/* (enlaces en línea: el relleno vertical no mueve el renglón y deja la zona que se toca en 44 px de alto) */
+.zonas__resto a { padding-block: 10px; }
 
 /* ---------- Equipo (seco) ---------- */
 .equipo__rejilla { display: grid; gap: 52px; }
@@ -831,7 +895,7 @@ main:focus { outline: none; }
 .faq summary:hover::after { background-color: #fff; }
 .faq details[open] summary::after { transform: rotate(45deg); }
 .faq details p { max-width: 60ch; margin: 0 0 22px; color: var(--espuma); }
-.faq details a { padding-block: 2px; color: #fff; font-weight: 650; }
+.faq details a { padding-block: 12px; color: #fff; font-weight: 650; }   /* 44 px de alto para tocar */
 /* La respuesta se despliega (y se recoge) en vez de aparecer de golpe */
 @media (prefers-reduced-motion: no-preference) {
   .faq details { interpolate-size: allow-keywords; }
@@ -943,7 +1007,7 @@ main:focus { outline: none; }
 .datos-contacto { list-style: none; margin: 30px 0; padding: 0; display: grid; gap: 18px; }
 .datos-contacto li { display: flex; align-items: flex-start; gap: 14px; }
 .datos-contacto .icono { width: 22px; height: 22px; margin-top: 3px; color: var(--turquesa); }
-.datos-contacto__rotulo { display: block; font-size: .875rem; font-weight: 600; color: #A8DCE5; }
+.datos-contacto__rotulo { display: block; font-size: .875rem; font-weight: 600; color: var(--espuma); }   /* (con #A8DCE5, 3,5:1 sobre el agua clara) */
 .datos-contacto a { color: #fff; font-size: 1.125rem; font-weight: 650; text-decoration: none; display: inline-flex; align-items: center; min-height: 44px; }
 .datos-contacto a:hover { text-decoration: underline; }
 .contacto__idioma { font-size: .9375rem; color: var(--espuma); }
@@ -1139,7 +1203,21 @@ html.visor-abierto { overflow: hidden; }
 
 /* ---------- Impresión ---------- */
 @media print {
-  .agua, .albardilla, .profundimetro, .gota-wa, .menu-movil, .orilla, .hero__pista { display: none !important; }
+  .agua, .albardilla, .profundimetro, .gota-wa, .menu-movil, .orilla, .hero__pista, .hero__mosaico, .saltar { display: none !important; }
   .agua-sec, .agua-sec .titulo, .agua-sec h3, .agua-sec p { color: #000 !important; text-shadow: none !important; }
-  .hero { min-height: 0; padding-top: 24px; }
+  /* Y todo lo demás del agua, que era blanco o espuma sobre el papel: rótulos, teléfono y correo de Contacto,
+     precios y extras de Piscinas, plazos, garantía, zonas y preguntas (las fotos sí se imprimen: sus pies, no) */
+  .agua-sec :is(li, dt, dd, a, span, q, summary, strong, small, label, legend, h2, h4, .icono):not(.mosaico__pie, .mosaico__pie *, .nivel__etiqueta) {
+    color: #000 !important; text-shadow: none !important;
+  }
+  .agua-sec .boton { color: #000 !important; border-color: #000 !important; }
+  /* El panel oscuro de la garantía (su fondo no se imprime) */
+  .garantia, .garantia p { color: #000 !important; }
+  .garantia { border: 1px solid #000; }
+  /* La portada también: el titular, los datos y el botón claro eran blancos sobre el papel (sin el agua ni el velo) */
+  .hero__titulo, .hero__datos, .hero__ctas .boton--claro { color: #000 !important; text-shadow: none !important; }
+  .hero__ctas .boton--claro { border-color: #000 !important; }
+  .hero__contenido::before { display: none !important; }
+  /* (la hoja impresa es estrecha: sin el hueco del logo del móvil, que no se imprime) */
+  .hero { min-height: 0; padding-top: 24px; padding-bottom: 132px; }
 }

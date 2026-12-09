@@ -1,6 +1,9 @@
 /* Aquareforma — Propuesta 3 "Del plano a tu casa"
    Script clásico (funciona con doble clic, file://, y por servidor).
-   La maqueta 3D está en index.html (módulo inline con three.js) y lee window.AQF.stage. */
+   La maqueta 3D está en js/maqueta.js (three.js y el núcleo 3D por ../assets/3d/importmap.js) y lee
+   window.AQF.stage y AQF.ficha.
+   Capturas deterministas: ?etapa=0..1 (o ?modo=plano|terminado) fija la fase y lleva el scroll a su
+   sitio; ?ficha=<id> abre esa ficha al cargar. */
 (function () {
   'use strict';
 
@@ -223,8 +226,46 @@
   const NOMBRE_EXTRA = { cascada: 'Cascada', playa: 'Playa o solárium', led: 'Iluminación LED', escalera: 'Escalera de obra', bombaCalor: 'Bomba de calor' };
   const NOMBRE_CALIDAD = { basica: 'básica', media: 'media', alta: 'alta' };
 
+  /* Fases de la obra: UNA sola tabla para el texto del HUD (#fase-txt), el conmutador Plano/Terminado
+     (aria-pressed y .is-terminado), los puntos de la maqueta (.is-on), el cielo (--sky), los tramos del scroll
+     y la coreografía 3D (js/maqueta.js la lee de AQF.FASES). t: dónde empieza cada fase en el recorrido de la
+     maqueta (0 plano, 1 casa terminada); cada una dura hasta la siguiente. paso: la tarjeta de la página que
+     la acompaña (1 plano, 2 obra, 3 final). Solo el orden de los trabajos: ni días ni semanas. glosa: términos
+     del «Así lo llamamos en obra» de las fichas que explican la fase (la línea de la tarjeta 2 los copia de ahí). */
+  const FASES = [
+    { id: 'plano', t: 0, paso: 1, hud: 'Fase: plano' },
+    { id: 'replanteo', t: 0.035, paso: 1, hud: 'Fase: replanteo', glosa: ['Replanteo'] },
+    { id: 'excavacion', t: 0.1, paso: 2, hud: 'Fase: excavación', glosa: ['Vaso'] },
+    { id: 'ferralla', t: 0.165, paso: 2, hud: 'Fase: ferralla', glosa: ['Ferralla'] },
+    { id: 'gunitado', t: 0.235, paso: 2, hud: 'Fase: gunitado', glosa: ['Gunitado'] },
+    { id: 'estructura', t: 0.3, paso: 2, hud: 'Fase: pilares y forjados' },
+    { id: 'cerramientos', t: 0.41, paso: 2, hud: 'Fase: cerramientos' },
+    { id: 'revoco', t: 0.52, paso: 2, hud: 'Fase: enfoscado y revoco', terminado: true, glosa: ['Enfoscado', 'Revoco'] },
+    { id: 'carpinteria', t: 0.6, paso: 2, hud: 'Fase: carpintería' },
+    { id: 'exteriores', t: 0.66, paso: 2, hud: 'Fase: solado y jardín', cielo: true, glosa: ['Solado', 'Coronación'] },
+    { id: 'llenado', t: 0.78, paso: 3, hud: 'Fase: llenado de la piscina' },
+    { id: 'terminado', t: 0.9, paso: 3, hud: 'Fase: terminado', puntos: true }
+  ];
+  FASES.forEach((f, i) => { f.hasta = i + 1 < FASES.length ? FASES[i + 1].t : 1; Object.freeze(f); });
+  const primeraFase = (k) => FASES.find(k);
+  const T_TERMINADO = primeraFase((f) => f.terminado).t;   // desde aquí, «Terminado» queda pulsado
+  const T_PUNTOS = primeraFase((f) => f.puntos).t;         // desde aquí, los puntos de la maqueta
+  const CIELO = [primeraFase((f) => f.cielo).t, primeraFase((f) => f.puntos).t];   // el plano se convierte en cielo
+  const tPaso = (n) => primeraFase((f) => f.paso === n).t;
+  const faseDe = (t) => { let r = FASES[0]; for (const f of FASES) if (t >= f.t) r = f; return r; };
+
   // Estado compartido con la maqueta 3D
-  const AQF = window.AQF = { stage: { t: 0, p: 0, estatico: false }, PRECIOS: PRECIOS, textoPrecio: textoPrecio };
+  const AQF = window.AQF = { stage: { t: 0, p: 0, estatico: false }, ficha: null, PRECIOS: PRECIOS, textoPrecio: textoPrecio,
+    FASES: Object.freeze(FASES), fase: faseDe, cielo: (t) => smooth(CIELO[0], CIELO[1], t), T_PUNTOS: T_PUNTOS };
+  // Parámetros para capturas deterministas (no cambian nada sin ellos)
+  const BUSCA = new URLSearchParams(location.search);
+  const ETAPA_URL = (function () {
+    const e = parseFloat(BUSCA.get('etapa'));
+    if (Number.isFinite(e)) return Math.min(1, Math.max(0, e));
+    const m = BUSCA.get('modo');
+    return m === 'plano' ? 0 : m === 'terminado' ? 1 : null;
+  })();
+  const MODO_TERMINADO_URL = BUSCA.get('modo') === 'terminado' && !Number.isFinite(parseFloat(BUSCA.get('etapa')));
   const emit = (name, detail) => document.dispatchEvent(new CustomEvent(name, { detail: detail }));
 
   /* =========================================================
@@ -296,26 +337,49 @@
     if (!stage) return;
     const hot = $('#hotspots');
     const faseTxt = $('#fase-txt');
+    /* Línea de la fase en la tarjeta 2 (el tramo de la obra es largo y la tarjeta no cambiaba): «4/10 Gunitado:» y,
+       si la fase tiene glosa, la definición tal cual sale en las fichas. En el móvil la fase va bajo los botones. */
+    const ahora = $('#obra-ahora');
+    const OBRA = FASES.filter((f) => f.paso === 2 || f.id === 'replanteo' || f.id === 'llenado');
+    const definicion = (nombre) => { for (const k in FICHAS) { const o = FICHAS[k].oficio.find((x) => x[0] === nombre); if (o) return o[1]; } return ''; };
+    let ahoraId = '';
+    function pintarAhora(f) {
+      if (!ahora || f.id === ahoraId) return;
+      ahoraId = f.id;
+      const i = OBRA.indexOf(f);
+      if (i < 0) { ahora.hidden = true; return; }
+      const nombre = f.hud.replace(/^Fase: /, ''), glosas = (f.glosa || []).map((g) => [g, definicion(g)]).filter((g) => g[1]);
+      let h = '<span class="step__ahora-n">' + (i + 1) + '/' + OBRA.length + '</span> <strong>' + esc(nombre.charAt(0).toUpperCase() + nombre.slice(1)) + '</strong>';
+      if (glosas.length) h += '<span class="step__ahora-def">' + glosas.map((g) => '<b>' + esc(g[0]) + ':</b> ' + esc(g[1]) + '.').join(' ') + '</span>';
+      ahora.innerHTML = h;
+      ahora.hidden = false;
+    }
     const btnModo = $$('.hud__btn');
     const pasos = $$('.step', stage);
-    // Tramos de scroll (px desde el inicio del escenario) → fase de la maqueta.
-    // Fase 1 en pantalla: plano. Entra la fase 2: sube la obra. Entra la fase 3: acabados, agua y jardín.
+    // Tramos de scroll (px desde el inicio del escenario) → t de la maqueta, con los cortes de AQF.FASES:
+    // con la tarjeta 1 en pantalla, el plano y el replanteo; con la 2 (más alta: ver .step--obra), la obra
+    // a ritmo constante; mientras entra la 3, el llenado de la piscina y la luz de tarde.
     let PTS = [[0, 0], [1, 1]], yTerminado = 0, yVer = 0;
     function tramos() {
       const vh = innerHeight;
+      const s1 = pasos[0] ? pasos[0].offsetTop : vh;
       const s2 = pasos[1] ? pasos[1].offsetTop : vh * 2;
       const s3 = pasos[2] ? pasos[2].offsetTop : vh * 3;
       const card3 = pasos[2] && $('.step__card', pasos[2]);
       const topFijo = card3 ? parseFloat(getComputedStyle(card3).top) || 100 : 100;
       yTerminado = s3 - topFijo;
       yVer = yTerminado;
-      PTS = [[0, 0], [s2 - vh, 0], [s2 - vh * 0.35, 0.1], [s2 + vh * 0.2, 0.56], [s3 - vh * 0.4, 0.84], [yTerminado, 1], [yTerminado + 1, 1]];
+      PTS = [[0, 0], [s1 - vh * 0.3, 0], [s2 - vh * 0.3, tPaso(2)], [s3 - vh * 0.75, tPaso(3)], [yTerminado, 1], [yTerminado + 1, 1]];
       // Móvil: la ficha de la fase 3 no va fija y taparía la maqueta justo en el final (agua, césped, árboles).
       // La casa se termina mientras la ficha de la fase 2 sigue arriba y la maqueta se ve debajo;
       // la fase 3 entra con la casa ya acabada. (El paso de obra es más alto en móvil: ver .step--obra.)
       if (innerWidth < 768) {
-        const fin = s3 - vh * 0.95, acab = fin - vh * 0.25, sube = s2 + vh * 0.25;
-        if (acab > sube + 10) PTS = [[0, 0], [s2 - vh, 0], [s2 - vh * 0.4, 0.1], [sube, 0.56], [acab, 0.84], [fin, 1], [fin + 1, 1]];
+        // (la excavación empieza con la tarjeta de la fase 2 ya fija arriba: antes empezaba con ella a media
+        // pantalla y tapaba el vaso; mientras sube, todavía se ve el replanteo)
+        const card2 = pasos[1] && $('.step__card', pasos[1]);
+        const top2 = card2 ? parseFloat(getComputedStyle(card2).top) || 70 : 70;
+        const fin = s3 - vh * 0.95, acab = fin - vh * 0.45, sube = s2 - top2;
+        if (acab > sube + 10) PTS = [[0, 0], [s1 - vh * 0.45, 0], [sube, tPaso(2)], [acab, tPaso(3)], [fin, 1], [fin + 1, 1]];
         // "Terminado" lleva a la vista final, con la ficha ya fuera y la maqueta centrada con sus puntos
         if (card3) yVer = yTerminado + card3.offsetHeight + 100;
       }
@@ -327,19 +391,30 @@
       }
       return 1;
     };
+    // Inversa de mapT: el primer scroll en el que la fase llega a t
+    const yDeT = (t) => {
+      if (t <= 0) return 0;
+      for (let i = 1; i < PTS.length; i++) {
+        const a = PTS[i - 1], b = PTS[i];
+        if (b[1] >= t && b[1] > a[1]) return a[0] + (b[0] - a[0]) * ((t - a[1]) / (b[1] - a[1]));
+      }
+      return PTS[PTS.length - 1][0];
+    };
     let tPrev = -1, onPrev = null;
     function aplicar(t) {
       AQF.stage.t = t;
       if (Math.abs(t - tPrev) < 0.0005) return;
       tPrev = t;
       stage.style.setProperty('--t', t.toFixed(3));
-      stage.style.setProperty('--sky', smooth(0.55, 0.95, t).toFixed(3));
-      const fase = t < 0.08 ? 'Fase: plano' : t < 0.56 ? 'Fase: obra, estructura' : t < 0.86 ? 'Fase: obra, acabados' : 'Fase: terminado';
+      stage.style.setProperty('--sky', AQF.cielo(t).toFixed(3));
+      const fase = faseDe(t).hud;
       if (faseTxt && faseTxt.textContent !== fase) faseTxt.textContent = fase;
-      const term = t >= 0.5;
+      pintarAhora(faseDe(t));
+      const term = t >= T_TERMINADO;
       btnModo.forEach((b) => b.setAttribute('aria-pressed', String((b.dataset.modo === 'terminado') === term)));
       stage.classList.toggle('is-terminado', term);
-      const on = t > 0.88 && stage.classList.contains('is-3d');
+      stage.classList.toggle('is-plano', t < FASES[1].t);   // (el rótulo de la maqueta hace de cajetín del plano)
+      const on = t >= T_PUNTOS && stage.classList.contains('is-3d');
       if (on !== onPrev && hot) { onPrev = on; hot.classList.toggle('is-on', on); hot.inert = !on; }
       emit('aqf:stage');
     }
@@ -352,12 +427,50 @@
       // k3: cuánto ha salido ya la tarjeta final (en móvil no va fija y deja la maqueta a la vista)
       const c3 = pasos[2] && $('.step__card', pasos[2]);
       AQF.stage.k3 = c3 ? clamp((y - yTerminado) / (c3.offsetHeight + 100), 0, 1) : 0;
-      aplicar(clamp(mapT(y), 0, 1));
+      if (lapso) return;   // (durante el time-lapse de los botones, t la lleva él)
+      aplicar(ETAPA_URL !== null ? ETAPA_URL : clamp(mapT(y), 0, 1));
     }
+    /* Botones Plano/Terminado: la página se coloca de una vez en su sitio y la maqueta hace un time-lapse de la
+       obra (o al revés, hasta el plano) con una cámara aérea fija, con aceleración y frenada: 0,6 s + 2,4 s por
+       recorrido entero hacia «Terminado» y 0,6 s + 1,4 s hacia «Plano». Antes bajaba con scroll suave en ≈ 1 s y
+       enseñaba fogonazos de fases sueltas. El HUD, el cielo y los puntos siguen al time-lapse (aplicar); la
+       maqueta lee AQF.stage.lapso ({ k, de, a }) para su cámara. Cualquier gesto de scroll lo corta. */
+    let lapso = null;
+    const curvaLapso = (k) => (k < 0.5 ? 4 * k * k * k : 1 - Math.pow(-2 * k + 2, 3) / 2);
+    function pasoLapso(ahora) {
+      if (!lapso) return;
+      const k = clamp((ahora - lapso.t0) / lapso.dur, 0, 1);
+      AQF.stage.lapso = { k: k, de: lapso.de, a: lapso.a };
+      aplicar(lapso.de + (lapso.a - lapso.de) * curvaLapso(k));
+      if (k < 1) requestAnimationFrame(pasoLapso); else cortarLapso();
+    }
+    function cortarLapso() {
+      if (!lapso) return;
+      lapso = null; AQF.stage.lapso = null;
+      medir();
+    }
+    function lanzarLapso(a, top) {
+      const de = AQF.stage.t || 0;
+      if (Math.abs(a - de) < 0.002) { cortarLapso(); window.scrollTo({ top: top, behavior: 'instant' }); medir(); return; }
+      lapso = { de: de, a: a, t0: performance.now(), dur: 600 + (a > de ? 2400 : 1400) * Math.abs(a - de) };
+      AQF.stage.lapso = { k: 0, de: de, a: a };
+      window.scrollTo({ top: top, behavior: 'instant' });
+      requestAnimationFrame(pasoLapso);
+    }
+    ['wheel', 'touchstart'].forEach((ev) => window.addEventListener(ev, cortarLapso, { passive: true }));
+    window.addEventListener('keydown', (e) => { if (/^(Arrow|Page|Home|End| )/.test(e.key) || e.key === ' ') cortarLapso(); });
     function modoEstatico() {
       AQF.stage.estatico = RM.matches;
       stage.classList.toggle('is-static', RM.matches);
-      if (RM.matches) { AQF.stage.p = 0; aplicar(stage.classList.contains('is-terminado') ? 1 : 0); } else medir();
+      if (RM.matches) { AQF.stage.p = 0; aplicar(ETAPA_URL !== null ? ETAPA_URL : stage.classList.contains('is-terminado') ? 1 : 0); } else medir();
+    }
+    // ?etapa / ?modo: lleva el scroll al sitio de esa fase (sin animación) y la deja fija
+    function irAEtapa() {
+      if (ETAPA_URL === null || AQF.stage.estatico) return;
+      tramos();
+      const y = MODO_TERMINADO_URL ? yVer + 2 : yDeT(ETAPA_URL);
+      window.scrollTo({ top: stage.getBoundingClientRect().top + scrollY + y, behavior: 'instant' });
+      medir();
     }
     let ticking = false;
     window.addEventListener('scroll', () => { if (!ticking) { ticking = true; requestAnimationFrame(() => { ticking = false; medir(); }); } }, { passive: true });
@@ -373,13 +486,21 @@
       if (AQF.stage.estatico) { aplicar(terminado ? 1 : 0); return; }
       tramos();
       const top = stage.getBoundingClientRect().top + scrollY + (terminado ? yVer + 2 : 0);
-      window.scrollTo({ top: top, behavior: RM.matches ? 'auto' : 'smooth' });
+      // (sin el 3D no hay nada que contar: la página va a su sitio y ya está)
+      if (RM.matches || !stage.classList.contains('is-3d')) { window.scrollTo({ top: top, behavior: 'auto' }); return; }
+      lanzarLapso(terminado ? 1 : 0, top);
     }));
     $$('[data-girar]').forEach((b) => b.addEventListener('click', () => emit('aqf:girar', Number(b.dataset.girar))));
 
     tramos();
     modoEstatico();
     medir();
+    if (ETAPA_URL !== null) {
+      if ('scrollRestoration' in history) history.scrollRestoration = 'manual';
+      irAEtapa();
+      if (document.fonts && document.fonts.ready) document.fonts.ready.then(irAEtapa);
+      window.addEventListener('load', irAEtapa, { once: true });
+    }
 
     // Barra móvil: aparece al terminar el escenario
     const barra = () => {
@@ -423,6 +544,7 @@
       // El espacio separa "Anterior" del título también para el lector de pantalla ("Anterior Pladur y pintura")
       pasos[0].innerHTML = '<small>Anterior</small> ' + esc(FICHAS[prev].titulo); pasos[0].dataset.id = prev;
       pasos[1].innerHTML = '<small>Siguiente</small> ' + esc(FICHAS[next].titulo); pasos[1].dataset.id = next;
+      AQF.ficha = id;
       emit('aqf:ficha', { id: id });
     }
     function abrir(id, trigger) {
@@ -435,6 +557,7 @@
     function cerrar() { if (dlg.open) dlg.close(); }
     dlg.addEventListener('close', () => {
       const st = $('.stage'); if (st) st.classList.remove('is-ficha');
+      AQF.ficha = null;
       emit('aqf:ficha', { id: null });
       actual = null;
       let vuelta = origen;
@@ -453,6 +576,22 @@
       if (b && !dlg.contains(b)) abrir(b.dataset.ficha, b);
     });
     AQF.abrirFicha = abrir;
+    // Señalar un botón de la tarjeta (puntero o foco) enseña el rótulo de su punto en la maqueta
+    const lista = $('.fichas-lista');
+    if (lista) {
+      const resalta = (e, si) => {
+        const b = e.target.closest && e.target.closest('[data-ficha]');
+        const h = b && $('#hotspots .hotspot[data-ficha="' + b.dataset.ficha + '"]');
+        if (h) h.classList.toggle('is-resalta', si);
+      };
+      lista.addEventListener('pointerover', (e) => resalta(e, true));
+      lista.addEventListener('pointerout', (e) => resalta(e, false));
+      lista.addEventListener('focusin', (e) => resalta(e, true));
+      lista.addEventListener('focusout', (e) => resalta(e, false));
+    }
+    // ?ficha=<id>: abre esa ficha al cargar (capturas)
+    const fichaUrl = BUSCA.get('ficha');
+    if (fichaUrl && FICHAS[fichaUrl]) abrir(fichaUrl);
   }
 
   function irASimulador(tipo) {

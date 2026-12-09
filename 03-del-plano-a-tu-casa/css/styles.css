@@ -69,7 +69,9 @@ mark { background: linear-gradient(transparent 55%, var(--rotulador) 55%, var(--
 :focus-visible { outline: 3px solid var(--piscina); outline-offset: 3px; }
 .stage :focus-visible, .sec--plano :focus-visible, .hdr :focus-visible, .menu :focus-visible, .pie :focus-visible, .barra-movil :focus-visible { outline-color: var(--rotulador); }
 /* Contraste del anillo de foco: turquesa oscuro sobre fondos claros, amarillo sobre fondos oscuros */
-.stage .step__card :focus-visible, .stage.is-static.is-terminado:not(.no-webgl) .hero :focus-visible { outline-color: var(--piscina); }
+.stage .step__card :focus-visible { outline-color: var(--piscina); }
+/* Sobre la maqueta terminada (calima y tierra) el turquesa no llega a 3:1: tinta */
+.stage.is-static.is-terminado:not(.no-webgl) .hero :focus-visible { outline-color: var(--tinta); }
 .sim__res :focus-visible { outline-color: var(--rotulador); }
 /* El navegador entre propuestas no tapa el menú móvil abierto */
 html.menu-abierto [data-propuesta-nav] { display: none; }
@@ -166,6 +168,11 @@ html.menu-abierto [data-propuesta-nav] { display: none; }
   width: min(58vw, 1040px); height: auto; overflow: visible;
   opacity: calc(1 - var(--sky));
 }
+/* Mientras carga la maqueta 3D: si llega pronto (red normal, < 1,2 s), la intro empieza en su primer fotograma
+   (la rejilla vacía y la plumilla); si tarda (red lenta), aparece el alzado dibujado, que ya está en el HTML, y
+   se funde al llegar el lienzo (.is-3d). Sin WebGL o sin JavaScript, el alzado se ve desde el principio. */
+.stage:not(.no-webgl):not(.is-3d) .alzado { animation: alzado-tarde .7s ease 1.2s both; }
+@keyframes alzado-tarde { from { opacity: 0; } to { opacity: 1; } }
 .alzado .alz-linea, .alzado .alz-fino, .alzado .alz-cota, .alzado .alz-vidrio { fill: none; stroke-linejoin: round; }
 .alzado .alz-linea { stroke: #e9fbfc; stroke-width: 1.6; }
 .alzado .alz-linea rect, .alzado .alz-linea path:not(:last-child) { fill: rgba(10, 61, 92, .55); }
@@ -181,6 +188,15 @@ html.menu-abierto [data-propuesta-nav] { display: none; }
 .stage .stage__tag { display: none; position: absolute; right: var(--gut); top: calc(var(--hdr) + 14px); z-index: 1; }
 .stage.no-webgl .stage__tag { display: inline-block; opacity: var(--sky); }
 .stage.no-webgl.is-terminado.is-static .stage__tag { opacity: 1; }
+/* Con la maqueta 3D: rótulo visible de maqueta ilustrativa, siempre que se vea el 3D (también en la obra y en el
+   plano: fondo opaco con contraste AA sobre cualquier fase). Con una ficha abierta, fuera del panel (que va a la
+   derecha en escritorio y abajo en móvil): los primeros planos de las fichas también son ilustraciones. */
+.stage .stage__tag3d { display: none; position: absolute; right: var(--gut); top: calc(var(--hdr) + 14px); z-index: 1; opacity: max(var(--sky), .94); pointer-events: none; }
+.stage.is-3d .stage__tag3d { display: inline-block; }
+.stage.is-ficha .stage__tag3d { right: auto; left: var(--gut); opacity: 1; }
+/* En el plano, el rótulo es el cajetín de la lámina: una primera fila con lo que se dibuja (fuera del dibujo, sin pisar cotas) */
+.stage__cajetin { display: none; }
+.stage.is-plano .stage__cajetin { display: block; margin: -3px -8px 3px; padding: 3px 8px; border-bottom: 1px solid var(--junta); }
 /* Sin WebGL y con la foto de fondo: velo oscuro para que el texto se lea */
 .stage.no-webgl.is-terminado.is-static .stage__fallback::after { content: ""; position: absolute; inset: 0; background: linear-gradient(90deg, rgba(5, 48, 74, .88) 0%, rgba(5, 48, 74, .6) 48%, rgba(5, 48, 74, .15) 80%); }
 .stage.is-3d .stage__fallback { opacity: 0; visibility: hidden; }
@@ -205,7 +221,13 @@ html.menu-abierto [data-propuesta-nav] { display: none; }
 /* Como en un plano de CAD: cada rótulo lleva su máscara de fondo y las líneas del modelo no lo cruzan */
 .lbl--nivel { color: var(--rotulador); background: rgba(10, 61, 92, .86); padding: 2px 4px; }
 .lbl--nota { color: var(--espuma); background: rgba(10, 61, 92, .86); padding: 2px 5px; }
+/* Portada viva: la cota por la que vuelve a pasar la plumilla se marca un momento */
+.lbl--cota { transition: background-color .5s ease, color .5s ease; }
+.lbl--cota.is-repaso { background: var(--traza); color: var(--abismo); }
 .lbl--obra { color: var(--abismo); background: var(--rotulador); font-weight: 600; opacity: 0; padding: 4px 6px; }
+/* Rótulos de las fichas en la maqueta (capas del despiece, aparatos): los de capa salen a la derecha de su punto */
+.lbl--ficha { opacity: 0; }
+.lbl--capa::before { content: ""; position: absolute; right: 100%; top: 50%; width: 8px; border-top: 1px solid currentColor; }
 
 /* Puntos interactivos */
 .hotspots { position: absolute; inset: 0; pointer-events: none; opacity: 0; transition: opacity .45s ease; z-index: 2; }
@@ -235,12 +257,22 @@ html.menu-abierto [data-propuesta-nav] { display: none; }
 .hotspot--arriba .hotspot__txt { bottom: calc(100% - 4px); }
 .hotspot:hover .hotspot__dot::before, .hotspot:focus-visible .hotspot__dot::before, .hotspot.is-activo .hotspot__dot::before { transform: scale(1.2); background: var(--traza); }
 .hotspot:focus-visible { outline: none; }
-.hotspot:focus-visible .hotspot__txt { outline: 3px solid var(--rotulador); outline-offset: 2px; }
+/* Anillo de foco de los puntos: amarillo entre dos azules (el rótulo por dentro y una banda por fuera), para que
+   se lea igual sobre el cielo claro, la fachada blanca, el césped o el agua de la maqueta */
+.hotspot:focus-visible .hotspot__txt { outline: 3px solid var(--rotulador); outline-offset: 0; box-shadow: 0 0 0 6px var(--abismo), 0 6px 18px -8px rgba(5, 48, 74, .7); }
 .hotspot.is-behind { opacity: .55; }
-.stage.is-ficha .hotspot:not(.is-activo) { opacity: .5; }
+/* Sobre la casa, solo los puntos: el rótulo sale al pasar el puntero, con el foco del teclado, con la ficha abierta
+   o al señalar su botón en la tarjeta (is-resalta, main.js). Nueve rótulos tapaban la casa en su mejor plano y la
+   tarjeta ya los lista. Ocultos solo a la vista: siguen siendo el nombre accesible del botón. */
+.hotspot:not(.is-guia):not(.is-activo):not(.is-resalta):not(:hover):not(:focus-visible) .hotspot__txt { position: absolute; width: 1px; height: 1px; padding: 0; overflow: hidden; clip: rect(0 0 0 0); clip-path: inset(50%); white-space: nowrap; outline: 0; box-shadow: none; }
+/* (maqueta.js mide su ancho una vez con todos a la vista, para colocarlos sin tapar otro punto) */
+.hotspots.is-medir .hotspot .hotspot__txt { position: static; width: auto; height: auto; padding: 6px 9px 7px; overflow: visible; clip: auto; clip-path: none; }
+.hotspot.is-resalta .hotspot__dot::before { transform: scale(1.2); background: var(--traza); }
+/* Con una ficha abierta la maqueta hace su plano de cámara: los demás puntos se apartan */
+.stage.is-ficha .hotspot { opacity: 0; }
 .stage.is-ficha .hotspot:not(.is-activo) .hotspot__txt { display: none; }
 .hotspot.is-behind .hotspot__txt { display: none; }
-.hotspot:focus-visible .hotspot__dot { outline: 3px solid var(--rotulador); outline-offset: -5px; border-radius: 50%; }
+.hotspot:focus-visible .hotspot__dot { outline: 3px solid var(--rotulador); outline-offset: -5px; border-radius: 50%; box-shadow: inset 0 0 0 2px var(--abismo); }
 .stage .hotspots .hotspot:focus-visible { opacity: 1; }
 .stage .hotspots .hotspot:focus-visible .hotspot__txt { display: block; }
 
@@ -305,6 +337,8 @@ html.menu-abierto [data-propuesta-nav] { display: none; }
 
 .step { min-height: 100vh; min-height: 100svh; padding: 0 var(--gut) 24vh; display: flex; align-items: flex-start; }
 .step--fin { min-height: 125vh; min-height: 125svh; padding-bottom: 0; }
+/* Tramo de obra largo: once trabajos seguidos (de la excavación a la carpintería y el jardín), cada uno con su plano */
+.step--obra { min-height: 280vh; min-height: 280svh; }
 .step__card {
   position: sticky; top: 26vh; pointer-events: auto;
   width: min(440px, 100%); padding: 26px 28px 28px;
@@ -320,6 +354,12 @@ html.menu-abierto [data-propuesta-nav] { display: none; }
 .step__card p { font-size: 17px; }
 .step__card p:last-child { margin-bottom: 0; }
 .step__dato { font-size: 15px !important; color: var(--tinta-2); padding-top: 12px; border-top: 1px dashed var(--junta); }
+/* La fase de la obra en la tarjeta 2: número, nombre y, si la tiene, la definición de las fichas */
+.step__ahora { margin: 10px 0 0; font-size: 14px !important; line-height: 1.45; color: var(--tinta-2); min-height: 4.35em; }
+.step__ahora strong { color: var(--tinta); }
+.step__ahora-n { font: 400 11.5px/1 var(--f-mono); font-stretch: 75%; padding: 3px 5px; margin-right: 4px; color: #fff; background: var(--plano); vertical-align: 1px; }
+.step__ahora-def { display: block; margin-top: 3px; }
+.step__ahora-def b { font-weight: 600; color: var(--tinta); }
 .step--fin .step__card { top: calc(var(--hdr) + 40px); width: min(470px, 100%); }
 .fichas-lista { list-style: none; margin: 14px 0 0; padding: 0; display: grid; grid-template-columns: repeat(3, minmax(0, 1fr)); gap: 6px; }
 .fichas-lista button {
@@ -337,14 +377,40 @@ html.menu-abierto [data-propuesta-nav] { display: none; }
 .stage.is-static .step:nth-child(2) { padding-left: var(--gut); }
 .stage.is-static .step:last-child { padding-right: var(--gut); }
 .stage.is-static .step__card { position: relative; top: auto; width: 100%; margin-top: 40px; }
-/* Estático + Terminado con maqueta 3D: el cielo es claro, el texto del inicio pasa a tinta */
+/* Estático + Terminado con maqueta 3D: detrás hay calima y tierra clara (luminancia ≈ 0,4-0,6), así que
+   todo el texto del inicio pasa a tinta y las cifras al azul del plano (AA: ≥ 5,7:1 el texto, ≥ 4,8:1 las cifras) */
 .stage.is-static.is-terminado:not(.no-webgl) .hero__title,
 .stage.is-static.is-terminado:not(.no-webgl) .hero__lead { color: var(--tinta); }
-.stage.is-static.is-terminado:not(.no-webgl) .hero__datos dd { color: var(--piscina); }
+.stage.is-static.is-terminado:not(.no-webgl) .hero__datos dd { color: var(--plano); }
 .stage.is-static.is-terminado:not(.no-webgl) .hero__datos dt,
-.stage.is-static.is-terminado:not(.no-webgl) .hero__pista { color: var(--tinta-2); }
-.stage.is-static.is-terminado:not(.no-webgl) .hero .btn--ghost { color: var(--tinta); border-color: var(--tinta); }
-.stage.is-static.is-terminado:not(.no-webgl) .hero .btn--ghost:hover { background: rgba(5, 48, 74, .08); }
+.stage.is-static.is-terminado:not(.no-webgl) .hero__pista { color: var(--tinta); }
+.stage.is-static.is-terminado:not(.no-webgl) .hero .btn--ghost { color: var(--tinta); border-color: var(--tinta); background: rgba(246, 251, 252, .84); }
+.stage.is-static.is-terminado:not(.no-webgl) .hero .btn--ghost:hover { background: rgba(246, 251, 252, .96); }
+/* Con el olivar de la maqueta, detrás de las letras cae la tierra del campo, una copa o una mata (gris medio):
+   un velo de papel que se desvanece antes de la casa (el mismo hueco que el velo oscuro del plano) y un halo
+   pegado a cada letra devuelven el fondo claro alrededor del trazo (contraste AA también en la letra pequeña) */
+@media (min-width: 768px) {
+  .stage.is-static.is-terminado:not(.no-webgl) .hero__copy::before {
+    opacity: 1; inset: -14% -22% -26% -40%;   /* más abajo: los datos y la pista quedan dentro de la meseta */
+    background: radial-gradient(closest-side, rgba(246, 251, 252, .88) 0%, rgba(246, 251, 252, .8) 55%, rgba(246, 251, 252, .52) 80%, rgba(246, 251, 252, 0) 100%);
+  }
+}
+/* En móvil el texto va encima de la maqueta y solo la franja de datos cae sobre el olivar: la calima de arriba
+   baja un poco más, detrás de las cifras, y se desvanece antes del tejado (medido: la letra pequeña quedaba a
+   2,8:1 junto a una copa) */
+@media (max-width: 767px) {
+  .stage.is-static.is-terminado:not(.no-webgl) .hero__copy::before {
+    content: ""; position: absolute; z-index: -1; pointer-events: none;
+    left: calc(-1 * var(--gut)); right: calc(-1 * var(--gut)); top: 0; bottom: -30px;
+    background: linear-gradient(to top, rgba(246, 251, 252, 0) 0, rgba(246, 251, 252, .84) 30px, rgba(246, 251, 252, .84) 110px, rgba(246, 251, 252, 0) 210px);
+  }
+}
+.stage.is-static.is-terminado:not(.no-webgl) .hero__title,
+.stage.is-static.is-terminado:not(.no-webgl) .hero__lead,
+.stage.is-static.is-terminado:not(.no-webgl) .hero__datos,
+.stage.is-static.is-terminado:not(.no-webgl) .hero__pista {
+  text-shadow: 0 0 1px rgba(246, 251, 252, .95), 0 0 4px rgba(246, 251, 252, .9), 0 0 10px rgba(246, 251, 252, .75), 0 0 22px rgba(246, 251, 252, .5);
+}
 
 /* =========================================================
    SECCIONES
@@ -866,7 +932,8 @@ input[type="range"]:focus-visible { outline: 3px solid var(--piscina); outline-o
   width: min(480px, 100vw); max-width: 100vw; height: 100vh; height: 100dvh; max-height: none;
   background: var(--papel); color: var(--tinta); box-shadow: -24px 0 60px -30px rgba(5, 48, 74, .6);
 }
-.ficha::backdrop { background: rgba(5, 48, 74, .3); }
+/* (velo ligero: la maqueta, con el plano de la ficha, es lo que se mira; con .3 las salas salían frías y apagadas) */
+.ficha::backdrop { background: rgba(5, 48, 74, .14); }
 .ficha[open] { animation: ficha-entra .32s cubic-bezier(.2, .7, .2, 1); }
 @keyframes ficha-entra { from { transform: translateX(36px); opacity: 0; } }
 .ficha__in { display: flex; flex-direction: column; height: 100%; }
@@ -984,21 +1051,30 @@ input[type="range"]:focus-visible { outline: 3px solid var(--piscina); outline-o
   .hud { right: 12px; bottom: 12px; max-width: calc(100% - 24px); }
   /* Sin WebGL: la etiqueta de la foto va abajo, a la altura de los botones de la maqueta, donde las fichas fijas no la tapan */
   .stage .stage__tag { top: auto; right: auto; left: 12px; bottom: 25px; }
+  .stage .stage__tag3d { top: auto; right: auto; left: 12px; bottom: 25px; }
+  .stage.is-ficha .stage__tag3d { bottom: auto; top: calc(var(--hdr) + 10px); left: 12px; }
   .hud__rot { display: none; }
-  .hud__fase { display: none; }
+  /* La fase en una línea compacta sobre los botones (en 320 svh de obra, algo tiene que decir qué se ve) */
+  .hud__fase { gap: 8px; font-size: 11px; }
+  .hud__barra { width: 56px; }
   .hud__btn { padding: 0 14px; }
   .step { min-height: 100svh; padding: 0 12px 30svh; }
   /* Tramo de obra más largo: la casa se termina a la vista antes de que entre la ficha final */
-  .step--obra { min-height: 190svh; }
+  .step--obra { min-height: 320svh; }
   .step--fin { min-height: 0; padding-bottom: 150svh; }
   .step--fin .step__card { position: relative; top: auto; }
   .step__card { top: calc(var(--hdr) + 10px); padding: 18px 18px 20px; }
   .step__card h2 { font-size: 34px; margin-bottom: 8px; }
   .step__card p { font-size: 15.5px; line-height: 1.45; }
   .step__dato { font-size: 14px !important; padding-top: 8px; }
+  .step__ahora { display: none; }   /* (en el móvil la fase va en la línea compacta bajo los botones) */
   .fichas-lista { grid-template-columns: repeat(3, minmax(0, 1fr)); gap: 5px; }
   .fichas-lista button { font-size: 13.5px; padding: 6px 7px; }
   .hotspot__txt { font-size: 13px; padding: 5px 7px 6px; }
+  /* En el móvil, nueve rótulos taparían la casa: solo se ve el del punto más cercano al centro (is-guia, lo
+     pone maqueta.js), el del punto con foco y el de la ficha abierta. Los demás siguen siendo el nombre
+     accesible del botón (ocultos solo a la vista) y la tarjeta final tiene la lista de fichas. */
+  .hotspots.is-medir .hotspot .hotspot__txt { padding: 5px 7px 6px; }
   /* Etiqueta corta en móvil para no tapar el punto vecino (el nombre completo se sigue leyendo) */
   .hotspot__mas { position: absolute; width: 1px; height: 1px; overflow: hidden; clip: rect(0 0 0 0); clip-path: inset(50%); white-space: nowrap; }
   .stage.is-static .stage__flow { grid-template-columns: minmax(0, 1fr); }
@@ -1064,14 +1140,16 @@ input[type="range"]:focus-visible { outline: 3px solid var(--piscina); outline-o
   .barra-movil a { display: flex; align-items: center; justify-content: center; gap: 10px; color: #fff; font-weight: 700; font-size: 17px; text-decoration: none; }
   .barra-movil .barra-movil__wa { background: var(--wa); color: var(--abismo); }
 
-  .ficha { inset: auto 0 0 0; width: 100vw; height: auto; max-height: 76vh; max-height: 76dvh; box-shadow: 0 -24px 60px -30px rgba(5, 48, 74, .6); }
+  /* Hoja al 55 %: arriba queda el 45 % para el plano de cámara de la ficha (maqueta.js encuadra ahí) */
+  .ficha { inset: auto 0 0 0; width: 100vw; height: auto; max-height: 55vh; max-height: 55dvh; box-shadow: 0 -24px 60px -30px rgba(5, 48, 74, .6); }
+  .ficha::backdrop { background: rgba(5, 48, 74, .12); }
   .ficha[open] { animation-name: ficha-sube; }
   @keyframes ficha-sube { from { transform: translateY(40px); opacity: 0; } }
   .ficha__cab { padding: 18px 72px 14px 20px; }
   .ficha__cuerpo { padding: 16px 20px 20px; }
   .ficha__accion { padding: 10px 20px; }
   /* La hoja no crece más que la pantalla: cabecera y botones quedan fijos y solo se desplaza el cuerpo */
-  .ficha__in { height: auto; max-height: 76vh; max-height: 76dvh; }
+  .ficha__in { height: auto; max-height: 55vh; max-height: 55dvh; }
   .ficha__cuerpo { flex: 1 1 auto; min-height: 0; }
 }
 

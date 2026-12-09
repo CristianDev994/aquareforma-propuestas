@@ -1,0 +1,1168 @@
+{
+  "recursos": [
+    {
+      "tipo": "hdri",
+      "nombre": "kloofendal_48d_partly_cloudy_puresky",
+      "fuente": "polyhaven",
+      "id": "kloofendal_48d_partly_cloudy_puresky",
+      "titulo": "Kloofendal 48d Partly Cloudy (Pure Sky)",
+      "uso": "Día con nubes: luz y cielo de mediodía",
+      "autores": "Greg Zaal (Original), Jarod Guest (Sky edits)",
+      "url": "https://polyhaven.com/a/kloofendal_48d_partly_cloudy_puresky",
+      "licencia": {
+        "nombre": "CC0 1.0 Universal",
+        "comprobada": "2026-12-07",
+        "prueba": "Ficha https://polyhaven.com/a/kloofendal_48d_partly_cloudy_puresky: \"license\": \"https://creativecommons.org/publicdomain/zero/1.0/\" (CC0 1.0)"
+      },
+      "descargado": "2026-12-07",
+      "opciones": {
+        "fondo": true
+      },
+      "peso_kb": {
+        "1k": 1401,
+        "512": 371,
+        "fondo_2k": 120,
+        "fondo_4k": 347
+      },
+      "archivos": {
+        "hdri/kloofendal_48d_partly_cloudy_puresky_1k.hdr": 1435119,
+        "hdri/kloofendal_48d_partly_cloudy_puresky_512.hdr": 380181,
+        "hdri/kloofendal_48d_partly_cloudy_puresky_fondo_2k.jpg": 122484,
+        "hdri/kloofendal_48d_partly_cloudy_puresky_fondo_4k.jpg": 355180
+      }
+    },
+    {
+      "tipo": "hdri",
+      "nombre": "kloppenheim_06_puresky",
+      "fuente": "polyhaven",
+      "id": "kloppenheim_06_puresky",
+      "titulo": "Kloppenheim 06 (Pure Sky)",
+      "uso": "Hora dorada: atardecer cálido con nubes",
+      "autores": "Greg Zaal (Original), Jarod Guest (Sky edits)",
+      "url": "https://polyhaven.com/a/kloppenheim_06_puresky",
+      "licencia": {
+        "nombre": "CC0 1.0 Universal",
+        "comprobada": "2026-12-07",
+        "prueba": "Ficha https://polyhaven.com/a/kloppenheim_06_puresky: \"license\": \"https://creativecommons.org/publicdomain/zero/1.0/\" (CC0 1.0)"
+      },
+      "descargado": "2026-12-07",
+      "opciones": {
+        "fondo": true
+      },
+      "peso_kb": {
+        "1k": 1146,
+        "512": 322,
+        "fondo_2k": 102,
+        "fondo_4k": 300
+      },
+      "archivos": {
+        "hdri/kloppenheim_06_puresky_1k.hdr": 1173154,
+        "hdri/kloppenheim_06_puresky_512.hdr": 329585,
+        "hdri/kloppenheim_06_puresky_fondo_2k.jpg": 104921,
+        "hdri/kloppenheim_06_puresky_fondo_4k.jpg": 307530
+      }
+    },
+    {
+      "tipo": "hdri",
+      "nombre": "qwantani_dusk_2_puresky",
+      "fuente": "polyhaven",
+      "id": "qwantani_dusk_2_puresky",
+      "titulo": "Qwantani Dusk 2 (Pure Sky)",
+      "uso": "Hora azul: anochecer rosado",
+      "autores": "Greg Zaal (Photography), Jarod Guest (Processing)",
+      "url": "https://polyhaven.com/a/qwantani_dusk_2_puresky",
+      "licencia": {
+        "nombre": "CC0 1.0 Universal",
+        "comprobada": "2026-12-07",
+        "prueba": "Ficha https://polyhaven.com/a/qwantani_dusk_2_puresky: \"license\": \"https://creativecommons.org/publicdomain/zero/1.0/\" (CC0 1.0)"
+      },
+      "descargado": "2026-12-07",
+      "opciones": {
+        "fondo": true
+      },
+      "peso_kb": {
+        "1k": 1139,
+        "512": 299,
+        "fondo_2k": 44,
+        "fondo_4k": 150
+      },
+      "archivos": {
+        "hdri/qwantani_dusk_2_puresky_1k.hdr": 1166018,
+        "hdri/qwantani_dusk_2_puresky_512.hdr": 306185,
+        "hdri/qwantani_dusk_2_puresky_fondo_2k.jpg": 45393,
+        "hdri/qwantani_dusk_2_puresky_fondo_4k.jpg": 153739
+      }
+    },
+    {
+      "tipo": "hdri",
+      "nombre": "qwantani_moon_noon_puresky",
+      "fuente": "polyhaven",
+      "id": "qwantani_moon_noon_puresky",
+      "titulo": "Qwantani Moon Noon (Pure Sky)",
+      "uso": "Base para la noche (oscurecer en la escena)",
+      "autores": "Greg Zaal (Photography), Jarod Guest (Processing)",
+      "url": "https://polyhaven.com/a/qwantani_moon_noon_puresky",
+      "licencia": {
+        "nombre": "CC0 1.0 Universal",
+        "comprobada": "2026-12-07",
+        "prueba": "Ficha https://polyhaven.com/a/qwantani_moon_noon_puresky: \"license\": \"https://creativecommons.org/publicdomain/zero/1.0/\" (CC0 1.0)"
+      },
+      "descargado": "2026-12-07",
+      "opciones": {
+        "fondo": false
+      },
+      "peso_kb": {
+        "1k": 1192,
+        "512": 331
+      },
+      "archivos": {
+        "hdri/qwantani_moon_noon_puresky_1k.hdr": 1220313,
+        "hdri/qwantani_moon_noon_puresky_512.hdr": 338944
+      }
+    },
+    {
+      "tipo": "textura",
+      "nombre": "revoco-blanco",
+      "fuente": "ambientcg",
+      "id": "Plaster001",
+      "titulo": "Plaster001",
+      "uso": "Revoco / enfoscado blanco de fachada",
+      "autores": "Lennart Demes (ambientCG)",
+      "url": "https://ambientcg.com/view?id=Plaster001",
+      "licencia": {
+        "nombre": "CC0 1.0 Universal",
+        "comprobada": "2026-12-07",
+        "prueba": "Ficha https://ambientcg.com/view?id=Plaster001: «All assets are released under the Creative Commons CC0 license» (y el recurso existe en la API de ambientCG)"
+      },
+      "descargado": "2026-12-07",
+      "peso_kb": {
+        "1k": 631,
+        "512": 110
+      },
+      "archivos": {
+        "texturas/revoco-blanco/arm_1k.jpg": 63751,
+        "texturas/revoco-blanco/arm_512.jpg": 18173,
+        "texturas/revoco-blanco/color_1k.webp": 69712,
+        "texturas/revoco-blanco/color_512.webp": 9154,
+        "texturas/revoco-blanco/normal_1k.jpg": 512402,
+        "texturas/revoco-blanco/normal_512.jpg": 85499
+      }
+    },
+    {
+      "tipo": "textura",
+      "nombre": "caliza-pavimento",
+      "fuente": "ambientcg",
+      "id": "Tiles143",
+      "titulo": "Tiles143",
+      "uso": "Pavimento de piedra caliza en piezas rectangulares",
+      "autores": "Lennart Demes (ambientCG)",
+      "url": "https://ambientcg.com/view?id=Tiles143",
+      "licencia": {
+        "nombre": "CC0 1.0 Universal",
+        "comprobada": "2026-12-07",
+        "prueba": "Ficha https://ambientcg.com/view?id=Tiles143: «All assets are released under the Creative Commons CC0 license» (y el recurso existe en la API de ambientCG)"
+      },
+      "descargado": "2026-12-07",
+      "tamano_m": 2.0,
+      "peso_kb": {
+        "1k": 466,
+        "512": 109
+      },
+      "archivos": {
+        "texturas/caliza-pavimento/arm_1k.jpg": 119309,
+        "texturas/caliza-pavimento/arm_512.jpg": 30232,
+        "texturas/caliza-pavimento/color_1k.webp": 124660,
+        "texturas/caliza-pavimento/color_512.webp": 35452,
+        "texturas/caliza-pavimento/normal_1k.jpg": 233424,
+        "texturas/caliza-pavimento/normal_512.jpg": 46036
+      },
+      "normal_desde_altura": {
+        "fuente": "altura",
+        "relieve": 0.07
+      }
+    },
+    {
+      "tipo": "textura",
+      "nombre": "travertino",
+      "fuente": "ambientcg",
+      "id": "Travertine009",
+      "titulo": "Travertine009",
+      "uso": "Piedra clara para coronación (albardilla)",
+      "autores": "Lennart Demes (ambientCG)",
+      "url": "https://ambientcg.com/view?id=Travertine009",
+      "licencia": {
+        "nombre": "CC0 1.0 Universal",
+        "comprobada": "2026-12-07",
+        "prueba": "Ficha https://ambientcg.com/view?id=Travertine009: «All assets are released under the Creative Commons CC0 license» (y el recurso existe en la API de ambientCG)"
+      },
+      "descargado": "2026-12-07",
+      "tamano_m": 1.2,
+      "peso_kb": {
+        "1k": 278,
+        "512": 60
+      },
+      "archivos": {
+        "texturas/travertino/arm_1k.jpg": 29907,
+        "texturas/travertino/arm_512.jpg": 8932,
+        "texturas/travertino/color_1k.webp": 76204,
+        "texturas/travertino/color_512.webp": 21402,
+        "texturas/travertino/normal_1k.jpg": 178814,
+        "texturas/travertino/normal_512.jpg": 31513
+      },
+      "normal_desde_altura": {
+        "fuente": "color",
+        "relieve": 0.035
+      }
+    },
+    {
+      "tipo": "textura",
+      "nombre": "cesped",
+      "fuente": "ambientcg",
+      "id": "Grass005",
+      "titulo": "Grass005",
+      "uso": "Césped corto",
+      "autores": "Lennart Demes (ambientCG)",
+      "url": "https://ambientcg.com/view?id=Grass005",
+      "licencia": {
+        "nombre": "CC0 1.0 Universal",
+        "comprobada": "2026-12-07",
+        "prueba": "Ficha https://ambientcg.com/view?id=Grass005: «All assets are released under the Creative Commons CC0 license» (y el recurso existe en la API de ambientCG)"
+      },
+      "descargado": "2026-12-07",
+      "peso_kb": {
+        "1k": 1489,
+        "512": 296
+      },
+      "archivos": {
+        "texturas/cesped/arm_1k.jpg": 639639,
+        "texturas/cesped/arm_512.jpg": 116138,
+        "texturas/cesped/color_1k.webp": 333388,
+        "texturas/cesped/color_512.webp": 83958,
+        "texturas/cesped/normal_1k.jpg": 551953,
+        "texturas/cesped/normal_512.jpg": 102639
+      }
+    },
+    {
+      "tipo": "textura",
+      "nombre": "hormigon-proyectado",
+      "fuente": "polyhaven",
+      "id": "rough_concrete",
+      "titulo": "rough_concrete",
+      "uso": "Gunitado (hormigón proyectado)",
+      "autores": "Dimitrios Savva (All)",
+      "url": "https://polyhaven.com/a/rough_concrete",
+      "licencia": {
+        "nombre": "CC0 1.0 Universal",
+        "comprobada": "2026-12-07",
+        "prueba": "Ficha https://polyhaven.com/a/rough_concrete: \"license\": \"https://creativecommons.org/publicdomain/zero/1.0/\" (CC0 1.0)"
+      },
+      "descargado": "2026-12-07",
+      "tamano_m": 1.23,
+      "peso_kb": {
+        "1k": 1189,
+        "512": 309
+      },
+      "archivos": {
+        "texturas/hormigon-proyectado/arm_1k.jpg": 246289,
+        "texturas/hormigon-proyectado/arm_512.jpg": 62145,
+        "texturas/hormigon-proyectado/color_1k.webp": 345248,
+        "texturas/hormigon-proyectado/color_512.webp": 75882,
+        "texturas/hormigon-proyectado/normal_1k.jpg": 626018,
+        "texturas/hormigon-proyectado/normal_512.jpg": 178040
+      }
+    },
+    {
+      "tipo": "textura",
+      "nombre": "hormigon-encofrado",
+      "fuente": "polyhaven",
+      "id": "concrete_wall_008",
+      "titulo": "concrete_wall_008",
+      "uso": "Hormigón visto: forjados, pilares",
+      "autores": "Dario Barresi (Processing ), Charlotte Baglioni (Photography)",
+      "url": "https://polyhaven.com/a/concrete_wall_008",
+      "licencia": {
+        "nombre": "CC0 1.0 Universal",
+        "comprobada": "2026-12-07",
+        "prueba": "Ficha https://polyhaven.com/a/concrete_wall_008: \"license\": \"https://creativecommons.org/publicdomain/zero/1.0/\" (CC0 1.0)"
+      },
+      "descargado": "2026-12-07",
+      "tamano_m": 2.71,
+      "peso_kb": {
+        "1k": 299,
+        "512": 56
+      },
+      "archivos": {
+        "texturas/hormigon-encofrado/arm_1k.jpg": 126301,
+        "texturas/hormigon-encofrado/arm_512.jpg": 28295,
+        "texturas/hormigon-encofrado/color_1k.webp": 97414,
+        "texturas/hormigon-encofrado/color_512.webp": 15828,
+        "texturas/hormigon-encofrado/normal_1k.jpg": 82397,
+        "texturas/hormigon-encofrado/normal_512.jpg": 13093
+      }
+    },
+    {
+      "tipo": "textura",
+      "nombre": "tierra",
+      "fuente": "polyhaven",
+      "id": "brown_mud_dry",
+      "titulo": "brown_mud_dry",
+      "uso": "Tierra de excavación",
+      "autores": "Rob Tuytel (All)",
+      "url": "https://polyhaven.com/a/brown_mud_dry",
+      "licencia": {
+        "nombre": "CC0 1.0 Universal",
+        "comprobada": "2026-12-07",
+        "prueba": "Ficha https://polyhaven.com/a/brown_mud_dry: \"license\": \"https://creativecommons.org/publicdomain/zero/1.0/\" (CC0 1.0)"
+      },
+      "descargado": "2026-12-07",
+      "tamano_m": 1.3,
+      "peso_kb": {
+        "1k": 1511,
+        "512": 403
+      },
+      "archivos": {
+        "texturas/tierra/arm_1k.jpg": 278352,
+        "texturas/tierra/arm_512.jpg": 83318,
+        "texturas/tierra/color_1k.webp": 449094,
+        "texturas/tierra/color_512.webp": 110226,
+        "texturas/tierra/normal_1k.jpg": 819987,
+        "texturas/tierra/normal_512.jpg": 219297
+      }
+    },
+    {
+      "tipo": "textura",
+      "nombre": "acero-oxidado",
+      "fuente": "polyhaven",
+      "id": "rust_coarse_01",
+      "titulo": "rust_coarse_01",
+      "uso": "Ferralla (acero corrugado oxidado)",
+      "autores": "Dimitrios Savva (Photography), Rico Cilliers (Processing)",
+      "url": "https://polyhaven.com/a/rust_coarse_01",
+      "licencia": {
+        "nombre": "CC0 1.0 Universal",
+        "comprobada": "2026-12-07",
+        "prueba": "Ficha https://polyhaven.com/a/rust_coarse_01: \"license\": \"https://creativecommons.org/publicdomain/zero/1.0/\" (CC0 1.0)"
+      },
+      "descargado": "2026-12-07",
+      "tamano_m": 2.2,
+      "peso_kb": {
+        "1k": 547,
+        "512": 95
+      },
+      "archivos": {
+        "texturas/acero-oxidado/arm_1k.jpg": 182245,
+        "texturas/acero-oxidado/arm_512.jpg": 37562,
+        "texturas/acero-oxidado/color_1k.webp": 190636,
+        "texturas/acero-oxidado/color_512.webp": 34550,
+        "texturas/acero-oxidado/normal_1k.jpg": 187374,
+        "texturas/acero-oxidado/normal_512.jpg": 25130
+      }
+    },
+    {
+      "tipo": "textura",
+      "nombre": "madera-tecnica",
+      "fuente": "polyhaven",
+      "id": "wood_planks",
+      "titulo": "wood_planks",
+      "uso": "Tarima / madera técnica",
+      "autores": "Amal Kumar (All)",
+      "url": "https://polyhaven.com/a/wood_planks",
+      "licencia": {
+        "nombre": "CC0 1.0 Universal",
+        "comprobada": "2026-12-07",
+        "prueba": "Ficha https://polyhaven.com/a/wood_planks: \"license\": \"https://creativecommons.org/publicdomain/zero/1.0/\" (CC0 1.0)"
+      },
+      "descargado": "2026-12-07",
+      "tamano_m": 1.5,
+      "peso_kb": {
+        "1k": 303,
+        "512": 84
+      },
+      "archivos": {
+        "texturas/madera-tecnica/arm_1k.jpg": 68952,
+        "texturas/madera-tecnica/arm_512.jpg": 24691,
+        "texturas/madera-tecnica/color_1k.webp": 79088,
+        "texturas/madera-tecnica/color_512.webp": 19628,
+        "texturas/madera-tecnica/normal_1k.jpg": 162529,
+        "texturas/madera-tecnica/normal_512.jpg": 41796
+      }
+    },
+    {
+      "tipo": "textura",
+      "nombre": "grava",
+      "fuente": "polyhaven",
+      "id": "clean_pebbles",
+      "titulo": "clean_pebbles",
+      "uso": "Grava de jardín",
+      "autores": "Dario Barresi (Processing ), Charlotte Baglioni (Photography)",
+      "url": "https://polyhaven.com/a/clean_pebbles",
+      "licencia": {
+        "nombre": "CC0 1.0 Universal",
+        "comprobada": "2026-12-07",
+        "prueba": "Ficha https://polyhaven.com/a/clean_pebbles: \"license\": \"https://creativecommons.org/publicdomain/zero/1.0/\" (CC0 1.0)"
+      },
+      "descargado": "2026-12-07",
+      "tamano_m": 2.0,
+      "peso_kb": {
+        "1k": 1109,
+        "512": 362
+      },
+      "archivos": {
+        "texturas/grava/arm_1k.jpg": 318749,
+        "texturas/grava/arm_512.jpg": 102366,
+        "texturas/grava/color_1k.webp": 186448,
+        "texturas/grava/color_512.webp": 54894,
+        "texturas/grava/normal_1k.jpg": 630171,
+        "texturas/grava/normal_512.jpg": 213805
+      }
+    },
+    {
+      "tipo": "textura",
+      "nombre": "corteza-palmera",
+      "fuente": "polyhaven",
+      "id": "palm_tree_bark",
+      "titulo": "palm_tree_bark",
+      "uso": "Tronco de palmera",
+      "autores": "Dimitrios Savva (Photography), Rico Cilliers (Processing)",
+      "url": "https://polyhaven.com/a/palm_tree_bark",
+      "licencia": {
+        "nombre": "CC0 1.0 Universal",
+        "comprobada": "2026-12-07",
+        "prueba": "Ficha https://polyhaven.com/a/palm_tree_bark: \"license\": \"https://creativecommons.org/publicdomain/zero/1.0/\" (CC0 1.0)"
+      },
+      "descargado": "2026-12-07",
+      "tamano_m": 1.3,
+      "peso_kb": {
+        "1k": 722,
+        "512": 180
+      },
+      "archivos": {
+        "texturas/corteza-palmera/arm_1k.jpg": 220478,
+        "texturas/corteza-palmera/arm_512.jpg": 55068,
+        "texturas/corteza-palmera/color_1k.webp": 337546,
+        "texturas/corteza-palmera/color_512.webp": 89028,
+        "texturas/corteza-palmera/normal_1k.jpg": 181427,
+        "texturas/corteza-palmera/normal_512.jpg": 39735
+      }
+    },
+    {
+      "tipo": "textura",
+      "nombre": "corteza-olivo",
+      "fuente": "polyhaven",
+      "id": "bark_brown_02",
+      "titulo": "bark_brown_02",
+      "uso": "Tronco de olivo y otros árboles",
+      "autores": "Rob Tuytel (All)",
+      "url": "https://polyhaven.com/a/bark_brown_02",
+      "licencia": {
+        "nombre": "CC0 1.0 Universal",
+        "comprobada": "2026-12-07",
+        "prueba": "Ficha https://polyhaven.com/a/bark_brown_02: \"license\": \"https://creativecommons.org/publicdomain/zero/1.0/\" (CC0 1.0)"
+      },
+      "descargado": "2026-12-07",
+      "tamano_m": 1.0,
+      "peso_kb": {
+        "1k": 1057,
+        "512": 331
+      },
+      "archivos": {
+        "texturas/corteza-olivo/arm_1k.jpg": 275670,
+        "texturas/corteza-olivo/arm_512.jpg": 87497,
+        "texturas/corteza-olivo/color_1k.webp": 289474,
+        "texturas/corteza-olivo/color_512.webp": 86908,
+        "texturas/corteza-olivo/normal_1k.jpg": 516848,
+        "texturas/corteza-olivo/normal_512.jpg": 164477
+      }
+    },
+    {
+      "tipo": "textura",
+      "nombre": "gresite-mosaico",
+      "fuente": "ambientcg",
+      "id": "Tiles132A",
+      "titulo": "Tiles132A",
+      "uso": "Gresite de piscina: teselas de vidrio de 2,5 cm en placas de 30 × 30 cm (la textura es una placa de 12 × 12 teselas)",
+      "autores": "Lennart Demes (ambientCG)",
+      "url": "https://ambientcg.com/view?id=Tiles132A",
+      "licencia": {
+        "nombre": "CC0 1.0 Universal",
+        "comprobada": "2026-12-07",
+        "prueba": "Ficha https://ambientcg.com/view?id=Tiles132A: «All assets are released under the Creative Commons CC0 license» (y el recurso existe en la API de ambientCG)"
+      },
+      "descargado": "2026-12-07",
+      "tamano_m": 0.3,
+      "peso_kb": {
+        "1k": 424,
+        "512": 141
+      },
+      "archivos": {
+        "texturas/gresite-mosaico/arm_1k.jpg": 194120,
+        "texturas/gresite-mosaico/arm_512.jpg": 67172,
+        "texturas/gresite-mosaico/color_1k.webp": 38578,
+        "texturas/gresite-mosaico/color_512.webp": 15578,
+        "texturas/gresite-mosaico/normal_1k.jpg": 201206,
+        "texturas/gresite-mosaico/normal_512.jpg": 61589
+      }
+    },
+    {
+      "tipo": "textura",
+      "nombre": "lona-tecnica",
+      "fuente": "ambientcg",
+      "id": "Fabric062",
+      "titulo": "Fabric062",
+      "uso": "Lona técnica color crudo (tipo textilene): tumbonas, sombrilla, toldo y caseta de obra",
+      "autores": "Lennart Demes (ambientCG)",
+      "url": "https://ambientcg.com/view?id=Fabric062",
+      "licencia": {
+        "nombre": "CC0 1.0 Universal",
+        "comprobada": "2026-12-07",
+        "prueba": "Ficha https://ambientcg.com/view?id=Fabric062: «All assets are released under the Creative Commons CC0 license» (y el recurso existe en la API de ambientCG)"
+      },
+      "descargado": "2026-12-07",
+      "tamano_m": 0.4,
+      "peso_kb": {
+        "1k": 820,
+        "512": 173
+      },
+      "archivos": {
+        "texturas/lona-tecnica/arm_1k.jpg": 180550,
+        "texturas/lona-tecnica/arm_512.jpg": 39986,
+        "texturas/lona-tecnica/color_1k.webp": 237002,
+        "texturas/lona-tecnica/color_512.webp": 55212,
+        "texturas/lona-tecnica/normal_1k.jpg": 422562,
+        "texturas/lona-tecnica/normal_512.jpg": 82097
+      }
+    },
+    {
+      "tipo": "textura",
+      "nombre": "metal-cepillado",
+      "fuente": "ambientcg",
+      "id": "Metal009",
+      "titulo": "Metal009",
+      "uso": "Acero inoxidable cepillado: escalera y pasamanos de la piscina, ducha, barandillas y remates",
+      "autores": "Lennart Demes (ambientCG)",
+      "url": "https://ambientcg.com/view?id=Metal009",
+      "licencia": {
+        "nombre": "CC0 1.0 Universal",
+        "comprobada": "2026-12-07",
+        "prueba": "Ficha https://ambientcg.com/view?id=Metal009: «All assets are released under the Creative Commons CC0 license» (y el recurso existe en la API de ambientCG)"
+      },
+      "descargado": "2026-12-07",
+      "peso_kb": {
+        "1k": 278,
+        "512": 59
+      },
+      "archivos": {
+        "texturas/metal-cepillado/arm_1k.jpg": 157195,
+        "texturas/metal-cepillado/arm_512.jpg": 38578,
+        "texturas/metal-cepillado/color_1k.webp": 40302,
+        "texturas/metal-cepillado/color_512.webp": 11710,
+        "texturas/metal-cepillado/normal_1k.jpg": 86916,
+        "texturas/metal-cepillado/normal_512.jpg": 10246
+      }
+    },
+    {
+      "tipo": "textura",
+      "nombre": "encofrado-tablas",
+      "fuente": "polyhaven",
+      "id": "raw_wooden_floor_01",
+      "titulo": "raw_wooden_floor_01",
+      "uso": "Tablas de encofrado usadas, con salpicaduras de hormigón: forjados, pilares y tableros de obra",
+      "autores": "Charlotte Baglioni (All)",
+      "url": "https://polyhaven.com/a/raw_wooden_floor_01",
+      "licencia": {
+        "nombre": "CC0 1.0 Universal",
+        "comprobada": "2026-12-07",
+        "prueba": "Ficha https://polyhaven.com/a/raw_wooden_floor_01: \"license\": \"https://creativecommons.org/publicdomain/zero/1.0/\" (CC0 1.0)"
+      },
+      "descargado": "2026-12-07",
+      "tamano_m": 2.0,
+      "peso_kb": {
+        "1k": 473,
+        "512": 112
+      },
+      "archivos": {
+        "texturas/encofrado-tablas/arm_1k.jpg": 119094,
+        "texturas/encofrado-tablas/arm_512.jpg": 33408,
+        "texturas/encofrado-tablas/color_1k.webp": 255968,
+        "texturas/encofrado-tablas/color_512.webp": 64104,
+        "texturas/encofrado-tablas/normal_1k.jpg": 109266,
+        "texturas/encofrado-tablas/normal_512.jpg": 16712
+      }
+    },
+    {
+      "tipo": "textura",
+      "nombre": "tierra-talud",
+      "fuente": "polyhaven",
+      "id": "excavated_soil_wall",
+      "titulo": "excavated_soil_wall",
+      "uso": "Pared de tierra recién excavada, con las marcas del cazo: taludes del vaso y zanjas",
+      "autores": "Amal Kumar (All)",
+      "url": "https://polyhaven.com/a/excavated_soil_wall",
+      "licencia": {
+        "nombre": "CC0 1.0 Universal",
+        "comprobada": "2026-12-07",
+        "prueba": "Ficha https://polyhaven.com/a/excavated_soil_wall: \"license\": \"https://creativecommons.org/publicdomain/zero/1.0/\" (CC0 1.0)"
+      },
+      "descargado": "2026-12-07",
+      "tamano_m": 2.0,
+      "peso_kb": {
+        "1k": 831,
+        "512": 230
+      },
+      "archivos": {
+        "texturas/tierra-talud/arm_1k.jpg": 222098,
+        "texturas/tierra-talud/arm_512.jpg": 61320,
+        "texturas/tierra-talud/color_1k.webp": 78454,
+        "texturas/tierra-talud/color_512.webp": 16960,
+        "texturas/tierra-talud/normal_1k.jpg": 550712,
+        "texturas/tierra-talud/normal_512.jpg": 157108
+      }
+    },
+    {
+      "tipo": "textura",
+      "nombre": "mortero-gris",
+      "fuente": "polyhaven",
+      "id": "plaster_grey_04",
+      "titulo": "plaster_grey_04",
+      "uso": "Enfoscado de mortero de cemento sin pintar: muros antes del revoco blanco y vaso antes del gresite",
+      "autores": "Rob Tuytel (All)",
+      "url": "https://polyhaven.com/a/plaster_grey_04",
+      "licencia": {
+        "nombre": "CC0 1.0 Universal",
+        "comprobada": "2026-12-07",
+        "prueba": "Ficha https://polyhaven.com/a/plaster_grey_04: \"license\": \"https://creativecommons.org/publicdomain/zero/1.0/\" (CC0 1.0)"
+      },
+      "descargado": "2026-12-07",
+      "tamano_m": 1.5,
+      "peso_kb": {
+        "1k": 771,
+        "512": 164
+      },
+      "archivos": {
+        "texturas/mortero-gris/arm_1k.jpg": 185928,
+        "texturas/mortero-gris/arm_512.jpg": 44257,
+        "texturas/mortero-gris/color_1k.webp": 161020,
+        "texturas/mortero-gris/color_512.webp": 31904,
+        "texturas/mortero-gris/normal_1k.jpg": 443060,
+        "texturas/mortero-gris/normal_512.jpg": 92014
+      }
+    },
+    {
+      "tipo": "textura",
+      "nombre": "ladrillo-ceramico",
+      "fuente": "ambientcg",
+      "id": "Bricks092",
+      "titulo": "Bricks092",
+      "uso": "Fábrica de ladrillo cerámico con juntas de mortero, sin revocar: hiladas de los muros de la casa en obra",
+      "autores": "Lennart Demes (ambientCG)",
+      "url": "https://ambientcg.com/view?id=Bricks092",
+      "licencia": {
+        "nombre": "CC0 1.0 Universal",
+        "comprobada": "2026-12-07",
+        "prueba": "Ficha https://ambientcg.com/view?id=Bricks092: «All assets are released under the Creative Commons CC0 license» (y el recurso existe en la API de ambientCG)"
+      },
+      "descargado": "2026-12-07",
+      "tamano_m": 1.1,
+      "peso_kb": {
+        "1k": 436,
+        "512": 117
+      },
+      "archivos": {
+        "texturas/ladrillo-ceramico/arm_1k.jpg": 116716,
+        "texturas/ladrillo-ceramico/arm_512.jpg": 36587,
+        "texturas/ladrillo-ceramico/color_1k.webp": 65616,
+        "texturas/ladrillo-ceramico/color_512.webp": 20410,
+        "texturas/ladrillo-ceramico/normal_1k.jpg": 264124,
+        "texturas/ladrillo-ceramico/normal_512.jpg": 63240
+      }
+    },
+    {
+      "tipo": "atlas",
+      "nombre": "hojas-olivo",
+      "fuente": "ambientcg",
+      "id": "LeafSet013",
+      "titulo": "LeafSet013",
+      "uso": "Hojas estrechas y lanceoladas para el olivo (teñir a verde grisáceo; el envés, plateado)",
+      "autores": "Lennart Demes (ambientCG)",
+      "url": "https://ambientcg.com/view?id=LeafSet013",
+      "licencia": {
+        "nombre": "CC0 1.0 Universal",
+        "comprobada": "2026-12-07",
+        "prueba": "Ficha https://ambientcg.com/view?id=LeafSet013: «All assets are released under the Creative Commons CC0 license» (y el recurso existe en la API de ambientCG)"
+      },
+      "descargado": "2026-12-07",
+      "peso_kb": {
+        "1k": 136,
+        "512": 39
+      },
+      "archivos": {
+        "atlas/hojas-olivo/arm_1k.jpg": 24600,
+        "atlas/hojas-olivo/arm_512.jpg": 8341,
+        "atlas/hojas-olivo/color_1k.webp": 49554,
+        "atlas/hojas-olivo/color_512.webp": 18954,
+        "atlas/hojas-olivo/normal_1k.jpg": 64656,
+        "atlas/hojas-olivo/normal_512.jpg": 12790
+      }
+    },
+    {
+      "tipo": "atlas",
+      "nombre": "hojas-buganvilla",
+      "fuente": "ambientcg",
+      "id": "LeafSet004",
+      "titulo": "LeafSet004",
+      "uso": "Hojas acorazonadas para la buganvilla y los arbustos del jardín; teñidas de fucsia sirven de brácteas (las «flores»)",
+      "autores": "Lennart Demes (ambientCG)",
+      "url": "https://ambientcg.com/view?id=LeafSet004",
+      "licencia": {
+        "nombre": "CC0 1.0 Universal",
+        "comprobada": "2026-12-07",
+        "prueba": "Ficha https://ambientcg.com/view?id=LeafSet004: «All assets are released under the Creative Commons CC0 license» (y el recurso existe en la API de ambientCG)"
+      },
+      "descargado": "2026-12-07",
+      "peso_kb": {
+        "1k": 248,
+        "512": 88
+      },
+      "archivos": {
+        "atlas/hojas-buganvilla/arm_1k.jpg": 63333,
+        "atlas/hojas-buganvilla/arm_512.jpg": 22371,
+        "atlas/hojas-buganvilla/color_1k.webp": 56422,
+        "atlas/hojas-buganvilla/color_512.webp": 25014,
+        "atlas/hojas-buganvilla/normal_1k.jpg": 133908,
+        "atlas/hojas-buganvilla/normal_512.jpg": 42518
+      }
+    },
+    {
+      "tipo": "atlas",
+      "nombre": "ramas-cipres",
+      "fuente": "ambientcg",
+      "id": "LeafSet019",
+      "titulo": "LeafSet019",
+      "uso": "Ramillas de ciprés para tarjetas: ciprés mediterráneo y setos de arizónica",
+      "autores": "Lennart Demes (ambientCG)",
+      "url": "https://ambientcg.com/view?id=LeafSet019",
+      "licencia": {
+        "nombre": "CC0 1.0 Universal",
+        "comprobada": "2026-12-07",
+        "prueba": "Ficha https://ambientcg.com/view?id=LeafSet019: «All assets are released under the Creative Commons CC0 license» (y el recurso existe en la API de ambientCG)"
+      },
+      "descargado": "2026-12-07",
+      "peso_kb": {
+        "1k": 666,
+        "512": 212
+      },
+      "archivos": {
+        "atlas/ramas-cipres/arm_1k.jpg": 141889,
+        "atlas/ramas-cipres/arm_512.jpg": 45484,
+        "atlas/ramas-cipres/color_1k.webp": 283726,
+        "atlas/ramas-cipres/color_512.webp": 95860,
+        "atlas/ramas-cipres/normal_1k.jpg": 256112,
+        "atlas/ramas-cipres/normal_512.jpg": 76198
+      }
+    },
+    {
+      "tipo": "atlas",
+      "nombre": "foliolos-palmera",
+      "fuente": "ambientcg",
+      "id": "Foliage001",
+      "titulo": "Foliage001",
+      "uso": "Hojas largas y nervadas para los folíolos de las frondas de palmera (Phoenix) y plantas de hoja acintada",
+      "autores": "Lennart Demes (ambientCG)",
+      "url": "https://ambientcg.com/view?id=Foliage001",
+      "licencia": {
+        "nombre": "CC0 1.0 Universal",
+        "comprobada": "2026-12-07",
+        "prueba": "Ficha https://ambientcg.com/view?id=Foliage001: «All assets are released under the Creative Commons CC0 license» (y el recurso existe en la API de ambientCG)"
+      },
+      "descargado": "2026-12-07",
+      "peso_kb": {
+        "1k": 265,
+        "512": 89
+      },
+      "archivos": {
+        "atlas/foliolos-palmera/arm_1k.jpg": 55296,
+        "atlas/foliolos-palmera/arm_512.jpg": 18436,
+        "atlas/foliolos-palmera/color_1k.webp": 89672,
+        "atlas/foliolos-palmera/color_512.webp": 34662,
+        "atlas/foliolos-palmera/normal_1k.jpg": 126289,
+        "atlas/foliolos-palmera/normal_512.jpg": 38295
+      }
+    },
+    {
+      "tipo": "atlas",
+      "nombre": "briznas-cesped",
+      "fuente": "ambientcg",
+      "id": "Foliage008",
+      "titulo": "Foliage008",
+      "uso": "Briznas de hierba para el césped instanciado en primer plano",
+      "autores": "Lennart Demes (ambientCG)",
+      "url": "https://ambientcg.com/view?id=Foliage008",
+      "licencia": {
+        "nombre": "CC0 1.0 Universal",
+        "comprobada": "2026-12-07",
+        "prueba": "Ficha https://ambientcg.com/view?id=Foliage008: «All assets are released under the Creative Commons CC0 license» (y el recurso existe en la API de ambientCG)"
+      },
+      "descargado": "2026-12-07",
+      "tamano_m": 0.06,
+      "peso_kb": {
+        "1k": 125,
+        "512": 46
+      },
+      "archivos": {
+        "atlas/briznas-cesped/arm_1k.jpg": 26366,
+        "atlas/briznas-cesped/arm_512.jpg": 9136,
+        "atlas/briznas-cesped/color_1k.webp": 49648,
+        "atlas/briznas-cesped/color_512.webp": 20302,
+        "atlas/briznas-cesped/normal_1k.jpg": 52309,
+        "atlas/briznas-cesped/normal_512.jpg": 17599
+      }
+    },
+    {
+      "tipo": "modelo",
+      "nombre": "maceta-barro",
+      "fuente": "polyhaven",
+      "id": "planter_pot_clay",
+      "titulo": "Planter Pot Clay",
+      "uso": "Maceta de barro (terracota) para terrazas y bordes de piscina; admite una planta propia dentro",
+      "autores": "Amal Kumar (All)",
+      "url": "https://polyhaven.com/a/planter_pot_clay",
+      "licencia": {
+        "nombre": "CC0 1.0 Universal",
+        "comprobada": "2026-12-07",
+        "prueba": "Ficha https://polyhaven.com/a/planter_pot_clay: \"license\": \"https://creativecommons.org/publicdomain/zero/1.0/\" (CC0 1.0)"
+      },
+      "descargado": "2026-12-07",
+      "opciones": {
+        "textura_max": 1024
+      },
+      "triangulos": 3068,
+      "caja_m": [
+        0.266,
+        0.222,
+        0.263
+      ],
+      "mallas": [
+        "Planter_Pot_01"
+      ],
+      "texturas_px": 1024,
+      "peso_kb": 195,
+      "archivos": {
+        "modelos/maceta-barro/maceta-barro.glb": 199264
+      }
+    },
+    {
+      "tipo": "modelo",
+      "nombre": "maceta-suculenta",
+      "fuente": "polyhaven",
+      "id": "potted_plant_04",
+      "titulo": "Potted Plant 04",
+      "uso": "Maceta blanca con suculenta (haworthia) para la terraza o una mesa",
+      "autores": "James Ray Cock (All)",
+      "url": "https://polyhaven.com/a/potted_plant_04",
+      "licencia": {
+        "nombre": "CC0 1.0 Universal",
+        "comprobada": "2026-12-07",
+        "prueba": "Ficha https://polyhaven.com/a/potted_plant_04: \"license\": \"https://creativecommons.org/publicdomain/zero/1.0/\" (CC0 1.0)"
+      },
+      "descargado": "2026-12-07",
+      "opciones": {
+        "textura_max": 1024
+      },
+      "triangulos": 8779,
+      "caja_m": [
+        0.168,
+        0.267,
+        0.185
+      ],
+      "mallas": [
+        "HaworthiaScan_Model_2.001",
+        "Plane.118",
+        "Plane.116",
+        "Mesh"
+      ],
+      "texturas_px": 1024,
+      "peso_kb": 397,
+      "archivos": {
+        "modelos/maceta-suculenta/maceta-suculenta.glb": 406324
+      }
+    },
+    {
+      "tipo": "modelo",
+      "nombre": "mesa-sillas-terraza",
+      "fuente": "polyhaven",
+      "id": "outdoor_table_chair_set_01",
+      "titulo": "Outdoor Table Chair Set 01",
+      "uso": "Mesa y dos sillas plegables de listones de madera y metal para la terraza",
+      "autores": "James Ray Cock (All)",
+      "url": "https://polyhaven.com/a/outdoor_table_chair_set_01",
+      "licencia": {
+        "nombre": "CC0 1.0 Universal",
+        "comprobada": "2026-12-07",
+        "prueba": "Ficha https://polyhaven.com/a/outdoor_table_chair_set_01: \"license\": \"https://creativecommons.org/publicdomain/zero/1.0/\" (CC0 1.0)"
+      },
+      "descargado": "2026-12-07",
+      "opciones": {
+        "textura_max": 1024
+      },
+      "triangulos": 9738,
+      "caja_m": [
+        0.742,
+        0.859,
+        1.717
+      ],
+      "mallas": [
+        "Folding_Chair_Wood",
+        "Folding_Table_Wood.001",
+        "Folding_Chair_Wood.001"
+      ],
+      "texturas_px": 1024,
+      "peso_kb": 407,
+      "archivos": {
+        "modelos/mesa-sillas-terraza/mesa-sillas-terraza.glb": 417144
+      }
+    },
+    {
+      "tipo": "modelo",
+      "nombre": "patito-goma",
+      "fuente": "polyhaven",
+      "id": "rubber_duck_toy",
+      "titulo": "Rubber Duck Toy",
+      "uso": "Patito de goma flotando en la piscina (guiño al «primer chapuzón»)",
+      "autores": "Plat251 (All)",
+      "url": "https://polyhaven.com/a/rubber_duck_toy",
+      "licencia": {
+        "nombre": "CC0 1.0 Universal",
+        "comprobada": "2026-12-07",
+        "prueba": "Ficha https://polyhaven.com/a/rubber_duck_toy: \"license\": \"https://creativecommons.org/publicdomain/zero/1.0/\" (CC0 1.0)"
+      },
+      "descargado": "2026-12-07",
+      "opciones": {
+        "textura_max": 1024
+      },
+      "triangulos": 4098,
+      "caja_m": [
+        0.213,
+        0.286,
+        0.3
+      ],
+      "mallas": [
+        "rubberduck"
+      ],
+      "texturas_px": 1024,
+      "peso_kb": 89,
+      "archivos": {
+        "modelos/patito-goma/patito-goma.glb": 90836
+      }
+    },
+    {
+      "tipo": "modelo",
+      "nombre": "manguera-pared",
+      "fuente": "polyhaven",
+      "id": "garden_hose_wall_mounted_01",
+      "titulo": "Garden Hose Wall Mounted 01",
+      "uso": "Manguera enrollada en su soporte de pared: llenado de la piscina y riego",
+      "autores": "Kuutti Siitonen (All)",
+      "url": "https://polyhaven.com/a/garden_hose_wall_mounted_01",
+      "licencia": {
+        "nombre": "CC0 1.0 Universal",
+        "comprobada": "2026-12-07",
+        "prueba": "Ficha https://polyhaven.com/a/garden_hose_wall_mounted_01: \"license\": \"https://creativecommons.org/publicdomain/zero/1.0/\" (CC0 1.0)"
+      },
+      "descargado": "2026-12-07",
+      "opciones": {
+        "textura_max": 1024
+      },
+      "triangulos": 11670,
+      "caja_m": [
+        0.467,
+        0.557,
+        0.25
+      ],
+      "mallas": [
+        "Plane.005",
+        "Cable.002"
+      ],
+      "texturas_px": 1024,
+      "peso_kb": 450,
+      "archivos": {
+        "modelos/manguera-pared/manguera-pared.glb": 460692
+      }
+    },
+    {
+      "tipo": "modelo",
+      "nombre": "regadera-zinc",
+      "fuente": "polyhaven",
+      "id": "watering_can_metal_01",
+      "titulo": "Watering Can Metal 01",
+      "uso": "Regadera de zinc para el jardín",
+      "autores": "Charles Nderitu (All)",
+      "url": "https://polyhaven.com/a/watering_can_metal_01",
+      "licencia": {
+        "nombre": "CC0 1.0 Universal",
+        "comprobada": "2026-12-07",
+        "prueba": "Ficha https://polyhaven.com/a/watering_can_metal_01: \"license\": \"https://creativecommons.org/publicdomain/zero/1.0/\" (CC0 1.0)"
+      },
+      "descargado": "2026-12-07",
+      "opciones": {
+        "textura_max": 1024
+      },
+      "triangulos": 9312,
+      "caja_m": [
+        0.191,
+        0.197,
+        0.452
+      ],
+      "mallas": [
+        "Cylinder"
+      ],
+      "texturas_px": 1024,
+      "peso_kb": 460,
+      "archivos": {
+        "modelos/regadera-zinc/regadera-zinc.glb": 471364
+      }
+    },
+    {
+      "tipo": "modelo",
+      "nombre": "escalera-aluminio",
+      "fuente": "polyhaven",
+      "id": "ladder_sectioned_01",
+      "titulo": "Ladder Sectioned 01",
+      "uso": "Escalera de aluminio extensible apoyada en la obra",
+      "autores": "MP (All)",
+      "url": "https://polyhaven.com/a/ladder_sectioned_01",
+      "licencia": {
+        "nombre": "CC0 1.0 Universal",
+        "comprobada": "2026-12-07",
+        "prueba": "Ficha https://polyhaven.com/a/ladder_sectioned_01: \"license\": \"https://creativecommons.org/publicdomain/zero/1.0/\" (CC0 1.0)"
+      },
+      "descargado": "2026-12-07",
+      "opciones": {
+        "textura_max": 1024
+      },
+      "triangulos": 19137,
+      "caja_m": [
+        0.661,
+        2.135,
+        0.178
+      ],
+      "mallas": [
+        "Cube.011",
+        "Cube.024",
+        "Cube.040",
+        "Plane.038"
+      ],
+      "texturas_px": 1024,
+      "peso_kb": 350,
+      "archivos": {
+        "modelos/escalera-aluminio/escalera-aluminio.glb": 358356
+      }
+    },
+    {
+      "tipo": "modelo",
+      "nombre": "pala-obra",
+      "fuente": "polyhaven",
+      "id": "rusted_spade_01",
+      "titulo": "Rusted Spade 01",
+      "uso": "Pala de obra para la fase de excavación",
+      "autores": "Blemonade (All)",
+      "url": "https://polyhaven.com/a/rusted_spade_01",
+      "licencia": {
+        "nombre": "CC0 1.0 Universal",
+        "comprobada": "2026-12-07",
+        "prueba": "Ficha https://polyhaven.com/a/rusted_spade_01: \"license\": \"https://creativecommons.org/publicdomain/zero/1.0/\" (CC0 1.0)"
+      },
+      "descargado": "2026-12-07",
+      "opciones": {
+        "textura_max": 1024
+      },
+      "triangulos": 4846,
+      "caja_m": [
+        0.168,
+        1.101,
+        0.046
+      ],
+      "mallas": [
+        "Cylinder.001"
+      ],
+      "texturas_px": 1024,
+      "peso_kb": 349,
+      "archivos": {
+        "modelos/pala-obra/pala-obra.glb": 357096
+      }
+    },
+    {
+      "tipo": "modelo",
+      "nombre": "pico-obra",
+      "fuente": "polyhaven",
+      "id": "picke_dirty_01",
+      "titulo": "Picke Dirty 01",
+      "uso": "Pico de obra para la fase de excavación",
+      "autores": "Dennis Halbeck (All)",
+      "url": "https://polyhaven.com/a/picke_dirty_01",
+      "licencia": {
+        "nombre": "CC0 1.0 Universal",
+        "comprobada": "2026-12-07",
+        "prueba": "Ficha https://polyhaven.com/a/picke_dirty_01: \"license\": \"https://creativecommons.org/publicdomain/zero/1.0/\" (CC0 1.0)"
+      },
+      "descargado": "2026-12-07",
+      "opciones": {
+        "textura_max": 1024
+      },
+      "triangulos": 5120,
+      "caja_m": [
+        0.55,
+        1.116,
+        0.069
+      ],
+      "mallas": [
+        "Cylinder"
+      ],
+      "texturas_px": 1024,
+      "peso_kb": 344,
+      "archivos": {
+        "modelos/pico-obra/pico-obra.glb": 352692
+      }
+    },
+    {
+      "tipo": "modelo",
+      "nombre": "gazanias",
+      "fuente": "polyhaven",
+      "id": "flower_gazania",
+      "titulo": "Flower Gazania",
+      "uso": "Matas de gazania en flor (naranja), muy de jardín mediterráneo: arriates y bordes de la piscina; el modelo trae varias matas en fila, sepáralas o repítelas",
+      "autores": "James Ray Cock (modeling), Jenelle van Heerden (Photography)",
+      "url": "https://polyhaven.com/a/flower_gazania",
+      "licencia": {
+        "nombre": "CC0 1.0 Universal",
+        "comprobada": "2026-12-07",
+        "prueba": "Ficha https://polyhaven.com/a/flower_gazania: \"license\": \"https://creativecommons.org/publicdomain/zero/1.0/\" (CC0 1.0)"
+      },
+      "descargado": "2026-12-07",
+      "opciones": {
+        "textura_max": 1024
+      },
+      "triangulos": 14072,
+      "caja_m": [
+        1.481,
+        0.166,
+        0.703
+      ],
+      "mallas": [
+        "Plane.097",
+        "Plane.089",
+        "Plane.170",
+        "Plane.279",
+        "Plane.164",
+        "Plane.108",
+        "Plane.082",
+        "Plane.227"
+      ],
+      "texturas_px": 1024,
+      "peso_kb": 518,
+      "archivos": {
+        "modelos/gazanias/gazanias.glb": 530376
+      }
+    }
+  ],
+  "_nota": "Registro de los recursos 3D de assets/3d/ (todos CC0). Lo mantiene tools/recursos3d.py: para añadir uno, python3 tools/recursos3d.py --anadir <tipo> <nombre> <fuente> <id> \"<uso>\". No lo edites a mano. CREDITOS.md se genera desde aquí. Rutas relativas a assets/3d/; tamano_m: lado real que cubre una textura; caja_m: medidas del modelo (x, y = alto, z)."
+}
