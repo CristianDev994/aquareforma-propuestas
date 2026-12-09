@@ -133,11 +133,16 @@
   const URL_ESCENA = new URL('escena/escena.js', (document.currentScript && document.currentScript.src) || location.href.replace(/[^/]*$/, 'js/')).href;
 
   /* ------------------------------------------------- 3D: ¿se puede? */
+  // (de paso, si el WebGL va por software: entonces la escena va al nivel 1, sin posproceso, y no se precarga)
+  let webglSoftware = false;
   function hayWebGL2() {
     try {
       const c = doc.createElement('canvas');
       const gl = c.getContext('webgl2');
       if (!gl) return false;
+      const dbg = gl.getExtension('WEBGL_debug_renderer_info');
+      const r = String(gl.getParameter(dbg ? dbg.UNMASKED_RENDERER_WEBGL : gl.RENDERER) || '');
+      webglSoftware = /swiftshader|llvmpipe|softpipe|lavapipe|software|basic render/i.test(r);
       const ext = gl.getExtension('WEBGL_lose_context');
       if (ext) ext.loseContext();
       return true;
@@ -155,7 +160,13 @@
     const urls = MODULOS.map((m) => new URL(m + '.js', URL_ESCENA).href);
     try {
       const mapa = JSON.parse(doc.querySelector('script[type="importmap"]').textContent).imports;
-      urls.push(mapa.three, mapa.aqf3d, mapa.postprocessing, mapa.n8ao);
+      urls.push(mapa.three, mapa.aqf3d);
+      // el posproceso (postprocessing y N8AO, ~220 KB) solo en los niveles 2 y 3: ni con WebGL por software ni
+      // con ?calidad=baja / ?nivel=1, que pintan directo (ronda 3: el nivel 1 se los bajaba sin usarlos)
+      // (las mismas cuentas que detectarCalidad en el núcleo: ?calidad=baja|media|alta|ultra, ?nivel=número)
+      const q = new URLSearchParams(location.search), pc = (q.get('calidad') || '').toLowerCase(), pn = Math.round(parseFloat(q.get('nivel')));
+      const nivelUrl = Number.isFinite(pn) ? pn : ({ baja: 1, media: 2, alta: 3, ultra: 3 })[pc];
+      if (nivelUrl === undefined ? !webglSoftware : nivelUrl >= 2) urls.push(mapa.postprocessing, mapa.n8ao);
       ADDONS.forEach((a) => urls.push(mapa['three/addons/'] + a));
     } catch (e) { /* sin mapa legible: solo los módulos propios */ }
     urls.filter(Boolean).forEach((u) => { const l = doc.createElement('link'); l.rel = 'modulepreload'; l.href = u; doc.head.appendChild(l); });
@@ -170,6 +181,8 @@
     // Con doble clic (file://) el navegador no carga módulos locales: versión sin 3D, sin errores
     if (!window.AQF3D_RECURSOS) { respaldo('file'); return; }
     if (!hayWebGL2()) { respaldo('sin-webgl2'); return; }
+    // ?nivel=0: sin 3D desde aquí, sin bajarse los módulos de la escena (antes se bajaban para nada)
+    if (Math.round(parseFloat(new URLSearchParams(location.search).get('nivel'))) <= 0) { respaldo('nivel 0'); return; }
     // Ahorro de datos: la escena (unos 3-5 MB) ni se descarga (el núcleo la dejaría en nivel 0 tras bajarla)
     const forzado = /[?&](calidad|nivel)=/.test(location.search);
     if (!forzado && ((navigator.connection && navigator.connection.saveData) || (window.matchMedia && matchMedia('(prefers-reduced-data: reduce)').matches))) { respaldo('ahorro de datos'); return; }
@@ -185,6 +198,9 @@
     };
     let espera = setTimeout(() => { if (AQF.escena) espera = setTimeout(pasarASin3D, 7000); else pasarASin3D(); }, 9000);
     doc.addEventListener('aqf:3d-listo', () => clearTimeout(espera), { once: true });
+    // la escena pasó a su respaldo por su cuenta (nivel 0, sin renderer, sin escenario): ya avisó con su motivo; el
+    // de los 9 s no debe volver a avisar con «tiempo» (ronda 3)
+    doc.addEventListener('aqf:3d-respaldo', () => { clearTimeout(espera); avisadoSin3D = true; }, { once: true });
     precargarModulos();
     // La escena (módulos ES: js/escena/) se carga después de la página: no retrasa el primer pintado
     import(URL_ESCENA)
@@ -1046,7 +1062,9 @@
         en.forEach((e) => { if (e.isIntersecting) tapan.add(e.target); else tapan.delete(e.target); });
         rotulo.classList.toggle('apartado', tapan.size > 0);
       }, { rootMargin: '-84% 0px 0px 0px' });
-      $$('.historia-intro h2, .historia-intro p').forEach((el) => ioR.observe(el));
+      // y las tarjetas de fase y la caja final con «Pedir presupuesto con mi diseño» (a 360 × 740 le tapaba media
+      // palabra al botón, ronda 3)
+      $$('.historia-intro h2, .historia-intro p, .fase-tarjeta, .historia-fin-caja').forEach((el) => ioR.observe(el));
     }
 
     // Mientras configuras la piscina en el móvil, la barra de contacto se aparta

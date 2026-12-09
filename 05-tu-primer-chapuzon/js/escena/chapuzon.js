@@ -1,18 +1,20 @@
 /* ==========================================================================
    Aquareforma · Propuesta 5 · escena 3D · chapuzon.js
    El chapuzón del flotador. Al caer de plano, el toro empuja un anillo de agua que sale hacia arriba como
-   una corona: una lámina fina que sube a unos 60 cm en un cuarto de segundo, aguanta entera hasta k ≈ 0,4,
-   se abre en tulipa y recoge su borde en 18 dedos que sueltan gotas gordas (8-20 mm); luego se rasga de arriba
-   abajo y se desploma (0,6 s). A la vez, rocío fino de todo el borde, rocío rasante, el chorro central (el agua
-   que el toro encierra sale por el agujero) y, cuando el flotador vuelve a hundirse tras el primer rebote
-   (≈ 0,68 s), un segundo chapuzón pequeño con su corona a escala (tiempos por la semejanza de Froude: √e).
-   Todo se calcula en la GPU a partir del instante del impacto (uChap.w, en el reloj de la escena): con el reloj
-   congelado (?t=, ?chapuzon=) es determinista y con movimiento reducido queda quieto, como una foto. La
-   cámara lenta del impacto la pone bucle.js (el reloj de la escena va a la mitad unos 0,4 s). La espuma, los
+   una corona baja: una lámina fina que sube a unos 24 cm (más de un lado que del otro) en 0,16 s, se rasga pronto,
+   se abre en tulipa y recoge su borde en dedos desiguales que sueltan gotas (5-13 mm); luego se desploma (0,52 s).
+   A la vez, rocío fino de todo el borde, rocío rasante, el chorro central (el agua que el toro encierra sale por
+   el agujero) y, cuando el flotador vuelve a hundirse tras el primer rebote (≈ 0,68 s), un segundo chapuzón
+   pequeño con su corona a escala (tiempos por la semejanza de Froude: √e).
+   Todo se calcula en la GPU a partir del instante del impacto (uChap.w, en el reloj de la escena: el momento en
+   que el flotador toca el agua, agua.js): con el reloj congelado (?t=, ?chapuzon=) es determinista y con
+   movimiento reducido queda quieto, como una foto. La cámara lenta del impacto la pone bucle.js. La espuma, los
    trenes de ondas y el pulso de las cáusticas van en optica.js (mismo uniforme uChap).
-   Agua clara: la lámina se pinta con alfa premultiplicado (lo que tapa del fondo es poco: el Fresnel de
-   Schlick, n = 1,33, y el aire del pie, del cordón y de las venas). Las gotas, lentes llenas: núcleo casi
-   opaco que refracta el mundo del revés, canto con el cielo reflejado, punto de sol y estela de exposición.
+   Agua clara: con posproceso, la lámina refracta la imagen de la escena (paso propio tras la profundidad de
+   campo: lo de detrás se ve desplazado por la lámina curva, con el Fresnel de Schlick, n = 1,33, el reflejo del
+   cielo y el blanco del aire en el pie, el cordón y los rotos); sin posproceso, alfa premultiplicado sobre la
+   escena. Las gotas, lentes llenas: núcleo casi opaco que refracta el mundo del revés, canto con el cielo
+   reflejado, punto de sol y estela de exposición.
    Código propio. Balística de gotas (p = p0 + v t + ½ g t²), tamaños con distribución exponencial (muchas
    pequeñas y pocas grandes): física de manual.
    ========================================================================== */
@@ -27,28 +29,33 @@ vec3 cieloDir(vec3 d) { return textureLod(uEntorno, d, 3.0).rgb * 3.14159265; }
 float fresnelAgua(float c) { return 0.02 + 0.98 * pow(1.0 - clamp(c, 0.0, 1.0), 5.0); }
 `;
 /* Corona: cinemática compartida por la lámina y por las gotas que sueltan sus dedos (tau en s desde el impacto
-   de esa corona; e, escala de longitudes; uR0, radio por el que el toro toca el agua) */
-const VIDA = 0.6, NDEDOS = 18, REBOTE = { t: 0.68, e: 0.36 };
+   de esa corona; e, escala de longitudes; uR0, radio por el que el toro toca el agua). Ronda 3: más baja
+   (24 cm, no 60: la de un flotador que cae de plano, no la de una gota de leche), asimétrica (un lado sube
+   más), con 44 dedos de largo, grueso y separación desiguales (algunos no llegan a formarse) y rota antes. */
+const VIDA = 0.52, NDEDOS = 44, REBOTE = { t: 0.68, e: 0.36 };
 const GLSL_CORONA = /* glsl */`
-const float C_HMAX = 0.6, C_VIDA = ${VIDA.toFixed(2)}, C_NDEDOS = ${NDEDOS.toFixed(1)}, C_PI = 3.14159265;
-// altura del borde: sale a unos 4 m/s, frena (lo más alto hacia 0,23 s) y se desploma al acabar
-float coronaAlto(float tau) { return C_HMAX * sin(C_PI * pow(clamp(tau / C_VIDA, 0.0, 1.0), 0.72)); }
-// largo de los dedos (fracción del alto): nacen hacia 0,1 s y crecen mientras el borde se recoge en ellos
-float coronaDedos(float tau) { return 0.28 * smoothstep(0.1, 0.4, tau); }
+const float C_HMAX = 0.24, C_VIDA = ${VIDA.toFixed(2)}, C_NDEDOS = ${NDEDOS.toFixed(1)}, C_PI = 3.14159265;
+// altura del borde: sale deprisa (lo más alto hacia 0,16 s) y se desploma al acabar
+float coronaAlto(float tau) { return C_HMAX * sin(C_PI * pow(clamp(tau / C_VIDA, 0.0, 1.0), 0.6)); }
+// el flotador no cae del todo plano ni el agua estaba quieta: un lado sube hasta el triple que el otro
+float coronaAsim(vec2 cs) { return 0.7 + 0.5 * ruido(cs * 1.3 + 5.3) + 0.2 * dot(cs, vec2(0.8, -0.6)); }
+// largo de los dedos (fracción del alto): nacen hacia 0,05 s y crecen mientras el borde se recoge en ellos
+float coronaDedos(float tau) { return 0.34 * smoothstep(0.05, 0.28, tau); }
 // radio a la altura relativa v (0 pie, 1 borde): el pie se abre y frena; la pared se inclina hacia fuera,
-// más arriba que abajo y más con la edad (tulipa: el borde acaba en 1,6-1,8 veces el radio del pie)
+// más arriba que abajo y más con la edad (tulipa abierta)
 float coronaRadio(float tau, float v, float alto, float e) {
   float k = clamp(tau / C_VIDA, 0.0, 1.0);
-  return uR0 * 1.02 + e * (0.6 * tau - 0.3 * tau * tau) + alto * ((0.1 + 0.12 * k) * v + (0.12 + 0.3 * k) * v * v);
+  return uR0 * 1.02 + e * (0.75 * tau - 0.4 * tau * tau) + alto * ((0.18 + 0.2 * k) * v + (0.2 + 0.45 * k) * v * v);
 }
-// perfil de los dedos por rumbo (cs = cos, sin): 1 en el eje de un dedo (estrecho, como un chorrito), 0 en el
-// valle; cada dedo con su largo
+// perfil de los dedos por rumbo (cs = cos, sin): 1 en el eje de un dedo, 0 en el valle. La separación se tuerce
+// con ruido (no es un peine), cada dedo tiene su ancho y su largo, y uno de cada seis no llega a salir
+float largoDedo(float id) { return (0.3 + 0.7 * pow(azar(id + 17.0), 1.5)) * step(0.16, azar(id + 31.0)); }
 float perfilDedo(vec2 cs, out float id) {
   float ang = atan(cs.y, cs.x); if (ang < 0.0) ang += 2.0 * C_PI;
-  float f = ang / (2.0 * C_PI) * C_NDEDOS + 0.45 * (ruido(cs * 1.7 + 7.1) - 0.5);
+  float f = ang / (2.0 * C_PI) * C_NDEDOS + 1.1 * (ruido(cs * 2.1 + 7.1) - 0.5) + 0.5 * (ruido(cs * 6.3 + 1.7) - 0.5);
   id = mod(floor(f), C_NDEDOS);
-  float x = (fract(f) - 0.5) / 0.11;
-  return exp(-x * x) * (0.55 + 0.45 * azar(id + 17.0));
+  float x = (fract(f) - 0.5 - 0.25 * (azar(id + 9.0) - 0.5)) / (0.07 + 0.08 * azar(id + 3.0));
+  return exp(-x * x) * largoDedo(id);
 }
 // borde (fracción del alto) a ese rumbo: dedos que salen de cúspides en U
 float bordeCorona(float tau, float dedo) { return 1.0 + coronaDedos(tau) * (1.6 * dedo - 0.3); }
@@ -90,8 +97,8 @@ export function crearChapuzon(S) {
       ${GLSL_COMUN}
       ${GLSL_CORONA}
       // punta de un dedo (rumbo ang, largo propio) en el instante t de la corona principal
-      vec3 puntaDedo(float t, float ang, float largo) {
-        float alto = coronaAlto(t);
+      vec3 puntaDedo(float t, float ang, float largo, float asim) {
+        float alto = coronaAlto(t) * asim;
         float h = alto * bordeCorona(t, largo);
         float r = coronaRadio(t, 1.0, alto, 1.0);
         return vec3(cos(ang) * r, h, sin(ang) * r);
@@ -102,24 +109,25 @@ export function crearChapuzon(S) {
         float h1 = azar(i * 1.37 + 0.11), h2 = azar(i * 2.71 + 0.23), h3 = azar(i * 4.13 + 0.37), h4 = azar(i * 5.93 + 0.41);
         float expo = -log(1.0 - 0.975 * h3);   // tamaños exponenciales
         float nDedos = 3.0 * C_NDEDOS, resto = max(uN - nDedos, 1.0), u = (i - nDedos) / resto;
-        vec3 p0, v0; float t0, tam;
+        vec3 p0, v0; float t0, tam, hay = 1.0;
         if (i < nDedos) {
-          // gotas gordas de los dedos: cada dedo suelta tres, una tras otra, con la velocidad de su punta y un
-          // poco más hacia arriba y hacia fuera (el cuello que se estrangula las lanza)
+          // gotas de los dedos: cada dedo suelta una o dos (tres los largos), una tras otra, con la velocidad de
+          // su punta y un poco más hacia arriba y hacia fuera (el cuello que se estrangula las lanza)
           float dedo = mod(i, C_NDEDOS), j = floor(i / C_NDEDOS);
           float ang = (dedo + 0.5 + 0.3 * (h1 - 0.5)) / C_NDEDOS * 2.0 * C_PI;
-          float largo = 0.55 + 0.45 * azar(dedo + 17.0);
-          t0 = 0.13 + 0.085 * j + 0.03 * h2;
-          p0 = puntaDedo(t0, ang, largo);
-          v0 = (puntaDedo(t0 + 0.012, ang, largo) - puntaDedo(t0 - 0.012, ang, largo)) / 0.024;
-          v0 += vec3(cos(ang) * (0.25 + 0.35 * h4), 0.7 + 0.6 * h4, sin(ang) * (0.25 + 0.35 * h4));
-          tam = 0.008 + 0.012 * h3 * h3;
+          float largo = largoDedo(dedo), asim = coronaAsim(vec2(cos(ang), sin(ang)));
+          hay = step(0.05, largo) * step(j, 1.0 + step(0.62, largo));
+          t0 = 0.09 + 0.07 * j + 0.03 * h2;
+          p0 = puntaDedo(t0, ang, largo, asim);
+          v0 = (puntaDedo(t0 + 0.012, ang, largo, asim) - puntaDedo(t0 - 0.012, ang, largo, asim)) / 0.024;
+          v0 += vec3(cos(ang) * (0.2 + 0.3 * h4), 0.45 + 0.5 * h4, sin(ang) * (0.2 + 0.3 * h4));
+          tam = 0.005 + 0.008 * h3 * h3;
         } else if (u < 0.38) {
-          // rocío del borde, de todo el contorno por igual: sale con la velocidad del borde y algo de dispersión
-          float ang = h1 * 2.0 * C_PI;
-          t0 = 0.02 + 0.3 * h2 * h2;
-          float alto = coronaAlto(t0), r = coronaRadio(t0, 1.0, alto, 1.0);
-          float altoB = coronaAlto(t0 + 0.01), rB = coronaRadio(t0 + 0.01, 1.0, altoB, 1.0);
+          // rocío del borde, de todo el contorno: sale con la velocidad del borde y algo de dispersión
+          float ang = h1 * 2.0 * C_PI, asim = coronaAsim(vec2(cos(ang), sin(ang)));
+          t0 = 0.02 + 0.26 * h2 * h2;
+          float alto = coronaAlto(t0) * asim, r = coronaRadio(t0, 1.0, alto, 1.0);
+          float altoB = coronaAlto(t0 + 0.01) * asim, rB = coronaRadio(t0 + 0.01, 1.0, altoB, 1.0);
           p0 = vec3(cos(ang) * r, alto, sin(ang) * r);
           float vr = (rB - r) / 0.01 + 0.2 + 1.1 * h4, vy = (altoB - alto) / 0.01 + 0.3 + 1.3 * h4 * h2;
           v0 = vec3(cos(ang) * vr, vy, sin(ang) * vr);
@@ -152,7 +160,7 @@ export function crearChapuzon(S) {
         float t = tau - t0;
         vec3 p = vec3(uChap.x, uChap.y + 0.02, uChap.z) + p0 + v0 * t + vec3(0.0, -4.905 * t * t, 0.0);
         vec3 vel = v0 + vec3(0.0, -9.81 * t, 0.0);
-        float vive = step(0.0, t) * step(uChap.y, p.y) * step(t, 2.6);
+        float vive = step(0.0, t) * step(uChap.y, p.y) * step(t, 2.6) * hay;
         vec4 mv = viewMatrix * vec4(p, 1.0);
         // nunca por debajo de 1,2 px de ancho (a 10 m, una gota de 4 mm es medio píxel y parpadea): si se agranda,
         // se aclara en proporción y la luz que aporta es la misma
@@ -210,14 +218,22 @@ export function crearChapuzon(S) {
   scene.add(gotas);
 
   /* ------------------------------------------------- lámina de la corona */
-  // cilindro abierto (v = 0 pie, 1 borde) que la GPU deforma: dos, el del impacto y el del rebote (a escala)
+  // cilindro abierto (v = 0 pie, 1 borde) que la GPU deforma: dos, el del impacto y el del rebote (a escala).
+  // Con posproceso (niveles 2 y 3) se pinta en un paso propio después de la profundidad de campo y antes del tono
+  // (montarPaso, abajo): lee la imagen de la escena y la dibuja refractada a través de la lámina (ronda 3: antes
+  // era un velo blanquecino que solo sumaba reflejos). En el nivel 1, sin posproceso, va en la escena como antes.
   const geoCorona = new THREE.CylinderGeometry(1, 1, 1, nivel >= 3 ? 288 : nivel >= 2 ? 216 : 144, 14, true);
   geoCorona.translate(0, 0.5, 0);
-  function crearCorona(desf, esc, orden) {
-    const mat = new THREE.ShaderMaterial({
+  const uFondo = { value: null }, uProf = { value: null }, uRes = { value: new THREE.Vector2(1, 1) };
+  const uExpo = { value: 1 };
+  function materialCorona(desf, esc, conFondo) {
+    return new THREE.ShaderMaterial({
       uniforms: { uChap, uTime: U.uTime, uEntorno: U.uEntorno, uSol: U.uSol, uSolCol: U.uSolCol, uR0: { value: R0 },
-        uDesf: { value: desf }, uEsc: { value: esc }, uTinte: { value: new THREE.Color('#7FD3DC') } },
-      transparent: true, depthWrite: false, side: THREE.DoubleSide, ...PREMULT,
+        uDesf: { value: desf }, uEsc: { value: esc }, uTinte: { value: new THREE.Color('#7FD3DC') }, uFondo, uProf, uRes, uExpo },
+      defines: conFondo ? { CON_FONDO: '' } : {},
+      // con fondo: sin prueba de profundidad de la GPU (se hace a mano con la de la escena) y mezcla premultiplicada
+      // sobre la copia de la imagen; sin fondo, como las gotas
+      transparent: true, depthWrite: false, depthTest: !conFondo, side: THREE.DoubleSide, ...PREMULT,
       vertexShader: /* glsl */`
         uniform vec4 uChap; uniform float uTime, uR0, uDesf, uEsc;
         varying float vA, vV, vK, vTau;
@@ -231,13 +247,14 @@ export function crearChapuzon(S) {
           float k = clamp(tau / C_VIDA, 0.0, 1.0);
           vec2 cs = normalize(position.xz + vec2(1e-6, 0.0));
           float id, dedo = perfilDedo(cs, id);
-          float alto = uEsc * coronaAlto(tau), v = position.y;
+          float alto = uEsc * coronaAlto(tau) * coronaAsim(cs), v = position.y;
           // el borde, más bajo entre dedos (cúspides) y más alto en cada dedo
-          float h = alto * v * mix(1.0, bordeCorona(tau, dedo), smoothstep(0.55, 1.0, v));
-          float rad = coronaRadio(tau, v, alto, uEsc) * (1.0 + 0.05 * (ruido(cs * 2.3 + 3.0) - 0.5));
+          float h = alto * v * mix(1.0, bordeCorona(tau, dedo), smoothstep(0.5, 1.0, v));
+          // ni el pie es un círculo ni la pared es lisa: el radio ondula con el rumbo y, arriba, con el tiempo
+          float rad = coronaRadio(tau, v, alto, uEsc) * (1.0 + 0.09 * (ruido(cs * 2.3 + 3.0) - 0.5) + 0.06 * v * (ruido(cs * 7.0 + vec2(tau * 3.0, 1.0)) - 0.5));
           vec3 p = vec3(uChap.x + cs.x * rad, uChap.y + h, uChap.z + cs.y * rad);
           // normal de la lámina: hacia fuera, tumbada según la pendiente de la tulipa
-          float pend = (0.1 + 0.12 * k) + 2.0 * (0.12 + 0.3 * k) * v;
+          float pend = (0.18 + 0.2 * k) + 2.0 * (0.2 + 0.45 * k) * v;
           vN = normalize(vec3(cs.x, -pend, cs.y));
           vP = p; vCS = cs; vV = v; vK = k; vTau = tau;
           vA = step(0.0, tau) * smoothstep(0.0, 0.02, tau) * (1.0 - smoothstep(0.75, 1.0, k));
@@ -249,22 +266,30 @@ export function crearChapuzon(S) {
         varying float vA, vV, vK, vTau;
         varying vec2 vCS;
         varying vec3 vN, vP;
+        #ifdef CON_FONDO
+        uniform sampler2D uFondo, uProf; uniform vec2 uRes; uniform float uExpo;
+        #endif
         ${GLSL_COMUN}
         ${GLSL_CORONA}
         ${GLSL_LUZ_GOTA}
         void main() {
           if (vA < 0.003) discard;
+          #ifdef CON_FONDO
+          // prueba de profundidad a mano con la de la escena (el flotador tapa media corona)
+          vec2 uv = gl_FragCoord.xy / uRes;
+          float dPix = texture2D(uProf, uv).r;
+          if (gl_FragCoord.z > dPix + 2e-7) discard;
+          #endif
           vec2 cs = normalize(vCS);
           float id, dedo = perfilDedo(cs, id);
-          // la lámina aguanta entera hasta k ≈ 0,4; luego se rasga de arriba abajo, y entre dedos antes (el borde
-          // se recoge en ellos y quedan las cúspides)
+          // se rasga pronto (desde k ≈ 0,2), de arriba abajo, y entre dedos antes (el borde se recoge en ellos)
           float n = ruido(cs * 5.0 + vec2(vV * 2.7, vK * 3.0)) * 0.6 + ruido(cs * 13.0 + vec2(4.0 - vK * 4.0, vV * 6.0)) * 0.4;
-          float rotura = smoothstep(0.4, 1.0, vK) * (0.35 + 0.65 * vV);
-          float valle = (1.0 - dedo) * smoothstep(0.62, 1.0, vV) * smoothstep(0.16, 0.42, vTau);
-          if (n < rotura + valle * 0.75) discard;
+          float rotura = smoothstep(0.2, 0.95, vK) * (0.3 + 0.7 * vV);
+          float valle = (1.0 - dedo) * smoothstep(0.55, 1.0, vV) * smoothstep(0.1, 0.32, vTau);
+          float margen = n - rotura - valle * 0.8;
+          if (margen < 0.0) discard;
           vec3 V = normalize(cameraPosition - vP);
-          // la lámina no es lisa: estrías verticales (más gruesa en unas líneas que en otras) que tuercen la normal
-          // de lado y rompen el reflejo en vetas, como en las fotos de una corona
+          // la lámina no es lisa: estrías verticales que tuercen la normal de lado y rompen reflejo y refracción
           vec3 tg = vec3(-cs.y, 0.0, cs.x);
           float est = ruido(cs * 46.0 + vec2(vV * 1.5, 0.0)) - 0.5 + 0.5 * (ruido(cs * 120.0 + vec2(0.0, vV * 3.0)) - 0.5);
           vec3 N = normalize(normalize(vN) + tg * est * 0.55);
@@ -275,29 +300,54 @@ export function crearChapuzon(S) {
           vec3 R = reflect(-V, N);
           vec3 refl = cieloDir(R);
           float brillo = pow(max(dot(R, L), 0.0), 140.0) * 24.0;
-          // venas: la lámina es más gruesa en las líneas que acaban en dedo (estrías verticales)
+          // venas: la lámina es más gruesa en las líneas que acaban en dedo
           float vena = dedo * dedo * smoothstep(0.15, 0.9, vV) * (0.7 + 0.3 * ruido(cs * 31.0 + vec2(0.0, vV * 3.0)));
-          // aire: pie espumoso (donde la lámina sale del agua revuelta), cordón del borde y canto de los rotos
-          float pie = (1.0 - smoothstep(0.0, 0.24, vV)) * (0.72 + 0.28 * ruido(cs * 26.0 + vec2(vV * 9.0, vTau * 4.0)));
-          // cordón del borde y la cuenta de agua que se forma en la punta de cada dedo antes de soltarse
-          float cordon = smoothstep(0.8, 0.97, vV) * (0.45 + 0.55 * dedo) + smoothstep(0.93, 1.0, vV) * dedo * 0.6;
-          float canto = 1.0 - smoothstep(0.0, 0.07, n - rotura - valle * 0.75);
-          float aire = clamp(pie * 1.05 + cordon * 0.8 + canto * 0.3, 0.0, 1.0);
-          // lo blanco se ilumina por las dos caras (lámina fina); el agua clara refleja el cielo y, a contraluz,
-          // deja pasar el sol (las venas, más gruesas, lo concentran)
+          // agua con aire: el pie (sale del agua revuelta, con burbujas), el cordón del borde con la cuenta de cada
+          // dedo y el canto de los rotos
+          float pie = (1.0 - smoothstep(0.0, 0.32, vV)) * (0.6 + 0.4 * ruido(cs * 26.0 + vec2(vV * 9.0, vTau * 4.0)));
+          float burbujas = smoothstep(0.55, 0.85, ruido(cs * 64.0 + vec2(vV * 22.0, vTau * 2.0))) * (1.0 - smoothstep(0.05, 0.55, vV));
+          float cordon = smoothstep(0.82, 0.97, vV) * (0.45 + 0.55 * dedo) + smoothstep(0.93, 1.0, vV) * dedo * 0.6;
+          float canto = 1.0 - smoothstep(0.0, 0.07, margen);
+          float aire = clamp(pie * 1.1 + burbujas * 0.5 + cordon * 0.75 + canto * 0.35, 0.0, 1.0);
           vec3 difusa = cieloGota() + sol * (0.35 + 0.65 * abs(dot(N, L)));
           float contraluz = pow(max(dot(-V, L), 0.0), 5.0);
+          // borde suave en los rotos (sin dientes de sierra)
+          float suaveBorde = smoothstep(0.0, 0.025, margen);
+          #ifdef CON_FONDO
+          // lo que hay detrás, visto a través de una lámina curva de 1-4 mm: desplazado según la normal en pantalla
+          // (más donde es más gruesa: venas y pie) y algo teñido; si el punto desplazado cae en otra cosa (el cielo
+          // sobre la escena, o algo delante de la corona), sin desplazar
+          vec3 Nv = normalize((viewMatrix * vec4(N, 0.0)).xyz);
+          float grosor = 0.35 + 0.65 * vena + 0.5 * (1.0 - smoothstep(0.0, 0.3, vV));
+          vec2 uvR = uv - Nv.xy * (0.012 + 0.026 * grosor) * (1.0 - fres);
+          float dR = texture2D(uProf, uvR).r;
+          bool cieloPix = dPix >= 0.9999995;
+          if ((dR >= 0.9999995) != cieloPix || dR < gl_FragCoord.z) uvR = uv;
+          vec3 fondo = texture2D(uFondo, uvR).rgb;
+          vec3 trans = fondo * vec3(0.9, 0.98, 1.0) * (1.0 - fres);
+          vec3 suma = (refl * fres * 1.15 + sol * brillo * (fres + 0.04) + sol * contraluz * (0.25 + 0.75 * vena) * 0.5) * 0.31830989;
+          vec3 blanco = difusa * 0.92 * 0.31830989;
+          // sobre el cielo, el tono no se aplica después (FONDO_DIRECTO): lo que suma la lámina se comprime aquí
+          if (cieloPix) { suma = 1.0 - exp(-suma * uExpo); blanco = 1.0 - exp(-blanco * uExpo); }
+          vec3 col = mix(trans + suma, blanco, aire);
+          float a = vA * suaveBorde;
+          gl_FragColor = vec4(col * a, a);
+          #else
           vec3 col = refl * fres * 1.15 + sol * brillo * (fres + 0.04) + uTinte * cieloGota() * 0.05 * (1.0 - aire)
             + difusa * aire * 0.92 + sol * contraluz * (0.25 + 0.75 * vena) * 0.7;
-          float a = clamp(0.04 + 0.08 * vena + fres * 0.85 + aire * 0.9, 0.0, 1.0) * vA;
-          gl_FragColor = vec4(col * 0.31830989 * vA, a);
+          float a = clamp(0.04 + 0.08 * vena + fres * 0.85 + aire * 0.9, 0.0, 1.0) * vA * suaveBorde;
+          gl_FragColor = vec4(col * 0.31830989 * vA * suaveBorde, a);
           #include <tonemapping_fragment>
           #include <colorspace_fragment>
+          #endif
         }`
     });
-    const m = new THREE.Mesh(geoCorona, mat);
+  }
+  function crearCorona(desf, esc, orden) {
+    const m = new THREE.Mesh(geoCorona, materialCorona(desf, esc, false));
     m.frustumCulled = false; m.renderOrder = orden; m.layers.set(1); m.visible = false;
     m.userData.cannotReceiveAO = true;
+    m.userData.matFondo = materialCorona(desf, esc, true);
     scene.add(m);
     return m;
   }
@@ -305,19 +355,59 @@ export function crearChapuzon(S) {
   const coronaRebote = crearCorona(REBOTE.t, REBOTE.e, 5);
   const vidaRebote = VIDA * Math.sqrt(REBOTE.e);
 
-  /* Cada fotograma: visible solo mientras dura (2,6 s las gotas, 0,6 s la corona y 0,36 s la del rebote); el
+  /* Paso de la corona (posproceso de pmndrs, Zlib): copia la imagen (después de la profundidad de campo) y pinta
+     encima las dos coronas con su propia escena, leyendo la copia (refracción) y la profundidad de la escena
+     (prueba a mano: la textura de profundidad va unida al primer búfer del compositor, donde no se puede pintar
+     mientras se lee). Solo está encendido mientras hay corona: el resto del tiempo no cuesta nada. */
+  let paso = null;
+  function montarPaso(PP, composer, indice) {
+    const escenaC = new THREE.Scene(), escenaCopia = new THREE.Scene();
+    const matCopia = new THREE.ShaderMaterial({ uniforms: { tMapa: { value: null } }, depthTest: false, depthWrite: false,
+      vertexShader: 'varying vec2 vUv; void main() { vUv = position.xy * 0.5 + 0.5; gl_Position = vec4(position.xy, 0.0, 1.0); }',
+      fragmentShader: 'uniform sampler2D tMapa; varying vec2 vUv; void main() { gl_FragColor = texture2D(tMapa, vUv); }' });
+    const copia = new THREE.Mesh(new THREE.PlaneGeometry(2, 2), matCopia);
+    copia.frustumCulled = false; escenaCopia.add(copia);
+    [corona, coronaRebote].forEach((m) => { m.material = m.userData.matFondo; escenaC.add(m); });   // (sale de la escena)
+    class PasoCorona extends PP.Pass {
+      constructor() { super('PasoCoronaAQF'); this.needsDepthTexture = true; this.enabled = false; }
+      setDepthTexture(t) { uProf.value = t; }
+      render(renderer, entrada, salida) {
+        const D = composer.inputBuffer, ac = renderer.autoClear;
+        renderer.autoClear = false;
+        // copia de entrada en salida; la corona se pinta en el búfer que no lleva la profundidad y lee el otro
+        matCopia.uniforms.tMapa.value = entrada.texture;
+        renderer.setRenderTarget(salida); renderer.render(escenaCopia, S.camera);
+        const enD = entrada === D, destino = enD ? salida : entrada;
+        uFondo.value = D.texture; uRes.value.set(destino.width, destino.height); uExpo.value = renderer.toneMappingExposure;
+        renderer.setRenderTarget(destino); renderer.render(escenaC, S.camera);
+        renderer.autoClear = ac;
+        this.needsSwap = enD;
+      }
+    }
+    paso = new PasoCorona();
+    composer.addPass(paso, indice);
+    // programas compilados ya (con el búfer del compositor como destino, como cuando se usen)
+    try {
+      S.renderer.setRenderTarget(composer.outputBuffer);
+      S.renderer.compile(escenaC, S.camera); S.renderer.compile(escenaCopia, S.camera);
+    } finally { S.renderer.setRenderTarget(null); }
+    return paso;
+  }
+
+  /* Cada fotograma: visible solo mientras dura (2,6 s las gotas, 0,52 s la corona y 0,31 s la del rebote); el
      tamaño del píxel a 1 m */
   function actualizar(t) {
     const tau = t - uChap.value.w;
     gotas.visible = tau > 0 && tau < 3.4;
     corona.visible = tau > 0 && tau < VIDA;
     coronaRebote.visible = tau > REBOTE.t && tau < REBOTE.t + vidaRebote;
+    if (paso) paso.enabled = corona.visible || coronaRebote.visible;
     if (gotas.visible) {
       const cam = S.camera, alto = S.renderer.domElement.height || 900;
       uPx.value = 2 * Math.tan(cam.fov * Math.PI / 360) / alto;
     }
     return gotas.visible;
   }
-  S.chapuzon = { uChap, actualizar, R0, nGotas: N_GOTAS, gotas, corona, coronaRebote, rebote: REBOTE.t, vida: VIDA };
+  S.chapuzon = { uChap, actualizar, montarPaso, R0, nGotas: N_GOTAS, gotas, corona, coronaRebote, rebote: REBOTE.t, vida: VIDA };
   return S.chapuzon;
 }

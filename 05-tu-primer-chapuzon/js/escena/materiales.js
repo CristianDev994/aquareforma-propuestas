@@ -406,21 +406,27 @@ export function crearMateriales(S) {
         '  return clamp(smoothstep(0.34, 0.7, n) * 0.75 + rachaMar(p, t) * 0.4, 0.0, 1.0);',
         '}',
         // (dirección de avance en grados de atan2(z, x), longitud de onda en m, empinamiento k·A, fase): mar de
-        // fondo hacia la costa y mar de viento más abierto (de -20° a -165°), para que el rizado no sean rayas
-        'const vec4 ONDAS_MAR[12] = vec4[](vec4(-100.0, 62.0, 0.04, 0.0), vec4(-78.0, 41.0, 0.045, 1.3), vec4(-117.0, 27.0, 0.05, 2.1),',
-        '  vec4(-62.0, 17.0, 0.05, 4.2), vec4(-132.0, 11.0, 0.055, 0.7), vec4(-94.0, 7.3, 0.06, 3.3), vec4(-45.0, 4.9, 0.06, 5.1),',
-        '  vec4(-150.0, 3.3, 0.06, 2.6), vec4(-86.0, 2.2, 0.055, 1.9), vec4(-22.0, 9.1, 0.035, 2.2), vec4(-165.0, 5.7, 0.04, 0.4),',
-        '  vec4(-35.0, 2.9, 0.045, 4.4));',
+        // fondo hacia la costa y mar de viento abierto ±75° (ronda 3: con las largas casi paralelas y empinadas, el
+        // mar de la portada se leía como pana). Menos empinadas las largas, fases sin orden
+        'const vec4 ONDAS_MAR[12] = vec4[](vec4(-100.0, 62.0, 0.022, 0.0), vec4(-64.0, 41.0, 0.026, 4.1), vec4(-139.0, 27.0, 0.03, 2.3),',
+        '  vec4(-31.0, 17.0, 0.036, 5.6), vec4(-168.0, 11.0, 0.042, 0.9), vec4(-83.0, 7.3, 0.05, 3.7), vec4(-12.0, 4.9, 0.05, 1.6),',
+        '  vec4(-122.0, 3.3, 0.052, 6.0), vec4(-54.0, 2.2, 0.05, 2.8), vec4(-152.0, 9.1, 0.032, 4.9), vec4(-95.0, 5.7, 0.04, 0.3),',
+        '  vec4(-36.0, 2.9, 0.045, 3.1));',
         'vec3 normalMar(vec2 p, float t, float px, float viento) {',
         '  vec3 n = vec3(0.0, 1.0, 0.0);',
+        // crestas que no son rectas: el punto se desplaza con un campo suave de 10-25 m (las largas, más) y cada tren
+        // va en grupos (su amplitud sube y baja a lo largo de cientos de metros), como el mar de verdad
+        '  vec2 alabeo = (texture(uOlas, p / 310.0 + vec2(t * 0.0021, -t * 0.0013)).rg - 0.5) * 26.0;',
+        '  vec4 grupos = texture(uOlas, p / 520.0 + vec2(-t * 0.0017, t * 0.0011) + 0.61);',
         '  for (int i = 0; i < 12; i++) {',
         '    vec4 o = ONDAS_MAR[i];',
         '    float a = radians(o.x), k = 6.2831853 / o.y, w = sqrt(9.81 * k);',
         '    vec2 D = vec2(cos(a), sin(a));',
-        // las que miden menos de 4-11 píxeles se apagan (antes, 2,5-7): de lejos el rizado pierde contraste en
-        // vez de quedarse con el mismo tamaño en pantalla de arriba abajo; las cortas crecen donde sopla
-        '    float kA = o.z * 0.85 * smoothstep(4.0, 11.0, o.y / px) * (o.y < 6.0 ? mix(0.6, 1.3, viento) : 1.0);',
-        '    float f = k * dot(D, p) - w * t + o.w;',
+        // las que miden menos de 4-11 píxeles se apagan: de lejos el rizado pierde contraste en vez de quedarse con
+        // el mismo tamaño en pantalla de arriba abajo; las cortas crecen donde sopla
+        '    float g = 0.5 + 0.5 * sin(6.2831853 * grupos.b * (1.3 + 0.41 * float(i)) + float(i) * 1.7 + grupos.r * 2.0);',
+        '    float kA = o.z * 0.85 * smoothstep(4.0, 11.0, o.y / px) * (o.y < 6.0 ? mix(0.6, 1.3, viento) : 1.0) * mix(0.35, 1.45, g);',
+        '    float f = k * dot(D, p + alabeo * min(o.y / 20.0, 1.0)) - w * t + o.w;',
         '    n.xz -= D * (kA * cos(f));',
         '    n.y -= 0.6 * kA * sin(f);',
         '  }',
@@ -461,7 +467,7 @@ export function crearMateriales(S) {
         '  normal = normalize((viewMatrix * vec4(nM, 0.0)).xyz); }'
       ].join('\n'));
   };
-  mat.mar.customProgramCacheKey = function () { return 'aqf-mar-5'; };
+  mat.mar.customProgramCacheKey = function () { return 'aqf-mar-6'; };
 
   /* Vaso: material físico de three (luz del cielo, sol, sombras y niebla de la escena) con el gresite PBR
      (base.js: paleta del configurador + textura CC0 con la junta hundida, su sombra y el esmalte) y la

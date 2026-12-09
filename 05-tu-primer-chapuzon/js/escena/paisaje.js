@@ -21,9 +21,12 @@ export function crearPaisaje(S) {
   var albDer = new THREE.Mesh(new THREE.BoxGeometry(1, 1, 1), mat.revocoSombra);
   [muroIzq, muroCen, muroDer, pretilIzq, pretilDer, albIzq, albDer].forEach(function (m) { m.castShadow = true; m.receiveShadow = true; scene.add(m); });
   // perfil: cae deprisa junto al muro (oculto tras el pretil) y se tiende al llegar a la costa
+  // Fuera de la finca (|x| > 150 m) no hay muro: el llano llega al borde y la ladera arranca a su altura, sin el
+  // escalón de 3 m (ronda 3: a los lados del muro el suelo se acababa y se veía el vacío, el «fin del mundo»)
   var alturaLadera = function (x, zr) {
     var t = clamp((zr - 1.5) / 115, 0, 1);
-    return -3.02 - 45 * (1 - (1 - t) * (1 - t)) + (ruido2(x * 0.018, zr * 0.03) - 0.5) * 6 * suave(4, 34, zr);
+    var y = -3.02 - 45 * (1 - (1 - t) * (1 - t)) + (ruido2(x * 0.018, zr * 0.03) - 0.5) * 6 * suave(4, 34, zr);
+    return y + 2.97 * suave(122, 160, Math.abs(x)) * (1 - suave(0, 26, zr));
   };
   var geoLadera = new THREE.PlaneGeometry(6000, 260, 200, 60);
   geoLadera.rotateX(-Math.PI / 2);
@@ -31,7 +34,8 @@ export function crearPaisaje(S) {
     var p = geoLadera.attributes.position, cols = new Float32Array(p.count * 3), c = new THREE.Color();
     var cMat = C('#93A170'), cPino = C('#5E7452'), cSeco = C('#C2B98F'), cArena = C('#E4D8B4');
     for (var i = 0; i < p.count; i++) {
-      var x = p.getX(i), zr = p.getZ(i) + 130;
+      // columnas más juntas cerca de la finca (~15 m junto a los extremos del muro) y más sueltas lejos (~48 m)
+      var u = p.getX(i) / 3000, x = 3000 * Math.sign(u) * Math.pow(Math.abs(u), 1.6), zr = p.getZ(i) + 130;
       var y = alturaLadera(x, zr);
       p.setXYZ(i, x, y, zr + Z_BORDE + 0.28);
       var n1 = ruido2(x * 0.05 + 11, zr * 0.07), n2 = ruido2(x * 0.13 + 40, zr * 0.16 + 9);
@@ -146,10 +150,10 @@ export function crearPaisaje(S) {
     sh.uniforms.uNieblaAnillo = S.U.uNieblaAnillo; sh.uniforms.uAnilloOn = S.U.uAnilloOn; sh.uniforms.uSol = S.U.uSol;
     // aS: metros a lo largo de la sierra (las de tierra adentro van en arco: la x del mundo se repetiría)
     sh.vertexShader = sh.vertexShader
-      .replace('#include <common>', '#include <common>\nattribute float aS; varying vec3 vMundoQ; varying float vS;')
-      .replace('#include <begin_vertex>', '#include <begin_vertex>\nvMundoQ = (modelMatrix * vec4(transformed, 1.0)).xyz; vS = aS;');
+      .replace('#include <common>', '#include <common>\nattribute float aS; varying vec3 vMundoQ; varying float vS; varying vec3 vNorQ;')
+      .replace('#include <begin_vertex>', '#include <begin_vertex>\nvMundoQ = (modelMatrix * vec4(transformed, 1.0)).xyz; vS = aS; vNorQ = normalize(mat3(modelMatrix) * normal);');
     sh.fragmentShader = sh.fragmentShader
-      .replace('#include <common>', '#include <common>\nuniform vec3 uSol; varying vec3 vMundoQ; varying float vS;\n' + GLSL_NIEBLA_PARS + GLSL_COMUN)
+      .replace('#include <common>', '#include <common>\nuniform vec3 uSol; varying vec3 vMundoQ; varying float vS; varying vec3 vNorQ;\n' + GLSL_NIEBLA_PARS + GLSL_COMUN)
       .replace('#include <color_fragment>', ['#include <color_fragment>',
         '{ vec2 q = vec2(vS, vMundoQ.y);',
         // barrancos que serpentean y se tuercen al bajar (antes, vetas rectas de arriba abajo: se leían como los
@@ -160,14 +164,19 @@ export function crearPaisaje(S) {
         '  float estrato = ruido(vec2(q.x / 420.0, q.y / 16.0 + ruido(vec2(q.x / 150.0, 4.0)) * 3.0));',
         '  float monte = ruido(q / 60.0 + 3.7) * 0.6 + ruido(q / 22.0 + 1.1) * 0.4;',
         // relieve: pendiente a lo largo de la sierra (lomas de 120 m y barrancos de 38 m) y en altura
-        '  float hA = ruido(vec2((q.x + 8.0) / 120.0, q.y / 160.0)), hB = ruido(vec2((q.x - 8.0) / 120.0, q.y / 160.0));',
-        '  float hC = ruido(vec2(q.x / 120.0, (q.y + 8.0) / 160.0)), hD = ruido(vec2(q.x / 120.0, (q.y - 8.0) / 160.0));',
+        // ronda 3: el monte tiene relieve de verdad (espolones y vaguadas en la malla, crearSierra); aquí solo se
+        // le añaden los barrancos finos a la normal de la malla
         '  float bA = ruido(vec2((qb.x + 3.0) / 38.0, qb.y / 130.0)), bB = ruido(vec2((qb.x - 3.0) / 38.0, qb.y / 130.0));',
-        '  vec3 nF = normalize(vec3(-vMundoQ.x, 0.0, -vMundoQ.z)), tS = vec3(-nF.z, 0.0, nF.x);',
-        '  vec3 nR = normalize(nF + vec3(0.0, 0.7, 0.0) + tS * ((hA - hB) * 11.0 + (bA - bB) * 9.0) + vec3(0.0, (hC - hD) * 6.0, 0.0));',
+        '  vec3 nG = normalize(vNorQ), tS = normalize(cross(nG, vec3(0.0, 1.0, 0.0)) + vec3(1e-4, 0.0, 0.0));',
+        '  vec3 nR = normalize(nG + tS * (bA - bB) * 2.2);',
         '  float sol = max(dot(nR, normalize(uSol)), 0.0) * smoothstep(-0.02, 0.06, uSol.y);',
         '  vec3 luz = mix(vec3(0.82, 0.9, 1.06), vec3(1.0), sol) * (0.5 + 0.12 * nR.y) + vec3(1.12, 1.0, 0.84) * 0.95 * sol;',
-        '  diffuseColor.rgb *= (0.8 + 0.28 * barranco) * (0.95 + 0.1 * estrato) * luz * mix(1.0, 0.84, smoothstep(0.55, 0.8, monte)); }'].join('\n'))
+        // cubierta según la pendiente y la altura: pinar en las laderas medias (oscuro), roquedo calizo en lo empinado
+        // y en las cumbres (gris ocre), matorral y pasto al pie
+        '  float pendQ = 1.0 - nG.y, hQ = vMundoQ.y;',
+        '  vec3 cub = mix(vec3(0.62, 0.6, 0.42), vec3(0.36, 0.43, 0.3), smoothstep(30.0, 140.0, hQ) * (0.55 + 0.45 * monte));',
+        '  cub = mix(cub, vec3(0.74, 0.71, 0.64) * (0.9 + 0.2 * estrato), clamp(smoothstep(0.42, 0.7, pendQ) + smoothstep(380.0, 560.0, hQ) * 0.6, 0.0, 1.0));',
+        '  diffuseColor.rgb *= cub * 1.35 * (0.82 + 0.26 * barranco) * (0.95 + 0.1 * estrato) * luz; }'].join('\n'))
       // calima por altura: la niebla común (lineal de 140 a 2600 m) dejaba los cabos de 2,5 km como una silueta
       // plana; aquí pesa algo menos y es más espesa al pie que en la cresta (se lee el relieve). Sin llegar al
       // tono del cielo: con 0,95 al pie la sierra se leía como un velo pálido y translúcido, no como monte
@@ -178,7 +187,7 @@ export function crearPaisaje(S) {
         '  gl_FragColor.rgb = mix(gl_FragColor.rgb, nieblaRumbo(vMundoQ, fogColor), fogFactor);',
         '#endif'].join('\n'));
   };
-  matSierra.customProgramCacheKey = function () { return 'aqf-sierra-7'; };
+  matSierra.customProgramCacheKey = function () { return 'aqf-sierra-8'; };
   /* Sierra: tira vertical con la cresta de ruido. traza(t) da el punto (x, z) del pie a lo largo de t (0..1):
      una recta a lo largo de la costa o un arco alrededor de la finca (las de tierra adentro: así ningún
      extremo queda a la vista desde el vaso; antes acababan en un corte vertical en pleno chapuzón) */
@@ -187,25 +196,62 @@ export function crearPaisaje(S) {
     for (i = 0; i <= N + 1; i++) v.push(r());
     var n1 = function (t, f, o) { var x = (t * f + o) % N, j = Math.floor(x), k = x - j; k = k * k * (3 - 2 * k); return v[j] * (1 - k) + v[j + 1] * k; };
     seg = seg || 360;
-    var pos = [], col = [], idx = [], ss = [], cA = C(colCresta), cB = C(colPie), q = { x: 0, z: 0 };
-    for (var s = 0; s <= seg; s++) {
-      var t = s / seg;
-      traza(t, q);
-      // tres octavas para la forma y dos finas para que la cresta no sea una curva lisa (roquedos, collados)
-      var h = alto * (0.5 * n1(t, 4, 0) + 0.28 * n1(t, 11, 7) + 0.16 * n1(t, 29, 19) + 0.04 * n1(t, 67, 31) + 0.02 * n1(t, 151, 5)) * (perfil ? perfil(t) : 1);
-      pos.push(q.x, base + h, q.z, q.x, base - 80, q.z);
-      col.push(cA.r, cA.g, cA.b, cB.r, cB.g, cB.b);
-      ss.push(t * largo, t * largo);
-      if (s < seg) { var a = s * 2; idx.push(a, a + 1, a + 2, a + 2, a + 1, a + 3); }
+    /* Ronda 3: una banda de monte con relieve, no una tira vertical (a ras de agua se leía como un cartón): desde
+       la cresta (sobre la traza) la ladera baja hacia la finca a lo largo de «ancho» metros, con espolones y
+       vaguadas que bajan por ella (ruido de crestas: 1 − |2n − 1|) y una vertiente de espaldas que cierra la
+       silueta. Normales de la malla: el sol ilumina unas laderas y deja otras en sombra. */
+    var ancho = Math.min(alto * 1.9, 1100), FD = 16, FT = 3, filas = FD + FT;
+    var pos = [], col = [], idx = [], ss = [], cA = C(colCresta), cB = C(colPie), q = { x: 0, z: 0 }, c = new THREE.Color();
+    var cresta = [];
+    for (var s0 = 0; s0 <= seg; s0++) {
+      var t0 = s0 / seg;
+      cresta.push(alto * (0.5 * n1(t0, 4, 0) + 0.28 * n1(t0, 11, 7) + 0.16 * n1(t0, 29, 19) + 0.04 * n1(t0, 67, 31) + 0.02 * n1(t0, 151, 5)) * (perfil ? perfil(t0) : 1));
     }
-    var g = new THREE.BufferGeometry();
-    g.setAttribute('position', new THREE.Float32BufferAttribute(pos, 3));
-    g.setAttribute('aS', new THREE.Float32BufferAttribute(ss, 1));
-    g.setAttribute('color', new THREE.Float32BufferAttribute(col, 3));
-    g.setIndex(idx);
+    for (var s = 0; s <= seg; s++) {
+      var t = s / seg, h = cresta[s];
+      traza(t, q);
+      var nx = -q.x, nz = -q.z, nl = Math.hypot(nx, nz) || 1; nx /= nl; nz /= nl;   // hacia la finca
+      for (var f = 0; f <= filas; f++) {
+        // f < FT: vertiente de espaldas (cae deprisa); f ≥ FT: ladera de cara, de la cresta (u = 0) al pie (u = 1)
+        var u, d, y;
+        if (f < FT) {
+          var b = (FT - f) / FT;
+          d = -ancho * 0.22 * b; y = base + h * (1 - b * b) - 40 * b;
+        } else {
+          u = (f - FT) / FD;
+          d = ancho * u;
+          // espolones: crestas que bajan por la ladera (varían a lo largo de la sierra), más marcados a media ladera
+          var ruta = t * largo / 90 + u * 0.9;
+          var espolon = 1 - Math.abs(2 * ruido2(ruta, semilla * 3.1 + u * 0.6) - 1);
+          var espolon2 = 1 - Math.abs(2 * ruido2(ruta * 2.7 + 5, semilla + u * 1.7) - 1);
+          var forma = Math.pow(1 - u, 1.35);
+          y = base + h * forma + h * Math.sin(Math.PI * Math.min(u * 1.15, 1)) * (0.2 * (espolon - 0.5) + 0.08 * (espolon2 - 0.5)) * suave(0, 0.08, h / alto);
+          y += (ruido2(t * largo / 31, u * 7 + semilla) - 0.5) * 10 * (1 - u);
+        }
+        pos.push(q.x + nx * d, y, q.z + nz * d);
+        var kc = clamp((y - base) / Math.max(alto * 0.8, 1), 0, 1);
+        c.copy(cB).lerp(cA, kc);
+        col.push(c.r, c.g, c.b);
+        ss.push(t * largo);
+      }
+      if (s < seg) {
+        var a0 = s * (filas + 1), a1 = (s + 1) * (filas + 1);
+        for (var g = 0; g < filas; g++) idx.push(a0 + g, a0 + g + 1, a1 + g, a1 + g, a0 + g + 1, a1 + g + 1);
+      }
+    }
+    var geo = new THREE.BufferGeometry();
+    geo.setAttribute('position', new THREE.Float32BufferAttribute(pos, 3));
+    geo.setAttribute('aS', new THREE.Float32BufferAttribute(ss, 1));
+    geo.setAttribute('color', new THREE.Float32BufferAttribute(col, 3));
+    geo.setIndex(idx);
+    geo.computeVertexNormals();
+    // (las normales, hacia arriba: si la traza va al revés, se dan la vuelta)
+    var nrm = geo.attributes.normal, arriba = 0;
+    for (i = 0; i < nrm.count; i++) arriba += nrm.getY(i);
+    if (arriba < 0) { for (i = 0; i < nrm.count; i++) nrm.setXYZ(i, -nrm.getX(i), -nrm.getY(i), -nrm.getZ(i)); }
     // con descarte por el frustum: cada arco cubre unos 60-100°, y la cámara reflejada y la principal pintaban
     // también los que quedan a la espalda (0,8 ms de los 4,9 desde el mar, revisión de la ronda 2)
-    var m = new THREE.Mesh(g, matSierra); g.computeBoundingSphere();
+    var m = new THREE.Mesh(geo, matSierra); geo.computeBoundingSphere();
     scene.add(m);
     return m;
   }
@@ -269,6 +315,25 @@ export function crearPaisaje(S) {
   campo.receiveShadow = false; campo.frustumCulled = false;
   campo.layers.set(1);   // fuera del reflejo plano: a cientos de metros y a ras del horizonte, el pretil lo tapa
   scene.add(campo);
+  /* A los dos lados de la finca, el mismo prado seco hasta el borde de la costa (el césped acaba en |x| = 150 y
+     el campo empezaba 160 m tierra adentro: entre los dos, nada). Filas más juntas junto al borde, donde el
+     terreno baja a encontrarse con la ladera (alturaLadera, sin escalón fuera de la finca). */
+  var zFin = Z_BORDE + 0.28;
+  [-1, 1].forEach(function (lado) {
+    var g = new THREE.PlaneGeometry(1, 1, 114, 12); g.rotateX(-Math.PI / 2);
+    var p = g.attributes.position;
+    for (var i = 0; i < p.count; i++) {
+      // x y z crecen con los de la malla (si no, los triángulos quedan del revés): filas densas junto al borde
+      var u = p.getX(i) + 0.5, v = p.getZ(i) + 0.5;
+      var x = lado > 0 ? 150 + 2850 * u : -3000 + 2850 * u, z = -160 + (zFin + 160) * (1 - Math.pow(1 - v, 1.8));
+      var y = lerp(alturaCampo(x, z), alturaLadera(x, 0), suave(zFin - 5, zFin, z));
+      p.setXYZ(i, x, y, z);
+    }
+    g.computeVertexNormals();
+    var franja = new THREE.Mesh(g, matCampo);
+    franja.receiveShadow = false; franja.frustumCulled = false; franja.layers.set(1);
+    scene.add(franja);
+  });
   /* Casas encaladas y cortijos sueltos por las lomas (instancias: paredes y tejados de teja) */
   (function () {
     var N = 70, r = aleatorio(97);

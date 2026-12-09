@@ -23,10 +23,9 @@
 <!-- LOGO PROVISIONAL como icono: sustituir por el archivo original de Diego -->
 <link rel="icon" href="../assets/logo-aquareforma.svg" type="image/svg+xml">
 
-<!-- Póster de la portada (el elemento más grande del primer pintado): se pide antes que las hojas de estilo y que el
-     script bloqueante del mapa de módulos; las dos condiciones son las del <picture> (nunca se bajan los dos) -->
-<link rel="preload" as="image" href="img/poster-movil.webp" imagesrcset="img/poster-movil.webp 390w, img/poster-movil@2x.webp 780w" imagesizes="100vw" media="(max-aspect-ratio: 1/1)" fetchpriority="high">
-<link rel="preload" as="image" href="img/poster-escritorio.webp" imagesrcset="img/poster-escritorio.webp 1440w, img/poster-escritorio@2x.webp 2880w" imagesizes="100vw" media="not all and (max-aspect-ratio: 1/1)" fetchpriority="high">
+<!-- Póster de la portada: sin preload ni prioridad alta. Competía con las hojas de estilo y retrasaba el primer
+     pintado con red lenta (ronda 3: +450 ms en el móvil frente a la v1); lo más grande que se pinta es el texto, y
+     mientras llega el póster la portada lleva un degradado con sus colores (css: .escenario) -->
 <link rel="preconnect" href="https://fonts.googleapis.com">
 <link rel="preconnect" href="https://fonts.gstatic.com" crossorigin>
 <link rel="preconnect" href="https://api.fontshare.com" crossorigin>
@@ -179,7 +178,7 @@
       <picture>
         <source media="(max-aspect-ratio: 1/1)" srcset="img/poster-movil.webp 390w, img/poster-movil@2x.webp 780w" sizes="100vw" width="390" height="844">
         <img class="escenario-foto" src="img/poster-escritorio.webp" srcset="img/poster-escritorio.webp 1440w, img/poster-escritorio@2x.webp 2880w"
-          sizes="100vw" alt="" width="1440" height="900" fetchpriority="high" decoding="async">
+          sizes="100vw" alt="" width="1440" height="900" decoding="async">
       </picture>
     </div>
 

@@ -76,11 +76,15 @@ export async function iniciar() {
   // resolvería nunca y las capturas esperarían hasta su propio límite)
   if (crearContexto(S) === false) {
     const h = document.documentElement;
-    if (!h.classList.contains('sin-3d') && !(window.AQF && window.AQF.escena)) { h.classList.add('sin-3d'); N.senalarListo('p5', { respaldo: true, motivo: 'sin escenario' }); }
+    if (!h.classList.contains('sin-3d') && !(window.AQF && window.AQF.escena)) {
+      h.classList.add('sin-3d'); document.dispatchEvent(new Event('aqf:3d-respaldo')); N.senalarListo('p5', { respaldo: true, motivo: 'sin escenario' });
+    }
     return;
   }
   if (!crearRender(S)) {
     S.html.classList.add('sin-3d');
+    // (main.js cancela su respaldo de los 9 s: no vuelve a avisar con «tiempo»)
+    document.dispatchEvent(new Event('aqf:3d-respaldo'));
     N.senalarListo('p5', { respaldo: true, motivo: S.nivel === 0 ? 'nivel 0' : 'sin renderer', calidad: S.calidad?.motivos });
     return;
   }

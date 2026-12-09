@@ -31,7 +31,9 @@ vec3 colorCesped(vec2 p, out float lejos) {
   float g1 = ruido(p * 0.07) * 0.62 + ruido(p * 0.21 + 3.1) * 0.38;
   float g2 = ruido(p * 0.55 + 7.7) * 0.7 + ruido(p * 1.3 + 2.9) * 0.3;
   float g3 = ruido(p * 2.6 + 1.3);
-  lejos = smoothstep(14.0, 38.0, length(p - vec2(0.0, -3.0)) + (g1 - 0.5) * 14.0);
+  // verde y cuidado hasta unos 40-60 m del vaso; más allá, prado seco (ronda 3: se secaba a los 14 m y la portada
+  // se veía pajiza)
+  lejos = smoothstep(42.0, 88.0, length(p - vec2(0.0, -3.0)) + (g1 - 0.5) * 18.0);
   float seco = clamp(smoothstep(0.5, 0.82, g1) * 0.7 + smoothstep(0.62, 0.9, g2) * 0.3 + lejos * 0.85, 0.0, 1.0);
   vec3 c = mix(uCesVerde, uCesSeco, seco);
   c = mix(c, uCesOscuro, smoothstep(0.5, 0.8, 1.0 - g2) * 0.5 * (1.0 - lejos));

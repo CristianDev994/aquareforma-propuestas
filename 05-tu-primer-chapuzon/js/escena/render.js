@@ -18,12 +18,21 @@ export function crearRender(S) {
   if (calidad.nivel <= 0) return false;
   let renderer;
   try {
-    // con posproceso el antialiasing lo hace SMAA; en el nivel 1 directo, el MSAA del lienzo (salvo por software)
-    renderer = new THREE.WebGLRenderer({ antialias: calidad.nivel <= 1 && !calidad.software, powerPreference: 'high-performance',
-      stencil: false });
+    // con posproceso el antialiasing lo hace SMAA; en el nivel 1 directo, el MSAA del lienzo (salvo por software).
+    // El contexto se pide aquí: si la sonda pasó pero el navegador no lo da (GPU en lista negra, demasiados
+    // contextos), three escribía tres console.error antes del respaldo; así se va al respaldo en silencio
+    const atributos = { alpha: false, antialias: calidad.nivel <= 1 && !calidad.software, powerPreference: 'high-performance',
+      stencil: false, depth: true, premultipliedAlpha: true, preserveDrawingBuffer: false };
+    const lienzo0 = document.createElement('canvas');
+    const ctx = lienzo0.getContext('webgl2', atributos);
+    if (!ctx) return false;
+    renderer = new THREE.WebGLRenderer({ canvas: lienzo0, context: ctx, ...atributos });
   } catch (err) {
     return false;
   }
+  // sin ?debug, three no consulta el estado de cada programa al compilar (getProgramParameter síncrono: bloquea
+  // el hilo hasta que el controlador acaba; ronda 3, tareas largas del primer fotograma)
+  renderer.debug.checkShaderErrors = N.depurar;
   AQF.escena = true;
   const lienzo = renderer.domElement;
   lienzo.className = 'escenario-lienzo';
@@ -100,7 +109,17 @@ export async function crearPost(S) {
     S.post = null;
     renderer.toneMapping = S.tono === 'agx' ? THREE.AgXToneMapping : THREE.NeutralToneMapping;
   }
-  if (S.post) crearDof(S);
+  if (S.post) {
+    // la profundidad de campo y, después, la corona del chapuzón (que se pinta ya enfocada), justo antes del tono
+    await crearDof(S);
+    try {
+      const PP = await import('postprocessing');
+      const { composer, tono } = S.post, i = composer.passes.findIndex((p) => p.effects && p.effects.includes(tono));
+      if (S.chapuzon && S.chapuzon.montarPaso) S.chapuzon.montarPaso(PP, composer, i < 0 ? undefined : i);
+    } catch (err) {
+      if (N.depurar) console.info('[P5] corona sin paso propio:', err);
+    }
+  }
   return S.post;
 }
 

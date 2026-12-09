@@ -91,16 +91,19 @@ export function profundidad(x, L, D, playa) {
 }
 
 /* ---------------------------------------------------------------- oleaje de la piscina
-   Brisa sobre la lámina: trenes de ondas planas de 0,2 a 0,6 m con la dispersión de aguas profundas
+   Brisa sobre la lámina: trenes de ondas planas de 0,12 a 1,3 m con la dispersión de aguas profundas
    (w = √(g·k)). La misma suma da la normal del agua y, con su hessiano, las cáusticas del fondo: así lo
-   que brilla abajo corresponde a lo que se mueve arriba. */
+   que brilla abajo corresponde a lo que se mueve arriba. Ronda 3: ocho trenes en vez de seis, en rumbos
+   repartidos, con la pendiente de cada uno casi igual (k·A ≈ 0,009) y la suma por debajo de 0,08 (antes 0,26:
+   la lámina ondulaba como una lámpara de lava y las cáusticas eran manchas gordas, no la red fina de una
+   piscina con brisa). */
 const OLAS = [
   // dirección (rad), longitud de onda (m), amplitud (m), fase
-  [0.35, 0.56, 0.0042, 0.0], [1.42, 0.39, 0.0028, 1.7], [2.31, 0.29, 0.0019, 4.1],
-  [3.52, 0.47, 0.0034, 2.6], [4.46, 0.23, 0.0014, 5.3], [5.62, 0.33, 0.0022, 0.9]
+  [0.35, 1.3, 0.0018, 0.0], [2.9, 0.86, 0.0012, 2.2], [1.42, 0.55, 0.00085, 1.7], [4.1, 0.39, 0.0006, 4.6],
+  [5.62, 0.29, 0.00045, 0.9], [2.31, 0.21, 0.00032, 4.1], [3.52, 0.16, 0.00024, 2.6], [0.95, 0.12, 0.00018, 5.3]
 ];
 const f4 = (v) => v.toFixed(5);
-/* Las seis ondas, desenrolladas al generar el GLSL (una línea por onda, con sus constantes): con un array
+/* Las ocho ondas, desenrolladas al generar el GLSL (una línea por onda, con sus constantes): con un array
    constante indexado en un bucle, ANGLE (D3D) lo emulaba con una función de indexado dinámico (aviso X4000). */
 const OLAS_K = OLAS.map(([ang, lon, amp, fase]) => {
   const k = 2 * Math.PI / lon;

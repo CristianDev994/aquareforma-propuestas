@@ -100,6 +100,8 @@ export function crearAgua(S) {
   // Portada: lanzado desde la terraza, entra en el cuadro por el lado de la cámara (fuera del póster) y describe
   // una parábola de 1,15 s desde 1,6 m; mientras espera el lanzamiento no se ve (el póster sale sin él)
   var VUELO = 1.15, ALTO_LANZ = 1.6;
+  // altura del centro del flotador cuando su cara de abajo toca la lámina (radio del tubo, 12 cm): el instante t0
+  var CONTACTO = 0.12;
   var caidaFlot = { activa: false, t0: -100, avisado: true, x: 0, z: 0, dur: CAIDA, lateral: false, ox: 0, oz: 0, esperando: false };
   var vLanz = new THREE.Vector3();
   var ondaIdx = 0;
@@ -148,22 +150,27 @@ export function crearAgua(S) {
     if (caidaFlot.activa && caidaFlot.lateral) {
       // lanzado: avance horizontal uniforme y parábola que toca la lámina en t0, girando como un disco
       var u = 1 + tau / VUELO, sV = tau + VUELO, vy = (4.905 * VUELO * VUELO - ALTO_LANZ) / VUELO;
-      y = nivel + 0.035 + ALTO_LANZ + vy * sV - 4.905 * sV * sV;
+      y = nivel + CONTACTO + ALTO_LANZ + vy * sV - 4.905 * sV * sV;
       bx = cx + caidaFlot.ox * (1 - u); bz = cz + caidaFlot.oz * (1 - u);
       inc = 0.32 * (1 - u) + 0.08; giro = 7 * tau;
     } else if (caidaFlot.activa) {
-      // cayendo: parábola que toca la lámina en t0, girando y estirado en la dirección del movimiento como en
-      // una foto de 1/45 s (a 7 m/s recorre 16 cm, más de la mitad de su grueso): se lee como movimiento
-      y = nivel + 0.035 + 4.905 * tau * tau;
-      var vc = 9.81 * -tau / 7.4;
+      // cayendo desde el reposo (2,8 m): acelera y toca la lámina en t0 a 7,4 m/s, girando y estirado en la
+      // dirección del movimiento como en una foto de 1/45 s (a 7 m/s recorre 16 cm). Ronda 3: la parábola iba al
+      // revés (salía a 7 m/s y llegaba frenando) y el centro llegaba al nivel de flotación, así que el toro tocaba
+      // el agua 0,13 s antes que la corona; ahora t0 es el contacto (el centro, a un radio del tubo del agua)
+      var s0 = tau + CAIDA;
+      y = nivel + CONTACTO + 4.905 * (CAIDA * CAIDA - s0 * s0);
+      var vc = s0 / CAIDA;
       bx = cx; bz = cz; sy = 1 + 0.45 * vc * vc; sxz = 1 / Math.sqrt(sy); inc = 0.18 * tau;
     } else {
       y = nivel + 0.035 + Math.sin(t * 1.3) * 0.012;
       if (tau >= 0 && tau < 4) {
-        // aplastado al tocar, se hunde, rebota (sale unos 3,5 cm por encima de su línea de flotación hacia
-        // 0,5 s) y vuelve a caer a los 0,68 s: el segundo chapuzón
+        // aplastado al tocar, se mete en el agua (de la altura del contacto a la de flotación en unos 50 ms),
+        // rebota (sale unos 3,5 cm por encima de su línea de flotación hacia 0,5 s) y vuelve a caer a los 0,68 s:
+        // el segundo chapuzón
         var e = Math.exp(-5.5 * tau), c = Math.cos(15 * tau);
         sy = 1 - 0.3 * e * c; sxz = 1 + 0.13 * e * c;
+        y += (CONTACTO - 0.035) * Math.exp(-30 * tau);
         y -= 0.12 * Math.exp(-2.4 * tau) * Math.sin(9.2 * tau);
         var k = Math.min(tau / 1.2, 1);
         bx = cx + (bx - cx) * k; bz = cz + (bz - cz) * k;
