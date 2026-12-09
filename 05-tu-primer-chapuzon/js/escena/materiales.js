@@ -266,7 +266,8 @@ export function crearMateriales(S) {
     revocoSombra: inyectarPlanar(mat.revocoSombra, { clave: 'revocoSombra', tam: 2.2, contraste: 0.6, rug: [0.86, 1.0], normal: 0.7 }),
     muro: inyectarPlanar(mat.muro, { clave: 'muro', tam: 2.2, contraste: 0.7, rug: [0.86, 1.0], normal: 0.8 }),
     madera: inyectarPlanar(mat.madera, { clave: 'madera', tam: 1.5, rug: [0.55, 0.9], normal: 1.0 }),
-    tierra: inyectarPlanar(mat.tierra, { clave: 'tierra', tam: 1.3, rug: [0.85, 1.0], normal: 1.2 }),
+    // (ronda 5: triplanar, como el talud: en los flancos del montón la proyección planar giraba y hacía remolinos)
+    tierra: inyectarPlanar(mat.tierra, { clave: 'tierra', tam: 1.3, rug: [0.85, 1.0], normal: 1.2, triplanar: true }),
     lona: inyectarPlanar(mat.vertices, { clave: 'lona', tam: 0.4, rug: [0.72, 0.95], normal: 0.8 }),
     ferralla: inyectarPlanar(mat.ferralla, { clave: 'ferralla', tam: 0.5, contraste: 0.9, rug: [0.55, 1.0], normal: 0.6 }),
     piedra: inyectarPlanar(mat.piedraCamino, { clave: 'piedra', tam: 0.9, contraste: 1.3, rug: [0.55, 0.95], normal: 1.2, porPieza: 1 })
@@ -535,17 +536,26 @@ export function crearMateriales(S) {
   matVaso.onBeforeCompile = function (sh) {
     Object.assign(sh.uniforms, uV, { uTime: U.uTime, uSol: U.uSol, uSolCol: U.uSolCol });
     sh.vertexShader = sh.vertexShader
-      .replace('#include <common>', '#include <common>\n' + GLSL_EXCAVAR + '\nvarying vec3 vPosV; varying vec3 vNorV;')
-      .replace('#include <begin_vertex>', '#include <begin_vertex>\ntransformed = excavarLocal(transformed);')
+      .replace('#include <common>', '#include <common>\n' + GLSL_EXCAVAR + '\nvarying vec3 vPosV; varying vec3 vNorV; varying vec3 vNorExc;')
+      // ronda 5: la normal de la tierra excavada, de la superficie ya desplazada (diferencias finitas de excavar() en
+      // el vértice, interpolada): con la de dFdx salían facetas, bandas horizontales en las paredes del hoyo
+      .replace('#include <begin_vertex>', ['#include <begin_vertex>',
+        '{ vec3 wO = (modelMatrix * vec4(transformed, 1.0)).xyz;',
+        '  vec3 nO = normalize(transpose(inverse(mat3(modelMatrix))) * objectNormal);',
+        '  vec3 tE = normalize(cross(nO, abs(nO.y) < 0.9 ? vec3(0.0, 1.0, 0.0) : vec3(1.0, 0.0, 0.0))), bE = cross(nO, tE);',
+        '  vec3 q0 = excavar(wO), q1 = excavar(wO + tE * 0.03), q2 = excavar(wO + bE * 0.03);',
+        '  vec3 nE = cross(q1 - q0, q2 - q0);',
+        '  vNorExc = dot(nE, nE) > 1e-12 ? normalize(nE) * sign(dot(nE, nO) + 1e-6) : nO; }',
+        'transformed = excavarLocal(transformed);'].join('\n'))
       .replace('#include <worldpos_vertex>', '#include <worldpos_vertex>\nvPosV = (modelMatrix * vec4(transformed, 1.0)).xyz;\nvNorV = normalize(inverseTransformDirection(transformedNormal, viewMatrix));');
     sh.fragmentShader = sh.fragmentShader
       .replace('#include <common>', [
         '#include <common>',
         'uniform float uTime, uAgua, uNivel, uHorm, uImp, uGres, uObraUsa, uHormMedia, uTierraMedia, uPolvo;',
         'uniform vec3 uTierra, uHormigon, uLamina, uSol, uSolCol;',
-        'uniform vec2 uSpan;',
+        'uniform vec2 uSpan; uniform vec3 uMitad;',
         'uniform sampler2D uHormCol, uHormNor, uTierraCol, uTierraNor;',
-        'varying vec3 vPosV; varying vec3 vNorV;',
+        'varying vec3 vPosV; varying vec3 vNorV; varying vec3 vNorExc;',
         GLSL_COMUN, GLSL_PERFIL, GLSL_GRESITE
       ].join('\n'))
       .replace('#include <map_fragment>', [
@@ -587,17 +597,28 @@ export function crearMateriales(S) {
         '  horm *= 0.88 + 0.24 * (ruido(uvO * 37.0) * 0.6 + ruido(uvO * 89.0 + 3.1) * 0.4);',
         '  float humedo = (1.0 - smoothstep(0.0, 0.2, frH - sx)) * step(uHorm, 0.999);',
         '  horm *= mix(1.0, 0.5, humedo);',
+        // ronda 5: el rechazo de la proyección (rebote) se amontona al pie de las paredes: una franja de 15-30 cm
+        // más clara y grumosa en el fondo; y el canto de arriba de la gunita, irregular y más oscuro (sobrante)
+        '  float dParedR = min(uMitad.x - abs(vPosV.x), uMitad.y - abs(vPosV.z - uMitad.z));',
+        '  float rebote = (1.0 - smoothstep(0.08, 0.3 + 0.12 * nz, dParedR)) * smoothstep(0.6, 0.9, nV.y) * smoothstep(0.35, 0.7, nz2 * 0.6 + nz * 0.5);',
+        '  horm = mix(horm, uHormigon * (1.08 + 0.3 * nz2), rebote * 0.8);',
+        '  float cantoG = smoothstep(-0.11 - 0.06 * nz, -0.03, vPosV.y) * (1.0 - smoothstep(0.6, 0.9, abs(nV.y)));',
+        '  horm *= 1.0 - 0.22 * cantoG * smoothstep(0.3, 0.7, nz2);',
         // impermeabilización: mortero a brocha en dos manos (pasadas horizontales que se solapan, más oscuras
         // donde se cruzan) y recién dado, húmedo y con brillo junto al frente (antes, paneles lisos y mates)
         '  vec2 uvL = vec2(dot(vPosV, tO), dot(vPosV, bO));',
-        '  float brocha = ruido(vec2(uvL.x * 1.7, uvL.y * 19.0)) * 0.6 + ruido(vec2(uvL.x * 4.1 + 3.0, uvL.y * 41.0)) * 0.4;',
+        // ronda 5: pasadas de llana (abanicos de unos 35 cm que se solapan: arcos finos alrededor del codo), mate
+        '  vec2 cLl = floor(uvL / 0.32); vec2 oLl = vec2(azarCelda(ivec2(cLl) + ivec2(7, 3)), azarCelda(ivec2(cLl) + ivec2(1, 9)));',
+        '  float dLl = length(uvL - (cLl + oLl) * 0.32 - vec2(0.0, -0.18));',
+        '  float llana = smoothstep(0.35, 0.65, fract(dLl * 26.0 + ruido(uvL * 9.0) * 1.2)) * (1.0 - smoothstep(0.2, 0.42, dLl));',
+        '  float brocha = ruido(vec2(uvL.x * 1.7, uvL.y * 19.0)) * 0.35 + ruido(vec2(uvL.x * 4.1 + 3.0, uvL.y * 41.0)) * 0.25 + llana * 0.4;',
         '  float mano = smoothstep(0.35, 0.65, ruido(uvL * vec2(0.9, 2.6) + 11.0));',
         '  float humI = (1.0 - smoothstep(0.0, 0.12, uImp * 1.2 - 0.1 - sx)) * step(uImp, 0.999);',
         '  vec3 lam = uLamina * (0.86 + 0.16 * brocha) * mix(1.0, 0.9, mano) * mix(1.0, 0.72, humI) * (0.95 + 0.08 * nz);',
         '  baseV = mix(mix(mix(tierra, horm, zH), lam, zI), gV.color * (1.0 - 0.55 * costura), zG);',
-        '  rugV = mix(mix(mix(mix(1.0, 0.82, hondoT), mix(0.93, 0.26, humedo), zH), mix(0.62 - 0.12 * brocha, 0.22, humI), zI), rugV, zG);',
+        '  rugV = mix(mix(mix(mix(1.0, 0.82, hondoT), mix(0.93, 0.26, humedo), zH), mix(0.84 - 0.08 * brocha, 0.3, humI), zI), rugV, zG);',
         // la tierra excavada es irregular (excavar() en el vértice): su normal sale de la propia superficie
-        '  vec3 nD = normalize(cross(dFdx(vPosV), dFdy(vPosV))); nD *= sign(dot(nD, nV) + 1e-4);',
+        '  vec3 nD = normalize(vNorExc);',
         '  vec3 nBase = normalize(mix(nV, nD, 0.65 * (1.0 - zH)));',
         '  vec3 nT = normalize(tO * tn.x + bO * tn.y + nBase * tn.z), nH = normalize(tO * hn.x * (1.5 - 0.9 * humedo) + bO * hn.y * (1.5 - 0.9 * humedo) + nV * hn.z);',
         '  norW = normalize(mix(nBase, mix(mix(nT, nH, zH), nV, zI), uObraUsa));',

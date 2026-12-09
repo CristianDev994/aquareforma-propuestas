@@ -90,7 +90,8 @@ export function crearMatAgua(S, uV) {
         for (int i = 0; i < 3; i++) { vec4 o = uOndas[i]; float e = t - o.z;
           if (e > 0.0 && e < 5.0) { float d = distance(p, o.xy); float fr = e * 1.7;
             h += sin(d * 13.0 - e * 10.0) * exp(-abs(d - fr) * 1.8) * exp(-e * 0.8) * o.w * 0.05; } }
-        float df = distance(p, uFlot.xy); h += sin(df * 20.0 - t * 4.5) * 0.003 * exp(-df * 3.0) * uFlot.z;
+        vec2 pf = p - uFlot.xy; float df = length(pf) + 1e-4;
+        h += sin(df * 20.0 - t * 4.5 + ruido(pf / df * 2.0 + t * 0.2) * 3.0) * 0.003 * exp(-df * 3.0) * uFlot.z * (0.4 + 0.9 * ruido(pf / df * 3.0 + 1.3));
         float dc = distance(p, vec2(uCaida.x, uCaida.y)); h += sin(dc * 26.0 - t * 14.0) * 0.006 * exp(-dc * 2.2) * uCaida.z;
         return h;
       }
@@ -188,7 +189,12 @@ export function crearMatAgua(S, uV) {
         float tauR = uTime - uChap.w;
         if (tauR > 0.0 && tauR < 3.3) {
           vec2 dpv = p - uChap.xz; float dR = length(dpv) + 1e-4, gR = 0.0, anchoR = 0.02 + 0.05 * tauR;
-          #define TREN_AQF(VEL, K, A) { float xr = dR - 0.48 - VEL * tauR; gR += A * K * cos(K * xr) * exp(-xr * xr / anchoR); }
+          // ronda 5: ni círculos perfectos ni la misma fuerza en todo el contorno (se leía como una diana): el frente
+          // se deforma con el rumbo (más cuanto más se abre) y con el agua que encuentra, y cada tramo lleva su energía
+          vec2 dirR = dpv / dR;
+          float dRw = dR + (ruido(dirR * 2.3 + 4.1) - 0.5) * 0.2 * tauR + (ruido(p * 3.1 + vec2(tauR * 0.4, 2.0)) - 0.5) * 0.06;
+          float fuerzaR = 0.45 + 1.1 * ruido(dirR * 3.1 + 1.7);
+          #define TREN_AQF(VEL, K, A) { float xr = dRw - 0.48 - VEL * tauR; gR += A * fuerzaR * K * cos(K * xr) * exp(-xr * xr / anchoR); }
           TREN_AQF(0.5, 28.0, 0.006) TREN_AQF(0.8, 18.0, 0.009) TREN_AQF(1.15, 11.0, 0.012)
           #undef TREN_AQF
           // el rebote (0,68 s) deja su propio anillo, pequeño
@@ -315,7 +321,10 @@ export function crearMatAgua(S, uV) {
         // jirones; el rebote deja su anillo pequeño
         float tauC = uTime - uChap.w;
         if (tauC > 0.0 && tauC < 8.0) {
-          float dC = distance(p, uChap.xz);
+          // (ronda 5: la distancia, deformada con el rumbo y en jirones, como el frente de las ondas: sin diana)
+          vec2 dpC = p - uChap.xz; float dC0 = length(dpC) + 1e-4; vec2 dirC = dpC / dC0;
+          float dC = dC0 * (1.0 + (ruido(dirC * 2.2 + 3.7) - 0.5) * 0.26 + (ruido(dirC * 5.3 + vec2(tauC * 0.3, 0.0)) - 0.5) * 0.12)
+            + (ruido(p * 6.0 + 2.0) - 0.5) * 0.06;
           float jir = ruido(p * 13.0 + vec2(tauC * 0.6, 1.3)) * 0.6 + ruido(p * 35.0 - vec2(0.0, tauC * 0.9)) * 0.4;
           float aireado = (1.0 - smoothstep(0.0, 0.1 + 0.25 * tauC, abs(dC - 0.44 - 0.35 * tauC))) * (1.0 - smoothstep(0.15, 0.7, tauC));
           float rC = 0.46 + 0.6 * sqrt(tauC), aC = 0.05 + 0.05 * tauC;

@@ -20,9 +20,20 @@ export function crearAcopio(scene) {
 
   // sacos de 25 kg (60 × 40 × 12 cm), dos capas cruzadas y uno suelto, algo hundidos por el medio
   const sacos = new THREE.Group();
-  const geoSaco = new RoundedBoxGeometry(0.6, 0.13, 0.4, 2, 0.05);
+  // ronda 5: con más vértices y la forma de un saco de papel de verdad: los extremos plegados y aplastados (más
+  // finos), los costados abombados, el medio hundido y arrugas sueltas (antes, una caja redondeada lisa)
+  const geoSaco = new RoundedBoxGeometry(0.6, 0.13, 0.4, 5, 0.05);
   { const p = geoSaco.attributes.position;
-    for (let i = 0; i < p.count; i++) { const x = p.getX(i), z = p.getZ(i), y = p.getY(i); if (y > 0) p.setY(i, y - 0.03 * (1 - (x * x) / 0.09) * (1 - (z * z) / 0.04)); }
+    const onda = (a, b) => Math.sin(a * 1.7 + b * 2.3) * Math.sin(a * 3.1 - b * 1.3 + 1.1);
+    for (let i = 0; i < p.count; i++) {
+      let x = p.getX(i), y = p.getY(i), z = p.getZ(i);
+      const ex = Math.min(Math.max((Math.abs(x) - 0.19) / 0.11, 0), 1), fx = 1 - (x * x) / 0.09, fz = 1 - (z * z) / 0.04;
+      y *= 1 - 0.45 * ex * ex;                                       // extremos plegados, más finos
+      z *= 1 + 0.07 * Math.max(fx, 0) * (1 - (y * y) / 0.0042);       // costados abombados
+      if (y > 0) y -= 0.03 * Math.max(fx, 0) * Math.max(fz, 0);       // hundido por el medio
+      y += 0.0045 * onda(x * 21, z * 17) * (0.4 + ex) + 0.003 * onda(z * 33 + 2, x * 9);   // arrugas
+      p.setXYZ(i, x, y, z);
+    }
     geoSaco.computeVertexNormals(); }
   [[-0.21, 0, 0], [0.21, 0, 0.03]].forEach((c) => pieza(geoSaco, papel, c[0], 0.065, c[2], sacos, Math.PI / 2 + c[1]));
   [[0, -0.2, 0.04], [0.02, 0.21, -0.03]].forEach((c) => pieza(geoSaco, papel, c[0], 0.19, c[1], sacos, c[2]));
