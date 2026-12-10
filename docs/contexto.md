@@ -1,6 +1,6 @@
 # Aquareforma — contexto común de las cinco propuestas
 
-Fuente: el cuestionario que respondió Diego el 5 de diciembre de 2026. El cuestionario original y los briefs internos completos se quedan fuera de este repositorio, porque es público. Aquí está todo lo necesario para trabajar. **Si un dato no está aquí, no existe: no lo inventes.**
+Fuente: el cuestionario que respondió Diego el 5 de diciembre de 2026, **el cuestionario web que rellenó el 6 de diciembre** (completado al 24 %) y lo que pidió por WhatsApp el 7 de diciembre (una herramienta para hacer presupuestos). Cuando el cuestionario del 6 contradice al del 5, manda el del 6 en las preguntas de una sola respuesta; en las de varias, sus marcas no son una lista completa (de 13 pasos de su método marcó 3), así que se suman a lo anterior. Todo lo nuevo y cada conflicto están en el §12; la herramienta, en el §13. Los cuestionarios originales, los documentos de obra que nos pasó y los briefs internos completos se quedan fuera de este repositorio, porque es público. Aquí está todo lo necesario para trabajar. **Si un dato no está aquí, no existe: no lo inventes.**
 
 ---
 
@@ -10,7 +10,7 @@ Fuente: el cuestionario que respondió Diego el 5 de diciembre de 2026. El cuest
 - **Nombre:** "Aqua" (agua, piscinas) + "reforma" (todo lo de viviendas).
 - **Encargo:** un diseñador web (el usuario de este repositorio) presenta **cinco propuestas distintas** a Diego, que elegirá una o una mezcla. Cada propuesta es un front-end casi de producción: contenido real, interacciones que funcionan, responsive, accesible y rápido. Cada una debe parecer hecha por un estudio distinto.
 - **Público de la web final:** particulares de la zona, extranjeros residentes en la Costa del Sol, comunidades de propietarios, empresas y locales, constructoras y promotoras.
-- **Objetivos de Diego, por orden:** 1) enseñar sus obras, 2) que le llamen o escriban por WhatsApp, 3) captar clientes extranjeros.
+- **Objetivos de Diego, por orden:** 1) **que pidan presupuesto desde la web** (lo único que eligió el 6 de diciembre), 2) que le llamen (prefiere la llamada) o escriban por WhatsApp, 3) enseñar sus obras, 4) captar clientes extranjeros.
 - **Lo que debe pensar un cliente en 5 segundos:** confianza.
 
 ## 1. Datos reales (usa solo estos)
@@ -28,17 +28,19 @@ Fuente: el cuestionario que respondió Diego el 5 de diciembre de 2026. El cuest
 | Aquareforma nace | 2026 (marca nueva, con experiencia en obra desde 2022) |
 | Forma | Autónomo, equipo de 2 o 3 personas |
 | Oficios colaboradores | Electricistas, fontaneros, climatización, albañilería, construcción y reformas de viviendas y piscinas |
-| Idioma de atención | Español |
-| Respuesta | "En el momento" (en horario de trabajo) |
-| Contacto preferido | Llamada, WhatsApp, email, visita a pie de obra |
+| Idioma de atención | Español. Para la web pide además **neerlandés** (6 de diciembre) |
+| Respuesta | "**En unas horas**" (en horario de trabajo). El 5 de diciembre dijo "en el momento"; manda el 6 |
+| Contacto preferido | **Llamada** (la que prefiere, el 6 de diciembre); también WhatsApp, email y visita a pie de obra |
 | Urgencias | Sí, en horario de trabajo |
-| Presupuesto | Gratis y sin compromiso, detallado y por escrito, **en 24–48 h** tras la visita y la medición |
+| Presupuesto | Detallado y por escrito, **en 24–48 h** tras la visita y la medición. **Gratis si hacemos la obra** (6 de diciembre; sustituye a "gratis y sin compromiso", que ya no se puede decir) |
 | Garantía | 2 años, por escrito |
-| Formas de pago | Transferencia, efectivo, Bizum, pago por fases de obra |
-| Papeles en regla | Alta de autónomo, seguro de responsabilidad civil, prevención de riesgos laborales, factura con IVA, contrato por escrito |
+| Formas de pago | Transferencia, efectivo, **tarjeta** (añadida el 6 de diciembre), Bizum, pago por fases de obra |
+| Papeles en regla | Seguro de responsabilidad civil (marcado los dos días). Del 5 de diciembre, sin volver a marcar el 6: alta de autónomo, prevención de riesgos laborales, factura con IVA, contrato por escrito (ver §12) |
+| Formación | Cursos de fabricantes de piscinas; mantenimiento y tratamiento del agua de piscinas. Es formación: **no** la presentes como carné, título ni certificación |
+| Medios propios | Maquinaria propia; almacén o taller |
 | Plazos típicos | Baño: de 1 a 2 semanas. Piscina: unas 6 semanas. Lo demás, según tamaño y complejidad |
 | Tamaño de obra | Arreglos pequeños, reformas medianas (un baño, una cocina), reformas grandes (vivienda completa), obra nueva, trabajos para constructoras y promotoras |
-| Experiencia | **No publiques cifras de obras ni de piscinas** (decisión de Diego) |
+| Experiencia | **No publiques cifras de obras ni de piscinas** (decisión de Diego; el 6 de diciembre marcó «menos de 25 obras») |
 | Foco | Reformas y piscinas pesan lo mismo |
 
 ### Zonas (todas deben aparecer)
@@ -65,7 +67,7 @@ Vocabulario de oficio que se puede usar: alicatado, solado, enfoscado, revoco, s
 ## 3. Método (secuencia real de 12 pasos)
 
 1. Visita y medición sin compromiso
-2. Presupuesto detallado por escrito (gratis, en 24–48 h)
+2. Presupuesto detallado por escrito, en 24–48 h (gratis si hacemos la obra), con el diseño o los planos en 3D cuando la obra lo pide (el 6 de diciembre marcó «Diseño o planos en 3D» entre sus pasos)
 3. Gestión de licencias y permisos
 4. Contrato o presupuesto firmado
 5. Calendario de obra con fechas
@@ -89,15 +91,15 @@ Con sus palabras: "Voy a ver la obra y te entrego el presupuesto." Lo que otros 
 - **Regalo a quien pide presupuesto:** "Te regalamos nuestra guía de mantenimiento".
 - **Si Aquareforma fuera una piscina:** "la familiar de toda la vida".
 - **Cinco palabras:** Confianza, Calidad, Precio justo, Experiencia, Profesionalidad (se demuestran; no se pegan como etiquetas).
-- **Tono:** muy cercano (tú, frases cortas, verbos claros, "vamos, medimos, te lo damos por escrito") **y** muy técnico (vocabulario de oficio, explicado sin jerga gratuita). Nada de humo ni superlativos vacíos.
+- **Tono:** **serio** (el 6 de diciembre: «Serio ↔ Divertido», 1 de 5) **y** técnico (vocabulario de oficio, explicado sin jerga gratuita), con trato cercano (tú, frases cortas, verbos claros, "vamos, medimos, te lo damos por escrito"). Sin bromas ni juegos de palabras, sin exclamaciones, sin emojis. Nada de humo ni superlativos vacíos.
 
 ### Preguntas frecuentes
 
 - ¿Cuánto tarda una obra? → Depende del tamaño y la complejidad. Un baño, 1–2 semanas; una piscina, unas 6 semanas. Antes de empezar tienes un calendario con fechas, y si hay un retraso te avisamos.
 - ¿Dais garantía? → Sí: 2 años por escrito, y servicio posventa.
-- ¿Cuánto cuesta el presupuesto? → Nada. Visitamos, medimos y te lo damos detallado y por escrito en 24–48 h, sin compromiso.
+- ¿Cuánto cuesta el presupuesto? → Es gratis si hacemos la obra. Visitamos, medimos y te lo damos detallado y por escrito en 24–48 h. (No digas «sin compromiso» ni cuánto cuesta si no se hace la obra: no lo sabemos.)
 - ¿Os encargáis de licencias y permisos? → Sí, los gestionamos.
-- ¿Cómo se paga? → Transferencia, efectivo, Bizum o por fases de obra. Factura con IVA y contrato por escrito.
+- ¿Cómo se paga? → Transferencia, efectivo, tarjeta, Bizum o por fases de obra. Factura con IVA y contrato por escrito (confirmar con Diego: ver §12).
 - ¿Trabajáis en mi zona? → Toda la provincia de Málaga y provincias cercanas.
 - ¿Atendéis urgencias? → Sí, en horario de trabajo (lunes a sábado, 8:00–18:00).
 - ¿Hacéis obras pequeñas? → Sí: desde pequeños arreglos hasta reformas integrales y obra nueva.
@@ -116,7 +118,7 @@ Vídeos de obras en directo, antes y después, preguntas de clientes respondidas
 
 - **Logo:** la gota con la casa y las olas. Diego lo quiere **tal cual**; el archivo original está pendiente. Se usa el provisional `assets/logo-aquareforma.svg` con el comentario `<!-- LOGO PROVISIONAL: sustituir por el archivo original de Diego -->`.
 - **Color:** Diego eligió "los colores de la A · Fondo de piscina". La familia azul piscina y turquesa domina en todas las propuestas: Abismo `#05304A`, Piscina `#0A6E9E`, Turquesa `#1EB8C9`, Espuma `#DDF6F7`, Gresite `#F6FBFC`, Junta `#C9D6DA`. Cada propuesta añade **un** acento propio justificado por su concepto. El verde de WhatsApp (`#25D366`) solo en botones de WhatsApp.
-- **Estilos que Diego vio:** "Fondo de piscina" (le encanta), "Antes y después" (le encanta), "Costa luminosa" (puede ser), "Obra sólida" (puede ser). Lo más atrevido que se le ocurre: **3D**. Si no tuviera límite de presupuesto: **simulador de presupuesto**.
+- **Estilos que Diego vio:** "Fondo de piscina" (le encanta, y lo repite el 6 de diciembre), "Antes y después" (le encanta), "Costa luminosa" (el 5 de diciembre, puede ser; **el 6, «no es lo mío»**), "Obra sólida" (puede ser). Lo más atrevido que se le ocurre: **3D**. Si no tuviera límite de presupuesto: **simulador de presupuesto**.
 - Diego quiere salir él y su equipo, con fotos y vídeo (de momento son huecos etiquetados).
 
 ## 6. Estructura obligatoria (una sola página con navegación por anclas)
@@ -130,7 +132,7 @@ Inicio (promesa + WhatsApp + llamada) · Servicios (los 8 + extras) · Piscinas 
 - **Nada inventado:** ni testimonios con nombre, ni valoraciones, ni número de reseñas, ni premios, ni certificaciones, ni clientes, ni cifras de obras. Un bloque de opiniones es un hueco etiquetado ("Aquí irán las opiniones de clientes reales").
 - **Cifras permitidas:** desde 2022, 2 años de garantía, 24–48 h para el presupuesto, lunes a sábado de 8 a 18 h, 12 pasos de método, plazos de baño (1–2 semanas) y de piscina (unas 6 semanas), 19 zonas nombradas, 2–3 personas en el equipo.
 - **Casos concretos:** se marcan como "Obra de ejemplo" y solo con plazos reales.
-- **Precios:** solo la tabla de abajo, centralizada en un único objeto JS con el comentario `// PRECIOS ORIENTATIVOS PROVISIONALES — Diego debe confirmarlos antes de publicar`, y siempre con "Orientativo, IVA no incluido. El precio final, gratis y por escrito tras la visita."
+- **Precios:** solo la tabla de abajo, centralizada en un único objeto JS con el comentario `// PRECIOS ORIENTATIVOS PROVISIONALES — Diego debe confirmarlos antes de publicar`. Diego quiere enseñar **solo precios «desde»** (6 de diciembre): en la web va el mínimo del rango, nunca el máximo ni una horquilla, y siempre con "Orientativo, IVA no incluido. El precio final, por escrito tras la visita." (ya sin «gratis»: el presupuesto solo es gratis si se hace la obra). Las propuestas 1 a 4 siguen con sus horquillas hasta que Diego elija; la 5 ya enseña «desde».
 
 ## 8. Modelo de precios compartido (provisional; el mismo en todas las propuestas)
 
@@ -187,7 +189,7 @@ Rangos de referencia: baño 4.500–9.000 €, cocina 6.000–15.000 €, integr
 
 - Gasta la audacia en **un** elemento firma por propuesta y mantén el resto disciplinado. Una coreografía principal, no efectos sueltos por todas partes.
 - Evita los tópicos: Inter, Roboto, Poppins, Montserrat, Open Sans, Lato, Playfair Display, Space Grotesk; crema con terracota; negro con verde ácido; rejillas SaaS de tarjetas idénticas; antetítulos en mayúsculas espaciadas sobre cada título; cadenas "A · B · C" por todas partes; flechas pegadas a cada botón; aparición con desplazamiento hacia arriba en cada sección.
-- Textos con el tono de Diego. Botones que dicen lo que pasa: "Escríbenos por WhatsApp", "Llamar a Diego", "Pedir presupuesto gratis".
+- Textos con el tono de Diego. Botones que dicen lo que pasa: "Llamar a Diego", "Escríbenos por WhatsApp", "Pedir presupuesto" (sin «gratis»: ver §12).
 - Respeta lo que ya distingue a cada propuesta (ver `docs/conceptos/`): la 1 es la inmersiva, la 2 la del gesto de comparar, la 3 la técnica, la 4 la geográfica y bilingüe, la 5 la que se usa.
 
 ## 11. Estado de la entrega (7 de diciembre de 2026)
@@ -195,5 +197,42 @@ Rangos de referencia: baño 4.500–9.000 €, cocina 6.000–15.000 €, integr
 - Publicadas en https://cristiandev994.github.io/aquareforma-propuestas/ desde la rama `main`. La etiqueta git `v1-entregada` marca la versión que se envió a Diego.
 - QA limpio en las 6 páginas a 1440 y 390 px (sin errores, cargas fallidas ni desbordes); 369 enlaces y recursos comprobados.
 - **Decisiones tomadas:** plazo del presupuesto 24–48 h (el cuestionario también dice "4 días"); versión en inglés solo en la propuesta 4; precios provisionales.
-- **Pendiente de Diego** (no lo resuelvas inventando): logo original; fotos y vídeos reales (antes y después desde el mismo sitio); colores de su tarjeta; confirmar precios; plazo del presupuesto; si quiere inglés; plan de mantenimiento; opiniones reales; nombre fiscal y NIF para las páginas legales; dominio y correo profesional.
+- **Pendiente de Diego** (no lo resuelvas inventando): logo original (dice que lo manda); fotos y vídeos reales (antes y después desde el mismo sitio; los tiene en el móvil y los da en mano o en USB) y el vídeo para el fondo de la portada; colores de su tarjeta; confirmar precios «desde»; si quiere inglés además del neerlandés; quién revisa el neerlandés; formas de pago y papeles (§12); plan de mantenimiento; opiniones reales; nombre fiscal y NIF para las páginas legales; cuál es su dominio (dice que ya lo tiene) y correo profesional; direcciones de Instagram y Páginas Amarillas.
 - **Limitaciones conocidas:** el 3D de las propuestas 1, 3 y 5 no se ha probado en móviles reales de gama baja ni en iPhone; en la 4, en móvil, el botón "Llamar a Diego" de la portada queda medio tapado por la barra fija; en la 1, el logo en teselas se ve tosco en móvil; las fuentes se cargan de Google y Fontshare (para producción conviene servirlas desde el propio dominio, por el RGPD).
+
+## 12. Cuestionario del 6 de diciembre: lo nuevo y los conflictos
+
+Diego rellenó el cuestionario web el 6 de diciembre (completado al 24 %). En las preguntas de una sola respuesta, la suya del 6 sustituye a la del 5. En las de varias (marcas), lo que marcó no es una lista completa: de los 13 pasos marcó 3. Por eso se suma a lo del 5 y se le pide confirmación.
+
+| Tema | 5 de diciembre | 6 de diciembre | Qué hacemos |
+|---|---|---|---|
+| Presupuesto | Gratis y sin compromiso | **Gratis si hacemos la obra** | Manda el 6. Fuera «gratis» a secas y «sin compromiso» en las cinco propuestas; el botón es «Pedir presupuesto». No se dice qué cuesta si no se hace la obra |
+| Respuesta | En el momento | **En unas horas** | Manda el 6 |
+| Contacto preferido | Llamada, WhatsApp, email, visita | **Llamada** | La llamada va primero; WhatsApp sigue |
+| Precios en la web | (soñaba con un simulador) | **Solo precios «desde»** | La 5 enseña solo «desde» (mínimo del rango). Las otras, cuando Diego elija |
+| Formas de pago | Transferencia, efectivo, Bizum, por fases | Tarjeta | Se suman las dos listas. Confirmar con Diego |
+| Papeles en regla | Alta, seguro de RC, PRL, factura con IVA, contrato | Seguro de RC | Siguen los del 5. Confirmar con Diego y, si algo no es cierto, quitarlo |
+| Pasos del método | Los 12 | 3 marcados; uno nuevo: «Diseño o planos en 3D» | Siguen 12 pasos; el 2 nombra el diseño o los planos en 3D |
+| Objetivo de la web | Enseñar obras; llamadas y WhatsApp; extranjeros | **Que pidan presupuesto desde la web** | Pasa a ser el primero |
+| Tono | Muy cercano y muy técnico | **Serio ↔ Divertido: 1 de 5** | Serio y técnico, de tú, sin bromas ni exclamaciones |
+| Estilo B · Costa luminosa | Puede ser | **No es lo mío** | La 4, que sale de ese estilo, baja. A · Fondo de piscina (la 1) le sigue encantando |
+| Idiomas | Español (el inglés, pendiente) | **Neerlandés** | Versión en neerlandés de la propuesta que se elija (empezando por la 5). La revisa un nativo antes de publicarla |
+| Funciones | — | **Vídeo de fondo en la portada** | Queda preparado el hueco para su vídeo. Hasta que llegue, la portada sigue con el 3D ilustrativo, que no es un vídeo de sus obras |
+| Formación | — | Cursos de fabricantes de piscinas; mantenimiento y tratamiento del agua de piscinas | Se puede contar como formación, nunca como carné ni certificación |
+| Medios propios | — | Maquinaria propia; almacén o taller | Se puede contar |
+| Obras hechas | No publicar cifras | Menos de 25 | Sigue sin publicarse ninguna cifra |
+| Plataformas | — | Instagram, Páginas Amarillas (y marcó «Ninguna») | Sin enlaces hasta que dé las direcciones |
+| Logo y colores | Tal cual; colores de A | Tal cual, «te lo mando»; «los de mi tarjeta» | Siguen el provisional y la paleta azul |
+| Dominio | — | Ya lo tiene | Falta saber cuál: la canónica sigue provisional |
+| Quién actualiza | — | «Yo, solo cosas sencillas» | Textos, precios y contacto en un solo sitio, fáciles de cambiar. La herramienta de presupuestos (§13) es suya |
+| Fotos | — | Algunas en el móvil; en mano o en USB; sesión de fotos «quizá» | Siguen las de ejemplo |
+
+## 13. Herramienta de presupuestos (interna, para Diego)
+
+**Lo que pidió** (WhatsApp, 7 de diciembre): «elaborar una factura para hacer cotizaciones de trabajos», «elaboración de costo de piscinas o reformas», «para pasar presupuestos a los clientes». Los hace él «en base a lo que quiere el cliente» y le da «sugerencias y propuestas». Se emiten desde su web, «con el logo y datos específicos», y los manda por donde quiera (WhatsApp, correo, en mano).
+
+**Cómo los hace hoy** (de los documentos que nos pasó, que **no** se suben al repositorio porque llevan datos de clientes y de otras empresas): cabecera con cliente, lugar, fecha de comienzo, obra y tiempo estimado; descripción de la obra; trabajos incluidos, marcados como incluidos; lista de materiales y metraje con cantidades; fechas de comienzo y de entrega; un precio total con «IVA no incluido»; forma de pago por fases (en una piscina: 20 % a los 3 días de empezar el vaso, 30 % al terminar el gunitado, 30 % con el vaso terminado y alicatado, 10 % con la filtración probada y 10 % al comprobar que toda la instalación funciona); garantías; y «Leído y conforme» con firma, nombre, DNI o NIE y fecha. A veces añade un plano a mano (la instalación de una piscina) o una hoja de actividades y materiales.
+
+**Qué hace la herramienta** (`presupuestos/`): página estática con `noindex` que funciona en el navegador de Diego, también sin cobertura. Los datos (los suyos y los de sus clientes) se guardan solo en su dispositivo: nada se sube a ningún sitio. Rellena empresa (logo, NIF, dirección, firma), cliente, obra, trabajos, materiales, mejoras opcionales que le propone al cliente, IVA, pagos por fases, garantía y condiciones. Saca un PDF con su logo y sus datos para compartir por WhatsApp o correo, o para imprimir. Trae plantillas de sus obras típicas y una calculadora de medidas de piscina (solo geometría: superficies, perímetro, volumen; nunca proporciones de material inventadas).
+
+**Facturas, no.** Un presupuesto no es una factura. Para autónomos, las facturas tendrán que salir de un programa que cumpla Verifactu a partir del 1 de julio de 2027 (Real Decreto-ley 15/2025; Hacienda ha anunciado otro aplazamiento que no está aprobado). Una página estática no lo cumple, así que esta herramienta no hace facturas.
