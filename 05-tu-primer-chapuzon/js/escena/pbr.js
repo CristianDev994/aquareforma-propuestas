@@ -91,6 +91,8 @@ export function inyectarPlanar(material, { clave, tam = 1, tinte = 1, contraste 
         '#endif',
         'vec3 tGP, bGP; marcoPlanar(nGP, tGP, bGP);',
         ...(triplanar ? [
+          // (la proyección triplanar es la técnica de Ryan Geiss, «Generating Complex Procedural Terrains Using the
+          // GPU», GPU Gems 3, 2007: técnica publicada, código propio)
           // triplanar (ronda 4, el talud): tres proyecciones por los ejes mezcladas por pesos. Con el relieve del
           // talud, el marco planar giraba con la normal de cada punto y la textura salía en remolinos y espigas
           // ronda 5: los pesos, con la normal de la cara (derivadas de la posición), no con la del vértice: en el

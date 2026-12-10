@@ -102,7 +102,9 @@ const dirDe = (azimut, elevacion) => new THREE.Vector3(Math.cos(elevacion * G) *
   Math.cos(elevacion * G) * Math.sin(azimut * G));
 
 /* Tono neutro de Khronos (el de three) y su inversa numérica: la niebla se calcula para que, después del
-   tono, el horizonte lejano tenga el mismo color que el fondo (que se pinta sin tono). */
+   tono, el horizonte lejano tenga el mismo color que el fondo (que se pinta sin tono). El tono es el «Khronos
+   PBR Neutral» de Khronos Group (Apache-2.0) tal como lo escribe NeutralToneMapping de three.js (MIT); la
+   inversa es propia. */
 function neutro(c, exp) {
   let r = c[0] * exp, g = c[1] * exp, b = c[2] * exp;
   const x = Math.min(r, g, b), off = x < 0.08 ? x - 6.25 * x * x : 0.04;
@@ -142,10 +144,12 @@ vec3 cieloProc(int i, vec3 d, float rug) {
 /* Cielo físico despejado: el modelo analítico de A. J. Preetham, P. Shirley y B. Smits («A Practical Analytic
    Model for Daylight», SIGGRAPH 1999) tal como lo escribe Sky.js de three.js (MIT; Simon Wallner, Martin
    Upitis y otros: dispersión de Rayleigh y de Mie, extinción por masa de aire y el «earth shadow hack»), sin
-   las nubes de ese archivo. Dos juegos de parámetros (A y B), como el procedural. fEsc lleva la radiancia a
-   las unidades de luz de la escena (cada hora la suya: ver fuenteFisica). Bajo el horizonte, fSuelo (la luz
-   que devuelven la tierra y el mar). fCieloRug: el mismo cielo promediado en un cono que se abre con la
-   rugosidad del nivel del PMREM (24 direcciones en espiral de Fibonacci, con más peso al centro). */
+   las nubes de ese archivo. Sus constantes y su cuenta van en este GLSL y en el JavaScript de abajo: licencia
+   MIT, © 2010-2026 three.js authors, con el aviso completo en vendor/three/LICENSE. Dos juegos de parámetros
+   (A y B), como el procedural. fEsc lleva la radiancia a las unidades de luz de la escena (cada hora la suya:
+   ver fuenteFisica). Bajo el horizonte, fSuelo (la luz que devuelven la tierra y el mar). fCieloRug: el mismo
+   cielo promediado en un cono que se abre con la rugosidad del nivel del PMREM (24 direcciones en espiral de
+   Fibonacci, con más peso al centro: la espiral de ángulo áureo de Vogel, 1979). */
 const GLSL_FISICO = /* glsl */`
 uniform vec3 fSol[2], fSuelo[2];
 uniform float fTurb[2], fRay[2], fMie[2], fG[2], fEsc[2];

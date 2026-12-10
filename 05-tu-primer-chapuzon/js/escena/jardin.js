@@ -356,6 +356,7 @@ export async function crearJardin(S) {
     for (var ir = 0; ir < 4; ir++) { var lr = caja(0.4, 0.03, 0.03, mat.gris); lr.position.set(0, -0.075 + ir * 0.05, 0.02); lr.rotation.x = -0.6; rejillaCaseta.add(lr); }
     caseta.add(techoCaseta, puertaCaseta, rejillaCaseta);
   })();
+  // los paneles, con la curva «back» de Robert Penner («easing equations», 2001; MIT y BSD de 3 cláusulas), reescrita
   var curvaCaseta = { panel: function (x) { x = Math.min(Math.max(x, 0), 1); var c = 1.70158; x -= 1; return 1 + (c + 1) * x * x * x + c * x * x; } };
   S.montarCaseta = function (k) {
     caseta.visible = k > 0.001;

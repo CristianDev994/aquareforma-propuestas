@@ -19,6 +19,7 @@ export function crearObra(S) {
      de los dientes y un contorno irregular. Unitario: radio 1 y alto 1 (lo escala disponer()). */
   function geoMonton() {
     var NR = 22, NS = 72, pos = [], idx = [], i, j;
+    // mínimo suave polinómico de Inigo Quilez («smooth minimum», iquilezles.org/articles/smin, 2013): fórmula publicada, código propio
     var smin = function (a, b, k) { var h = Math.max(k - Math.abs(a - b), 0) / k; return Math.min(a, b) - h * h * k / 4; };
     for (i = 0; i <= NR; i++) {
       var r = i / NR;

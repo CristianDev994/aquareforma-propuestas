@@ -16,7 +16,9 @@
    escena. Las gotas, lentes llenas: núcleo casi opaco que refracta el mundo del revés, canto con el cielo
    reflejado, punto de sol y estela de exposición.
    Código propio. Balística de gotas (p = p0 + v t + ½ g t²), tamaños con distribución exponencial (muchas
-   pequeñas y pocas grandes): física de manual.
+   pequeñas y pocas grandes): física de manual. La refracción en pantalla con la máscara por profundidad sigue
+   la técnica de Tiago Sousa («Generic Refraction Simulation», GPU Gems 2, 2005) y la franja suave en
+   profundidad, la de las «soft particles» de Tristan Lorach (NVIDIA, 2007): técnicas publicadas, código propio.
    ========================================================================== */
 import * as THREE from 'three';
 import { GLSL_COMUN } from './base.js';

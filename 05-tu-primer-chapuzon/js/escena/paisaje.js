@@ -264,7 +264,9 @@ export function crearPaisaje(S) {
     /* Ronda 3: una banda de monte con relieve, no una tira vertical (a ras de agua se leía como un cartón): desde
        la cresta (sobre la traza) la ladera baja hacia la finca a lo largo de «ancho» metros, con espolones y
        vaguadas que bajan por ella (ruido de crestas: 1 − |2n − 1|) y una vertiente de espaldas que cierra la
-       silueta. Normales de la malla: el sol ilumina unas laderas y deja otras en sombra. */
+       silueta. Normales de la malla: el sol ilumina unas laderas y deja otras en sombra. El ruido de crestas es el
+       «ridged multifractal» de F. Kenton Musgrave (en Ebert et al., «Texturing and Modeling: A Procedural
+       Approach»): técnica publicada, código propio. */
     var ancho = Math.min(alto * 1.9, 1100), FD = 16, FT = 3, filas = FD + FT;
     var pos = [], col = [], idx = [], ss = [], cA = C(colCresta), cB = C(colPie), q = { x: 0, z: 0 }, c = new THREE.Color();
     var cresta = [];

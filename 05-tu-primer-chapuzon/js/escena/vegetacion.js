@@ -6,7 +6,8 @@
      Poly Haven) con su relieve; en lo alto, el capitel de bases de hoja, más ancho.
    - Corona de frondas en espiral (ángulo áureo): las jóvenes, arriba y casi verticales; las viejas, abiertas y
      vencidas, más amarillentas. Cada fronda es un raquis que se curva por su peso con los folíolos a los dos
-     lados en V, más largos en el centro y cortos (espinas) en la base.
+     lados en V, más largos en el centro y cortos (espinas) en la base. La espiral de ángulo áureo es la
+     filotaxis de Vogel («A better way to construct the sunflower head», 1979): fórmula publicada, código propio.
    - Folíolos de geometría (cometa plegada por el nervio y caída en la punta: 4 triángulos), no tarjetas
      recortadas por alfa: con 3 cm de ancho, una textura recortada se deshace en los mipmaps y centellea.
    - Viento suave en el sombreador: la fronda se mece más cuanto más lejos del tronco y cada folíolo tiembla
