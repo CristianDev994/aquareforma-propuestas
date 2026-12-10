@@ -8,7 +8,7 @@ Al terminar cada punto, cambia su estado en la tabla del apartado 1 y guarda est
 
 ## 1. Lista de comprobación
 
-> **Dónde se queda (10 de diciembre de 2026, hacia las 02:15).** Parado a petición del usuario, que tenía que apagar el ordenador; se retoma solo cuando él lo diga (no queda ningún despertador). La rama está en `5f6f69f`, empujada y sin nada sin guardar, y `main` sigue en `d85de87`.
+> **Dónde se queda (10 de diciembre de 2026, hacia las 02:15).** Parado a petición del usuario, que tenía que apagar el ordenador; se retoma solo cuando él lo diga (no queda ningún despertador). Justo antes, también a petición suya («Publica lo que tengamos por ahora»), se publicó en `main` (`0ad1d53`) la 5 tal como está en la rama, con su tarjeta del índice, sus dos capturas, la imagen para compartir, la fila del README y los créditos de código; la web publicada se comprobó (200 y sin errores de consola). Lo que queda en la rama y no en `main` son las composiciones de antes y después, los documentos y las herramientas, que irán en el PR.
 >
 > - **Hecho:** lo que cuenta el párrafo siguiente (licencias y créditos, composiciones de antes y después, capturas del índice e imagen para compartir, tarjeta del índice y fila del README, peso, diario general y relevo) y el borrador del PR (título y cuerpo, fuera del repositorio, en `relevo-3d-local/entrega/`).
 > - **Falta:** la revisión final de la entrega (QA técnica de la 5 y del índice, y verificación adversarial del cuerpo del PR), que se paró recién empezada y sin resultados; la corrección de lo que encuentre; y abrir el PR de `mejora-3d` a `main`, **sin fusionarlo**.
