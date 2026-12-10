@@ -42,7 +42,7 @@
   const TELEFONO_WA = '34698930488';
   const TELEFONO_VER = '698 930 488';
   const EMAIL = 'dwvg2025@hotmail.com';
-  const NOTA_PRECIO = 'Orientativo, IVA no incluido. El precio final, gratis y por escrito tras la visita.';
+  const NOTA_PRECIO = 'Orientativo, IVA no incluido. El precio final, por escrito tras la visita.';
   const ZONAS = ['Málaga capital', 'Torremolinos', 'Benalmádena', 'Fuengirola', 'Mijas', 'Marbella', 'Estepona', 'Manilva', 'Benahavís',
     'Rincón de la Victoria', 'Vélez-Málaga', 'Torre del Mar', 'Nerja', 'Alhaurín de la Torre', 'Alhaurín el Grande', 'Coín', 'Cártama', 'Álora', 'Antequera'];
 
@@ -71,9 +71,7 @@
   const NB = '\u00A0';
   const EUR = NB + '€';
   const euros = (n) => miles(n) + EUR;
-  const tramo = (a, b) => miles(a) + '–' + miles(b) + EUR;
-  const tramoLargo = (a, b) => miles(a) + ' – ' + miles(b) + EUR;
-  const porM2 = (a, b) => miles(a) + '–' + miles(b) + EUR + '/m²';
+  // En la web solo van precios «desde» (Diego, 6 de diciembre): el mínimo del rango, nunca la horquilla
   const coma = (v) => String(Math.round(v * 10) / 10).replace('.', ',');
   const enlaceWA = (texto) => 'https://wa.me/' + TELEFONO_WA + '?text=' + encodeURIComponent(texto);
   const enlaceEmail = (asunto, cuerpo) => 'mailto:' + EMAIL + '?subject=' + encodeURIComponent(asunto) + '&body=' + encodeURIComponent(cuerpo);
@@ -346,7 +344,7 @@
         '- Gresite: ' + NOMBRES.gresite[cfg.gresite],
         '- Coronación: ' + NOMBRES.coronacion[cfg.coronacion],
         '- Extras: ' + (ex.length ? ex.map((k) => NOMBRES.extras[k]).join(', ') : 'ninguno'),
-        '- Precio orientativo de la web: ' + tramoLargo(a, b) + ' (IVA no incluido)',
+        '- Precio orientativo de la web: desde ' + euros(a) + ' (IVA no incluido)',
         '',
         '¿Cuándo podrías venir a ver el terreno? Estoy en: '
       ].join('\n');
@@ -375,7 +373,7 @@
       tAnuncio = setTimeout(() => {
         const [a, b] = precioPiscina(cfg);
         anuncio.textContent = (extraTxt ? extraTxt + ' ' : '') + 'Piscina ' + NOMBRES.tipo[cfg.tipo] + ' de ' + coma(cfg.largo) + ' por ' + coma(cfg.ancho) +
-          ' metros: entre ' + miles(a) + ' y ' + miles(b) + ' euros, orientativo.';
+          ' metros: desde ' + miles(a) + ' euros, orientativo.';
       }, 800);
     }
     // «Ver de día» solo cuando la escena de verdad puede estar de noche: con LED, con 3D y fuera de la obra (en la
@@ -392,18 +390,18 @@
     function fijarPrecio(a, b) {
       cancelAnimationFrame(precioRaf); clearTimeout(precioFin);
       precioVisto = [a, b];
-      cifraPrecio.textContent = tramoLargo(a, b);
+      cifraPrecio.textContent = 'Desde ' + euros(a);
     }
     function mostrarPrecio(a, b, animar) {
       const desde = precioVisto;
-      if (!animar || !desde || sinMovimiento() || (desde[0] === a && desde[1] === b)) { fijarPrecio(a, b); return; }
+      if (!animar || !desde || sinMovimiento() || desde[0] === a) { fijarPrecio(a, b); return; }
       cancelAnimationFrame(precioRaf); clearTimeout(precioFin);
       const t0 = performance.now(), dur = 420;
       const paso = (ahora) => {
         const t = Math.min(1, Math.max(0, (ahora - t0) / dur)), k = 1 - Math.pow(1 - t, 3);
         if (t >= 1) { fijarPrecio(a, b); return; }
         precioVisto = [centenas(desde[0] + (a - desde[0]) * k), centenas(desde[1] + (b - desde[1]) * k)];
-        cifraPrecio.textContent = tramoLargo(precioVisto[0], precioVisto[1]);
+        cifraPrecio.textContent = 'Desde ' + euros(precioVisto[0]);
         precioRaf = requestAnimationFrame(paso);
       };
       precioRaf = requestAnimationFrame(paso);
@@ -486,7 +484,7 @@
     /* Precio de cada extra junto a su casilla */
     $$('[data-precio-extra]', panel).forEach((el) => {
       const r = PRECIOS.piscina.extras[el.dataset.precioExtra];
-      if (r) el.textContent = '+' + tramo(r[0], r[1]);
+      if (r) el.textContent = 'desde ' + euros(r[0]);
     });
   }
 
@@ -498,13 +496,13 @@
     if (!p) return null;
     if (clave === 'piscina') {
       const r = precioPiscina({ tipo: 'clasica', largo: 8, ancho: 4, prof: 1.6, extras: {} });
-      return ['Piscina de 8' + NB + '×' + NB + '4' + NB + 'm', tramo(r[0], r[1])];
+      return ['Piscina de 8' + NB + '×' + NB + '4' + NB + 'm', 'desde ' + euros(r[0])];
     }
-    if (clave === 'bano') { const r = precioTrabajo('bano', 5, 'media'); return ['Baño completo de 5' + NB + 'm², calidades medias', tramo(r.min, r.max)]; }
-    if (clave === 'cocina') { const r = precioTrabajo('cocina', 8, 'media'); return ['Cocina de 8' + NB + 'm², calidades medias', tramo(r.min, r.max)]; }
+    if (clave === 'bano') { const r = precioTrabajo('bano', 5, 'media'); return ['Baño completo de 5' + NB + 'm², calidades medias', 'desde ' + euros(r.min)]; }
+    if (clave === 'cocina') { const r = precioTrabajo('cocina', 8, 'media'); return ['Cocina de 8' + NB + 'm², calidades medias', 'desde ' + euros(r.min)]; }
     if (p.desde) return [p.nombre, 'desde ' + euros(p.desde)];
-    if (p.fijo) return [p.nombre, tramo(p.fijo[0], p.fijo[1])];
-    if (p.porM2) return [p.nombre, porM2(p.porM2[0], p.porM2[1])];
+    if (p.fijo) return [p.nombre, 'desde ' + euros(p.fijo[0])];
+    if (p.porM2) return [p.nombre, 'desde ' + euros(p.porM2[0]) + '/m²'];
     return null;
   }
   function precios() {
@@ -519,7 +517,7 @@
       if (!p) return;
       if (k === 'puestaPunto') el.textContent = 'desde ' + euros(p.desde) + ' la visita';
       else if (p.desde) el.textContent = 'desde ' + euros(p.desde);
-      else if (p.porM2) el.textContent = porM2(p.porM2[0], p.porM2[1]);
+      else if (p.porM2) el.textContent = 'desde ' + euros(p.porM2[0]) + '/m²';
     });
   }
 
@@ -613,7 +611,7 @@
     function textoPrecio(r) {
       if (!r) return 'Lo vemos en persona';
       if (r.desde) return 'Desde ' + euros(r.desde) + (est.trabajo === 'puestaPunto' ? ' la visita' : '');
-      return tramoLargo(r.min, r.max);
+      return 'Desde ' + euros(r.min);
     }
     function textoMedida() {
       const m = MEDIDAS[est.trabajo];
@@ -639,9 +637,9 @@
       div.innerHTML = '<h3>Tu reforma, en resumen</h3>' +
         '<dl>' + filasResumen().map((x) => '<dt>' + escapar(x[0]) + '</dt><dd>' + escapar(x[1]) + '</dd>').join('') + '</dl>' +
         '<p class="resumen-rango">' + escapar(textoPrecio(r)) + '</p>' +
-        '<p class="nota-precio">' + (r ? NOTA_PRECIO : 'Esto mejor verlo: te damos el precio gratis y por escrito tras la visita.') + '</p>' +
+        '<p class="nota-precio">' + (r ? NOTA_PRECIO : 'Esto mejor verlo: te damos el precio por escrito tras la visita.') + '</p>' +
         '<p class="resumen-y">Y ahora:</p><ol><li>Me lo mandas por WhatsApp o por email.</li><li>Voy a ver la obra y medimos.</li>' +
-        '<li>Te doy el presupuesto detallado y por escrito en 24–48&nbsp;h. Gratis y sin compromiso.</li></ol>';
+        '<li>Te doy el presupuesto detallado y por escrito en 24–48&nbsp;h. Gratis si hacemos la obra.</li></ol>';
       return div;
     }
     function mensajeResumen() {
@@ -817,7 +815,7 @@
     function empezar(enfocar) {
       turno = doc.createElement('div');
       turno.className = 'chat-turno';
-      turno.appendChild(burbuja('¡Hola! Soy Diego. Te hago unas preguntas cortas y te doy un precio orientativo al momento.', 'diego', false));
+      turno.appendChild(burbuja('Hola, soy Diego. Te hago unas preguntas cortas y te doy un precio orientativo, desde cuánto sale.', 'diego', false));
       turno.appendChild(burbuja('¿Qué quieres reformar?', 'diego', false));
       log.appendChild(turno);
       pintarOpciones('tipo', enfocar);
@@ -955,10 +953,10 @@
       const hay = buscar(limpio);
       if (hay.length) {
         const lugar = hay.length > 1 ? hay.slice(0, -1).join(', ') + ' y ' + hay[hay.length - 1] : hay[0];
-        salida.innerHTML = '<div class="respuesta"><p><strong>Sí, trabajamos en ' + escapar(lugar) + '.</strong> Vamos a ver la obra y te damos el presupuesto por escrito en 24–48&nbsp;h, gratis.</p>' +
+        salida.innerHTML = '<div class="respuesta"><p><strong>Sí, trabajamos en ' + escapar(lugar) + '.</strong> Vamos a ver la obra y te damos el presupuesto por escrito en 24–48&nbsp;h.</p>' +
           '<a class="btn btn-wa btn-peq" target="_blank" rel="noopener" href="' + escapar(enlaceWA('Hola Diego, estoy en ' + hay[0] + ' y quería pedir una visita para ')) + '">' + ICONO('i-wa') + 'Pedir visita en ' + escapar(hay[0]) + '</a></div>';
       } else {
-        salida.innerHTML = '<div class="respuesta"><p><strong>' + escapar(mayuscula(limpio)) + ' no está en nuestra lista habitual,</strong> pero trabajamos en toda la provincia de Málaga y nos desplazamos a provincias cercanas. Pregúntanos y te lo confirmamos en el momento.</p>' +
+        salida.innerHTML = '<div class="respuesta"><p><strong>' + escapar(mayuscula(limpio)) + ' no está en nuestra lista habitual,</strong> pero trabajamos en toda la provincia de Málaga y nos desplazamos a provincias cercanas. Pregúntanos y te lo confirmamos.</p>' +
           '<a class="btn btn-wa btn-peq" target="_blank" rel="noopener" href="' + escapar(enlaceWA('Hola Diego, ¿trabajáis en ' + mayuscula(limpio) + '? Quería pedir una visita para ')) + '">' + ICONO('i-wa') + 'Preguntar por ' + escapar(mayuscula(limpio)) + '</a></div>';
       }
     }
