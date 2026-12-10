@@ -141,9 +141,10 @@ romper»), §7 «Cómo trabajar» y §8. Las reglas generales, en [CLAUDE.md](..
     commits del relevo `4196fd5`, `0f3edcb` (que además arregla `tools/linkcheck.mjs` con Node 22), `226c83f`,
     `1001a56` y los de este documento.
 - **`main` y la web (10 de diciembre).**
-  - `main` está en `0ad1d53`: el 10 de diciembre, a petición del usuario, se publicó la 5 de la ronda 5 con su
-    tarjeta del índice, sus capturas, la imagen para compartir, la fila del README y los créditos de código. La
-    ronda 6 de la 5 está en la rama `claude/brave-brown-8mrciw`, sin publicar.
+  - `main` está en `fa2fb37`: el 10 de diciembre, a petición del usuario, se publicó primero la 5 de la ronda 5
+    con su tarjeta del índice, sus capturas, la imagen para compartir, la fila del README y los créditos de código
+    (`0ad1d53`), y después su ronda 6 (`fa2fb37`, desde la rama `claude/brave-brown-8mrciw` en `af34aeb`, con el
+    núcleo común y la captura del móvil del índice).
   - Antes, `main` estaba en `d85de87`. El 9 de diciembre, por decisión del usuario, se publicaron la 1 y la 3 tal como
     estaban (`3ff4b8e`, con `vendor/` y `assets/3d/`) y la 5 tal como estaba ese día (`d85de87`, con la rama en
     `676f9e3`, sin ninguna de sus cinco rondas). Eso es lo que enseña la web.
