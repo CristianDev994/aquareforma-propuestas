@@ -133,15 +133,58 @@
   const URL_ESCENA = new URL('escena/escena.js', (document.currentScript && document.currentScript.src) || location.href.replace(/[^/]*$/, 'js/')).href;
 
   /* ------------------------------------------------- 3D: ¿se puede? */
+  // (de paso, si el WebGL va por software: entonces la escena va al nivel 1, sin posproceso, y no se precarga)
+  let webglSoftware = false;
   function hayWebGL2() {
     try {
       const c = doc.createElement('canvas');
       const gl = c.getContext('webgl2');
       if (!gl) return false;
+      // el nombre de la GPU como lo lee el núcleo (leerRenderer): gl.RENDERER, que en Chrome y Safari ya es el real,
+      // y la extensión solo si viene vacío o enmascarado (Firefox avisa en la consola si se pide sin más; ronda 4)
+      let r = String(gl.getParameter(gl.RENDERER) || '');
+      if (!r || /^webkit webgl$/i.test(r)) {
+        const dbg = gl.getExtension('WEBGL_debug_renderer_info');
+        if (dbg) r = String(gl.getParameter(dbg.UNMASKED_RENDERER_WEBGL) || r);
+      }
+      webglSoftware = /swiftshader|llvmpipe|softpipe|lavapipe|software|basic render/i.test(r);
       const ext = gl.getExtension('WEBGL_lose_context');
       if (ext) ext.loseContext();
       return true;
     } catch (e) { return false; }
+  }
+  /* Precarga en paralelo de todo el grafo de módulos de la escena: sin ella el navegador lo descubre por niveles
+     (escena.js, después sus módulos, después three y el núcleo) y cada nivel es un viaje de ida y vuelta.
+     Las direcciones de three, del núcleo y de postprocessing salen del propio mapa de importación. */
+  const MODULOS = ['escena', 'contexto', 'base', 'render', 'cielo', 'materiales', 'pbr', 'optica', 'cesped', 'paisaje', 'follaje',
+    'vegetacion', 'jardin', 'atrezo', 'finca', 'vaso', 'obra', 'faenas', 'agua', 'chapuzon', 'olas', 'causticas', 'reflejo', 'luces',
+    'camara', 'config', 'bucle', 'maquina', 'acopio', 'accesorios'];   // ronda 5: los tres últimos se descubrían por niveles
+  const ADDONS = ['utils/BufferGeometryUtils.js', 'loaders/GLTFLoader.js', 'lines/LineSegmentsGeometry.js', 'lines/LineSegments2.js',
+    'lines/LineMaterial.js', 'libs/meshopt_decoder.module.js', 'geometries/RoundedBoxGeometry.js'];
+  function precargarModulos() {
+    const urls = MODULOS.map((m) => new URL(m + '.js', URL_ESCENA).href);
+    try {
+      const mapa = JSON.parse(doc.querySelector('script[type="importmap"]').textContent).imports;
+      urls.push(mapa.three, mapa.aqf3d);
+      // ronda 4: three.module importa three.core (la build partida): sin precargarlo se descubría al llegar el primero
+      if (/three\.module(\.min)?\.js$/.test(mapa.three || '')) urls.push(mapa.three.replace(/three\.module(\.min)?\.js$/, 'three.core$1.js'));
+      // el posproceso (postprocessing, ~115 KB) solo en los niveles 2 y 3: ni con WebGL por software ni con
+      // ?calidad=baja / ?nivel=1, que pintan directo (ronda 3: el nivel 1 se lo bajaba sin usarlo). Ronda 4: N8AO
+      // (~105 KB, y su Pass.js de three) solo fuera del móvil, que no lleva AO; y los móviles justos (nivel 1), nada.
+      // Las mismas cuentas que detectarCalidad en el núcleo: ?calidad=baja|media|alta|ultra, ?nivel=número, el
+      // móvil por puntero grueso y pantalla < 900 px, y núcleos o memoria justos (salvo en iPhone y iPad)
+      const q = new URLSearchParams(location.search), pc = (q.get('calidad') || '').toLowerCase(), pn = Math.round(parseFloat(q.get('nivel')));
+      const nivelUrl = Number.isFinite(pn) ? pn : ({ baja: 1, media: 2, alta: 3, ultra: 3 })[pc];
+      const nav = navigator, ua = nav.userAgent || '', ios = /iP(hone|ad|od)/.test(ua) || (/Macintosh/.test(ua) && nav.maxTouchPoints > 1);
+      const movil = !!(window.matchMedia && matchMedia('(pointer: coarse)').matches) && Math.min(screen.width, screen.height) < 900;
+      const nucleos = ios ? 0 : nav.hardwareConcurrency || 0, memoria = ios ? 0 : nav.deviceMemory || 0;
+      const justo = (nucleos && nucleos <= (movil ? 4 : 2)) || (memoria && memoria <= (movil ? 3 : 2));
+      const nivel = nivelUrl !== undefined ? nivelUrl : webglSoftware ? 1 : (movil ? 2 : 3) - (justo ? 1 : 0);
+      if (nivel >= 2) urls.push(mapa.postprocessing);
+      if (nivel >= 2 && !movil) urls.push(mapa.n8ao, mapa['three/addons/'] + 'postprocessing/Pass.js');
+      ADDONS.forEach((a) => urls.push(mapa['three/addons/'] + a));
+    } catch (e) { /* sin mapa legible: solo los módulos propios */ }
+    urls.filter(Boolean).forEach((u) => { const l = doc.createElement('link'); l.rel = 'modulepreload'; l.href = u; doc.head.appendChild(l); });
   }
   function preparar3D() {
     const A3 = window.AQF3D;
@@ -153,17 +196,60 @@
     // Con doble clic (file://) el navegador no carga módulos locales: versión sin 3D, sin errores
     if (!window.AQF3D_RECURSOS) { respaldo('file'); return; }
     if (!hayWebGL2()) { respaldo('sin-webgl2'); return; }
-    const pasarASin3D = () => { if (!AQF.escena) { AQF.respaldoPorTiempo = true; html.classList.add('sin-3d'); } };
-    const espera = setTimeout(pasarASin3D, 9000); // si la escena no llega (sin conexión), la versión sin 3D
-    doc.addEventListener('aqf:3d-listo', () => clearTimeout(espera), { once: true });
+    // ?nivel=0: sin 3D desde aquí, sin bajarse los módulos de la escena (antes se bajaban para nada)
+    if (Math.round(parseFloat(new URLSearchParams(location.search).get('nivel'))) <= 0) { respaldo('nivel 0'); return; }
+    // Ahorro de datos: la escena (unos 3-5 MB) ni se descarga (el núcleo la dejaría en nivel 0 tras bajarla)
+    const forzado = /[?&](calidad|nivel)=/.test(location.search);
+    if (!forzado && ((navigator.connection && navigator.connection.saveData) || (window.matchMedia && matchMedia('(prefers-reduced-data: reduce)').matches))) { respaldo('ahorro de datos'); return; }
+    // Sin primer fotograma a los 9 s (red lenta, sin conexión), la versión sin 3D, y ya para siempre: la escena
+    // que llegue tarde no arranca (o se apaga en su primer fotograma) y la página no vuelve a cambiar. Si a los
+    // 9 s la escena ya ha llegado y está compilando (GPU lenta), se le dan 7 s más.
+    // (y se avisa una vez a las capturas: sin el aviso, esperar-3d.js y compañía esperaban hasta su propio límite)
+    let avisadoSin3D = false;
+    const pasarASin3D = () => {
+      if (AQF.primerFotograma) return;
+      AQF.respaldoPorTiempo = true; html.classList.add('sin-3d');
+      if (!avisadoSin3D && A3 && A3.senalarListo) { avisadoSin3D = true; A3.senalarListo('p5', { respaldo: true, motivo: 'tiempo' }); }
+    };
+    // Ronda 5: el plazo solo corre mientras la escena puede pintar. Con la pestaña oculta (abierta en segundo plano
+    // desde el índice, el móvil bloqueado) o con el viaje fuera de la pantalla (un salto a «Reformas» antes del
+    // primer fotograma), el bucle está parado (vigilar() del núcleo) y escena.js espera sus requestAnimationFrame:
+    // antes, a los 16 s la página pasaba a sin-3d y se quedaba así al volver. Ahora, si al vencer el plazo no puede
+    // pintar, se espera a que pueda y se le dan 7 s desde ese momento. Sin red o sin WebGL sigue como antes.
+    const viajeEl = doc.querySelector('[data-viaje]');
+    let viajeEnVista = true, espera = 0, pendiente = null, terminado = false;
+    const puedePintar = () => !doc.hidden && viajeEnVista;
+    const plazo = (ms, fn) => { clearTimeout(espera); espera = setTimeout(() => { if (terminado) return; if (puedePintar()) fn(); else pendiente = fn; }, ms); };
+    const reanudar = () => { if (!pendiente || terminado || !puedePintar()) return; const fn = pendiente; pendiente = null; plazo(7000, fn); };
+    const segundoPlazo = () => { if (!AQF.primerFotograma) pasarASin3D(); };
+    const primerPlazo = () => { if (AQF.primerFotograma) return; if (AQF.escena) plazo(7000, segundoPlazo); else pasarASin3D(); };
+    const acabar = () => { terminado = true; pendiente = null; clearTimeout(espera); };
+    if (viajeEl && 'IntersectionObserver' in window) {
+      new IntersectionObserver((es) => { viajeEnVista = es[es.length - 1].isIntersecting; reanudar(); }, { rootMargin: '80px 0px' }).observe(viajeEl);
+    }
+    doc.addEventListener('visibilitychange', reanudar);
+    plazo(9000, primerPlazo);
+    doc.addEventListener('aqf:3d-listo', acabar, { once: true });
+    // la escena pasó a su respaldo por su cuenta (nivel 0, sin renderer, sin escenario): ya avisó con su motivo; el
+    // de los 9 s no debe volver a avisar con «tiempo» (ronda 3)
+    doc.addEventListener('aqf:3d-respaldo', () => { acabar(); avisadoSin3D = true; }, { once: true });
+    precargarModulos();
+    if (/[?&]debug\b/.test(location.search)) {
+      // ?debug: avisa si algún módulo de la escena se pidió sin estar en la precarga (se descubriría por niveles)
+      doc.addEventListener('aqf:3d-listo', () => setTimeout(() => {
+        const sin = performance.getEntriesByType('resource').map((e) => (e.name.match(/\/js\/escena\/([a-z0-9]+)\.js/) || [])[1])
+          .filter((m) => m && !MODULOS.includes(m));
+        if (sin.length) console.warn('[P5] módulos de la escena sin precargar:', sin.join(', '));
+      }, 4000), { once: true });
+    }
     // La escena (módulos ES: js/escena/) se carga después de la página: no retrasa el primer pintado
     import(URL_ESCENA)
       // aqf:escena-lista (contrato de la v1): el código de la escena ha llegado y arranca
       .then((m) => { doc.dispatchEvent(new Event('aqf:escena-lista')); return m.iniciar(); })
       .catch((err) => {
-        clearTimeout(espera);
+        acabar();
         if (window.console) console.warn('[P5] escena 3D:', err);
-        AQF.escena = false; pasarASin3D(); respaldo('error');
+        AQF.escena = false; avisadoSin3D = true; pasarASin3D(); respaldo('error');
       });
   }
 
@@ -292,10 +378,13 @@
           ' metros: entre ' + miles(a) + ' y ' + miles(b) + ' euros, orientativo.';
       }, 800);
     }
+    // «Ver de día» solo cuando la escena de verdad puede estar de noche: con LED, con 3D y fuera de la obra (en la
+    // obra la escena va de día con su time-lapse). Se repinta cuando cambian esas clases.
     function pintarChipNoche() {
       if (!chipNoche) return;
-      chipNoche.hidden = !(cfg.extras.led && html.classList.contains('con-3d'));
+      chipNoche.hidden = !(cfg.extras.led && html.classList.contains('con-3d') && !html.classList.contains('en-obra'));
     }
+    if (chipNoche && window.MutationObserver) new MutationObserver(pintarChipNoche).observe(html, { attributes: true, attributeFilter: ['class'] });
     /* El precio corre hasta la cifra nueva (0,4 s) para que se vea qué ha cambiado al tocar algo.
        Al cargar y con movimiento reducido, directo. El anuncio para lectores de pantalla va aparte. */
     const cifraPrecio = $('[data-cfg-rango]', panel);
@@ -344,7 +433,7 @@
       ledAntes = led;
       pintarChipNoche();
       doc.dispatchEvent(new CustomEvent('aqf:piscina', { detail: { tipo: cfg.tipo, largo: cfg.largo, ancho: cfg.ancho, prof: cfg.prof, gresite: cfg.gresite, coronacion: cfg.coronacion, extras: Object.assign({}, cfg.extras) } }));
-      if (porUsuario) anunciar(encendida ? 'Luces LED encendidas: así se ve de noche.' : '');
+      if (porUsuario) anunciar(encendida ? (html.classList.contains('en-obra') ? 'Luces LED encendidas.' : 'Luces LED encendidas: así se ve de noche.') : '');
     }
 
     panel.addEventListener('input', (e) => { if (e.target.type === 'range') actualizar(true); });
@@ -1004,6 +1093,34 @@
       });
     }, { rootMargin: '-45% 0px -50% 0px' });
     secciones.forEach((s) => io.observe(s));
+
+    // El rótulo «Recreación 3D ilustrativa» se aparta solo mientras un texto le pasa de verdad por encima: el título
+    // y la entrada de la obra, la tarjeta de fase que se ve y la caja final con «Pedir presupuesto con mi diseño» (a
+    // 360 × 740 le tapaba media palabra al botón, ronda 3). Ronda 4: antes lo apartaba cualquiera de ellos en todo el
+    // sexto de abajo de la pantalla, también las tarjetas invisibles y las que aún iban por detrás de la barra de
+    // contacto, y en el móvil se veía en un 11 % de la obra; ahora se mira el cruce con su propia caja (8 px de margen)
+    const rotulo = $('.escenario-rotulo');
+    if (rotulo) {
+      const textos = $$('.historia-intro h2, .historia-intro p, .historia-fin-caja'), tarjetas = $$('.fase-tarjeta');
+      const cruza = (el, r) => { const a = el.getBoundingClientRect(); return a.width > 0 && a.bottom > r.top - 8 && a.top < r.bottom + 8 && a.right > r.left - 8 && a.left < r.right + 8; };
+      let pendiente = false;
+      const mirar = () => {
+        pendiente = false;
+        const r = rotulo.getBoundingClientRect();
+        if (!r.width || r.bottom < 0 || r.top > innerHeight) return;
+        // las tarjetas de fase, solo la que se ve (las demás están a opacidad 0) o todas sin 3D / con movimiento reducido
+        const todas = html.classList.contains('rm') || html.classList.contains('sin-3d');
+        const tapa = textos.some((el) => cruza(el, r)) ||
+          tarjetas.some((el) => (todas || el.parentElement.classList.contains('activa') || el.matches(':focus-within')) && cruza(el, r));
+        rotulo.classList.toggle('apartado', tapa);
+      };
+      const pedir = () => { if (!pendiente) { pendiente = true; requestAnimationFrame(mirar); } };
+      addEventListener('scroll', pedir, { passive: true });
+      addEventListener('resize', pedir);
+      // la tarjeta activa cambia con el scroll (bucle.js) y entra con su transición: se vuelve a mirar al terminarla
+      tarjetas.forEach((el) => el.addEventListener('transitionend', pedir));
+      pedir();
+    }
 
     // Mientras configuras la piscina en el móvil, la barra de contacto se aparta
     const disena = $('#disena');

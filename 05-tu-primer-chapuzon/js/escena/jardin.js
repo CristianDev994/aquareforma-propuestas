@@ -4,12 +4,16 @@
    sombrilla, faroles, caseta, bomba de calor), pasos de piedra, lavanda y su colocación por fase.
    ========================================================================== */
 import * as THREE from 'three';
+import { mergeGeometries, mergeVertices } from 'three/addons/utils/BufferGeometryUtils.js';
 import { C, abollar, aleatorio } from './base.js';
 import { crearMaterialesPalmera, crearPalmera } from './vegetacion.js';
 import { crearFollaje, crearMatFollaje, variar } from './follaje.js';
 import { RELLENO } from './pbr.js';
 
-export function crearJardin(S) {
+// ronda 5 (TBT del móvil): la construcción cede el hilo tras las palmeras y tras los árboles (era una tarea de
+// 300 ms con la CPU × 4); escena.js la espera
+const cederJ = () => (globalThis.scheduler && typeof globalThis.scheduler.yield === 'function' ? globalThis.scheduler.yield() : new Promise((r) => setTimeout(r, 0)));
+export async function crearJardin(S) {
   const { RBG, Z_BORDE, mat, scene, std } = S;
   Object.assign(S, { colocarJardin });
   /* Vegetación mediterránea */
@@ -26,6 +30,9 @@ export function crearJardin(S) {
   S.texturasArboles = function () {
     if (!S.conTexturas) return Promise.resolve();
     return S.pbr.cargar('corteza-olivo', '512').then(function (t) {
+      // ronda 4: subida en reposo antes de asignarse (llega después del primer fotograma)
+      return t && S.subirTexturas ? S.subirTexturas([t], true).then(function () { return t; }) : t;
+    }).then(function (t) {
       if (!t) return;
       matCorteza.map = t.map || RELLENO.col; matCorteza.normalMap = t.normalMap || RELLENO.nor;
       matCorteza.roughnessMap = matCorteza.aoMap = t.armMap || RELLENO.arm; matCorteza.color.set('#D8D2C8');
@@ -119,6 +126,8 @@ export function crearJardin(S) {
   var detallePalmera = { frondas: ligera ? 18 : 26, foliolos: ligera ? 26 : 40 };
   var palmera1 = crearPalmera(S, matsPalmera, Object.assign({ alto: 6.4, curva: 0.65, semilla: 4 }, detallePalmera)); scene.add(palmera1);
   var palmera2 = crearPalmera(S, matsPalmera, Object.assign({ alto: 5.3, curva: 0.45, semilla: 8 }, detallePalmera)); palmera2.rotation.y = 0.7; scene.add(palmera2);
+  if (S.marca) S.marca('c-palmeras');
+  await cederJ();
   var olivo = crearOlivo(15); olivo.position.set(-14.5, 0, -3.2); scene.add(olivo);
   // para la linde de la finca y la ladera (finca.js)
   S.arboles = { rama: rama, crearCipres: crearCipres, crearArbusto: crearArbusto, olivo: olivo, matCorteza: matCorteza, kH: kH };
@@ -129,6 +138,9 @@ export function crearJardin(S) {
     arb.position.set(-(11 + ia * 1.5 + rv() * 0.8), 0, Z_BORDE - 0.75 - rv() * 0.45); arb.rotation.y = rv() * 6.28;
     scene.add(arb);
   }
+
+  if (S.marca) S.marca('c-arboles');
+  await cederJ();
 
   /* Mobiliario: tumbonas, sombrilla, faroles, caseta de depuradora y bomba de calor */
   function caja(w, h, d, m, r) { return new THREE.Mesh(RBG && r ? new RBG(w, h, d, 2, r) : new THREE.BoxGeometry(w, h, d), m); }
@@ -158,8 +170,12 @@ export function crearJardin(S) {
     g.traverse(function (o) { if (o.isMesh) { o.castShadow = true; o.receiveShadow = true; } });
     return g;
   }
-  function coloresPorSector(geo, sectores, colA, colB, eje) {
-    var g = geo.toNonIndexed(), p = g.attributes.position, cols = new Float32Array(p.count * 3);
+  /* Gajos de dos colores por triángulo (bordes nítidos). toNonIndexed() conserva las normales de la geometría:
+     el toro del flotador sigue suave; solo lo que es de caras planas a propósito (la chimenea de gajos de la
+     sombrilla) las recalcula por cara (planas = true). Antes se recalculaban siempre y el flotador salía
+     facetado: se veía la rejilla de polígonos y el brillo del barniz se rompía en teselas. */
+  function coloresPorSector(geo, sectores, colA, colB, eje, planas) {
+    var g = geo.index ? geo.toNonIndexed() : geo, p = g.attributes.position, cols = new Float32Array(p.count * 3);
     for (var f = 0; f < p.count / 3; f++) {
       var cx = 0, cz = 0;
       for (var v = 0; v < 3; v++) { cx += p.getX(f * 3 + v); cz += eje === 'xy' ? p.getY(f * 3 + v) : p.getZ(f * 3 + v); }
@@ -168,7 +184,7 @@ export function crearJardin(S) {
       for (v = 0; v < 3; v++) cols.set([c.r, c.g, c.b], (f * 3 + v) * 3);
     }
     g.setAttribute('color', new THREE.BufferAttribute(cols, 3));
-    g.computeVertexNormals();
+    if (planas) g.computeVertexNormals();
     return g;
   }
   var colSol = C('#FFC83D'), colBlanco = C('#FAFAF6');
@@ -209,7 +225,7 @@ export function crearJardin(S) {
     gc.setIndex(idx); gc.computeVertexNormals();
     var tela = new THREE.Mesh(gc, mat.vertices); tela.castShadow = true;
     // chimenea: tejadillo pequeño sobre la copa
-    var chim = new THREE.Mesh(coloresPorSector(new THREE.ConeGeometry(0.34, 0.12, 8, 1, true), 8, colSol, colBlanco, 'xz'), mat.vertices);
+    var chim = new THREE.Mesh(coloresPorSector(new THREE.ConeGeometry(0.34, 0.12, 8, 1, true), 8, colSol, colBlanco, 'xz', true), mat.vertices);
     chim.position.y = Y0 + H + 0.1; chim.castShadow = true;
     var remate = new THREE.Mesh(new THREE.SphereGeometry(0.035, 12, 8), mat.blanco); remate.position.y = Y0 + H + 0.19;
     var palo = new THREE.Mesh(new THREE.CylinderGeometry(0.022, 0.026, Y0 + H + 0.12, 12), matAlu); palo.position.y = (Y0 + H + 0.12) / 2;
@@ -235,9 +251,63 @@ export function crearJardin(S) {
   tumbona1.rotation.y = Math.PI; tumbona2.rotation.y = Math.PI - 0.08;
   mobiliario.add(tumbona1, tumbona2, sombrilla);
 
-  /* Flotador: vinilo hinchable, con una capa de barniz (clearcoat) que da el brillo de plástico mojado */
-  var flotador = new THREE.Mesh(coloresPorSector(new THREE.TorusGeometry(0.36, 0.12, 24, 72), 8, colSol, colBlanco, 'xy'),
-    new THREE.MeshPhysicalMaterial({ vertexColors: true, roughness: 0.38, clearcoat: 1, clearcoatRoughness: 0.06 }));
+  /* Flotador: vinilo hinchable de ocho gajos soldados, con una capa de barniz (clearcoat) que da el brillo de
+     plástico mojado. Cada gajo se hincha y el tubo se pellizca 3 mm en las costuras (el reflejo se quiebra
+     ahí, como en uno de verdad); cordón de soldadura en el ecuador de fuera y en el de dentro, costura entre
+     gajos y la válvula arriba. Malla de 40 × 128 con sombreado suave: unos 13 000 triángulos. Se construye en
+     el plano XY (el toro de three) y se tumba después. */
+  function geoFlotador() {
+    var R = 0.36, r = 0.12, NS = 8, paso = Math.PI * 2 / NS, PELLIZCO = 0.003, ANCHO = 0.018;
+    var toro = new THREE.TorusGeometry(R, r, 40, 128), p = toro.attributes.position, v = new THREE.Vector3(), c = new THREE.Vector3();
+    for (var i = 0; i < p.count; i++) {
+      v.fromBufferAttribute(p, i);
+      var phi = Math.atan2(v.y, v.x), d = phi - Math.round(phi / paso) * paso;   // ángulo hasta la costura más cercana
+      c.set(Math.cos(phi) * R, Math.sin(phi) * R, 0);
+      v.sub(c);
+      var rr = v.length();
+      v.multiplyScalar((rr - PELLIZCO * Math.exp(-Math.pow(d * R / ANCHO, 2))) / rr).add(c);
+      p.setXYZ(i, v.x, v.y, v.z);
+    }
+    // la costura u = 0/2π del toro de three tiene vértices repetidos: se sueldan para que la normal sea continua
+    toro.deleteAttribute('normal'); toro.deleteAttribute('uv');
+    toro = mergeVertices(toro, 1e-5); toro.computeVertexNormals();
+    var piezas = [toro];
+    function pieza(g) { g.deleteAttribute('uv'); piezas.push(g); return g; }
+    pieza(new THREE.TorusGeometry(R + r - 0.0006, 0.0032, 6, 192));   // soldadura del ecuador exterior
+    pieza(new THREE.TorusGeometry(R - r + 0.0006, 0.0032, 6, 128));   // y del interior
+    for (var k = 0; k < NS; k++) {                                    // costuras entre gajos, alrededor del tubo
+      var a = k * paso;
+      pieza(new THREE.TorusGeometry(r - PELLIZCO + 0.0012, 0.0024, 5, 56).rotateX(Math.PI / 2).rotateZ(a)
+        .translate(Math.cos(a) * R, Math.sin(a) * R, 0));
+    }
+    // válvula en lo alto de un gajo (arriba es −z antes de tumbarlo): disco, cuello y tapón
+    var av = paso * 0.5, xv = Math.cos(av) * R, yv = Math.sin(av) * R;
+    pieza(new THREE.CylinderGeometry(0.017, 0.019, 0.005, 20).rotateX(-Math.PI / 2).translate(xv, yv, -r - 0.0015));
+    pieza(new THREE.CylinderGeometry(0.0075, 0.0085, 0.012, 14).rotateX(-Math.PI / 2).translate(xv, yv, -r - 0.009));
+    pieza(new THREE.SphereGeometry(0.0085, 14, 8).scale(1, 1, 0.55).translate(xv, yv, -r - 0.0155));
+    return mergeGeometries(piezas);
+  }
+  /* PVC de flotador: la lona es fina y deja pasar la luz. A contraluz (mirando hacia el sol a través de él) y en
+     la cara que da la espalda al sol se enciende con su propio color (luz transmitida, el color al cuadrado:
+     dos veces por el pigmento), en vez de quedarse con la luz azul del cielo, que lo volvía oliva. Desde abajo,
+     el rebote del agua turquesa y del pavimento claro: la cara en sombra no se ensucia. */
+  var matFlotador = new THREE.MeshPhysicalMaterial({ vertexColors: true, roughness: 0.34, clearcoat: 1, clearcoatRoughness: 0.05 });
+  matFlotador.onBeforeCompile = function (sh) {
+    sh.uniforms.uSol = S.U.uSol; sh.uniforms.uSolCol = S.U.uSolCol;
+    sh.fragmentShader = sh.fragmentShader
+      .replace('#include <common>', '#include <common>\nuniform vec3 uSol, uSolCol;')
+      .replace('#include <lights_fragment_end>', [
+        '#include <lights_fragment_end>',
+        '{ vec3 Lv = normalize((viewMatrix * vec4(uSol, 0.0)).xyz), arribaV = (viewMatrix * vec4(0.0, 1.0, 0.0, 0.0)).xyz;',
+        '  float atras = pow(max(dot(-geometryViewDir, Lv), 0.0), 4.0), dorso = max(dot(-normal, Lv), 0.0);',
+        '  vec3 transm = diffuseColor.rgb * diffuseColor.rgb * uSolCol * (0.55 * atras + 0.32 * dorso) * step(0.0, uSol.y);',
+        '  vec3 rebote = vec3(0.6, 0.86, 0.88) * uSolCol * max(uSol.y, 0.0) * 0.16 * max(dot(normal, -arribaV), 0.0);',
+        '  reflectedLight.directDiffuse += BRDF_Lambert(vec3(1.0)) * transm;',
+        '  reflectedLight.indirectDiffuse += BRDF_Lambert(diffuseColor.rgb) * rebote; }'
+      ].join('\n'));
+  };
+  matFlotador.customProgramCacheKey = function () { return 'flotador-transl'; };
+  var flotador = new THREE.Mesh(coloresPorSector(geoFlotador(), 8, colSol, colBlanco, 'xy'), matFlotador);
   flotador.geometry.rotateX(Math.PI / 2);
   scene.add(flotador);
 
@@ -253,6 +323,7 @@ export function crearJardin(S) {
      montarCaseta(k) con k de 0 a 1 (obra.js, fase 5). */
   var caseta = new THREE.Group(); scene.add(caseta);
   var panelesCaseta = [], techoCaseta, puertaCaseta, rejillaCaseta;
+  var matZocaloC = new THREE.MeshStandardMaterial({ color: '#A39C8E', roughness: 0.92 }), matTejaC = new THREE.MeshStandardMaterial({ color: '#A4573B', roughness: 0.82 });
   (function () {
     var A = 1.7, F = 1.3, H = 1.4, G = 0.1;
     // [ancho, x, z, giro y]: el panel se levanta hacia fuera desde su arista exterior
@@ -261,16 +332,31 @@ export function crearJardin(S) {
       bisagra.position.set(d[1], 0, d[2]); bisagra.rotation.y = d[3];
       var pared = caja(d[0], H, G, mat.revoco, 0.02); pared.position.set(0, H / 2, 0);
       pared.castShadow = true; pared.receiveShadow = true;
+      // zócalo gris (ronda 3: «una caja blanca»), que sube con su panel
+      var zoc = caja(d[0] + 0.012, 0.2, G + 0.016, matZocaloC); zoc.position.y = -H / 2 + 0.1; pared.add(zoc);
       var giro = new THREE.Group(); giro.position.z = G / 2;   // la arista exterior de abajo
       pared.position.z = -G / 2;
       giro.add(pared); bisagra.add(giro); caseta.add(bisagra); panelesCaseta.push(giro);
     });
-    techoCaseta = caja(1.9, 0.12, 1.5, mat.revocoSombra, 0.03); techoCaseta.position.y = 1.46;
-    techoCaseta.castShadow = true; techoCaseta.receiveShadow = true;
-    puertaCaseta = new THREE.Mesh(new THREE.BoxGeometry(0.75, 1.1, 0.03), mat.oscuro); puertaCaseta.position.set(0.2, 0.6, 0.66);
-    rejillaCaseta = new THREE.Mesh(new THREE.BoxGeometry(0.4, 0.2, 0.03), mat.gris); rejillaCaseta.position.set(-0.45, 1.05, 0.66);
+    // techo: la losa con un tejadillo de teja a cuatro aguas que vuela 15 cm, como la casa (paisaje.js)
+    techoCaseta = new THREE.Group(); techoCaseta.position.y = 1.46;
+    var losa = caja(1.9, 0.12, 1.5, mat.revocoSombra, 0.03); losa.castShadow = true; losa.receiveShadow = true;
+    var tejadillo = new THREE.Mesh(new THREE.ConeGeometry(Math.SQRT1_2, 1, 4, 1).rotateY(Math.PI / 4).translate(0, 0.5, 0), matTejaC);
+    tejadillo.scale.set(2.2, 0.42, 1.8); tejadillo.position.y = 0.06; tejadillo.castShadow = true; tejadillo.receiveShadow = true;
+    techoCaseta.add(losa, tejadillo);
+    // puerta de lamas de madera con su marco y el tirador
+    puertaCaseta = new THREE.Group(); puertaCaseta.position.set(0.2, 0.6, 0.66);
+    var hoja = caja(0.75, 1.1, 0.03, mat.madera); hoja.castShadow = true; puertaCaseta.add(hoja);
+    for (var il = 0; il < 9; il++) { var lama = caja(0.66, 0.035, 0.022, mat.madera); lama.position.set(0, -0.42 + il * 0.105, 0.022); lama.rotation.x = -0.5; puertaCaseta.add(lama); }
+    [[-0.39, 0, 0.05, 1.16], [0.39, 0, 0.05, 1.16], [0, 0.56, 0.83, 0.05]].forEach(function (m) { var o = caja(m[2], m[3], 0.05, mat.revocoSombra); o.position.set(m[0], m[1], 0.0); puertaCaseta.add(o); });
+    var tirador = caja(0.02, 0.12, 0.03, mat.acero); tirador.position.set(0.28, 0.02, 0.04); puertaCaseta.add(tirador);
+    // rejilla de ventilación de la depuradora: lamas de aluminio
+    rejillaCaseta = new THREE.Group(); rejillaCaseta.position.set(-0.45, 1.05, 0.66);
+    rejillaCaseta.add(caja(0.42, 0.22, 0.02, mat.oscuro));
+    for (var ir = 0; ir < 4; ir++) { var lr = caja(0.4, 0.03, 0.03, mat.gris); lr.position.set(0, -0.075 + ir * 0.05, 0.02); lr.rotation.x = -0.6; rejillaCaseta.add(lr); }
     caseta.add(techoCaseta, puertaCaseta, rejillaCaseta);
   })();
+  // los paneles, con la curva «back» de Robert Penner («easing equations», 2001; MIT y BSD de 3 cláusulas), reescrita
   var curvaCaseta = { panel: function (x) { x = Math.min(Math.max(x, 0), 1); var c = 1.70158; x -= 1; return 1 + (c + 1) * x * x * x + c * x * x; } };
   S.montarCaseta = function (k) {
     caseta.visible = k > 0.001;
@@ -298,7 +384,11 @@ export function crearJardin(S) {
   /* Jardín: pasos de piedra hacia la casa y un arriate de lavanda junto al pretil */
   var tmpM = new THREE.Matrix4(), tmpQ = new THREE.Quaternion(), tmpS = new THREE.Vector3(), tmpP = new THREE.Vector3(), EJE_Y = new THREE.Vector3(0, 1, 0);
   var N_PASOS = 13;
-  var pasos = new THREE.InstancedMesh(abollar(new THREE.CylinderGeometry(0.3, 0.31, 0.06, 11, 1), 0.22, 41), mat.piedraCamino, N_PASOS);
+  // piedra con el canto redondeado y algo abombada (perfil de torno), abollada: antes, un cilindro de canto vivo
+  // (ronda 3: de abajo arriba; al revés, las caras quedaban mirando hacia dentro y la cara de arriba no se pintaba:
+  // desde lo alto solo se veían el canto y la sombra de contacto, como óvalos de césped)
+  var perfilPaso = [[0.0, 0.034], [0.15, 0.033], [0.23, 0.03], [0.27, 0.024], [0.293, 0.012], [0.304, -0.006], [0.31, -0.03]].reverse().map(function (p) { return new THREE.Vector2(p[0], p[1]); });
+  var pasos = new THREE.InstancedMesh(abollar(new THREE.LatheGeometry(perfilPaso, 13), 0.22, 41), mat.piedraCamino, N_PASOS);
   pasos.castShadow = true; pasos.receiveShadow = true; pasos.frustumCulled = false; scene.add(pasos);
   var rPasos = aleatorio(57), formaPasos = [];
   for (var ip = 0; ip < N_PASOS; ip++) formaPasos.push({ rot: rPasos() * 3, sx: 0.92 + rPasos() * 0.3, sz: 0.74 + rPasos() * 0.24, dx: (rPasos() - 0.5) * 0.2 });
@@ -334,17 +424,29 @@ export function crearJardin(S) {
     var dentro = function (x, z) { return x > obraRect[0] - 0.35 && x < obraRect[2] + 0.35 && z > obraRect[1] - 0.35; };
     // camino: curva suave desde el borde del pavimento hacia la casa
     var ax = x1 - 1.0, az = pavFinal[1] - 0.5, bx = x1 - 1.9, bz = pavFinal[1] - 4.6, cx = x1 + 3.3, cz = pavFinal[1] - 9.2;
-    var n = 0;
+    var n = 0, cajaP = [1e4, 1e4, -1e4, -1e4];
     for (var i = 0; i < N_PASOS; i++) {
       var t = i / (N_PASOS - 1), u = 1 - t, f = formaPasos[i];
       var px = u * u * ax + 2 * u * t * bx + t * t * cx + f.dx, pz = u * u * az + 2 * u * t * bz + t * t * cz;
       if (obras && dentro(px, pz)) continue;
-      // encajada en el césped (asoma 2-3 cm) y con su sombra de contacto en el césped (materiales.js)
-      tmpQ.setFromAxisAngle(EJE_Y, f.rot); tmpS.set(f.sx, 1, f.sz); tmpP.set(px, -0.02, pz);
+      cajaP = [Math.min(cajaP[0], px), Math.min(cajaP[1], pz), Math.max(cajaP[2], px), Math.max(cajaP[3], pz)];
+      // encajada en el césped (asoma 2-3 cm, más las abolladuras: ronda 3, con 1 cm el césped de nivel 2 la tapaba
+      // y solo se veía su sombra, como un fantasma) y con su sombra de contacto alrededor (cesped.js)
+      tmpQ.setFromAxisAngle(EJE_Y, f.rot); tmpS.set(f.sx, 1, f.sz); tmpP.set(px, -0.012, pz);
       if (S.uPasos) { S.uPasos.uPasosA.value[n].set(px, pz, Math.cos(f.rot), Math.sin(f.rot)); S.uPasos.uPasosB.value[n].set(0.31 * f.sx, 0.31 * f.sz); }
       pasos.setMatrixAt(n++, tmpM.compose(tmpP, tmpQ, tmpS));
     }
     pasos.count = n; pasos.instanceMatrix.needsUpdate = true;
+    // la caja de los pasos con el radio de su sombra de contacto (0,8 m: cesped.js)
+    if (S.uCesped) S.uCesped.uPasosCaja.value.set(cajaP[0] - 0.85, cajaP[1] - 0.85, cajaP[2] + 0.85, cajaP[3] + 0.85);
+    // y de la última piedra a la terraza de la casa, un camino de grava con una curva suave (cesped.js)
+    if (S.uCesped && S.finTerraza) {
+      var fx = S.finTerraza.x, fz = S.finTerraza.z, mx = (cx + fx) / 2, mz = (cz + fz) / 2, lx = -(fz - cz), lz = fx - cx, ll = Math.hypot(lx, lz) || 1;
+      S.uCesped.uCamA.value.set(cx, cz, fx, fz); S.uCesped.uCamC.value.set(mx + lx / ll * 2.5, mz + lz / ll * 2.5); S.uCesped.uCamOn.value = 1;
+      // la bézier cabe en el triángulo de sus tres puntos; más el ancho del camino y su borde pisado (1 m)
+      var qx = mx + lx / ll * 2.5, qz = mz + lz / ll * 2.5;
+      S.uCesped.uCamCaja.value.set(Math.min(cx, fx, qx) - 1, Math.min(cz, fz, qz) - 1, Math.max(cx, fx, qx) + 1, Math.max(cz, fz, qz) + 1);
+    }
     if (S.uPasos) for (var iq = n; iq < N_PASOS; iq++) S.uPasos.uPasosA.value[iq].set(0, -999, 1, 0);
     // lavanda: dos filas al tresbolillo junto al pretil, pasado el pavimento
     n = 0;

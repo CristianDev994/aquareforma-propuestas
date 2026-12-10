@@ -10,15 +10,17 @@ Cinco propuestas de diseño web para Aquareforma, empresa de reformas de viviend
 | [2 · Antes y después](https://cristiandev994.github.io/aquareforma-propuestas/02-antes-y-despues/) | Comparador antes y después que se arrastra con la gota del logo. |
 | [3 · Del plano a tu casa](https://cristiandev994.github.io/aquareforma-propuestas/03-del-plano-a-tu-casa/) | Casa en 3D que pasa del plano a la obra terminada, con simulador de presupuesto. |
 | [4 · Costa del Sol](https://cristiandev994.github.io/aquareforma-propuestas/04-costa-del-sol/) | Mapa de las 19 zonas con WhatsApp por zona y versión en inglés. |
-| [5 · Tu primer chapuzón](https://cristiandev994.github.io/aquareforma-propuestas/05-tu-primer-chapuzon/) | Configurador de piscina en 3D con precio orientativo y asistente para reformas. |
+| [5 · Tu primer chapuzón](https://cristiandev994.github.io/aquareforma-propuestas/05-tu-primer-chapuzon/) | Configurador de piscina en 3D con precio orientativo, la obra en 8 fases hasta el primer chapuzón y asistente para reformas. |
 
 ## Estructura
 
 - `index.html`: índice con capturas, comparativa y lo que queda por decidir.
-- `NN-nombre/`: cada propuesta, independiente (HTML, CSS y JavaScript sin compilar; las librerías se cargan desde CDN).
+- `NN-nombre/`: cada propuesta, independiente (HTML, CSS y JavaScript sin compilar). Las fuentes y las fotos de ejemplo se cargan de Google Fonts y Unsplash.
+- `vendor/`: three.js (MIT), postprocessing (Zlib) y N8AO (CC0), servidos desde la propia web; cada carpeta lleva su licencia y las versiones están en `vendor/versiones.json`.
 - `assets/`: logo provisional, capturas del índice, catálogo de fotos de ejemplo con sus créditos de Unsplash (`imagenes.json`) y `propuesta-nav.js`, el selector para pasar de una propuesta a otra.
+- `assets/3d/`: lo común del 3D de las propuestas 1, 3 y 5: el núcleo (`nucleo3d.js`), el mapa de importación y los cielos HDR, texturas y modelos CC0 con sus créditos (`CREDITOS.md`). El código de terceros y las técnicas publicadas que se han programado, con sus licencias, están en [`assets/3d/CREDITOS-CODIGO.md`](assets/3d/CREDITOS-CODIGO.md).
 
-Las páginas también se abren con doble clic en local, sin servidor.
+Las propuestas 2 y 4 se abren con doble clic en local. Las 1, 3 y 5 necesitan un servidor para el 3D: `python3 -m http.server 8000` en la raíz y abrir http://localhost:8000/. Con doble clic salen en su versión sin 3D (la 1, con el agua sencilla).
 
 ## Para seguir trabajando
 

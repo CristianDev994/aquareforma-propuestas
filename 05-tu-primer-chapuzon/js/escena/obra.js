@@ -5,7 +5,8 @@
    trazo, polvo, boquilla, mangueras) está en faenas.js.
    ========================================================================== */
 import * as THREE from 'three';
-import { abollar, aleatorio, clamp, easeOutBack, lerp, profundidad, suave } from './base.js';
+import { U_FAROLES, abollar, aleatorio, clamp, lerp, profundidad, ruido2, suave } from './base.js';
+import { crearAccesorios } from './accesorios.js';
 
 export function crearObra(S) {
   const { MAX_PIEZAS, Z_BORDE, actual, actualizarMarco, actualizarRect, actualizarVaso, agua, aguaCanal, bombaCalor, canal, caseta, cesped, colocarJardin, desborde, faroles, focos, grupoCascada, halo, listaPiezas, lucesJardin, luzPiscina, mat, matAgua, matCascada, matDesborde, matHalo, matVaso, mobiliario, muroCen, muroDer, muroIzq, palmera1, palmera2, parcheCesped, pavimento, peldanos, piezas, pretilDer, pretilIzq, scene, sombrilla, tierraObra, trazo, tumbona1, tumbona2, vaso } = S;
@@ -13,9 +14,106 @@ export function crearObra(S) {
   // la tierra de la obra desborda el hueco del césped con un borde irregular (cesped.js)
   tierraObra.material = mat.tierraSuelo;
   S.uCesped.uZBorde.value = Z_BORDE;
+  /* Montón de tierra suelta: campo de alturas polar con el talud de reposo de la tierra (unos 35° con la escala
+     de abajo), pie algo cóncavo, cresta redondeada con varios picos de las cazadas de la pala, terrones, surcos
+     de los dientes y un contorno irregular. Unitario: radio 1 y alto 1 (lo escala disponer()). */
+  function geoMonton() {
+    var NR = 22, NS = 72, pos = [], idx = [], i, j;
+    // mínimo suave polinómico de Inigo Quilez («smooth minimum», iquilezles.org/articles/smin, 2013): fórmula publicada, código propio
+    var smin = function (a, b, k) { var h = Math.max(k - Math.abs(a - b), 0) / k; return Math.min(a, b) - h * h * k / 4; };
+    for (i = 0; i <= NR; i++) {
+      var r = i / NR;
+      for (j = 0; j < NS; j++) {
+        var th = j / NS * Math.PI * 2, c = Math.cos(th), sn = Math.sin(th);
+        var R = 1 + 0.13 * (ruido2(c * 1.7 + 4, sn * 1.7 + 1) - 0.5) + 0.05 * (ruido2(c * 5 + 2, sn * 5 + 9) - 0.5);
+        var cono = Math.pow(Math.max(1 - r, 0), 1.22);
+        // cresta: dos o tres cazadas (picos) en vez de un vértice
+        var picos = 0.86 + 0.12 * ruido2(c * r * 3.2 + 7, sn * r * 3.2 + 3);
+        var h = smin(cono, picos, 0.16);
+        var terron = 0.07 * (ruido2(c * r * 9 + 11, sn * r * 9 + 5) - 0.5) + 0.03 * (ruido2(c * r * 23, sn * r * 23 + 17) - 0.5);
+        var surco = -0.035 * Math.max(0, Math.sin(th * 9 + 2.4 * ruido2(r * 3, th))) * r * (1 - r) * 4;
+        h = Math.max(0, h * (1 + terron) + surco * (1 - r));
+        pos.push(c * r * R, i === NR ? -0.02 : h, sn * r * R);
+      }
+    }
+    for (i = 0; i < NR; i++) for (j = 0; j < NS; j++) {
+      var a = i * NS + j, b = i * NS + (j + 1) % NS, c2 = (i + 1) * NS + j, d = (i + 1) * NS + (j + 1) % NS;
+      idx.push(a, b, c2, b, d, c2);   // en sentido antihorario visto desde arriba: la cara (y la normal) hacia fuera
+    }
+    var g = new THREE.BufferGeometry();
+    g.setAttribute('position', new THREE.Float32BufferAttribute(pos, 3));
+    g.setIndex(idx); g.computeVertexNormals();
+    return g;
+  }
   /* Obra: montón de tierra y ferralla */
-  var monton = new THREE.Mesh(abollar(new THREE.SphereGeometry(1, 20, 12, 0, Math.PI * 2, 0, Math.PI / 2), 0.18, 77), mat.tierra);
+  S.accesorios = crearAccesorios(scene);   // skimmers, boquillas y sumidero (ronda 4)
+  var monton = new THREE.Mesh(geoMonton(), mat.tierra);
   monton.castShadow = true; monton.receiveShadow = true; scene.add(monton);
+
+  /* Talud de la excavación: un anillo alrededor del vaso con el perfil de una excavación de verdad (antes, las
+     paredes del vaso en tierra, verticales y negras): 35 cm de sobreancho en el fondo para trabajar, talud de
+     60-70° hasta una berma de 30 cm a media altura y otro tramo hasta arriba, a 1,25 m del vaso. Se excava con
+     el vaso (el mismo frente que excavar() en materiales.js); las paredes las hace la gunita y, gunitado el
+     vaso, la zanja del trasdós se rellena con la tierra del montón. Anillos concéntricos (uno por punto del
+     perfil) en inglete en las esquinas; la profundidad de cada punto, la del fondo del vaso a su lado. */
+  var NXT = 40, NZT = 12, NPER = 2 * (NXT + NZT), PERFIL = 5;
+  var geoTalud = (function () {
+    var g = new THREE.BufferGeometry(), idx = [];
+    for (var pf = 0; pf < PERFIL - 1; pf++) for (var i = 0; i < NPER; i++) {
+      var a = pf * NPER + i, b = pf * NPER + (i + 1) % NPER, c = a + NPER, d = b + NPER;
+      idx.push(a, b, c, b, d, c);
+    }
+    ['position', 'normal', 'color'].forEach(function (n) { g.setAttribute(n, new THREE.BufferAttribute(new Float32Array(PERFIL * NPER * 3), 3).setUsage(THREE.DynamicDrawUsage)); });
+    g.setAttribute('uv', new THREE.BufferAttribute(new Float32Array(PERFIL * NPER * 2), 2).setUsage(THREE.DynamicDrawUsage));
+    g.setIndex(idx);
+    return g;
+  })();
+  var talud = new THREE.Mesh(geoTalud, mat.talud);
+  talud.receiveShadow = true; talud.visible = false; scene.add(talud);
+  function ponerTalud(L, W, D, playa, x0, z0, x1, z1, sZ1, eTop, exc, relleno) {
+    var p = geoTalud.attributes.position.array, uv = geoTalud.attributes.uv.array, col = geoTalud.attributes.color.array;
+    var E = [-0.06, 0.35, 0.35 + 0.5 * (eTop - 0.65), 0.65 + 0.5 * (eTop - 0.65), eTop];
+    for (var pf = 0; pf < PERFIL; pf++) for (var i = 0; i < NPER; i++) {
+      var px, pz, nx = 0, nz = 0, j;
+      if (i < NXT) { px = x0 + L * i / NXT; pz = z0; nz = -1; if (i === 0) nx = -1; }
+      else if (i < NXT + NZT) { j = i - NXT; px = x1; pz = z0 + W * j / NZT; nx = 1; if (j === 0) nz = -1; }
+      else if (i < 2 * NXT + NZT) { j = i - NXT - NZT; px = x1 - L * j / NXT; pz = z1; nz = sZ1; if (j === 0) nx = 1; }
+      else { j = i - 2 * NXT - NZT; px = x0; pz = z1 - W * j / NZT; nx = -1; if (j === 0) nz = sZ1; }
+      var yf = -profundidad(px, L, D, playa);
+      var y = [yf - 0.02, yf - 0.02, 0.5 * yf, 0.5 * yf, -0.006][pf];
+      // el frente de la excavación (kE de excavar(): de la zona de pie a la honda)
+      var sx = (px - x0) / L, kE = clamp((exc * 1.35 - sx) / 0.35, 0, 1);
+      kE = kE * kE * (3 - 2 * kE);
+      y = Math.min(y * kE, -0.004 * exc);
+      y = lerp(y, -0.006, relleno);
+      var e = pf === 0 ? lerp(E[0], 0.23, relleno) : E[pf];
+      var k = (pf * NPER + i) * 3, x = px + nx * e, z = pz + nz * e;
+      p[k] = x; p[k + 1] = y; p[k + 2] = z;
+      var hondo = 1 - 0.34 * suave(0.05, 1.4, -y);
+      col[k] = hondo; col[k + 1] = hondo * 0.97; col[k + 2] = hondo * 0.95;
+      uv[(pf * NPER + i) * 2] = x / 3; uv[(pf * NPER + i) * 2 + 1] = z / 3;
+    }
+    geoTalud.attributes.position.needsUpdate = true; geoTalud.attributes.uv.needsUpdate = true; geoTalud.attributes.color.needsUpdate = true;
+    geoTalud.computeVertexNormals();
+    geoTalud.computeBoundingSphere();
+  }
+  // trasdós: la cara de fuera de las paredes de gunita (con la zanja abierta se ve), 22 cm por fuera de la de
+  // dentro, y la cabeza del muro; los dos se hacen con el frente de la gunita. Sin el suelo (iría sobre el del vaso).
+  var matTrasdos = new THREE.MeshStandardMaterial({ color: '#8E8F8A', roughness: 0.95, side: THREE.DoubleSide });
+  matTrasdos.onBeforeCompile = function (sh) {
+    sh.uniforms.uHorm = matVaso.uniforms.uHorm; sh.uniforms.uSpan = matVaso.uniforms.uSpan;
+    sh.vertexShader = sh.vertexShader.replace('#include <common>', '#include <common>\nvarying vec3 vPosT; varying vec3 vNorT;')
+      .replace('#include <begin_vertex>', '#include <begin_vertex>\nvPosT = (modelMatrix * vec4(transformed, 1.0)).xyz; vNorT = normalize(mat3(modelMatrix) * objectNormal);');
+    sh.fragmentShader = sh.fragmentShader.replace('#include <common>', '#include <common>\nvarying vec3 vPosT; varying vec3 vNorT; uniform float uHorm; uniform vec2 uSpan;')
+      .replace('#include <clipping_planes_fragment>', ['#include <clipping_planes_fragment>',
+        'float sxT = (vPosT.x - uSpan.x) / max(uSpan.y - uSpan.x, 0.01);',
+        'if (sxT > uHorm * 1.2 - 0.1 || (abs(vNorT.y) > 0.5 && vPosT.y < -0.06)) discard;'].join('\n'));
+  };
+  matTrasdos.customProgramCacheKey = function () { return 'aqf-trasdos'; };
+  var trasdos = new THREE.Mesh(vaso.geometry, matTrasdos);
+  trasdos.visible = false; trasdos.receiveShadow = true; scene.add(trasdos);
+  var cabeza = new THREE.Mesh(S.crearMarco(), matTrasdos);
+  cabeza.visible = false; cabeza.receiveShadow = true; scene.add(cabeza);
   // ferralla: redondos instanciados (cilindro unitario a lo largo de x, estirado en cada tramo); se rehace si
   // cambia el vaso. Cada barra lleva su turno de colocación (aRev): la armadura avanza como una ola.
   var barra = new THREE.CylinderGeometry(0.5, 0.5, 1, 6, 1, true).rotateZ(-Math.PI / 2), ferralla = null, capFerralla = 0, nFerralla = 0, claveFerralla = '';
@@ -33,10 +131,19 @@ export function crearObra(S) {
     ferralla.frustumCulled = false; ferralla.visible = false; ferralla.count = 0;
     scene.add(ferralla);
   }
+  // ronda 4: la malla existe desde el principio (oculta y vacía) para que su programa (instanciado) y el de su
+  // sombra se compilen con los demás antes del primer fotograma (render.js); antes se creaba al llegar a la
+  // fase 2 y compilaba en pleno scroll (un fotograma de 210 ms a 1440)
+  mallaFerralla(640);
 
   /* ------------------------------------------------- disposición (layout) */
   S.geoSucia = true;
+  var m4Tubo = new THREE.Matrix4();
   S.marco = { x0: -4, x1: 4, z0: -1.4, z1: 2.6, cz: 0.6, nivel: -0.14 };
+  // una pieza que se coloca (mobiliario y macetones): aparece en su turno i (0-4) y baja los últimos 25 cm con
+  // frenada suave, sin rebote; devuelve su altura y deja puesta su visibilidad
+  function posar(o, k, i) { var u = clamp((k - i * 0.1) / 0.6, 0, 1); o.visible = u > 0; return 0.25 * Math.pow(1 - u, 3); }
+  S.posar = posar;
   function disponer(fase) {
     // fase: obra 0..8 (8 = terminada)
     var L = actual.L, W = actual.W, D = actual.D, inf = actual.inf, playa = actual.playa;
@@ -74,7 +181,12 @@ export function crearObra(S) {
     // la tierra de la obra se abre desde el vaso hasta la zona de obra y el hueco del césped la sigue
     // (antes el hueco ya era toda la zona al empezar la excavación y se veía el vacío bajo el jardín)
     var abre = suave(0, 0.6, f(1));
-    var tr = [lerp(x0, obraRect[0], abre), lerp(z0, obraRect[1], abre), lerp(x1, obraRect[2], abre), lerp(z1, obraRect[3], abre)];
+    // talud: 1,25 m fuera del vaso por los cuatro lados (por el del mar, lo que deje el muro; con desbordante, nada)
+    var eTop = 1.25, sZ1 = clamp((Z_BORDE - 0.1 - z1) / eTop, 0, 1) * (1 - inf);
+    var taludRect = [x0 - eTop, z0 - eTop, x1 + eTop, z1 + eTop * sZ1];
+    // al empezar a excavar se quita la capa de césped de todo el talud (y 30 cm más); luego se abre la zona de obra
+    var tr0 = [taludRect[0] - 0.3, taludRect[1] - 0.3, taludRect[2] + 0.3, Math.min(taludRect[3] + 0.3, Z_BORDE)];
+    var tr = [lerp(tr0[0], obraRect[0], abre), lerp(tr0[1], obraRect[1], abre), lerp(tr0[2], obraRect[2], abre), lerp(tr0[3], obraRect[3], abre)];
     var huecoCesped = fase >= 1 ? [lerp(tr[0], pavFinal[0], cierre), lerp(tr[1], pavFinal[1], cierre), lerp(tr[2], pavFinal[2], cierre), lerp(tr[3], pavFinal[3], cierre)] : pavFinal;
     actualizarMarco(cesped.geometry, [-150, -160, 150, Z_BORDE], fase >= 1 ? huecoCesped : obraRect, -0.015, 4);
     parcheCesped.visible = fase < 1;
@@ -88,7 +200,16 @@ export function crearObra(S) {
     uC.uHueco.value.set(huecoCesped[0], huecoCesped[1], huecoCesped[2], huecoCesped[3]);
     uC.uHuecoT.value = fase >= 1 ? suave(0, 0.4, f(1)) * (1 - suave(0.2, 0.9, f(6))) : 0;
     var borde = S.bordeTierra.value = 0.55 * suave(0, 0.3, f(1)) * (1 - cierre);
-    if (tierraObra.visible) actualizarMarco(tierraObra.geometry, [huecoCesped[0] - borde, huecoCesped[1] - borde, huecoCesped[2] + borde, Math.min(huecoCesped[3] + borde, Z_BORDE)], piscinaRect, -0.008, 3);
+    if (tierraObra.visible) actualizarMarco(tierraObra.geometry, [huecoCesped[0] - borde, huecoCesped[1] - borde, huecoCesped[2] + borde, Math.min(huecoCesped[3] + borde, Z_BORDE)], taludRect, -0.008, 3);
+    // talud, zanja del trasdós (se rellena al acabar la gunita, con la tierra del montón) y cabeza del muro
+    var relleno = suave(3.92, 4.4, fase);
+    talud.visible = tierraObra.visible;
+    if (talud.visible) ponerTalud(L, W, D, playa, x0, z0, x1, z1, sZ1, eTop, exc, relleno);
+    trasdos.visible = cabeza.visible = fase >= 3 && fase < 6;
+    if (trasdos.visible) {
+      trasdos.position.set(0, 0, cz); trasdos.scale.set((L + 0.44) / L, 1, (W + 0.44) / W);
+      actualizarMarco(cabeza.geometry, [x0 - 0.22, z0 - 0.22, x1 + 0.22, z1 + 0.22], piscinaRect, -0.012, 1);
+    }
     pavimento.visible = fase >= 5;
     if (pavimento.visible) actualizarMarco(pavimento.geometry, pavRect, piscinaRect, 0, S.escalaSuelo);
     colocarJardin(pavFinal, obraRect, x1, fase);
@@ -96,11 +217,16 @@ export function crearObra(S) {
     trazo.visible = false;   // el trazo de pintura ahora es de faenas.js (se dibuja alrededor del vaso)
 
     // montón de tierra
-    var mt = suave(0.1, 0.9, f(1)) * (1 - suave(0.2, 0.7, f(5)));
+    // se usa para rellenar el trasdós al acabar la gunita y lo que sobra se lo lleva el camión: no queda nada en
+    // la coronación (antes seguía allí, con su cara en sombra negra)
+    var mt = suave(0.1, 0.9, f(1)) * (1 - suave(3.9, 4.45, fase));
     monton.visible = mt > 0.01;
-    monton.scale.set(1.6 * (0.4 + 0.6 * mt), 0.95 * mt + 0.001, 1.3 * (0.4 + 0.6 * mt));
-    monton.position.set(x1 + 2.6, -0.02, Math.min(z1, Z_BORDE - 0.6) - 0.9);
+    // crece con lo excavado y con el tamaño del vaso (lo que se queda para el relleno; el resto se lo lleva el camión)
+    var escVol = Math.min(Math.max(Math.cbrt(L * W * D / 50), 0.8), 1.35);
+    monton.scale.set(1.75 * escVol * (0.45 + 0.55 * mt), 1.0 * escVol * mt + 0.001, 1.4 * escVol * (0.45 + 0.55 * mt));
+    monton.position.set(x1 + 1.55 + 1.75 * escVol, -0.02, Math.min(z1, Z_BORDE - 0.6) - 0.9);   // fuera del talud
     S.marco.monton = (S.marco.monton || new THREE.Vector3()).set(monton.position.x, 0.95 * mt * 0.8, monton.position.z);
+    if (S.maquina) S.maquina.disponer(fase, S.marco, monton.position);
 
     // ferralla
     // (se coloca barra a barra en la fase 2 y la gunita la va tapando en la 3: ver bajoGunita en materiales.js)
@@ -121,6 +247,8 @@ export function crearObra(S) {
     agua.visible = fase >= 6 && lleno > 0.001;
     matVaso.uniforms.uAgua.value = agua.visible ? 1 : 0;
     matVaso.uniforms.uNivel.value = nivelAgua;
+    // el velo de obra del gresite seco: del final del gresite al final del llenado (luego, limpio)
+    matVaso.uniforms.uPolvo.value = fase >= 5 && fase < 7 ? 1 - suave(0.6, 1, lleno) : 0;
     agua.position.set(0, nivelAgua, cz + 0.16 * inf);
     agua.scale.set(L, 1, W + 0.32 * inf);
     S.marco.nivelAgua = nivelAgua;
@@ -141,7 +269,9 @@ export function crearObra(S) {
     var hCen = 3.0 - 0.04 * inf;
     muroCen.visible = gap1 - gap0 > 0.01;
     muroCen.scale.set(Math.max(gap1 - gap0, 0.001), hCen, 0.3); muroCen.position.set((gap0 + gap1) / 2, -3.0 + hCen / 2, Z_BORDE + 0.15);
-    var pretilH = 0.5;
+    // con desbordante, el pretil baja a 28 cm: a ras de agua, el de medio metro a los lados del rebosadero se
+    // leía como un bloque suelto flotando junto a la lámina
+    var pretilH = 0.5 - 0.22 * inf;
     // el pretil enrasado con la cara del muro que da al mar (sin escalón a la vista) y su albardilla, que
     // vuela 5 cm a cada lado
     pretilIzq.scale.set(150 + gap0, pretilH, 0.24); pretilIzq.position.set((-150 + gap0) / 2, pretilH / 2, Z_BORDE + 0.18);
@@ -152,8 +282,22 @@ export function crearObra(S) {
     desborde.visible = canal.visible = aguaCanal.visible = vd > 0.01;
     desborde.scale.set(L, 1.06, 1); desborde.position.set(0, -0.04 - 0.53, Z_BORDE + 0.31);
     matDesborde.uniforms.uOpac.value = vd; matDesborde.uniforms.uAncho.value = L; matDesborde.uniforms.uAlto.value = 1.06;
-    canal.scale.set(L + 0.4, 0.4, 0.62); canal.position.set(0, -1.32, Z_BORDE + 0.62);
-    aguaCanal.scale.set(L + 0.2, 1, 0.5); aguaCanal.position.set(0, -1.11, Z_BORDE + 0.6);
+    // más bajo y estrecho (30 × 52 cm): un canal de piedra pegado al muro, no un cajón
+    canal.scale.set(L + 0.3, 0.3, 0.52); canal.position.set(0, -1.27, Z_BORDE + 0.57);
+    // su zócalo, de la ladera (−3,0) al fondo del canal (−1,42), 2 cm más fino a cada lado: la raya de sombra
+    S.zocaloCanal.visible = canal.visible;
+    S.zocaloCanal.scale.set(L + 0.26, 1.6, 0.5); S.zocaloCanal.position.set(0, -2.22, Z_BORDE + 0.55);
+    // los tubos de los mechinales que caen en el zócalo salen de su cara (paisaje.js)
+    if (S.tubosMechinal) {
+      var tb = S.tubosMechinal, mitadZ = (L + 0.26) / 2;
+      for (var it = 0; it < tb.count; it++) {
+        var xt = (it - 15) * 2.4, sobre = canal.visible && Math.abs(xt) < mitadZ;
+        m4Tubo.makeTranslation(xt, -2.3, Z_BORDE + (sobre ? 0.8 : 0.3) + 0.025); tb.setMatrixAt(it, m4Tubo);
+      }
+      tb.instanceMatrix.needsUpdate = true;
+    }
+    aguaCanal.scale.set(L + 0.1, 1, 0.42); aguaCanal.position.set(0, -1.11, Z_BORDE + 0.56);
+    mat.aguaCanal.userData.uZCanal.value = Z_BORDE + 0.35;
     matAgua.uniforms.uBorde.value.x = Z_BORDE + 0.3; matAgua.uniforms.uBorde.value.y = inf * lleno;   // .z: el rebose (bucle.js)
 
     // cascada
@@ -162,50 +306,56 @@ export function crearObra(S) {
     grupoCascada.position.set(x1 + 0.32, 0, cz);
     grupoCascada.scale.set(1, Math.max(actual.casc, 0.001), 1);
     matCascada.uniforms.uOpac.value = vc;
-    // la lámina de la cascada llega al agua a 0,59 m de la pared y mide 1,2 m de ancho
-    matAgua.uniforms.uCaida.value.set(x1 - 0.59, cz, vc, 0.55);
+    // la lámina de la cascada llega al agua a 0,59 m de la pared y mide 1,5 m de ancho
+    matAgua.uniforms.uCaida.value.set(x1 - 0.59, cz, vc, 0.7);
 
     // playa
     var orilla = x0 + Math.min(2.4, L * 0.3) * playa * (0.14 / 0.42);
     matAgua.uniforms.uOrilla.value.set(orilla, playa > 0.5 ? lleno : 0, 0, 0);
 
     // escalera de obra (en la esquina poco profunda; con playa, en la honda)
-    var enHonda = playa > 0.5;
-    var sube = actual.esc * (fase >= 5 ? 1 : 0);
+    // los peldaños son parte del vaso: se hacen con la gunita, de abajo arriba y de uno en uno; al marcar o quitar
+    // la escalera en el configurador aparecen o se van del mismo modo (antes subían del fondo como un ascensor)
+    var enHonda = playa > 0.5, nPel = peldanos.length;
+    var sube = actual.esc * (fase >= 8 ? 1 : suave(0.25, 0.6, f(3)));
     peldanos.forEach(function (m, k) {
       var ancho = 1.3, huella = 0.36 * (k + 1), alto = 0.3 * (k + 1);
       var fondo = enHonda ? D : Math.min(1.1, D);
       var h = fondo - alto + 0.02;
-      m.visible = sube > 0.01;
+      m.visible = sube > (nPel - k - 0.5) / nPel;
       m.scale.set(ancho, Math.max(h, 0.01), huella);
       var bx = enHonda ? x1 - ancho / 2 - 0.0 : x0 + ancho / 2 + (playa > 0.5 ? 0 : 0);
-      m.position.set(bx, -fondo + h / 2 - (1 - sube) * (h + 0.05), z0 + huella / 2);
+      m.position.set(bx, -fondo + h / 2, z0 + huella / 2);
       var pmin = matAgua.uniforms.uPeldMin.value[k], pmax = matAgua.uniforms.uPeldMax.value[k];
       if (m.visible) { pmin.set(bx - ancho / 2, m.position.y - h / 2, z0); pmax.set(bx + ancho / 2, m.position.y + h / 2, z0 + huella); }
       else { pmin.set(0, -99, 0); pmax.set(0, -99, 0); }
     });
 
     // mobiliario y faroles (alrededor del pavimento)
-    var vm = fase >= 7 ? easeOutBack(suave(0.0, 0.7, f(7) * 1.0)) : 0;
-    if (fase >= 8) vm = 1;
+    // ronda 5: sin crecer desde cero con rebote (parecía de dibujos animados): cada pieza se posa en su sitio,
+    // una tras otra, bajando los últimos 25 cm con frenada suave, como cuando se colocan (posar(), abajo)
+    var vm = fase >= 8 ? 1 : fase >= 7 ? suave(0.0, 0.7, f(7)) : 0;
     mobiliario.visible = vm > 0.01;
-    mobiliario.scale.setScalar(Math.max(vm, 0.001));
+    mobiliario.scale.setScalar(1);
     mobiliario.position.set(0, 0, 0);
     var zSol = clamp(cz, z0 - mN + 1.5, Z_BORDE - 1.5);
-    tumbona1.position.set(x0 - 1.5, 0, zSol - 0.55);
-    tumbona2.position.set(x0 - 1.5, 0, zSol + 0.55);
-    sombrilla.position.set(x0 - 2.5, 0, Math.min(zSol + 1.45, Z_BORDE - 0.45));
+    tumbona1.position.set(x0 - 1.5, posar(tumbona1, vm, 0), zSol - 0.55);
+    tumbona2.position.set(x0 - 1.5, posar(tumbona2, vm, 1), zSol + 0.55);
+    sombrilla.position.set(x0 - 2.5, posar(sombrilla, vm, 2), Math.min(zSol + 1.45, Z_BORDE - 0.45));
     var esqP = [[pavFinal[0] + 0.25, pavFinal[1] + 0.25], [pavFinal[2] - 0.25, pavFinal[1] + 0.25], [pavFinal[0] + 0.25, Z_BORDE - 0.35], [pavFinal[2] - 0.25, Z_BORDE - 0.35]];
     faroles.forEach(function (fa, i) { fa.position.set(esqP[i][0], 0, esqP[i][1]); fa.visible = fase >= 5.6; });
     lucesJardin[0].position.set(esqP[0][0], 0.6, esqP[0][1]);
     lucesJardin[1].position.set(esqP[1][0], 0.6, esqP[1][1]);
+    U_FAROLES.uFaroles.value[0].set(esqP[2][0], 0.6, esqP[2][1], U_FAROLES.uFaroles.value[0].w);
+    U_FAROLES.uFaroles.value[1].set(esqP[3][0], 0.6, esqP[3][1], U_FAROLES.uFaroles.value[1].w);
     if (S.atrezo) S.atrezo.disponer(fase, S.marco, pavFinal, vm);   // macetones, gazanias y herramientas (atrezo.js)
+    if (S.accesorios) S.accesorios.disponer(fase, S.marco, playa, inf);   // skimmers, boquillas y sumidero (accesorios.js)
     if (S.finca) S.finca.disponer(fase, pavFinal);                   // buganvillas que se asoman al muro (finca.js)
 
     // caseta, bomba de calor y focos
     S.montarCaseta(fase >= 6 ? 1 : fase >= 5 ? suave(0.2, 0.95, f(5)) : 0);
     bombaCalor.visible = actual.bomba > 0.01 && fase >= 8;
-    bombaCalor.scale.setScalar(Math.max(easeOutBack(actual.bomba), 0.001));
+    bombaCalor.scale.setScalar(Math.max(1 - Math.pow(1 - actual.bomba, 3), 0.001));   // (ronda 5: sin rebote)
     var yLed = nivel - 0.45;
     var pl = [[x0 + L * 0.3, z0 + 0.012, 0], [x0 + L * 0.7, z0 + 0.012, 0], [x0 + L * 0.3, z1 - 0.012, Math.PI], [x0 + L * 0.7, z1 - 0.012, Math.PI]];
     focos.forEach(function (fo, i) {
@@ -268,7 +418,7 @@ export function crearObra(S) {
       var orden = i / n;
       var t = fase >= 8 ? 1 : clamp((corona * 1.25 - orden * 0.75) / 0.35, 0, 1);
       if (t <= 0) continue;
-      var caida = (1 - easeOutBack(t)) * 0.9;
+      var caida = Math.pow(1 - t, 3) * 0.9;   // (ronda 5: sin rebote; con él, cada pieza se hundía 9 cm en el muro)
       q.setFromAxisAngle(ejeY, pz.rot);
       s.set(pz.len, 1, 1);
       p.set(pz.x, 0.012 + caida, pz.z);
@@ -283,17 +433,25 @@ export function crearObra(S) {
     var pts = [], sep = 0.25, x0 = -L / 2, z0 = -W / 2, i, x, y, z, d;
     var off = 0.06;
     var pr = function (xx) { return -profundidad(xx, L, D, playa) + off; };
-    for (z = z0 + 0.12; z < -z0; z += sep) for (x = x0; x < -x0 - 0.01; x += 0.2) pts.push(x, pr(x), z + cz, Math.min(x + 0.2, -x0), pr(Math.min(x + 0.2, -x0)), z + cz);
-    for (x = x0 + 0.12; x < -x0; x += sep) pts.push(x, pr(x), z0 + cz, x, pr(x), -z0 + cz);
-    [z0 + off, -z0 - off].forEach(function (zw) {
-      for (x = x0 + 0.1; x < -x0; x += sep) { d = pr(x); pts.push(x, d, zw + cz, x, -0.05, zw + cz); }
-      for (y = -0.15; y > -D; y -= sep) for (x = x0; x < -x0 - 0.01; x += 0.2) { var xa = x, xb = Math.min(x + 0.2, -x0); if (pr(xa) < y && pr(xb) < y) pts.push(xa, y, zw + cz, xb, y, zw + cz); }
-    });
-    [x0 + off, -x0 - off].forEach(function (xw) {
-      var dd = pr(xw);
-      for (z = z0 + 0.1; z < -z0; z += sep) pts.push(xw, dd, z + cz, xw, -0.05, z + cz);
-      for (y = -0.15; y > dd; y -= sep) pts.push(xw, y, z0 + cz, xw, y, -z0 + cz);
-    });
+    // ronda 3 («una rejilla de una sola capa, como una valla»): doble parrilla (a 6 y a 17 cm del terreno, la de
+    // dentro desplazada media cuadrícula) y las esperas que asoman 30 cm sobre la coronación para atar la viga
+    function capa(offC, des) {
+      var prC = function (xx) { return -profundidad(xx, L, D, playa) + offC; };
+      for (z = z0 + 0.12 + des; z < -z0; z += sep) for (x = x0; x < -x0 - 0.01; x += 0.2) pts.push(x, prC(x), z + cz, Math.min(x + 0.2, -x0), prC(Math.min(x + 0.2, -x0)), z + cz);
+      for (x = x0 + 0.12 + des; x < -x0; x += sep) pts.push(x, prC(x), z0 + cz, x, prC(x), -z0 + cz);
+      [z0 + offC, -z0 - offC].forEach(function (zw) {
+        for (x = x0 + 0.1 + des; x < -x0; x += sep) { d = prC(x); pts.push(x, d, zw + cz, x, -0.05, zw + cz); }
+        for (y = -0.15 - des; y > -D; y -= sep) for (x = x0; x < -x0 - 0.01; x += 0.2) { var xa = x, xb = Math.min(x + 0.2, -x0); if (prC(xa) < y && prC(xb) < y) pts.push(xa, y, zw + cz, xb, y, zw + cz); }
+      });
+      [x0 + offC, -x0 - offC].forEach(function (xw) {
+        var dd = prC(xw);
+        for (z = z0 + 0.1 + des; z < -z0; z += sep) pts.push(xw, dd, z + cz, xw, -0.05, z + cz);
+        for (y = -0.15 - des; y > dd; y -= sep) pts.push(xw, y, z0 + cz, xw, y, -z0 + cz);
+      });
+    }
+    capa(off, 0); capa(off + 0.11, sep / 2);
+    for (x = x0 + 0.1; x < -x0; x += sep * 2) [z0 + off, -z0 - off].forEach(function (zw) { pts.push(x, -0.05, zw + cz, x, 0.25, zw + cz); });
+    for (z = z0 + 0.1; z < -z0; z += sep * 2) [x0 + off, -x0 - off].forEach(function (xw) { pts.push(xw, -0.05, z + cz, xw, 0.25, z + cz); });
     // tramos seguidos en la misma dirección, una sola barra; cada barra, un prisma de 22 mm
     // (un redondo del 12 engordado para que se lea a la distancia de la obra)
     var GR = 0.022, barras = [], k, dx, dy, dz, l, u;

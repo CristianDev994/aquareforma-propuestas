@@ -65,6 +65,9 @@ ul, ol { margin: 0; padding: 0; }
 button, input, select, textarea { font: inherit; color: inherit; }
 button { cursor: pointer; }
 :focus-visible { outline: 3px solid var(--piscina); outline-offset: 3px; border-radius: 6px; }
+/* Sobre la escena 3D (cabecera transparente y portada) el fondo cambia con cada fotograma: anillo doble,
+   blanco-oscuro-blanco, visible sobre cielo, agua, césped o noche */
+.cabecera :focus-visible, .portada :focus-visible { outline: 3px solid var(--abismo); outline-offset: 2px; box-shadow: 0 0 0 7px #fff; }
 ::selection { background: var(--flotador); color: var(--abismo); }
 
 [hidden] { display: none !important; }
@@ -156,8 +159,13 @@ button { cursor: pointer; }
 .btn-menu-rayas { width: 18px; height: 12px; background: linear-gradient(currentColor 0 0) 0 0/100% 2px no-repeat, linear-gradient(currentColor 0 0) 0 50%/100% 2px no-repeat, linear-gradient(currentColor 0 0) 0 100%/100% 2px no-repeat; }
 @media (min-width: 640px) { .solo-ancho { display: inline-flex; } }
 @media (min-width: 1200px) { .nav { display: block; } .btn-menu { display: none; } }
-/* De noche (LED encendido) la cabecera transparente pasa a blanco */
-.es-noche .cabecera:not(.solida) { color: #fff; }
+/* De noche (LED encendido) la cabecera transparente pasa a blanco, sobre una sombra que baja del borde: el
+   cielo de noche no es negro (horizonte con luz) y los enlaces se quedaban en 4,3:1 */
+/* De día, la cabecera transparente va sobre el cielo, el mar o el césped de la escena: un velo claro que baja del
+   borde (como el de la noche) y el lema en abismo (con la tinta quedaba en 3,1:1 sobre el mar, ronda 3) */
+.cabecera:not(.solida) { background-image: linear-gradient(180deg, rgba(246, 251, 252, .84) 0%, rgba(246, 251, 252, .64) 62%, rgba(246, 251, 252, 0) 100%); }
+.cabecera:not(.solida) .marca-sub { color: var(--abismo-2); }
+.es-noche .cabecera:not(.solida) { color: #fff; background-image: linear-gradient(180deg, rgba(3, 22, 39, .66) 0%, rgba(3, 22, 39, .34) 70%, rgba(3, 22, 39, 0) 100%); }
 .es-noche .cabecera:not(.solida) .marca-sub, .es-noche .cabecera:not(.solida) .nav a { color: #fff; }
 
 .menu-movil { position: fixed; inset: 0; z-index: 80; background: var(--gresite); overflow-y: auto; }
@@ -195,11 +203,28 @@ button { cursor: pointer; }
   display: none; margin: 0; padding: 6px 11px; border-radius: var(--r-pastilla);
   background: rgba(5, 48, 74, .8); color: #fff; font: 600 12.5px/1.2 var(--f-texto); letter-spacing: .01em; pointer-events: none;
 }
-.escenario-rotulo { display: block; position: absolute; z-index: 1; right: 16px; bottom: 16px; transition: opacity .4s ease; }
-.con-3d.cfg-activa .escenario.listo .escenario-rotulo { opacity: 0; }
-.con-3d .config-rotulo { display: block; align-self: flex-end; margin-top: auto; }
+/* El de la escena es hijo del viaje (no del escenario, que hace su propio contexto de apilado): pegado al borde
+   inferior de la pantalla mientras dura el viaje y por encima de tarjetas y halos. En el configurador lo
+   releva el de su hueco; sin 3D o con movimiento reducido solo hay escena en la portada (el póster) y se
+   queda al pie de esa primera pantalla. */
+.escenario-rotulo {
+  display: block; position: sticky; z-index: 2; bottom: 16px; width: max-content; margin: -44px 16px 17px auto;
+  transition: opacity .4s ease;
+}
+.con-3d.cfg-activa .escenario-rotulo { opacity: 0; }
+/* se aparta mientras un título pasa por debajo (en móvil tapaba el de la obra); vuelve en cuanto sale */
+.escenario-rotulo.apartado { opacity: 0; }
+.rm .escenario-rotulo, .sin-3d .escenario-rotulo { position: absolute; z-index: 1; right: 0; bottom: auto; top: calc(100vh - 44px); margin: 0 16px 0 0; }
+@supports (height: 100svh) { .rm .escenario-rotulo, .sin-3d .escenario-rotulo { top: calc(100svh - 44px); } }
+.con-3d .config-rotulo { display: block; align-self: flex-end; margin-top: auto; transition: opacity .4s ease; }
+/* ronda 4: en escritorio, pegado al borde de abajo de la pantalla mientras se ve su hueco (al entrar en el
+   configurador desde arriba, el pie del hueco aún quedaba fuera y no se veía ningún rótulo) */
+@media (min-width: 900px) { .con-3d .config-rotulo { position: sticky; bottom: 16px; } }
+.con-3d:not(.cfg-activa) .config-rotulo { opacity: 0; }
 @media (max-width: 899px) {
-  .escenario-rotulo { right: 12px; bottom: calc(76px + env(safe-area-inset-bottom)); }
+  .escenario-rotulo { bottom: calc(76px + env(safe-area-inset-bottom)); margin-right: 12px; }
+  .rm .escenario-rotulo, .sin-3d .escenario-rotulo { top: calc(100vh - 104px); margin-right: 12px; }
+  @supports (height: 100svh) { .rm .escenario-rotulo, .sin-3d .escenario-rotulo { top: calc(100svh - 104px - env(safe-area-inset-bottom)); } }
   .con-3d .config-rotulo { margin-right: 12px; }
 }
 
@@ -207,7 +232,9 @@ button { cursor: pointer; }
 .portada { min-height: 100vh; min-height: 100svh; display: flex; align-items: flex-start; }
 .portada::before {
   content: ""; position: absolute; inset: 0; pointer-events: none;
-  background: linear-gradient(180deg, rgba(246, 251, 252, .78) 0%, rgba(246, 251, 252, .5) 42%, rgba(246, 251, 252, 0) 66%);
+  /* móvil (ronda 5): más corto y más claro, para que se vean la palmera, la sombrilla y el mar del plano héroe; la
+     entradilla lleva un halo claro (text-shadow) y la promesa su tarjeta. Medido sin el halo: ≥ 4,5:1 */
+  background: linear-gradient(180deg, rgba(246, 251, 252, .76) 0%, rgba(246, 251, 252, .58) 32%, rgba(246, 251, 252, .34) 46%, rgba(246, 251, 252, 0) 57%);
   transition: background .8s;
 }
 .portada-in { position: relative; padding-top: calc(var(--cab-alto) + clamp(18px, 4vh, 64px)); padding-bottom: 40px; }
@@ -234,7 +261,14 @@ button { cursor: pointer; }
 /* Móvil: la barra de abajo ya tiene Llamar y WhatsApp; así la piscina se ve bajo los botones */
 @media (max-width: 899px) {
   .portada-contacto { display: none; }
+  html:not(.es-noche) .portada-titulo, html:not(.es-noche) .portada-lead { text-shadow: 0 0 14px rgba(246, 251, 252, .9), 0 0 3px rgba(246, 251, 252, .75); }
   .portada-promesa { margin-top: 18px; font-size: 15px; }
+  /* la promesa cae donde el velo de la portada ya se abre a la piscina (3,6:1 en el peor renglón, ronda 3): va en
+     una tarjeta de cristal del tamaño del texto, como la intro de la obra; el resto del cuadro sigue libre */
+  .portada-promesa { position: relative; isolation: isolate; padding: 11px 14px 12px; margin-inline: -14px; border-radius: 20px;
+    background: rgba(246, 251, 252, .8); border: 1px solid rgba(255, 255, 255, .7);
+    -webkit-backdrop-filter: blur(10px) saturate(1.12); backdrop-filter: blur(10px) saturate(1.12); }
+  .es-noche .portada-promesa { background: rgba(3, 22, 39, .62); border-color: rgba(255, 255, 255, .16); }
 }
 @media (max-width: 479px) {
   .portada-ctas { flex-wrap: nowrap; gap: 10px; }
@@ -243,13 +277,23 @@ button { cursor: pointer; }
 /* el teléfono, con la letra de títulos como en Contacto: el cero sin barra */
 .portada-contacto a { display: inline-flex; align-items: center; gap: 8px; min-height: 44px; font: 700 17px/1.2 var(--f-titulo); color: var(--abismo); }
 .portada-contacto .ico { width: 19px; height: 19px; color: var(--piscina); }
-.es-noche .portada::before { background: linear-gradient(180deg, rgba(3, 22, 39, .72) 0%, rgba(3, 22, 39, .45) 45%, rgba(3, 22, 39, 0) 70%); }
+/* móvil de noche: el velo baja entero hasta debajo de la promesa (antes caía a ,38 justo ahí: 3,3:1 sobre el
+   agua con los focos) y se abre a tiempo para la piscina, que va en el tercio de abajo */
+.es-noche .portada::before { background: linear-gradient(180deg, rgba(3, 22, 39, .76) 0%, rgba(3, 22, 39, .64) 42%, rgba(3, 22, 39, .6) 58%, rgba(3, 22, 39, 0) 72%); }
 .es-noche .portada-titulo, .es-noche .portada-lead, .es-noche .portada-promesa, .es-noche .portada-contacto a { color: #fff; }
 .es-noche .portada-contacto .ico { color: var(--flotador); }
 
 @media (min-width: 900px) {
-  .portada::before { background: radial-gradient(ellipse 58% 78% at 14% 34%, rgba(246, 251, 252, .86) 0%, rgba(246, 251, 252, .55) 46%, rgba(246, 251, 252, 0) 74%); }
-  .es-noche .portada::before { background: radial-gradient(ellipse 58% 78% at 14% 34%, rgba(3, 22, 39, .7) 0%, rgba(3, 22, 39, .35) 50%, rgba(3, 22, 39, 0) 76%); }
+  /* el velo, solo detrás del texto: una elipse fría que se deshace antes de llegar a la piscina (ronda 4: la de la
+     ronda 3, de 50 × 74 % y al 30 % en su borde, lavaba media pantalla y dejaba gris el césped y el mar). Con el
+     texto en abismo, ≥ 4,5:1 aunque detrás quede el césped; el mar y la piscina se ven limpios. La segunda elipse,
+     baja y ancha, solo refuerza la promesa y los enlaces de contacto, que caen sobre el césped y los pasos */
+  .portada::before {
+    background: radial-gradient(ellipse 34% 18% at 19% 80%, rgba(246, 251, 252, .5) 0%, rgba(246, 251, 252, .4) 55%, rgba(246, 251, 252, 0) 100%),
+      radial-gradient(ellipse 44% 66% at 17% 44%, rgba(246, 251, 252, .66) 0%, rgba(246, 251, 252, .5) 48%, rgba(246, 251, 252, .18) 74%, rgba(246, 251, 252, 0) 100%);
+  }
+  .es-noche .portada::before { background: radial-gradient(ellipse 44% 66% at 17% 44%, rgba(3, 22, 39, .7) 0%, rgba(3, 22, 39, .6) 48%, rgba(3, 22, 39, .26) 74%, rgba(3, 22, 39, 0) 100%); }
+  html:not(.es-noche) .portada-promesa { color: var(--abismo); }
   .portada-in { padding-top: calc(var(--cab-alto) + clamp(28px, 7vh, 88px)); }
 }
 /* sin 3D: el póster es un fotograma de la misma escena, así que vale el mismo velo que con el 3D */
@@ -263,7 +307,7 @@ button { cursor: pointer; }
    para que el precio y «Pedir presupuesto con este diseño» queden a la vista */
 #disena { scroll-margin-top: calc(-1 * (var(--cab-alto) + 8px)); }
 .config-hueco { position: relative; flex: 1 1 auto; min-height: 0; padding: 12px 0 10px; display: flex; flex-direction: column; justify-content: flex-start; gap: 10px; }
-.config-vistas { display: flex; gap: 8px; overflow-x: auto; scrollbar-width: none; pointer-events: auto; padding: 2px 14px; }
+.config-vistas { display: flex; gap: 8px; overflow-x: auto; scrollbar-width: none; pointer-events: auto; padding: 7px 14px; margin-block: -5px; }
 .config-vistas::-webkit-scrollbar { display: none; }
 .config-vistas .chip { flex: none; background: rgba(255, 255, 255, .94); box-shadow: 0 6px 16px -10px rgba(5, 48, 74, .5); }
 .config-vistas .chip[aria-pressed="true"] { background: var(--abismo); color: #fff; }
@@ -276,9 +320,10 @@ button { cursor: pointer; }
 .config-vistas .chip[aria-pressed="true"]:focus-visible,
 .con-3d.es-noche .config-vistas .chip[aria-pressed="false"]:focus-visible { box-shadow: inset 0 0 0 3px #fff, 0 6px 16px -10px rgba(5, 48, 74, .5); }
 .con-3d.es-noche .config-vistas .chip[aria-pressed="true"]:focus-visible { box-shadow: inset 0 0 0 3px var(--piscina), 0 6px 16px -10px rgba(5, 48, 74, .5); }
-/* Móvil: la fila de vistas se desliza; el borde se desvanece para que se note que hay más */
+/* Móvil: la fila de vistas se desliza. Ronda 3: el borde ya no se desvanece (el texto del chip cortado se fundía
+   con el 3D: «Desde el mar» quedaba en 3,6:1 a 390); el chip cortado en seco ya dice que hay más */
 @media (max-width: 899px) {
-  .config-vistas { -webkit-mask-image: linear-gradient(90deg, #000 calc(100% - 44px), transparent); mask-image: linear-gradient(90deg, #000 calc(100% - 44px), transparent); padding-right: 40px; }
+  .config-vistas { padding-right: 40px; }
 }
 .config-pista { display: none; }
 .config-ilustracion { display: none; margin: 0; pointer-events: none; }
@@ -287,6 +332,13 @@ button { cursor: pointer; }
 .sin-3d .config-ilustracion { display: block; width: min(560px, 100%); max-height: 100%; margin: auto; }
 .sin-3d .config-ilustracion svg { width: 100%; height: 100%; }
 .sin-3d .config-vistas, .sin-3d .config-pista { display: none; }
+/* Ronda 3: con la escena ya compilada pero sin revelar (red lenta: hasta 8 s con el póster encima), el
+   configurador sigue con su dibujo vivo, sin vistas ni «Ver de día»: el póster de día no sigue las elecciones */
+html.con-3d:has(.escenario:not(.listo)) .config { background: var(--espuma); }
+html.con-3d:has(.escenario:not(.listo)) .config-hueco { justify-content: center; padding: 16px; }
+html.con-3d:has(.escenario:not(.listo)) .config-ilustracion { display: block; width: min(560px, 100%); max-height: 100%; margin: auto; }
+html.con-3d:has(.escenario:not(.listo)) .config-ilustracion svg { width: 100%; height: 100%; }
+html.con-3d:has(.escenario:not(.listo)) :is(.config-vistas, .config-pista, .chip-noche) { display: none; }
 
 .config-panel {
   position: relative; flex: 0 1 auto; max-height: 60%; display: flex; flex-direction: column; overflow: hidden;
@@ -426,6 +478,17 @@ input[type="range"]:focus-visible::-moz-range-thumb { box-shadow: 0 0 0 3px var(
 @media (min-width: 640px) and (max-width: 899px) {
   .config-panel { width: min(640px, 100%); margin-inline: auto; }
 }
+/* Móvil en horizontal (390 px de alto): la hoja no cabe bajo la piscina y la tapaba; el panel va a la derecha,
+   a toda altura y con su propio desplazamiento, como en escritorio, y camara.js encuadra la piscina a su izquierda
+   (en pantallas apaisadas ya mide el hueco por el borde izquierdo del panel) */
+@media (max-width: 899px) and (orientation: landscape) and (max-height: 500px) {
+  .config { display: grid; grid-template-columns: minmax(0, 1fr) minmax(300px, 46%); align-items: stretch; gap: 10px; min-height: 0; padding: 8px 8px 8px 0; }
+  .config-hueco { padding: 4px 0 0; }
+  .config-panel { width: auto; max-height: none; margin: 0; border-radius: 20px; box-shadow: var(--sombra-flotante); }
+  .config-desliza { padding-top: 12px; }
+  .sin-3d .config { padding-left: 8px; }
+  .sin-3d .config-hueco { padding: 8px; }
+}
 
 @media (min-width: 900px) {
   .config {
@@ -494,15 +557,24 @@ input[type="range"]:focus-visible::-moz-range-thumb { box-shadow: 0 0 0 3px var(
 .historia-intro { min-height: 100vh; display: grid; place-content: center; text-align: center; padding-block: 120px; pointer-events: auto; }
 .historia-intro h2 { font-size: clamp(40px, 6.4vw, 92px); line-height: .96; letter-spacing: -.035em; max-width: 12ch; margin-inline: auto; }
 .historia-intro p { margin: 22px auto 0; max-width: 52ch; font-size: clamp(18px, 1.5vw, 21px); line-height: 1.5; color: var(--tinta); }
-/* Con 3D, detrás del título se ve la piscina rebobinándose hasta el solar: un halo claro bajo el texto
-   (contraste AA sobre cualquier fotograma) en vez del velo de antes */
-.con-3d:not(.rm) .historia-intro { position: relative; isolation: isolate; }
+/* Con 3D, detrás del título se ve la piscina rebobinándose hasta el solar: el texto va en una tarjeta de
+   cristal esmerilado del tamaño justo del texto (velo al 70 % y desenfoque del fondo) y el resto de la pantalla
+   queda libre para el rebobinado. Antes, un halo blanco al 95 % que tapaba media pantalla. Contraste AA sobre
+   cualquier fotograma: el velo solo, sobre negro, ya da 6:1 con la tinta. La tarjeta es el ::before como
+   elemento de la rejilla, en las dos filas del texto, con margen negativo de relleno. */
+.historia-intro h2 { grid-area: 1 / 1; }
+.historia-intro p { grid-area: 2 / 1; }
+.con-3d:not(.rm) .historia-intro { isolation: isolate; }
+/* sobre la tarjeta, el texto en abismo: con la tinta (#3E6275) y el velo al 70 % sobre un fondo oscuro no llegaba
+   a 4,5:1 (3,8:1 medido en la ronda 3); con abismo y el velo al 76 %, más de 6:1 aunque detrás haya negro */
+.con-3d:not(.rm) .historia-intro p { color: var(--abismo); }
 .con-3d:not(.rm) .historia-intro::before {
-  content: ""; position: absolute; z-index: -1; inset: 0 calc(-1 * var(--margen)); pointer-events: none;
-  background: radial-gradient(ellipse 44% 40% at 50% 50%, rgba(246, 251, 252, .95) 0 62%, rgba(246, 251, 252, 0) 100%);
+  content: ""; grid-area: 1 / 1 / 3 / 2; z-index: -1; margin: -34px -44px; pointer-events: none;
+  border-radius: 30px; border: 1px solid rgba(255, 255, 255, .7);
+  background: rgba(246, 251, 252, .76); box-shadow: 0 24px 60px -28px rgba(5, 48, 74, .45);
+  -webkit-backdrop-filter: blur(12px) saturate(1.15); backdrop-filter: blur(12px) saturate(1.15);
 }
-/* En móvil el halo ocupa todo el ancho (la caja sale hasta los bordes de la pantalla: sin cantos rectos) */
-@media (max-width: 699px) { .con-3d:not(.rm) .historia-intro::before { background: radial-gradient(ellipse 120% 40% at 50% 50%, rgba(246, 251, 252, .95) 0 62%, rgba(246, 251, 252, 0) 100%); } }
+@media (max-width: 699px) { .con-3d:not(.rm) .historia-intro::before { margin: -24px -14px; border-radius: 24px; } }
 .fases { list-style: none; }
 .fase { position: relative; min-height: 112vh; display: flex; flex-direction: column; justify-content: flex-end; padding: 0 12px; }
 .fase-tarjeta {

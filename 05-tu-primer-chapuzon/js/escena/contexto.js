@@ -8,7 +8,7 @@ export function crearContexto(S) {
   var doc = document, html = doc.documentElement;
   var AQF = window.AQF = window.AQF || {};
   if (AQF.escena) return false;
-  if (html.classList.contains('sin-3d') && !AQF.respaldoPorTiempo) return false;
+  if (html.classList.contains('sin-3d')) return false;   // ?sin3d, o el respaldo de los 9 s: no se vuelve atrás
   var RBG = RoundedBoxGeometry;
   var escenario = doc.querySelector('[data-escenario]');
   var viaje = doc.querySelector('[data-viaje]');
@@ -20,6 +20,7 @@ export function crearContexto(S) {
   var panelCfg = doc.querySelector('[data-config]');
   var portada = doc.getElementById('inicio'), textoPortada = doc.querySelector('.portada-promesa');
   var vistasCfg = doc.querySelector('.config-vistas');
+  S.introObra = doc.querySelector('.historia-intro h2');
   if (!escenario || !viaje || !secConfig || !secObra || !listaFases) return false;
 
   var mqRM = window.matchMedia('(prefers-reduced-motion: reduce)');

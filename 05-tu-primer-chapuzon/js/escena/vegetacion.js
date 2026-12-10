@@ -6,7 +6,8 @@
      Poly Haven) con su relieve; en lo alto, el capitel de bases de hoja, más ancho.
    - Corona de frondas en espiral (ángulo áureo): las jóvenes, arriba y casi verticales; las viejas, abiertas y
      vencidas, más amarillentas. Cada fronda es un raquis que se curva por su peso con los folíolos a los dos
-     lados en V, más largos en el centro y cortos (espinas) en la base.
+     lados en V, más largos en el centro y cortos (espinas) en la base. La espiral de ángulo áureo es la
+     filotaxis de Vogel («A better way to construct the sunflower head», 1979): fórmula publicada, código propio.
    - Folíolos de geometría (cometa plegada por el nervio y caída en la punta: 4 triángulos), no tarjetas
      recortadas por alfa: con 3 cm de ancho, una textura recortada se deshace en los mipmaps y centellea.
    - Viento suave en el sombreador: la fronda se mece más cuanto más lejos del tronco y cada folíolo tiembla
@@ -15,7 +16,7 @@
    Código propio.
    ========================================================================== */
 import * as THREE from 'three';
-import { aleatorio } from './base.js';
+import { GLSL_FOCOS, U_FOCOS, aleatorio } from './base.js';
 import { RELLENO } from './pbr.js';
 
 export function crearMaterialesPalmera(S) {
@@ -24,6 +25,17 @@ export function crearMaterialesPalmera(S) {
   // tronco: corteza CC0 cuando llega (hasta entonces, el mismo material con texturas de 1 × 1: no recompila)
   const tronco = new THREE.MeshStandardMaterial({ color: '#C9B79C', roughness: 1, map: RELLENO.col, normalMap: RELLENO.nor, roughnessMap: RELLENO.arm, aoMap: RELLENO.arm });
   tronco.normalScale.set(1.4, 1.4);
+  // ronda 4: de noche, el foco LED que sale del vaso hacia la palmera grande (luces.js, sin SpotLight)
+  tronco.onBeforeCompile = function (sh) {
+    Object.assign(sh.uniforms, U_FOCOS);
+    sh.vertexShader = sh.vertexShader
+      .replace('#include <common>', '#include <common>\nvarying vec3 vPosFoco;')
+      .replace('#include <worldpos_vertex>', '#include <worldpos_vertex>\nvPosFoco = (modelMatrix * vec4(transformed, 1.0)).xyz;');
+    sh.fragmentShader = sh.fragmentShader
+      .replace('#include <common>', '#include <common>\nvarying vec3 vPosFoco;\n' + GLSL_FOCOS)
+      .replace('#include <lights_fragment_end>', '#include <lights_fragment_end>\nreflectedLight.directDiffuse += luzFocos(vPosFoco, normalize(inverseTransformDirection(normal, viewMatrix))) * BRDF_Lambert(material.diffuseColor);');
+  };
+  tronco.customProgramCacheKey = function () { return 'aqf-palmera-tronco'; };
   const hoja = new THREE.MeshStandardMaterial({ vertexColors: true, roughness: 0.55, side: THREE.DoubleSide });
   hoja.onBeforeCompile = function (sh) {
     sh.uniforms.uTime = U.uTime; sh.uniforms.uViento = S.uViento;

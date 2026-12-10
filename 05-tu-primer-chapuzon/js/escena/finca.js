@@ -20,17 +20,20 @@ export function crearFinca(S) {
   const { Z_BORDE, scene } = S;
   const A = S.arboles, kH = A.kH, completo = !S.calidad.movil && S.nivel >= 2;
   const V3 = (x, y, z) => new THREE.Vector3(x, y, z);
-  const m4 = new THREE.Matrix4(), q = new THREE.Quaternion(), sc = new THREE.Vector3(), pp = new THREE.Vector3(), EY = new THREE.Vector3(0, 1, 0);
+  const m4 = new THREE.Matrix4(), q = new THREE.Quaternion(), q2 = new THREE.Quaternion(), sc = new THREE.Vector3(), pp = new THREE.Vector3(), EY = new THREE.Vector3(0, 1, 0), EX = new THREE.Vector3(1, 0, 0);
   const BUG = ['#C2347E', '#D4509A', '#B82A72'];
+  const estaticos = [];   // lo que no se mueve nunca (escena.js le quita el recálculo de matrices)
   function instanciar(geo, material, lista, sombra) {
     const im = new THREE.InstancedMesh(geo, material, lista.length);
     lista.forEach(function (d, i) {
       q.setFromAxisAngle(EY, d.rot); sc.set(d.sx, d.sy, d.sz === undefined ? d.sx : d.sz); pp.set(d.x, d.y, d.z);
+      if (d.incl) q.premultiply(q2.setFromAxisAngle(EX, d.incl));
       im.setMatrixAt(i, m4.compose(pp, q, sc));
+      if (d.tono) im.setColorAt(i, d.tono);
     });
     im.castShadow = !!sombra; im.receiveShadow = true;
     im.computeBoundingSphere();
-    scene.add(im);
+    scene.add(im); estaticos.push(im);
     return im;
   }
 
@@ -39,7 +42,9 @@ export function crearFinca(S) {
   // alineación con huecos (no un seto): unos más altos que otros y alguno que falta
   for (let x = -24; x <= 16; x += 2.9 + r() * 1.1) {
     if (r() < 0.12) continue;
-    filas.push({ x: x, y: 0, z: -52 + (r() - 0.5) * 0.8, rot: r() * 6.3, sx: 1.1 + r() * 0.25, sy: 1.15 + r() * 0.6 });
+    // ronda 3 («cipreses de catálogo»): cada uno con su inclinación, grosor y tono
+    filas.push({ x: x, y: 0, z: -52 + (r() - 0.5) * 0.8, rot: r() * 6.3, sx: 0.95 + r() * 0.45, sy: 1.0 + r() * 0.85, incl: (r() - 0.5) * 0.07,
+      tono: new THREE.Color().setRGB(0.86 + r() * 0.2, 0.9 + r() * 0.16, 0.86 + r() * 0.14) });
   }
   cip.children.forEach(function (m) { instanciar(m.geometry, m.material, filas, false); });
 
@@ -58,14 +63,19 @@ export function crearFinca(S) {
       geos.push(A.rama([cima, med, fin], 0.16, 0.07, 10).geometry);
       puntas.push(fin);
     }
-    const centros = puntas.map(function (p) { return V3(p.x, p.y + 0.55, p.z); });
-    centros.push(V3(cima.x, 9.2, cima.z));
-    for (let i = 0; i < 3; i++) { const a = i * 2.1 + rp(), d = 1.6 + rp() * 1.2; centros.push(V3(cima.x + Math.cos(a) * d, 9.0 + rp() * 0.3, cima.z + Math.sin(a) * d)); }
-    centros.forEach(function (c) {
-      const rad = V3(1.9 + rp() * 0.5, 0.72 + rp() * 0.2, 1.9 + rp() * 0.5);
-      F.nucleo({ centro: c, radios: rad.clone().multiplyScalar(0.72), c: new THREE.Color('#2A3A22'), segs: 10 });
-      F.hojas({ centro: c, radios: rad, n: Math.round(850 * kH), largo: 0.26, ancho: 0.05, caida: 0.04, arriba: 0.6, hondo: 0.2, bultos: 0.3, haciaFuera: 0.5,
-        color: function (rr) { return variar('#47623A', rr, 0.2, 0.05); } });
+    // copa en cúpula (ronda 3: ocho tortas planas de 0,7 m de alto se leían como un parasol de juguete): 17 masas
+    // de 1-1,5 m de semieje en dos coronas y la cima, separadas lo justo para que entre ellas se vea el cielo;
+    // las de fuera, más bajas y oscuras por debajo
+    const centros = puntas.map(function (p) { return V3(p.x, p.y + 0.45, p.z); });
+    for (let i = 0; i < 4; i++) { const a = i * 1.57 + 0.78 + rp() * 0.5, d = 2.6 + rp() * 0.7; centros.push(V3(cima.x + Math.cos(a) * d, 8.6 + rp() * 0.5, cima.z + Math.sin(a) * d)); }
+    for (let i = 0; i < 6; i++) { const a = i * 1.047 + 0.4 + rp() * 0.4, d = 1.35 + rp() * 0.55; centros.push(V3(cima.x + Math.cos(a) * d, 9.4 + rp() * 0.35, cima.z + Math.sin(a) * d)); }
+    for (let i = 0; i < 3; i++) { const a = i * 2.1 + rp(), d = 0.45 * rp(); centros.push(V3(cima.x + Math.cos(a) * d, 10.0 + rp() * 0.25, cima.z + Math.sin(a) * d)); }
+    centros.forEach(function (c, i) {
+      const fuera = i < 8, rh = fuera ? 1.35 + rp() * 0.35 : 1.15 + rp() * 0.3;
+      const rad = V3(rh, (fuera ? 0.95 : 1.05) + rp() * 0.45, rh * (0.9 + rp() * 0.2));
+      F.nucleo({ centro: c, radios: rad.clone().multiplyScalar(0.62), c: new THREE.Color('#26361F'), segs: 10 });
+      F.hojas({ centro: c, radios: rad, n: Math.round(520 * kH * rh / 1.35), largo: 0.26, ancho: 0.05, caida: 0.04, arriba: 0.6, hondo: 0.35, bultos: 0.4, haciaFuera: 0.5,
+        color: function (rr) { return variar(fuera ? '#435D37' : '#4B663D', rr, 0.22, 0.05); } });
     });
     return { tronco: mergeGeometries(geos), copa: F.geometria() };
   })(13);
@@ -84,8 +94,56 @@ export function crearFinca(S) {
 
   /* 3. Dos olivos más por el césped (comparten la geometría del olivo del jardín) */
   [[-11, -25, 1.9, 0.95], [5.5, -24, 4.4, 1.05]].forEach(function (d) {
-    const o = A.olivo.clone(); o.position.set(d[0], 0, d[1]); o.rotation.y = d[2]; o.scale.setScalar(d[3]); scene.add(o);
+    const o = A.olivo.clone(); o.position.set(d[0], 0, d[1]); o.rotation.y = d[2]; o.scale.setScalar(d[3]); scene.add(o); estaticos.push(o);
   });
+
+  /* 3b. Olivar a los dos lados de la finca (ronda 3: desde el mar, el prado liso hasta la linde se leía como un
+     videojuego): olivos de marco de 7 m con algo de desorden, de una geometría ligera (cuatro masas de hojas y
+     tronco corto), sobre tierra de labor (cesped.js, uOlivar) y cerrados por una pared de piedra seca. */
+  const olivar = [];
+  const PARCELAS = [[-74, -52, -36, -14], [30, -56, 70, -18]];   // x0, z0, x1, z1
+  (function () {
+    const r = aleatorio(61);
+    PARCELAS.forEach(function (P) {
+      for (let x = P[0] + 3; x < P[2] - 2; x += 7) for (let z = P[1] + 3; z < P[3] - 2; z += 7) {
+        if (r() < 0.07) continue;   // alguna marra
+        olivar.push({ x: x + (r() - 0.5) * 1.6, y: 0, z: z + (r() - 0.5) * 1.6, rot: r() * 6.3, sx: 0.85 + r() * 0.35, sy: 0.85 + r() * 0.3 });
+      }
+    });
+    const F = crearFollaje(63), rr = F.rnd, geos = [];
+    geos.push(A.rama([V3(0, -0.1, 0), V3(0.1, 0.6, 0.05), V3(-0.05, 1.1, 0.1)], 0.26, 0.17, 8).geometry);
+    [[0.9, 0.3], [-0.8, 0.5], [0.1, -0.95]].forEach(function (d) {
+      geos.push(A.rama([V3(-0.05, 1.05, 0.1), V3(d[0] * 0.5, 1.8, d[1] * 0.5), V3(d[0], 2.3, d[1])], 0.13, 0.05, 6).geometry);
+    });
+    [[0.9, 2.55, 0.3], [-0.8, 2.6, 0.5], [0.1, 2.5, -0.95], [0.05, 3.0, 0.05]].forEach(function (c) {
+      const rad = V3(1.0 + rr() * 0.25, 0.72 + rr() * 0.15, 1.0 + rr() * 0.25), centro = V3(c[0], c[1], c[2]);
+      F.nucleo({ centro: centro, radios: rad.clone().multiplyScalar(0.5), c: new THREE.Color('#56614A'), segs: 7 });
+      F.hojas({ centro: centro, radios: rad, n: Math.round(260 * kH), largo: 0.16, ancho: 0.05, caida: 0.015, arriba: 0.1, hondo: 0.5, bultos: 0.35, haciaFuera: 0.3,
+        color: function (r2) { return variar('#6E7C58', r2, 0.22, 0.05); } });
+    });
+    const copaO = A.olivo.children.find(function (m) { return m.isMesh && m.material !== A.matCorteza; });
+    instanciar(mergeGeometries(geos), A.matCorteza, olivar, false);
+    instanciar(F.geometria(), copaO ? copaO.material : A.matCorteza, olivar, completo);
+    // piedra seca: piedras abolladas apiladas en dos hiladas a lo largo de los lados de las parcelas que dan al jardín
+    const piedras = [], rp2 = aleatorio(67);
+    function pared(x0, z0, x1, z1) {
+      const L = Math.hypot(x1 - x0, z1 - z0), n = Math.floor(L / 0.42);
+      for (let i = 0; i < n; i++) for (let h = 0; h < 2; h++) {
+        const t = (i + 0.5 + (h ? 0.5 : 0) + (rp2() - 0.5) * 0.3) / n, e = 0.26 + rp2() * 0.14;
+        if (h && rp2() < 0.12) continue;
+        piedras.push({ x: x0 + (x1 - x0) * t + (rp2() - 0.5) * 0.12, y: 0.12 + h * 0.3, z: z0 + (z1 - z0) * t + (rp2() - 0.5) * 0.12, rot: rp2() * 6.3, sx: e * 1.3, sy: e * 0.75, sz: e });
+      }
+    }
+    pared(-36, -52, -36, -14); pared(-74, -14, -36, -14);
+    pared(30, -56, 30, -18); pared(30, -18, 70, -18);
+    const geoPiedra = new THREE.IcosahedronGeometry(0.5, 1);
+    { const pz = geoPiedra.attributes.position, rq = aleatorio(68), v = new THREE.Vector3();
+      for (let i = 0; i < pz.count; i++) { v.fromBufferAttribute(pz, i); v.multiplyScalar(0.82 + 0.3 * ruido2(v.x * 3 + 5, v.z * 3 + v.y * 2)); pz.setXYZ(i, v.x, v.y, v.z); }
+      void rq; geoPiedra.computeVertexNormals(); }
+    const matPiedra = new THREE.MeshStandardMaterial({ color: '#B9AE98', roughness: 0.95 });
+    instanciar(geoPiedra, matPiedra, piedras, completo);
+  })();
+  S.olivar = PARCELAS;
 
   /* 4. Monte bajo al pie del muro y ladera abajo: lentisco (mata densa y oscura) y romero (gris verdoso,
      más suelto); más tupido junto al muro, donde llega el agua de los mechinales */
@@ -122,12 +180,14 @@ export function crearFinca(S) {
       const u = rc() - 0.5, x = u * ancho;
       const lim = caida * (0.4 + 0.6 * ruido2(x * 1.9 + semilla, 2.7)) * (1 - 0.75 * Math.pow(Math.abs(u) * 2, 2));
       const t = Math.pow(rc(), 0.75), y = 0.62 - t * (lim + 0.12);
+      // ronda 3 («alfombra magenta»): racimos que se separan del muro hasta 40 cm, con hojas entre ellos
+      const grumo = ruido2(x * 2.4 + semilla * 0.37, y * 2.1 + 1.3);
       if (y > 0.54) { P.set(x, y, -0.05 + rc() * 0.42); Nn.set((rc() - 0.5) * 0.4, 1, 0.35); }
-      else { P.set(x, y, 0.34 + rc() * (0.08 + 0.14 * (1 - t))); Nn.set((rc() - 0.5) * 0.5, -0.1, 1); }
+      else { P.set(x, y, 0.34 + rc() * (0.05 + 0.36 * grumo * (1 - 0.6 * t))); Nn.set((rc() - 0.5) * 0.5, -0.1, 1); }
       Nn.normalize();
       D.set((rc() - 0.5) * 0.9, -0.55 - rc() * 0.45, (rc() - 0.5) * 0.5).normalize();
       W.copy(Nn).addScaledVector(D, -Nn.dot(D)).normalize();
-      const flor = rc() < 0.55, c = flor ? variar(BUG[i % 3], rc, 0.16, 0.04) : variar('#4C6A35', rc, 0.24, 0.06);
+      const flor = rc() < 0.18 + 0.42 * grumo, c = flor ? variar(BUG[i % 3], rc, 0.24, 0.05).multiplyScalar(0.72 + 0.32 * grumo) : variar('#4C6A35', rc, 0.24, 0.06);
       F.hoja(P, D, W, (flor ? 0.075 : 0.088) * (0.8 + rc() * 0.4), flor ? 0.062 : 0.046, 0.012, Nn, c, null, 0, 0);
     }
     return F.geometria();
@@ -154,6 +214,7 @@ export function crearFinca(S) {
     S.casa.add(m);
   })();
 
+  S.estaticos = (S.estaticos || []).concat(estaticos);
   S.finca = {
     /* El monte bajo solo se ve con la cámara fuera de la terraza (desde el mar) o mirando muy de arriba
        (por encima del pretil, la visual baja más deprisa que la ladera): en la portada, el jardín y casi

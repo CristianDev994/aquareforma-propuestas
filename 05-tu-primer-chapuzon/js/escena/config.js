@@ -48,7 +48,11 @@ export function crearConfig(S) {
     leerObjetivo(); leerColores();
     if (S.RM) { Object.keys(objetivo).forEach(function (k) { actual[k] = objetivo[k]; }); ['a', 'b', 'c', 'junta', 'agua', 'fondo'].forEach(function (k) { colGres[k].copy(colGresObj[k]); }); }
     S.geoSucia = true; S.despertar();
+    if (S.marcarActividad) S.marcarActividad();   // ronda 5: también sin toque ni tecla (lector de pantalla, AQF.config)
   });
-  doc.addEventListener('aqf:dianoche', function (e) { S.verDeDia = !!(e.detail && e.detail.dia); S.despertar(); });
+  doc.addEventListener('aqf:dianoche', function (e) {
+    S.verDeDia = !!(e.detail && e.detail.dia); S.despertar();
+    if (S.marcarActividad) S.marcarActividad();
+  });
   Object.assign(S, { objetivo, actual, colGres, colGresObj });
 }

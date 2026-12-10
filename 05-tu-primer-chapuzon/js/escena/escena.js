@@ -18,7 +18,7 @@
      luces     focos LED con cookie de cáusticas (noche)
      pbr       texturas CC0 y su proyección
    Parámetros (para capturas deterministas; ver docs/analisis-3d/progreso-05.md):
-     ?calidad=baja|media|alta|ultra (núcleo) · ?hora=mediodia|dorada|azul|noche · ?noche (= hora
+     ?calidad=baja|media|alta|ultra (núcleo) · ?hora=mediodia|tarde|dorada|azul|noche · ?elevacion=grados · ?noche (= hora
      noche + LED) · ?fase=0..8 (obra; admite decimales) · ?vista=jardin|arriba|agua|mar (configurador)
      · ?seccion=disena|obra · ?t=segundos o ?congelar (reloj fijo) · ?tono=agx · ?debug
      · ?chapuzon=s (con el reloj congelado: el chapuzón de hace s segundos: flotador, corona, gotas,
@@ -28,7 +28,7 @@
    ========================================================================== */
 import * as N from 'aqf3d';
 import { crearContexto } from './contexto.js';
-import { crearRender, crearPost, crearGobernador, vigilarContexto } from './render.js';
+import { crearRender, crearPost, crearGobernador, crearPrecalentar, compilarPorPartes, subirPorPartes, vigilarContexto } from './render.js';
 import { crearCielo, HORAS } from './cielo.js';
 import { crearMateriales } from './materiales.js';
 import { crearVaso } from './vaso.js';
@@ -40,6 +40,7 @@ import { crearAtrezo } from './atrezo.js';
 import { crearConfig } from './config.js';
 import { crearObra } from './obra.js';
 import { crearFaenas } from './faenas.js';
+import { crearMaquina } from './maquina.js';
 import { crearChapuzon } from './chapuzon.js';
 import { crearCamara } from './camara.js';
 import { crearBucle } from './bucle.js';
@@ -48,8 +49,10 @@ import { crearCausticas } from './causticas.js';
 import { crearReflejo } from './reflejo.js';
 import { crearFocosLed } from './luces.js';
 
-/* Horas a las que la página llega sola (sin ?hora=): mediodía y, con el LED encendido, noche */
-const HORAS_EN_USO = ['mediodia', 'noche'];
+/* Horas con cielo HDR a las que la página llega sola (sin ?hora=). Ronda 3: ninguna. La hora azul ya no se cruza
+   al encender los LED (su HDR ilumina rosa y lila: un filtro de un segundo), así que su HDR de 1k (1,17 MB) no se
+   descarga; la tarde, la dorada de la obra y la noche se calculan aquí. Con ?hora=azul sigue estando */
+const HORAS_EN_USO = [];
 
 function leerParametros() {
   const q = new URLSearchParams(location.search);
@@ -66,17 +69,38 @@ function leerParametros() {
 
 const esperar = (ms) => new Promise((ok) => setTimeout(ok, ms));
 const dosFotogramas = () => new Promise((ok) => requestAnimationFrame(() => requestAnimationFrame(ok)));
+// ronda 3 (TBT): un respiro entre bloques de trabajo largo (scheduler.yield si el navegador lo tiene)
+const ceder = () => (globalThis.scheduler && typeof globalThis.scheduler.yield === 'function' ? globalThis.scheduler.yield() : esperar(0));
 
 export async function iniciar() {
   const S = { t0: performance.now(), marcas: {} };
-  S.marca = (n) => { S.marcas[n] = Math.round(performance.now() - S.t0); };
-  if (crearContexto(S) === false) return;
+  // también como marcas de User Timing (aqf:…): se ven en el perfil de DevTools junto a las tareas largas
+  S.marca = (n) => {
+    S.marcas[n] = Math.round(performance.now() - S.t0);
+    try { performance.mark('aqf:' + n); } catch (e) { /* sin User Timing */ }
+    if (N.depurar && S.renderer) (S.programasEn ||= {})[n] = S.renderer.info.programs.map((p) => p.name);   // programas compilados en cada hito
+  };
+  // sin contexto: o ya hay respaldo (?sin3d, o el de los 9 s, que ya avisó a las capturas), o la escena ya está en
+  // marcha, o falta el HTML de la escena; en este último caso, se avisa aquí (si no, AQF3D.listoPromesa no se
+  // resolvería nunca y las capturas esperarían hasta su propio límite)
+  if (crearContexto(S) === false) {
+    const h = document.documentElement;
+    if (!h.classList.contains('sin-3d') && !(window.AQF && window.AQF.escena)) {
+      h.classList.add('sin-3d'); document.dispatchEvent(new Event('aqf:3d-respaldo')); N.senalarListo('p5', { respaldo: true, motivo: 'sin escenario' });
+    }
+    return;
+  }
   if (!crearRender(S)) {
     S.html.classList.add('sin-3d');
+    // (main.js cancela su respaldo de los 9 s: no vuelve a avisar con «tiempo»)
+    document.dispatchEvent(new Event('aqf:3d-respaldo'));
     N.senalarListo('p5', { respaldo: true, motivo: S.nivel === 0 ? 'nivel 0' : 'sin renderer', calidad: S.calidad?.motivos });
     return;
   }
   S.marca('renderer');
+  // hasta que exista el bucle (bucle.js la sustituye): la construcción cede el hilo entre bloques y un cambio del
+  // configurador en ese rato (config.js) no debe dar error
+  S.despertar = () => {};
   S.fijo = leerParametros();
   if (N.depurar) {
     window.AQF_P5 = S;
@@ -102,39 +126,70 @@ export async function iniciar() {
     };
   }
 
+  // ronda 3 (TBT): la construcción, en cinco tareas en vez de una (era 1,1 s seguida en un móvil con la CPU × 4);
+  // ronda 5: en doce (con la CPU × 4 quedaban tareas de 260-330 ms: cada módulo grande, en la suya)
   crearCielo(S);
+  S.marca('c-cielo');
+  await ceder();
   crearMateriales(S);
+  S.marca('c-materiales');
+  await ceder();
   crearVaso(S);
   crearAgua(S);
-  crearJardin(S);
+  S.marca('c-agua');
+  await ceder();
+  await crearJardin(S);
+  S.marca('c-jardin');
+  await ceder();
   crearPaisaje(S);
+  S.marca('c-paisaje');
+  await ceder();
   crearFinca(S);
+  S.marca('c-finca');
+  await ceder();
   crearAtrezo(S);
   crearConfig(S);
+  S.marca('c-config');
+  await ceder();
   crearObra(S);
+  S.marca('c-obra');
+  await ceder();
   crearFaenas(S);
+  crearMaquina(S);   // miniexcavadora de la excavación (ronda 3)
+  S.marca('c-maquina');
+  await ceder();
   crearChapuzon(S);
   // agua física: ondas en la GPU, cáusticas por malla y reflejo plano (estos dos, niveles 2 y 3)
   crearOlas(S);
+  S.marca('c-olas');
+  await ceder();
   crearCausticas(S);
   crearFocosLed(S);   // focos LED con el cookie de cáusticas (necesita causticas)
   crearReflejo(S);
   // capa 1: lo que la cámara principal ve pero el reflejo plano no (el cielo lo pone el entorno; lo demás
   // queda bajo el plano del agua)
-  [S.fondoCielo, S.mar, S.laderaMar, S.pinos].forEach((o) => o && o.layers.set(1));
+  [S.fondoCielo, S.mar, S.laderaMar, S.pinos].forEach((o) => o && o.traverse((c) => c.layers.set(1)));
+  // ronda 3 (CPU: updateMatrixWorld se llevaba 1,1-1,4 ms por fotograma con la CPU × 4): lo que no se mueve nunca
+  // (la casa, los pinares, la ladera, el mar y los árboles de la finca) deja de recalcular sus matrices
+  [S.casa, S.pinos, S.laderaMar, S.mar, ...(S.estaticos || [])].forEach((o) => {
+    if (!o) return;
+    o.updateMatrixWorld(true);
+    o.traverse((c) => { c.matrixAutoUpdate = false; c.matrixWorldAutoUpdate = false; });
+  });
   S.camera.layers.enable(1);
   // texturas PBR de lo que se ve al entrar (la obra, al acercarse a su sección o si la URL la pide)
   S.texturasListas = false;
   const promesaTexturas = Promise.race([S.cargarTexturas(), esperar(9000)]).then(() => { S.texturasListas = true; S.despertar && S.despertar(); });
   if (S.fijo.seccion === 'obra') S.cargarObra();
   crearCamara(S);
-  S.cielo.fijarHora(S.fijo.hora || 'mediodia', { instantaneo: true });
+  S.cielo.fijarHora(S.fijo.hora || 'tarde', { instantaneo: true });
   S.marca('escena');
 
   await crearPost(S);
   S.marca('posproceso');
   const bucle = crearBucle(S);
   crearGobernador(S);
+  crearPrecalentar(S);
   vigilarContexto(S);   // contexto WebGL perdido y recuperado: póster mientras falta, y se recompone al volver
 
   // estado pedido por la URL: sección, fase de obra y vista del configurador
@@ -153,9 +208,11 @@ export async function iniciar() {
   S.renderer.setRenderTarget(rt);
   S.camera.aspect = (S.escenario.clientWidth || innerWidth) / (S.escenario.clientHeight || innerHeight);
   S.camera.updateProjectionMatrix();
-  await N.compilar(S.renderer, S.scene, S.camera);
-  S.renderer.setRenderTarget(null);
+  await compilarPorPartes(S);
   S.marca('compilado');
+  await subirPorPartes(S);
+  S.renderer.setRenderTarget(null);
+  S.marca('subido');
 
   // aviso final para capturas: la hora con su HDR, sin transiciones, y la cámara en su sitio
   let cieloListo = false;
@@ -183,6 +240,12 @@ export async function iniciar() {
     // después, sin prisa, solo las horas a las que se llega sin tocar la URL (hoy mediodía y noche, que es
     // procedural); la coreografía de horas de la etapa 3 ampliará esta lista
     if (window.AQF3D_RECURSOS && !S.fijo.hora) S.cielo.precargar(HORAS_EN_USO.filter((h) => h !== S.cielo.hora && HORAS[h].hdri));
+    // lo que apenas se ve al entrar (materiales.js): ya con la escena a la vista
+    if (S.cargarDiferidas) setTimeout(S.cargarDiferidas, 200);
+    // en reposo: variantes de LED, DoF y corona (render.js); en escritorio, también las texturas de la obra
+    // (ronda 3: se pedían al asomar la intro y su llegada daba tirones en pleno scroll)
+    S.precalentar();
+    if (!S.calidad.movil && !S.texturasObra) setTimeout(() => { if (!S.texturasObra) { S.texturasObra = true; S.cargarObra(); } }, 1500);
   };
   // red de seguridad: aunque algo no llegue, la captura no se queda esperando
   setTimeout(() => { if (!S.marcas.listo) { S.listoFinal = () => true; S.despertar(); } }, 25000);

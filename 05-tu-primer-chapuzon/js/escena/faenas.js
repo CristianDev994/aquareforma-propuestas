@@ -178,7 +178,8 @@ export function crearFaenas(S) {
     scene.add(malla);
     return { malla, u };
   }
-  const polvo = nPolvo ? crearPolvo(nPolvo, '#9C7E5C', { vida: 6.5, tam: 0.5, sube: 1.5, alfa: 0.16 }) : null;
+  // sin polvo en la excavación: sin máquina a la vista, salía de la nada (revisión de la ronda 2)
+  const polvo = null;
   const niebla = nPolvo ? crearPolvo(Math.ceil(nPolvo * 0.6), '#A3A099', { vida: 3.2, tam: 0.34, sube: 0.7, alfa: 0.18 }) : null;
 
   /* ---------------------------------------------- cuerdas: mangueras de gunita y de jardín */
@@ -224,6 +225,9 @@ export function crearFaenas(S) {
     [tubo, anillo, llave].forEach((m) => { m.castShadow = true; boquilla.add(m); });
   })();
   boquilla.visible = false; scene.add(boquilla);
+  // soporte de la lanza (no hay personas en la escena: la boquilla no puede ir flotando): trípode de acero en el
+  // fondo del vaso, a la altura a la que se gunita a mano
+  const pluma = crearCuerda(5, 0.016, mat.acero);
   // chorro de hormigón: granos que vuelan de la boquilla a la pared (estelas cortas, como en una foto a 1/60 s)
   const nGunita = [0, 90, 180, 280][nivel] || 0;
   const uChorroG = { uTime: U.uTime, uEntorno: U.uEntorno, uSol: U.uSol, uSolCol: U.uSolCol, uFuerza: { value: 0 }, uDe: { value: new THREE.Vector3() }, uA: { value: new THREE.Vector3() } };
@@ -370,7 +374,7 @@ export function crearFaenas(S) {
 
     /* gunitado: la boquilla sigue al frente (el de materiales.js), apunta a la pared del fondo y barre de arriba abajo */
     const hayG = v.gunita > 0.003 && P > 3 && P < 4;
-    boquilla.visible = mangueraG.malla.visible = hayG;
+    boquilla.visible = mangueraG.malla.visible = pluma.malla.visible = hayG;
     if (chorroG) chorroG.visible = hayG;
     if (niebla) niebla.malla.visible = hayG;
     if (hayG) {
@@ -379,16 +383,24 @@ export function crearFaenas(S) {
       const t = U.uTime.value, barrido = 0.5 + 0.5 * Math.sin(t * 1.7);
       const prof = Math.min(D, 2.2);
       tmpA.set(xf + 0.15 * Math.sin(t * 0.9), -0.15 - (prof - 0.3) * barrido, z1 - 0.02);   // a la pared del fondo
-      tmpB.set(xf - 0.45, 0.85 - 0.25 * barrido, z1 - 1.45);                              // la boquilla, a 1,4 m
+      tmpB.set(xf - 0.45, -prof + 1.3 - 0.25 * barrido, z1 - 1.45);                         // la boquilla, a 1,4 m y en el vaso
       boquilla.position.copy(tmpB); boquilla.lookAt(tmpA);
       const punta = tmpB.clone().add(tmpA.clone().sub(tmpB).normalize().multiplyScalar(0.55));
       uChorroG.uDe.value.copy(punta); uChorroG.uA.value.copy(tmpA); uChorroG.uFuerza.value = v.gunita;
-      // manguera: de la culata de la boquilla, por encima del borde cercano y por el suelo hasta la bomba
+      // trípode: tres patas desde una abrazadera bajo la lanza hasta el fondo
       const culata = tmpB.clone().add(tmpA.clone().sub(tmpB).normalize().multiplyScalar(-0.02));
+      const abraz = tmpB.clone().add(tmpA.clone().sub(tmpB).normalize().multiplyScalar(0.2)).add(new THREE.Vector3(0, -0.05, 0));
+      const suelo = -prof + 0.01;
       pts.length = 0;
-      curvaManguera(pts, culata, tmpA.set(xf - 1.1, 0.12, z0 - 0.05), 0.35, 14);
-      pts.pop(); curvaManguera(pts, tmpA.clone(), tmpB.set(xf - 2.6, 0.035, z0 - 1.6), 0.08, 10);
-      pts.pop(); curvaManguera(pts, tmpB.clone(), tmpA.set(x1 + 4.5, 0.035, z0 - 2.6), 0.0, 12);
+      pts.push(new THREE.Vector3(abraz.x - 0.42, suelo, abraz.z - 0.3), abraz, new THREE.Vector3(abraz.x + 0.42, suelo, abraz.z - 0.3), abraz,
+        new THREE.Vector3(abraz.x, suelo, abraz.z + 0.45), abraz);
+      pluma.poner(pts);
+      // manguera: de la culata por el fondo del vaso, sube por el talud cercano y por el suelo hasta la bomba
+      pts.length = 0;
+      curvaManguera(pts, culata, tmpA.set(xf - 0.9, suelo + 0.04, z0 + 0.6), 0.0, 8);
+      pts.pop(); curvaManguera(pts, tmpA.clone(), tmpB.set(xf - 1.1, 0.12, z0 - 0.05), -0.08, 8);
+      pts.pop(); curvaManguera(pts, tmpB.clone(), tmpA.set(xf - 2.6, 0.035, z0 - 1.6), 0.08, 8);
+      pts.pop(); curvaManguera(pts, tmpA.clone(), tmpB.set(x1 + 4.5, 0.035, z0 - 2.6), 0.0, 10);
       mangueraG.poner(pts);
       if (niebla) {
         niebla.u.uFuerza.value = v.gunita;

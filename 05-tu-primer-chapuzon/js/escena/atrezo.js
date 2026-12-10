@@ -19,6 +19,7 @@ import { GLTFLoader } from 'three/addons/loaders/GLTFLoader.js';
 import { MeshoptDecoder } from 'three/addons/libs/meshopt_decoder.module.js';
 import { profundidad, suave } from './base.js';
 import { crearFollaje, crearMatFollaje, variar } from './follaje.js';
+import { crearAcopio } from './acopio.js';
 
 const BASE = new URL('../../../assets/3d/modelos/', import.meta.url).href;
 
@@ -28,7 +29,7 @@ export function crearAtrezo(S) {
   let cargador = null;
   const caja = new THREE.Box3();
   /* Carga un modelo y lo deja con la base en y = 0 y centrado en x y z (cada escaneo trae su origen) */
-  function cargar(nombre, ajustar) {
+  function cargar(nombre, ajustar, calma) {
     if (!S.conTexturas) return Promise.resolve(null);
     cargador = cargador || new GLTFLoader().setMeshoptDecoder(MeshoptDecoder);
     return cargador.loadAsync(BASE + nombre + '/' + nombre + '.glb').then(function (g) {
@@ -41,7 +42,24 @@ export function crearAtrezo(S) {
       const c = new THREE.Group();
       g.scene.position.set(-(caja.min.x + caja.max.x) / 2, -caja.min.y, -(caja.min.z + caja.max.z) / 2);
       c.add(g.scene);
-      return c;
+      // ronda 3 (TBT): sus programas se compilan en paralelo antes de entrar en la escena (antes, en el primer
+      // fotograma que los veía: una tarea larga de 0,6 s tras el revelado en escritorio). Ronda 4: y antes, sus
+      // texturas se suben a la GPU en reposo, de una en una (antes, en el primer fotograma que las pintaba)
+      const r = S.renderer, mats = [];
+      c.traverse(function (o) { if (o.isMesh && o.material && mats.indexOf(o.material) < 0) mats.push(o.material); });
+      const subidas = S.subirTexturas && S.marcas && S.marcas.listo ? S.subirTexturas(mats, calma) : Promise.resolve();
+      // lo que no corre prisa (gazanias, mesa, herramientas) se compila con el usuario quieto (render.js, enCalma)
+      const quieto = calma && S.enCalma ? function () { return new Promise(function (ok) { S.enCalma(ok); }); } : function () {};
+      return subidas.then(quieto).then(function () {
+        if (!r || !S.camera || !r.extensions.has('KHR_parallel_shader_compile') || r.getContext().isContextLost()) return c;
+        const prev = r.getRenderTarget();
+        r.setRenderTarget(S.post ? S.post.composer.inputBuffer : null);
+        const listo = r.compileAsync(c, S.camera, S.scene).catch(function () {});
+        r.setRenderTarget(prev);
+        // y los de su sombra (render.js), que antes se compilaban al proyectarla por primera vez
+        const sombra = S.compilarSombras ? S.compilarSombras(c) : null;
+        return Promise.all([listo, sombra]).then(function () { return c; });
+      });
     }).catch(function () { return null; });
   }
 
@@ -73,6 +91,7 @@ export function crearAtrezo(S) {
   });
   const gazanias = new THREE.Group(); gazanias.visible = false; scene.add(gazanias);
   const pala = new THREE.Group(), pico = new THREE.Group(), escalera = new THREE.Group();
+  const acopio = crearAcopio(scene);   // carretilla, sacos, palé de gresite y conos (ronda 4)
   [pala, pico, escalera].forEach(function (g) { g.visible = false; scene.add(g); });
   let hayMacetas = false, hayGazanias = false, hayObra = false;
 
@@ -86,18 +105,23 @@ export function crearAtrezo(S) {
       });
       hayMacetas = true;
     })];
-    if (completo) {
-      pedidos.push(cargar('gazanias').then(function (m) {
+    return Promise.all(pedidos).then(function () { S.geoSucia = true; S.sombraSucia = true; S.despertar && S.despertar(); });
+  };
+  /* Escritorio: las gazanias y la mesa de la terraza, después del primer fotograma completo (materiales.js,
+     S.cargarDiferidas): apenas se ven al entrar y eran 1,4 MB antes de él */
+  S.cargarAtrezoExtra = function () {
+    if (!S.conTexturas || !completo) return Promise.resolve();
+    return Promise.all([
+      cargar('gazanias', null, true).then(function (m) {
         if (!m) return;
         m.scale.setScalar(1.15); gazanias.add(m); hayGazanias = true;
-      }));
-      pedidos.push(cargar('mesa-sillas-terraza').then(function (m) {
+      }),
+      cargar('mesa-sillas-terraza', null, true).then(function (m) {
         if (!m || !S.casa) return;
         // bajo la pérgola, delante del ventanal (coordenadas locales de la casa, paisaje.js)
         m.position.set(8.25, 0, -11.6); m.rotation.y = 0.12; S.casa.add(m);
-      }));
-    }
-    return Promise.all(pedidos).then(function () { S.geoSucia = true; S.sombraSucia = true; S.despertar && S.despertar(); });
+      })
+    ]).then(function () { S.geoSucia = true; S.sombraSucia = true; S.sucio = true; S.despertar && S.despertar(); });
   };
   /* Herramientas de la obra (escritorio): con las texturas de la obra, al acercarse a su sección */
   let promesaObra = null;
@@ -105,7 +129,7 @@ export function crearAtrezo(S) {
     if (!completo) return Promise.resolve();
     // aluminio mate: casi sin metal (el IBL no sabe que está dentro de un hoyo y la teñía del azul del cielo)
     const alu = function (m) { m.metalness = 0.05; m.roughness = Math.max(m.roughness, 0.5); m.color.multiplyScalar(1.15); };
-    return (promesaObra ||= Promise.all([cargar('pala-obra'), cargar('pico-obra'), cargar('escalera-aluminio', alu)]).then(function (ms) {
+    return (promesaObra ||= Promise.all([cargar('pala-obra', null, true), cargar('pico-obra', null, true), cargar('escalera-aluminio', alu, true)]).then(function (ms) {
       if (ms[0]) pala.add(ms[0]);
       if (ms[1]) pico.add(ms[1]);
       if (ms[2]) escalera.add(ms[2]);
@@ -119,17 +143,18 @@ export function crearAtrezo(S) {
     // macetones en tres esquinas del pavimento (fuera de faroles, tumbonas, sombrilla y cascada)
     const esq = [[pav[2] - 0.62, Z_BORDE - 0.62], [pav[2] - 0.62, pav[1] + 0.62], [pav[0] + 0.62, pav[1] + 0.62]];
     macetas.forEach(function (g, i) {
-      g.visible = hayMacetas && vm > 0.01;
-      g.position.set(esq[i][0], 0, esq[i][1]);
-      g.scale.setScalar(Math.max(vm, 0.001));
+      // (ronda 5: se posan como el mobiliario, sin crecer desde cero)
+      g.position.set(esq[i][0], S.posar(g, vm, 3 + i * 0.5), esq[i][1]);
+      g.visible = hayMacetas && g.visible;
     });
     // gazanias: fila de 1,7 m junto al solárium, en el césped, del lado de la casa
     gazanias.visible = hayGazanias && vm > 0.01;
     gazanias.position.set(pav[0] + 1.3, 0, pav[1] - 0.42);
-    gazanias.scale.setScalar(Math.max(vm, 0.001));
+    gazanias.scale.set(1, Math.max(vm, 0.001), 1);
 
     // herramientas, en la tierra del lado de la casa (donde mira la cámara de la obra): la pala clavada y el
     // pico tumbado; salen de la tierra al empezar a excavar y se van cuando llega la ferralla
+    acopio.disponer(fase, M, hayObra);
     const kH = hayObra ? suave(1.1, 1.4, fase) * (1 - suave(2.55, 2.85, fase)) : 0;
     pala.visible = pico.visible = kH > 0.001;
     if (kH > 0.001) {
@@ -139,9 +164,10 @@ export function crearAtrezo(S) {
       pico.rotation.set(-Math.PI / 2 + 0.05, 2.2, 0);
       pico.position.set(M.x0 + M.L * 0.63, -0.012 - (1 - kH) * 0.12, M.z0 - 1.25);
     }
-    // escalera: se baja al hoyo cuando ya hay fondo y se saca antes de la coronación; apoyada en el borde
-    // del lado del mar (de cara a la cámara de la obra), con el pie a 45 cm de la pared (unos 70°)
-    const kE = hayObra ? suave(1.8, 2.05, fase) * (1 - suave(5.05, 5.3, fase)) : 0;
+    // escalera: se baja al vaso cuando la gunita ya ha hecho la pared en la que se apoya (antes, con el talud,
+    // se apoyaba en una pared que aún no existía) y se saca antes de la coronación; apoyada en el borde del lado
+    // del mar (de cara a la cámara de la obra), con el pie a 45 cm de la pared (unos 70°)
+    const kE = hayObra ? suave(3.5, 3.75, fase) * (1 - suave(5.05, 5.3, fase)) : 0;
     escalera.visible = kE > 0.001;
     if (kE > 0.001) {
       const lejos = !(S.actual && S.actual.inf > 0.5), sg = lejos ? 1 : -1;

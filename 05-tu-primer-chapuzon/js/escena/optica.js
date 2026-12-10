@@ -25,10 +25,11 @@
 import * as THREE from 'three';
 import { C, GLSL_COMUN, GLSL_GRESITE, GLSL_PERFIL } from './base.js';
 
-/* Absorción (1/m) en el camino de la luz y en el de la vista (más fuerte: incluye lo que el agua esparce
-   fuera del rayo). Rojo mucho más que azul: de ahí el turquesa. Del orden del agua limpia (rojo ≈ 0,3-0,4,
-   verde ≈ 0,06, azul ≈ 0,02 1/m) con algo más de verde y azul por el cloro y lo que flota. */
-const ABS_LUZ = 'vec3(0.36, 0.075, 0.05)', ABS_VISTA = 'vec3(0.46, 0.11, 0.075)';
+/* Absorción (1/m) en el camino de la luz y en el de la vista (algo más fuerte: incluye lo que el agua esparce
+   fuera del rayo). Rojo mucho más que azul: de ahí el turquesa. Agua de piscina limpia: casi la del agua pura
+   (rojo ≈ 0,35, verde ≈ 0,06, azul ≈ 0,02 1/m; Pope y Fry, 1997). Antes llevaba el doble de verde y siete
+   veces más azul y, en los recorridos oblicuos de la portada, el agua salía azul petróleo en vez de turquesa. */
+const ABS_LUZ = 'vec3(0.34, 0.062, 0.022)', ABS_VISTA = 'vec3(0.38, 0.072, 0.03)';
 
 export function crearMatAgua(S, uV) {
   const { U } = S;
@@ -89,7 +90,8 @@ export function crearMatAgua(S, uV) {
         for (int i = 0; i < 3; i++) { vec4 o = uOndas[i]; float e = t - o.z;
           if (e > 0.0 && e < 5.0) { float d = distance(p, o.xy); float fr = e * 1.7;
             h += sin(d * 13.0 - e * 10.0) * exp(-abs(d - fr) * 1.8) * exp(-e * 0.8) * o.w * 0.05; } }
-        float df = distance(p, uFlot.xy); h += sin(df * 20.0 - t * 4.5) * 0.003 * exp(-df * 3.0) * uFlot.z;
+        vec2 pf = p - uFlot.xy; float df = length(pf) + 1e-4;
+        h += sin(df * 20.0 - t * 4.5 + ruido(pf / df * 2.0 + t * 0.2) * 3.0) * 0.003 * exp(-df * 3.0) * uFlot.z * (0.4 + 0.9 * ruido(pf / df * 3.0 + 1.3));
         float dc = distance(p, vec2(uCaida.x, uCaida.y)); h += sin(dc * 26.0 - t * 14.0) * 0.006 * exp(-dc * 2.2) * uCaida.z;
         return h;
       }
@@ -181,6 +183,25 @@ export function crearMatAgua(S, uV) {
           float e = 0.025, h0 = alturaAnillos(p);
           g += vec2(alturaAnillos(p + vec2(e, 0.0)) - h0, alturaAnillos(p + vec2(0.0, e)) - h0) / e;
         }
+        // chapuzón: tres trenes de ondas que se abren desde el impacto (cortas y lentas, largas y rápidas,
+        // como en el agua de verdad) y se apagan en unos 3 s; con la simulación, además de lo suyo. Pendiente
+        // analítica (radial) de un paquete r = 0,48 + v τ: cambian el Fresnel y el reflejo, que es como se ven.
+        float tauR = uTime - uChap.w;
+        if (tauR > 0.0 && tauR < 3.3) {
+          vec2 dpv = p - uChap.xz; float dR = length(dpv) + 1e-4, gR = 0.0, anchoR = 0.02 + 0.05 * tauR;
+          // ronda 5: ni círculos perfectos ni la misma fuerza en todo el contorno (se leía como una diana): el frente
+          // se deforma con el rumbo (más cuanto más se abre) y con el agua que encuentra, y cada tramo lleva su energía
+          vec2 dirR = dpv / dR;
+          float dRw = dR + (ruido(dirR * 2.3 + 4.1) - 0.5) * 0.2 * tauR + (ruido(p * 3.1 + vec2(tauR * 0.4, 2.0)) - 0.5) * 0.06;
+          float fuerzaR = 0.45 + 1.1 * ruido(dirR * 3.1 + 1.7);
+          #define TREN_AQF(VEL, K, A) { float xr = dRw - 0.48 - VEL * tauR; gR += A * fuerzaR * K * cos(K * xr) * exp(-xr * xr / anchoR); }
+          TREN_AQF(0.5, 28.0, 0.006) TREN_AQF(0.8, 18.0, 0.009) TREN_AQF(1.15, 11.0, 0.012)
+          #undef TREN_AQF
+          // el rebote (0,68 s) deja su propio anillo, pequeño
+          float tr2 = tauR - 0.68;
+          if (tr2 > 0.0) { float xr = dR - 0.45 - 0.6 * tr2; gR += 0.004 * 24.0 * cos(24.0 * xr) * exp(-xr * xr / (0.015 + 0.04 * tr2)) * exp(-tr2 * 1.4); }
+          g += gR * exp(-tauR * 0.85) * smoothstep(0.0, 0.06, tauR) * (1.0 - smoothstep(2.6, 3.3, tauR)) * dpv / dR;
+        }
         vec3 n = normalize(vec3(-g.x, 1.0, -g.y));
         vec3 V = normalize(cameraPosition - vPos);
         float nv = max(dot(n, V), 1e-3);
@@ -242,29 +263,42 @@ export function crearMatAgua(S, uV) {
         float ao = aoEsquina(q.x - x0) * aoEsquina(x1 - q.x) * aoEsquina(q.z - z0) * aoEsquina(z1 - q.z) * aoEsquina(hF);
         ao = im.tipo > 2.5 ? 1.0 : ao;
         vec3 Ecielo = irr * (0.5 + 0.5 * nq.y) * exp(-${ABS_LUZ} * profQ * 1.25) * gr.ao * ao * 0.93;
-        // focos LED (de noche): luz que cae con la distancia en agua algo turbia
-        // focos LED: cada uno con su brillo (uLedOn), que se encienden uno tras otro
-        vec3 led = vec3(0.0);
-        float disco = 0.0, discoOn = 0.0;
-        for (int i = 0; i < 4; i++) {
-          vec3 L = uLeds[i] - q; float d2 = dot(L, L);
-          led += uLedOn[i] * uLedCol * (0.25 + 0.75 * max(dot(nq, normalize(L)), 0.0)) / (1.0 + d2 * 2.2);
-          float di = 1.0 - smoothstep(0.075, 0.095, distance(q, uFocos[i]));
-          disco = max(disco, di); discoOn = max(discoOn, di * uLedOn[i]);
+        // ---- focos LED (de noche), cada uno con su brillo (uLedOn: se encienden uno tras otro). La luz cae de verdad
+        // con la distancia (inversa del cuadrado, suavizada, y la absorción del agua): un núcleo brillante junto a
+        // cada foco que se apaga hacia el otro extremo del vaso, sin el término constante que antes lo aplanaba
+        // todo a un cian uniforme. El agua esparce algo de esa luz en el camino de la vista: la integral de 1/r²
+        // a lo largo del rayo (distancia mínima h del rayo al foco) da el resplandor alrededor de cada uno.
+        // Desenrollado y solo con los focos puestos (rama uniforme): de día y sin LED no cuesta nada, y sin
+        // indexar uLedOn en un bucle (ANGLE lo emulaba en D3D).
+        float dv = distance(q, vPos);
+        vec3 ledQ = vec3(0.0); float ledV = 0.0, disco = 0.0, discoOn = 0.0;
+        if (uFocosOn > 0.5 || uLed > 0.0005) {
+          vec3 Dv = (q - vPos) / max(dv, 1e-4);
+          #define FOCO_AQF(I, ON) { vec3 L = uLeds[I] - q; float d2 = dot(L, L), d = sqrt(d2);             ledQ += ON * max(dot(nq, L / max(d, 1e-3)), 0.0) * exp(-0.28 * d) / (0.06 + d2);             vec3 OP = uLeds[I] - vPos; float tc = dot(OP, Dv), h = max(length(OP - Dv * tc), 0.04);             ledV += ON * (atan((dv - tc) / h) + atan(tc / h)) / h * exp(-0.3 * length(OP));             float di = 1.0 - smoothstep(0.075, 0.095, distance(q, uFocos[I])); disco = max(disco, di); discoOn = max(discoOn, di * ON); }
+          FOCO_AQF(0, uLedOn.x) FOCO_AQF(1, uLedOn.y) FOCO_AQF(2, uLedOn.z) FOCO_AQF(3, uLedOn.w)
+          #undef FOCO_AQF
+          disco *= uFocosOn; discoOn *= uFocosOn;
         }
-        disco *= uFocosOn; discoOn *= uFocosOn;
         vec3 alb = mix(gr.color, vec3(0.82), disco);
-        vec3 Lq = alb * (Esol + Ecielo) * INV_PI + alb * (led * 0.85 + uLedCol * 0.06 * uLed) + uLedCol * discoOn * 9.0;
+        // interreflexión fondo-superficie: de la luz que sube del gresite, la cara de abajo de la lámina devuelve
+        // casi la mitad hacia el fondo (reflexión total interna por encima de 48,6°: 1 - 1/n² = 0,43, más el
+        // Fresnel del resto), que vuelve a subir: serie geométrica k / (1 - k), con k = albedo · 0,47 · ida y
+        // vuelta. Esa luz no es la del punto: la reflexión total la reparte a varios metros, así que se suma la
+        // media del fondo (la parte al sol que deja la sombra de las paredes, más el cielo). La franja en sombra
+        // de la pared se aclara con la luz del resto del vaso, como en una piscina de verdad, y el turquesa gana
+        // luz (+20-30 % en verde y azul con el gresite turquesa, más con el blanco; casi nada en rojo)
+        float Dm = max(uProf.w + profundidadG(0.5 * (x0 + x1), uProf.xyz), 0.3);
+        float fSol = clamp(1.0 - Dm * abs(rs.x) / (sy * max(x1 - x0, 0.5)), 0.0, 1.0) * clamp(1.0 - Dm * abs(rs.z) / (sy * max(z1 - z0, 0.5)), 0.0, 1.0);
+        vec3 Emedia = uSolCol * sy * fSol * exp(-${ABS_LUZ} * Dm / sy) * step(0.0, uSol.y) + irr * exp(-${ABS_LUZ} * Dm * 1.25) * 0.85;
+        vec3 kI = alb * 0.47 * exp(-${ABS_LUZ} * 3.0 * Dm);
+        vec3 Lq = alb * (Esol + Ecielo + Emedia * kI / (1.0 - kI)) * INV_PI + alb * uLedCol * ledQ * 0.28 + uLedCol * discoOn * 3.2;
 
         // ---- camino por el agua: absorción y luz esparcida
-        float dv = distance(q, vPos);
         vec3 Tv = exp(-(${ABS_VISTA} + uTurbio * vec3(5.2, 4.9, 4.6)) * dv);
         vec3 Ebaja = uSolCol * max(uSol.y, 0.0) * mix(1.0, somP, 0.7) + irr;
-        vec3 medio = 0.5 * (q + vPos), ledM = vec3(0.0);
-        for (int i = 0; i < 4; i++) { vec3 L = uLeds[i] - medio; ledM += uLedOn[i] * uLedCol / (1.0 + dot(L, L) * 1.6); }
-        vec3 Ls = uFondo * Ebaja * INV_PI * 0.7 + uFondo * ledM * 0.12 + uLedCol * uLed * 0.02;
+        vec3 Ls = uFondo * Ebaja * INV_PI * 0.7;
         Ls = mix(Ls, vec3(0.66, 0.74, 0.66) * Ebaja * INV_PI * 0.75, uTurbio);   // lo que flota esparce casi gris (agua lechosa)
-        vec3 Lrefr = (Lq * Tv + Ls * (1.0 - Tv)) * 0.84;   // al salir al aire la radiancia baja (ley n²) y algo se refleja
+        vec3 Lrefr = (Lq * Tv + Ls * (1.0 - Tv) + uLedCol * ledV * 0.012) * 0.84;   // al salir al aire la radiancia baja (ley n²) y algo se refleja
 
         vec3 col = refl * F + Lrefr * (1.0 - F) + esp;
 
@@ -272,7 +306,7 @@ export function crearMatAgua(S, uV) {
         float es = 0.0;
         if (uCaida.z > 0.0) {
           vec2 dc = vec2(p.x - uCaida.x, max(abs(p.y - uCaida.y) - uCaida.w, 0.0));
-          es += (1.0 - smoothstep(0.0, 0.32, length(dc))) * (0.45 + 0.55 * ruido(p * 18.0 + uTime * 3.0)) * uCaida.z;
+          es += (1.0 - smoothstep(0.0, 0.42, length(dc))) * (0.55 + 0.6 * ruido(p * 18.0 + uTime * 3.0)) * uCaida.z;
         }
         if (uOrilla.y > 0.0) { float dx = abs(p.x - uOrilla.x); es += (1.0 - smoothstep(0.0, 0.14, dx)) * 0.7 * (0.45 + 0.55 * ruido(vec2(p.y * 9.0, uTime * 1.5))) * uOrilla.y; }
         // desbordante: espuma en el borde que rebosa; al elegirla (uBorde.z, unos segundos) el agua se va con
@@ -282,15 +316,24 @@ export function crearMatAgua(S, uV) {
           es += (1.0 - smoothstep(0.0, 0.06 + 0.22 * uBorde.z, dz)) * (0.5 + 0.8 * uBorde.z * (0.4 + 0.6 * ruido(vec2(p.x * 7.0, uTime * 2.5 - dz * 9.0)))) * uBorde.y;
         }
         es += smoothstep(0.12, 0.45, abs(ol.g)) * 0.6 * uHayOlas * (0.5 + 0.5 * ruido(p * 22.0 + uTime * 2.0));
-        // chapuzón: espuma revuelta donde cayó y un anillo que se abre y se deshace en jirones
+        // chapuzón: en el primer instante, agua blanca de aire en el anillo donde tocó el toro (el pie de la
+        // corona); después, una mancha de espuma revuelta que dura 2-3 s y un anillo que se abre y se deshace en
+        // jirones; el rebote deja su anillo pequeño
         float tauC = uTime - uChap.w;
         if (tauC > 0.0 && tauC < 8.0) {
-          float dC = distance(p, uChap.xz);
-          float rC = 0.46 + 0.6 * sqrt(tauC), aC = 0.05 + 0.05 * tauC;
-          float anillo = exp(-(dC - rC) * (dC - rC) / (aC * aC)) * exp(-tauC * 0.5);
-          float centro = (1.0 - smoothstep(0.15, 0.62 + 0.12 * tauC, dC)) * exp(-tauC * 0.9);
+          // (ronda 5: la distancia, deformada con el rumbo y en jirones, como el frente de las ondas: sin diana)
+          vec2 dpC = p - uChap.xz; float dC0 = length(dpC) + 1e-4; vec2 dirC = dpC / dC0;
+          float dC = dC0 * (1.0 + (ruido(dirC * 2.2 + 3.7) - 0.5) * 0.26 + (ruido(dirC * 5.3 + vec2(tauC * 0.3, 0.0)) - 0.5) * 0.12)
+            + (ruido(p * 6.0 + 2.0) - 0.5) * 0.06;
           float jir = ruido(p * 13.0 + vec2(tauC * 0.6, 1.3)) * 0.6 + ruido(p * 35.0 - vec2(0.0, tauC * 0.9)) * 0.4;
-          es += (anillo * 1.1 + centro * 0.9) * smoothstep(0.3, 0.72, jir + 0.18 - 0.05 * tauC);
+          float aireado = (1.0 - smoothstep(0.0, 0.1 + 0.25 * tauC, abs(dC - 0.44 - 0.35 * tauC))) * (1.0 - smoothstep(0.15, 0.7, tauC));
+          float rC = 0.46 + 0.6 * sqrt(tauC), aC = 0.05 + 0.05 * tauC;
+          float anillo = exp(-(dC - rC) * (dC - rC) / (aC * aC)) * exp(-tauC * 0.45);
+          float mancha = (1.0 - smoothstep(0.2, 0.72 + 0.16 * tauC, dC)) * (0.95 - 0.12 * tauC) * (1.0 - smoothstep(1.8, 3.0, tauC));
+          float tr2 = tauC - 0.68;
+          float anillo2 = tr2 > 0.0 ? exp(-pow((dC - 0.44 - 0.45 * sqrt(tr2)) / (0.04 + 0.04 * tr2), 2.0)) * exp(-tr2 * 0.9) : 0.0;
+          es += aireado * (0.75 + 0.25 * jir) * 1.2
+            + (anillo * 1.1 + mancha * 0.9 + anillo2 * 0.7) * smoothstep(0.3, 0.72, jir + 0.2 - 0.05 * tauC);
         }
         es = clamp(es, 0.0, 1.0);
         vec3 espuma = (uSolCol * max(uSol.y, 0.0) * somP + irr) * INV_PI * 0.82 + uLedCol * uLed * 0.3;
