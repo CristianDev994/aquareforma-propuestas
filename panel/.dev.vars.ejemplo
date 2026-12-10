@@ -1,0 +1,3 @@
+# Solo para probar en local: cópialo como .dev.vars (npm run dev lo lee). El código de verdad nunca va en un
+# archivo: se guarda en Cloudflare con «npx wrangler secret put CODIGO_ALTA».
+CODIGO_ALTA=PRUEBA-LOCAL

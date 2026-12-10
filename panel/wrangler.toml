@@ -1,0 +1,28 @@
+# Panel de presupuestos de Aquareforma en Cloudflare Workers: la web del panel (web/) y su copia cifrada en la nube
+# (src/index.js, con un Durable Object de SQLite) en la misma dirección. Cómo ponerlo en marcha: LEEME.md.
+name = "aquareforma-panel"
+main = "src/index.js"
+compatibility_date = "2025-09-01"
+workers_dev = true
+preview_urls = false
+
+# Los archivos del panel los sirve Cloudflare tal cual (con las cabeceras de web/_headers); al Worker solo le
+# llega la nube.
+[assets]
+directory = "./web"
+run_worker_first = ["/v1/*"]
+
+[vars]
+# Otras webs desde las que se podría usar la nube (separadas por comas, sin barra final). No hace falta poner la
+# del propio panel: su misma dirección siempre vale.
+ORIGENES = ""
+# Cuentas que caben: la de Diego.
+MAX_CUENTAS = "1"
+
+[[durable_objects.bindings]]
+name = "ALMACEN"
+class_name = "Almacen"
+
+[[migrations]]
+tag = "v1"
+new_sqlite_classes = ["Almacen"]

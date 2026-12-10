@@ -1,0 +1,37 @@
+# Pruebas del panel con el navegador
+
+Pruebas de extremo a extremo con Playwright contra el servidor local (`wrangler dev`: el panel y la nube en `http://127.0.0.1:8787/`, como en Cloudflare). No cambian ningún archivo. La salida va a `/tmp/aqf-bloc/panel/…` (`OUT=` para otra carpeta); cada una termina con `Resultado: N bien, M mal` y la lista de errores de consola y peticiones fallidas.
+
+| Script | Qué prueba |
+|---|---|
+| `local.cjs` | Sin activar la nube: bienvenida, PIN fácil rechazado, llave de emergencia y su comprobación, inicio, editor y seguimiento, cifras, clientes, lista filtrada, que en IndexedDB no haya nada legible, cerrar, 5 PIN mal y la espera (que sigue al recargar), entrar con la llave y un PIN nuevo, copia cifrada y recuperarla, y el PDF con la política de seguridad. `ANCHO=1440` para el ordenador (390 por defecto) |
+| `nube.cjs` | Con la nube: el móvil la activa con el enlace `#activar/…`, el ordenador se conecta con el código de 16 (antes, uno equivocado), los cambios van y vienen (también con el editor abierto: aviso «ha cambiado en tu otro aparato»), una tableta se conecta con el enlace del QR, en el servidor no hay nada legible, el ordenador se abre y trabaja sin conexión y lo sube al volver, un borrado llega a los demás, los datos de la empresa también, al borrar la nube desde un aparato los otros lo dicen y se puede volver a activar, y otro panel (otra llave) no puede usar la nube ocupada |
+| `sinred.cjs` | Con el service worker (en `localhost`): guarda la aplicación pero nunca las respuestas de la nube, y sin conexión el panel se abre, se trabaja y se sube al volver |
+| `huella.cjs` | Huella o cara con un autenticador virtual (WebAuthn con PRF): ofrecerla al preparar el panel, entrar con ella, quitarla y volver a activarla desde Seguridad, que una huella no reconocida no abra y que el PIN siga valiendo, y el aviso en un aparato sin PRF. Con `TRAZA=1` enseña las llamadas a WebAuthn y los avisos |
+| `cabecera.cjs` | La cabecera cabe en una línea, sin salirse, de 320 a 1920 px, con el aviso de la nube en su texto más largo (barra abajo hasta 1023 px, arriba desde 1024) |
+| `capturas.cjs` | Capturas con datos de ejemplo: el inicio en el ordenador (1440 × 900), la puerta en el móvil (390 × 844) y el inicio entero en el móvil. Otros guiones pueden reutilizar sus datos con `require('./capturas.cjs').preparar(page)` |
+| `reiniciar.sh` | Arranca o reinicia el servidor local con el estado vacío (solo el que arrancó él mismo) |
+
+## Cómo se lanzan
+
+Desde `panel/`, con `npm install` hecho y `.dev.vars` copiado de `.dev.vars.ejemplo`:
+
+```bash
+pruebas/navegador/reiniciar.sh                 # servidor local con el estado vacío
+node pruebas/navegador/local.cjs
+ANCHO=1440 node pruebas/navegador/local.cjs
+node pruebas/navegador/cabecera.cjs
+node pruebas/navegador/huella.cjs              # usa «localhost»: una IP no vale como dominio para WebAuthn
+node pruebas/navegador/nube.cjs
+pruebas/navegador/reiniciar.sh && node pruebas/navegador/sinred.cjs
+```
+
+`nube.cjs`, `sinred.cjs` y `npm run prueba` dan de alta la única cuenta que cabe: cada una necesita el servidor recién arrancado (`reiniciar.sh` antes). Las respuestas 401, 403, 404 y 409 que `nube.cjs` provoca a propósito no cuentan como errores. Si hay un proxy, `NO_PROXY=127.0.0.1,localhost`.
+
+## Lo que ya encontraron
+
+- Tras abrir el panel sin cobertura, la sincronización se quedaba parada para siempre: la tarea terminaba sin ningún `await` y se guardaba ya resuelta (corregido en `web/js/nube.js`).
+- En una tableta en vertical (820 px) el botón «Cerrar» se salía de la pantalla (ahora la barra va abajo hasta 1023 px).
+- Al abrir el panel asomaba un momento la cabecera sobre la puerta, y al cerrarlo quedaba un instante lo descifrado (corregido en `web/js/app.js`).
+- El autenticador virtual de Chrome deja de responder tras una verificación fallida aunque se vuelva a activar: por eso esa parte va al final de `huella.cjs`. En un aparato de verdad, el sistema deja reintentar o usar su código.
+- Con el panel y la nube en la misma dirección, el service worker habría guardado también las respuestas de la nube: ahora se aparta de `/v1/` (lo comprueba `sinred.cjs`).

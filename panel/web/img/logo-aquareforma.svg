@@ -1,0 +1,22 @@
+<!-- LOGO PROVISIONAL: aproximación de "la gota con la casa y las olas". Sustituir por el archivo original de Diego. -->
+<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 100 126" role="img" aria-label="Aquareforma">
+  <defs>
+    <linearGradient id="aqf-g" x1="0" y1="0" x2="0" y2="1">
+      <stop offset="0" stop-color="#2CC3D3"/>
+      <stop offset="1" stop-color="#0A5F8C"/>
+    </linearGradient>
+    <clipPath id="aqf-clip">
+      <path d="M50 3C41 19 6 50 6 80a44 44 0 0 0 88 0C94 50 59 19 50 3Z"/>
+    </clipPath>
+  </defs>
+  <path d="M50 3C41 19 6 50 6 80a44 44 0 0 0 88 0C94 50 59 19 50 3Z" fill="url(#aqf-g)"/>
+  <g fill="none" stroke="#fff" stroke-linecap="round" stroke-linejoin="round">
+    <path d="M27 71 50 51l23 20" stroke-width="5"/>
+    <path d="M33 66v21h34V66" stroke-width="5"/>
+    <path d="M46 87V76h8v11" stroke-width="4"/>
+  </g>
+  <g clip-path="url(#aqf-clip)" fill="none" stroke="#fff" stroke-linecap="round">
+    <path d="M-4 99c9-6 16-6 25 0s16 6 25 0 16-6 25 0 16 6 25 0 16-6 25 0" stroke-width="4.5"/>
+    <path d="M-4 111c9-6 16-6 25 0s16 6 25 0 16-6 25 0 16 6 25 0 16-6 25 0" stroke-width="4.5" opacity=".6"/>
+  </g>
+</svg>

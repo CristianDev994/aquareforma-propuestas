@@ -1,0 +1,4 @@
+qrcode-generator 2.0.4 (MIT) — https://github.com/kazuhikoarase/qrcode-generator
+Copiado tal cual de dist/qrcode.mjs del paquete de npm (npm pack qrcode-generator@2.0.4).
+Lo usa presupuestos/js/qr.js para dibujar en SVG el código QR con el que se conecta otro aparato al panel.
+«QR Code» es una marca registrada de DENSO WAVE INCORPORATED.
