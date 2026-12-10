@@ -200,6 +200,10 @@ input.num { text-align: right; font-variant-numeric: tabular-nums; }
 .estado-rechazado { background: #FBE9E7; color: var(--peligro); }
 .vacio { background: #fff; border: 1px dashed var(--borde); border-radius: 14px; padding: 18px; color: var(--gris); }
 .copia { margin-top: 32px; }
+.aviso-copia { max-width: 70ch; margin: 0 0 20px; padding: 14px 16px 12px; background: #FFF6DA; border: 1px solid #E3BC52; border-left-width: 6px; border-radius: var(--radio); }
+.aviso-copia h2 { font-size: 1.05rem; margin-bottom: .35rem; }
+.aviso-copia p { margin-bottom: 0; }
+.aviso-copia .botones { align-items: center; margin-top: 10px; }
 
 /* Plantillas */
 .plantillas { list-style: none; margin: 18px 0 0; padding: 0; display: grid; grid-template-columns: repeat(auto-fill, minmax(min(100%, 260px), 1fr)); gap: 12px; }

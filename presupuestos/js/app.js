@@ -172,6 +172,7 @@ async function vistaLista() {
     h('div', { class: 'cabeza-vista' },
       h('h1', {}, 'Presupuestos'),
       h('a', { class: 'btn btn-pri', href: '#/nuevo' }, 'Nuevo presupuesto')),
+    avisoCopia(lista),
     lista.length
       ? [h('div', { class: 'filtros' },
           h('div', { class: 'campo' }, h('label', { for: 'buscar' }, 'Buscar'), buscar),
@@ -183,6 +184,59 @@ async function vistaLista() {
   if (lista.length) pintar();
 }
 
+/* ───────────── Copia de seguridad ───────────── */
+// La fecha de la última copia y la del «Ahora no» se quedan en este navegador: no viajan en la copia.
+const CLAVE_COPIA = 'aqf-presupuestos-ultima-copia';
+const CLAVE_APLAZADA = 'aqf-presupuestos-copia-aplazada';
+const DIA = 86400000;
+const leerLS = (k) => { try { return localStorage.getItem(k) || ''; } catch (e) { return ''; } };
+const escribirLS = (k, v) => { try { localStorage.setItem(k, v); } catch (e) { /* sin más */ } };
+
+/** «2026-12-10T08:15:00.000Z» → «10/12/2026», con la fecha de aquí. */
+function fechaDe(isoCompleta) {
+  const d = new Date(isoCompleta);
+  if (Number.isNaN(d.getTime())) return '';
+  return fechaCorta(`${d.getFullYear()}-${String(d.getMonth() + 1).padStart(2, '0')}-${String(d.getDate()).padStart(2, '0')}`);
+}
+
+async function guardarCopia() {
+  const datos = await D.exportarTodo();
+  const nombre = `presupuestos-aquareforma-${hoyISO()}.json`;
+  descargar(new Blob([JSON.stringify(datos)], { type: 'application/json' }), nombre);
+  escribirLS(CLAVE_COPIA, datos.exportado);
+  anunciar(`Copia de seguridad guardada: ${nombre}.`);
+}
+
+/**
+ * Aviso para guardar una copia: los presupuestos solo están en este dispositivo. Sale si hay cambios sin copia
+ * y, o bien nunca se ha guardado ninguna (con tres presupuestos o con el primero de hace dos semanas),
+ * o bien la última es de hace un mes o más. «Ahora no» lo calla una semana.
+ */
+function avisoCopia(lista) {
+  const ahora = Date.now();
+  if (!lista.length || Number(leerLS(CLAVE_APLAZADA)) > ahora) return null;
+  const ultima = leerLS(CLAVE_COPIA);
+  const cambiados = lista.filter((p) => !ultima || String(p.actualizado || '') > ultima).length;
+  if (!cambiados) return null;
+  if (ultima) {
+    if (ahora - (Date.parse(ultima) || 0) < 30 * DIA) return null;
+  } else {
+    const primero = Math.min(...lista.map((p) => Date.parse(p.creado || p.actualizado || '') || ahora));
+    if (lista.length < 3 && ahora - primero < 14 * DIA) return null;
+  }
+  const cuando = ultima
+    ? `La última copia es del ${fechaDe(ultima)} y desde entonces ${cambiados === 1 ? 'ha cambiado 1 presupuesto' : `han cambiado ${cambiados} presupuestos`}.`
+    : 'Todavía no has guardado ninguna.';
+  const cerrar = () => { aviso.remove(); $('#principal h1')?.focus({ preventScroll: true }); };
+  const aviso = h('section', { class: 'aviso-copia', id: 'aviso-copia', 'aria-labelledby': 'aviso-copia-t' },
+    h('h2', { id: 'aviso-copia-t' }, 'Guarda una copia de tus presupuestos'),
+    h('p', {}, `Solo están en este dispositivo: si se pierde o se borran los datos del navegador, se pierden con él. ${cuando}`),
+    h('div', { class: 'botones' },
+      h('button', { type: 'button', class: 'btn btn-pri', onclick: async () => { await guardarCopia(); cerrar(); } }, 'Guardar copia ahora'),
+      h('button', { type: 'button', class: 'btn btn-ter', onclick: () => { escribirLS(CLAVE_APLAZADA, String(ahora + 7 * DIA)); cerrar(); } }, 'Ahora no')));
+  return aviso;
+}
+
 function seccionCopia() {
   const entrada = h('input', { type: 'file', accept: 'application/json,.json', class: 'vh', id: 'copia-archivo', tabindex: '-1' });
   entrada.addEventListener('change', async () => {
@@ -191,6 +245,8 @@ function seccionCopia() {
     try {
       const datos = JSON.parse(await f.text());
       const r = await D.importarTodo(datos);
+      // Lo recuperado ya está en ese archivo: cuenta como copia si es más reciente que la última de aquí.
+      if (typeof datos.exportado === 'string' && datos.exportado > leerLS(CLAVE_COPIA)) escribirLS(CLAVE_COPIA, datos.exportado);
       ajustes = await D.leerAjustes();
       anunciar(`Copia recuperada: ${r.nuevos} nuevos y ${r.actualizados} actualizados.`);
       await vistaLista();
@@ -203,8 +259,8 @@ function seccionCopia() {
     h('p', {}, 'Un archivo con todos los presupuestos y los ajustes (logo y firma incluidos).'),
     h('div', { class: 'botones' },
       h('button', { type: 'button', class: 'btn btn-sec', onclick: async () => {
-        const datos = await D.exportarTodo();
-        descargar(new Blob([JSON.stringify(datos)], { type: 'application/json' }), `presupuestos-aquareforma-${hoyISO()}.json`);
+        await guardarCopia();
+        $('#aviso-copia')?.remove();
       } }, 'Guardar copia'),
       h('button', { type: 'button', class: 'btn btn-sec', onclick: () => entrada.click() }, 'Recuperar una copia'),
       entrada));

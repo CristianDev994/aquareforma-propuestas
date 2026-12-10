@@ -22,7 +22,9 @@ En el móvil conviene abrirla una vez con cobertura y elegir «Añadir a pantall
 
 - En el propio dispositivo (IndexedDB, con `localStorage` de respaldo). No se envían a ningún servidor ni hay cuentas.
 - Cada navegador y cada teléfono tienen los suyos. Para pasarlos a otro, o por si se borra el navegador: «Guardar copia» (un archivo `.json`) y «Recuperar una copia» en el otro. Al recuperar se mezclan: si un presupuesto está en los dos sitios, gana el más reciente.
+- Si hay cambios sin copia, la lista lo recuerda: cuando nunca se ha guardado ninguna (a partir de tres presupuestos, o si el primero es de hace dos semanas) y cuando la última es de hace un mes o más. «Ahora no» lo calla una semana. Esas dos fechas se quedan en el navegador (`localStorage`) y no viajan en la copia; recuperar una copia más reciente cuenta como copia.
 - La herramienta pide al navegador que no borre los datos por falta de espacio (`navigator.storage.persist`).
+- Los datos van con la dirección de la página. Cuando la herramienta pase al dominio de Diego, en la dirección nueva empezará vacía: antes, «Guardar copia» en la vieja y «Recuperar una copia» en la nueva. Mientras esté en `cristiandev994.github.io`, ese almacenamiento lo comparten todas las páginas de ese dominio (las de otros repositorios de la misma cuenta también); otra razón para llevarla al dominio de Diego cuando lo tenga.
 
 ## Presupuestos, no facturas
 
