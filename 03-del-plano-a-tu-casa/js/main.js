@@ -36,7 +36,7 @@
     // Rangos de referencia del brief para mostrar sin simulador (mismo origen que la tabla)
     referencias: { bano: [4500, 9000], cocina: [6000, 15000] }
   };
-  const NOTA_PRECIO = 'Orientativo, IVA no incluido. El precio final, gratis y por escrito tras la visita.';
+  const NOTA_PRECIO = 'Orientativo, IVA no incluido. El precio final, por escrito tras la visita.';
   const TEL_WA = '34698930488';
   const EMAIL = 'dwvg2025@hotmail.com';
 

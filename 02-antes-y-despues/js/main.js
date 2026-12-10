@@ -40,7 +40,7 @@
     // Rangos de referencia del brief para mostrar sin simulador (baño y cocina completos).
     referencia: { bano: [4500, 9000], cocina: [6000, 15000] }
   };
-  const AVISO_PRECIOS = 'Orientativo, IVA no incluido. El precio final, gratis y por escrito tras la visita.';
+  const AVISO_PRECIOS = 'Orientativo, IVA no incluido. El precio final, por escrito tras la visita.';
 
   /*
     OBRAS DE EJEMPLO (fotos de Unsplash). Sustituir por las obras reales de Diego.

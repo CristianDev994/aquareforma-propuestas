@@ -160,7 +160,7 @@
   // Textos que genera el JavaScript (versión española)
   const TEXTOS = {
     titulo: 'Aquareforma | Reformas y piscinas en Málaga y la Costa del Sol',
-    descripcion: 'Reformas de viviendas y piscinas en toda la provincia de Málaga, de Manilva a Nerja y hasta Antequera. Presupuesto gratis y por escrito en 24–48 h, garantía de 2 años. Escríbenos por WhatsApp.',
+    descripcion: 'Reformas de viviendas y piscinas en toda la provincia de Málaga, de Manilva a Nerja y hasta Antequera. Presupuesto por escrito en 24–48 h, gratis si hacemos la obra, y garantía de 2 años. Escríbenos por WhatsApp.',
     cta: {
       wa: 'Escríbenos por WhatsApp',
       waDesde: 'Escribir por WhatsApp desde {zona}',
@@ -170,14 +170,14 @@
     panel: {
       pre: 'Reformas y piscinas en',
       sub: 'Trabajos típicos',
-      nota: 'Visita y medición sin compromiso. Presupuesto por escrito en 24–48 h.',
+      nota: 'Visita y medición. Presupuesto por escrito en 24–48 h.',
       defGrupo: 'Cobertura',
       defTitulo: 'Toda la provincia de Málaga',
       defDesc: 'Tenemos 19 zonas con nombre, pero vamos a cualquier punto de la provincia. Y si estás en una provincia cercana, pregúntanos.',
       defLista: [
-        'Visita y medición sin compromiso',
+        'Visita y medición',
         'Presupuesto detallado por escrito en 24–48 h',
-        'Te contestamos en el momento (L–S, 8–18 h)',
+        'Te contestamos en unas horas (L–S, 8–18 h)',
         'Urgencias en horario de trabajo'
       ],
       defPista: 'Elige una gota en el mapa o tu zona en la lista.',
@@ -212,7 +212,7 @@
       duda: 'Hola, Diego. Tengo una pregunta: '
     },
     horario: {
-      abierto: 'Ahora estamos en horario: te contestamos en el momento.',
+      abierto: 'Ahora estamos en horario: te contestamos en unas horas.',
       hoy: 'Ahora estamos fuera de horario. Escríbenos y te contestamos hoy desde las 8:00.',
       manana: 'Ahora estamos fuera de horario. Escríbenos y te contestamos mañana desde las 8:00.',
       lunes: 'Ahora estamos fuera de horario. Escríbenos y te contestamos el lunes desde las 8:00.'
