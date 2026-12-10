@@ -7,8 +7,13 @@ diario de una propuesta (`docs/analisis-3d/progreso-0N.md`), manda el diario.
 > **Al día a 10 de diciembre de 2026.** El 9 de diciembre, por decisión del usuario, la 1 y la 3 se publicaron
 > en `main` tal como estaban, «incluidos los fallos» (`3ff4b8e`), y la 5, tal como estaba ese día (`d85de87`).
 > Desde entonces todo el trabajo fue para la 5. Terminó cinco rondas de revisión y corrección (9 y 10 de
-> diciembre) y su entrega está hecha en `mejora-3d`. Solo falta el PR de `mejora-3d` a `main`, que está a
-> punto de abrirse y **no se fusiona** sin el visto bueno del usuario.
+> diciembre) y su entrega está hecha en `mejora-3d`. El 10, a petición del usuario, la 5 de la ronda 5 se
+> publicó en `main` (`0ad1d53`). Falta el PR de `mejora-3d` a `main` con lo demás (documentos, herramientas y
+> composiciones de antes y después), que **no se fusiona** sin el visto bueno del usuario.
+>
+> **Ronda 6 de la 5 (10 de diciembre):** en la nube y sin GPU, en la rama `claude/brave-brown-8mrciw`
+> (`db17070`, `cd12e27` y el diario), que sale de `mejora-3d` con `main` fusionada. No está ni en `main` ni en
+> `mejora-3d`. Ver [estado-p5.md](relevo/estado-p5.md).
 >
 > Están al día a esa fecha:
 >
@@ -136,7 +141,10 @@ romper»), §7 «Cómo trabajar» y §8. Las reglas generales, en [CLAUDE.md](..
     commits del relevo `4196fd5`, `0f3edcb` (que además arregla `tools/linkcheck.mjs` con Node 22), `226c83f`,
     `1001a56` y los de este documento.
 - **`main` y la web (10 de diciembre).**
-  - `main` está en `d85de87`. El 9 de diciembre, por decisión del usuario, se publicaron la 1 y la 3 tal como
+  - `main` está en `0ad1d53`: el 10 de diciembre, a petición del usuario, se publicó la 5 de la ronda 5 con su
+    tarjeta del índice, sus capturas, la imagen para compartir, la fila del README y los créditos de código. La
+    ronda 6 de la 5 está en la rama `claude/brave-brown-8mrciw`, sin publicar.
+  - Antes, `main` estaba en `d85de87`. El 9 de diciembre, por decisión del usuario, se publicaron la 1 y la 3 tal como
     estaban (`3ff4b8e`, con `vendor/` y `assets/3d/`) y la 5 tal como estaba ese día (`d85de87`, con la rama en
     `676f9e3`, sin ninguna de sus cinco rondas). Eso es lo que enseña la web.
   - No hay ningún PR todavía (`gh api "repos/CristianDev994/aquareforma-propuestas/pulls?state=all"` devuelve
