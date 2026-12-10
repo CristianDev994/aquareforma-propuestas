@@ -241,6 +241,7 @@ export function crearBucle(S) {
     ponerAOMitad(w, h);
     camera.aspect = w / h;
     medirTarjetas();
+    if (S.prepararDof) S.prepararDof();   // ronda 6: los destinos de la profundidad de campo, con el tamaño nuevo
     despertar();
   }
   S.redimensionar = redimensionar;

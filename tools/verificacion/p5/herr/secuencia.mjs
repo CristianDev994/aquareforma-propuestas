@@ -21,7 +21,9 @@
 //   three.js gasta en la CPU para pintar; con WebGL por software la GPU va aparte) y las llamadas de dibujo y
 //   triángulos del fotograma entero (todas las pasadas). --sin-pintar: sin pintar (solo la lógica de la escena).
 //   --perfil: perfil de CPU de todo el guion (<carpeta>/perfil-<ancho>.cpuprofile) y las funciones que más tiempo
-//   propio gastan. Las capturas se pueden quitar con cada=0 en el guion.
+//   propio gastan. --picos=15 (con --medir y --perfil): de cada paso con más de 15 ms de JS, sus funciones más
+//   caras (el perfil se reparte por pasos con una marca de 0,6 ms al empezar cada uno, fuera del tiempo medido).
+//   Las capturas se pueden quitar con cada=0 en el guion.
 import { spawn } from 'node:child_process';
 import fs from 'node:fs';
 import net from 'node:net';
@@ -95,8 +97,17 @@ const SHIM = `(() => {
     VT.nowBase = VT.vnow = rNow(); VT.dateBase = rDate(); VT.manual = true;
   };
   // un paso: el reloj avanza dt, corren los temporizadores vencidos y luego los fotogramas pedidos
+  // --picos: una marca al empezar cada paso (una función que se llama __paso_<n> y dura 0,6 ms) para repartir el
+  // perfil de CPU por pasos
+  const marcas = [];
+  VT.marcar = false;
   VT.paso = (dt) => {
     VT.vnow += dt; VT.pasos++;
+    if (VT.marcar) {
+      const n = VT.pasos;
+      if (!marcas[n]) marcas[n] = new Function('ahora', 'return function __paso_' + n + '() { const t = ahora(); while (ahora() - t < 0.6) {} };')(rNow);
+      marcas[n]();
+    }
     const m0 = rNow();
     disparar(VT.vnow);
     const lista = [...rafs]; rafs.clear();
@@ -176,6 +187,8 @@ if (opt.medir || opt['sin-pintar']) {
     ${opt['sin-pintar'] ? "if (S.post) S.post.render = () => {}; S.renderer.render = () => {};" : ''} return 1; })()`);
 }
 if (opt.perfil) { await send('Profiler.enable'); await send('Profiler.setSamplingInterval', { interval: 250 }); await send('Profiler.start'); }
+if (opt.picos) await evaluate('window.__VT.marcar = true');
+const pasoGlobal = [];   // por paso global (__VT.pasos): [estado, k, msJS]
 const MEDIR = `(() => { const S = window.AQF_P5, i = S && S.renderer ? S.renderer.info.render : null;
   return [window.__VT.msJS, i ? i.calls : 0, i ? i.triangles : 0]; })()`;
 const mediana = (a) => { const b = [...a].sort((x, y) => x - y); return b.length ? b[Math.floor(b.length / 2)] : 0; };
@@ -191,6 +204,7 @@ for (const st of guion) {
     await evaluate(`window.__VT.paso(${dt})`);
     ms.push(Date.now() - tp);
     if (opt.medir) { const m = await evaluate(MEDIR); js.push(m[0]); llamadas.push(m[1]); tris.push(m[2]); }
+    if (opt.picos) pasoGlobal[await evaluate('window.__VT.pasos')] = [st.name, k, js.length ? js[js.length - 1] : 0];
     if (cada && (k % cada === 0 || k === n - 1)) shots.push(await shoot(path.join(outDir, `${W}-${st.name}-f${String(k).padStart(3, '0')}.jpg`)));
   }
   const rec = { name: st.name, pre: r, frames: n, dt, ms: Date.now() - ts, msPorPaso: Math.round(ms.reduce((a, b) => a + b, 0) / Math.max(ms.length, 1)), shots };
@@ -223,6 +237,35 @@ if (opt.perfil) {
   report.perfilTotal = { ms: +total.toFixed(0), idle: +(propio.get('(idle) ') || 0).toFixed(0), gc: +(propio.get('(garbage collector) ') || 0).toFixed(0), program: +(propio.get('(program) ') || 0).toFixed(0) };
   console.log('perfil (ms propios):', JSON.stringify(report.perfilTotal));
   report.perfil.slice(0, 25).forEach(([k, v]) => console.log(String(v).padStart(8), k));
+  if (opt.picos) {
+    // los pasos con más de --picos ms de JS: sus funciones con más tiempo propio y las de la escena con más tiempo
+    // total (con lo que llaman), sacados de las muestras entre su marca y la siguiente
+    const umbral = Number(opt.picos) || 15, padre = new Map();
+    prof.nodes.forEach((n) => (n.children || []).forEach((c) => padre.set(c, n.id)));
+    const clave = (n) => { const f = n.callFrame, u = (f.url || '').replace(/^https?:\/\/[^/]+\//, ''); return (f.functionName || '(anónima)') + ' ' + (u ? u + ':' + (f.lineNumber + 1) : ''); };
+    const marcaDe = new Map();
+    prof.nodes.forEach((n) => { const m = /^__paso_(\d+)$/.exec(n.callFrame.functionName); if (m) marcaDe.set(n.id, Number(m[1])); });
+    const pasoDeNodo = (id) => { for (let c = id; c !== undefined; c = padre.get(c)) if (marcaDe.has(c)) return marcaDe.get(c); return -1; };
+    const porPaso = new Map();
+    let actual = -1;
+    prof.samples.forEach((idN, i) => {
+      const p = pasoDeNodo(idN);
+      if (p >= 0) { actual = p; return; }
+      const g = pasoGlobal[actual];
+      if (!g || g[2] < umbral) return;
+      const dt = (prof.timeDeltas[i + 1] || 0) / 1000;
+      let e = porPaso.get(actual); if (!e) porPaso.set(actual, e = { propio: new Map(), total: new Map() });
+      const n = nodos.get(idN), k = clave(n);
+      e.propio.set(k, (e.propio.get(k) || 0) + dt);
+      const vistas = new Set();
+      for (let c = idN; c !== undefined; c = padre.get(c)) { const kc = clave(nodos.get(c)); if (/\/escena\/|main\.js|nucleo3d/.test(kc) && !vistas.has(kc)) { vistas.add(kc); e.total.set(kc, (e.total.get(kc) || 0) + dt); } }
+    });
+    report.picos = [...porPaso].sort((a, b) => a[0] - b[0]).map(([p, e]) => {
+      const g = pasoGlobal[p], top = (m, n) => [...m].sort((a, b) => b[1] - a[1]).slice(0, n).map(([k, v]) => [k.replace(/vendor\/three\/build\//, ''), +v.toFixed(1)]);
+      return { estado: g[0], k: g[1], msJS: g[2], propio: top(e.propio, 10), escena: top(e.total, 10) };
+    });
+    report.picos.forEach((x) => { console.log(`pico ${x.estado} #${x.k}: ${x.msJS.toFixed(1)} ms`); x.escena.slice(0, 6).forEach(([k, v]) => console.log('   ', String(v).padStart(6), k)); x.propio.slice(0, 5).forEach(([k, v]) => console.log('   *', String(v).padStart(6), k)); });
+  }
 }
 fs.writeFileSync(path.join(outDir, `report-${W}.json`), JSON.stringify(report, null, 2));
 console.log('errores consola:', report.console.filter((c) => c.startsWith('error')).length, 'excepciones:', report.exceptions.length, 'fallidas:', report.failed.length);

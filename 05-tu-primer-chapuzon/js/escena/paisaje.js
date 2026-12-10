@@ -18,8 +18,18 @@ export function crearPaisaje(S) {
   var muroDer = new THREE.Mesh(new THREE.BoxGeometry(1, 1, 1), mat.muro);
   var pretilIzq = new THREE.Mesh(new THREE.BoxGeometry(1, 1, 1), mat.muro);
   var pretilDer = new THREE.Mesh(new THREE.BoxGeometry(1, 1, 1), mat.muro);
-  var albIzq = new THREE.Mesh(new THREE.BoxGeometry(1, 1, 1), mat.revocoSombra);
-  var albDer = new THREE.Mesh(new THREE.BoxGeometry(1, 1, 1), mat.revocoSombra);
+  /* Ronda 6: la cara de abajo de la albardilla, con las normales de las caras de los lados (un pelo hacia abajo). Desde
+     «A ras de agua», el vuelo de 5 cm se ve de canto a 8 m: una tira de medio píxel, más oscura que el pretil (solo ve
+     el suelo), que al rasterizarse salía a trazos bajo la albardilla, uno cada vez que la línea baja un píxel. Con la
+     luz de la cara vertical, la tira se funde con el pretil; de cerca, el rincón lo oscurece la oclusión ambiental.
+     Las normales van en el espacio de la caja (× 0,06 × 0,40 m en obra.js, escala no uniforme): (0; −0,1 · 0,06; ±0,40)
+     sale en el mundo (0; −0,1; ±1); en el centro de la cara, que tapa el pretil, la mezcla da (0; −1; 0), nunca cero. */
+  var geoAlb = new THREE.BoxGeometry(1, 1, 1), nAlb = geoAlb.attributes.normal, pAlb = geoAlb.attributes.position;
+  for (var ia = 0; ia < nAlb.count; ia++) {
+    if (nAlb.getY(ia) < -0.5) nAlb.setXYZ(ia, 0, -0.1 * 0.06, Math.sign(pAlb.getZ(ia)) * 0.4);
+  }
+  var albIzq = new THREE.Mesh(geoAlb, mat.revocoSombra);
+  var albDer = new THREE.Mesh(geoAlb, mat.revocoSombra);
   [muroIzq, muroCen, muroDer, pretilIzq, pretilDer, albIzq, albDer].forEach(function (m) { m.castShadow = true; m.receiveShadow = true; scene.add(m); });
   /* Ronda 5: los mechinales (que mat.muro pinta cada 2,4 m a 2,3 m bajo la coronación, con su reguero) llevan su
      tubo de PVC, que asoma 7 cm de la cara del mar; de −36 a 36 m, lo que llega a verse */

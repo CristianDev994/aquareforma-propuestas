@@ -70,7 +70,13 @@ export function crearObra(S) {
   })();
   var talud = new THREE.Mesh(geoTalud, mat.talud);
   talud.receiveShadow = true; talud.visible = false; scene.add(talud);
+  // ronda 6 (CPU): solo si cambia algo de lo que la forma (con el scroll de la obra se llamaba en cada fotograma
+  // y rehacía posiciones, colores y normales aunque la excavación ya estuviera quieta)
+  var claveTalud = '';
   function ponerTalud(L, W, D, playa, x0, z0, x1, z1, sZ1, eTop, exc, relleno) {
+    var clave = [L, W, D, playa, x0, z0, x1, z1, sZ1, eTop, exc, relleno].join();
+    if (clave === claveTalud) return;
+    claveTalud = clave;
     var p = geoTalud.attributes.position.array, uv = geoTalud.attributes.uv.array, col = geoTalud.attributes.color.array;
     var E = [-0.06, 0.35, 0.35 + 0.5 * (eTop - 0.65), 0.65 + 0.5 * (eTop - 0.65), eTop];
     for (var pf = 0; pf < PERFIL; pf++) for (var i = 0; i < NPER; i++) {
@@ -86,7 +92,10 @@ export function crearObra(S) {
       kE = kE * kE * (3 - 2 * kE);
       y = Math.min(y * kE, -0.004 * exc);
       y = lerp(y, -0.006, relleno);
-      var e = pf === 0 ? lerp(E[0], 0.23, relleno) : E[pf];
+      // (ronda 6: relleno, el anillo de dentro pisa 5 cm la cabeza del muro, que acaba a 22 cm. A 23 cm quedaba
+      // una rendija de 1 cm por la que se veía el hueco: puntos oscuros alrededor de la coronación. Como el anillo va
+      // 6 mm por encima de la cabeza, en el lado del fondo hace falta solape para que no se abra con la cámara baja)
+      var e = pf === 0 ? lerp(E[0], 0.17, relleno) : E[pf];
       var k = (pf * NPER + i) * 3, x = px + nx * e, z = pz + nz * e;
       p[k] = x; p[k + 1] = y; p[k + 2] = z;
       var hondo = 1 - 0.34 * suave(0.05, 1.4, -y);
@@ -200,7 +209,10 @@ export function crearObra(S) {
     uC.uHueco.value.set(huecoCesped[0], huecoCesped[1], huecoCesped[2], huecoCesped[3]);
     uC.uHuecoT.value = fase >= 1 ? suave(0, 0.4, f(1)) * (1 - suave(0.2, 0.9, f(6))) : 0;
     var borde = S.bordeTierra.value = 0.55 * suave(0, 0.3, f(1)) * (1 - cierre);
-    if (tierraObra.visible) actualizarMarco(tierraObra.geometry, [huecoCesped[0] - borde, huecoCesped[1] - borde, huecoCesped[2] + borde, Math.min(huecoCesped[3] + borde, Z_BORDE)], taludRect, -0.008, 3);
+    // el hueco de la tierra, 3 cm más pequeño que el talud (que va por encima, a −6 mm): borde con borde, a 2 mm de
+    // altura, quedaba una rendija de menos de un píxel que de lejos se veía como una raya discontinua (ronda 6)
+    var huecoT = [taludRect[0] + 0.03, taludRect[1] + 0.03, taludRect[2] - 0.03, taludRect[3] - 0.03 * sZ1];
+    if (tierraObra.visible) actualizarMarco(tierraObra.geometry, [huecoCesped[0] - borde, huecoCesped[1] - borde, huecoCesped[2] + borde, Math.min(huecoCesped[3] + borde, Z_BORDE)], huecoT, -0.008, 3);
     // talud, zanja del trasdós (se rellena al acabar la gunita, con la tierra del montón) y cabeza del muro
     var relleno = suave(3.92, 4.4, fase);
     talud.visible = tierraObra.visible;
@@ -272,12 +284,13 @@ export function crearObra(S) {
     // con desbordante, el pretil baja a 28 cm: a ras de agua, el de medio metro a los lados del rebosadero se
     // leía como un bloque suelto flotando junto a la lámina
     var pretilH = 0.5 - 0.22 * inf;
-    // el pretil enrasado con la cara del muro que da al mar (sin escalón a la vista) y su albardilla, que
-    // vuela 5 cm a cada lado
-    pretilIzq.scale.set(150 + gap0, pretilH, 0.24); pretilIzq.position.set((-150 + gap0) / 2, pretilH / 2, Z_BORDE + 0.18);
-    pretilDer.scale.set(150 - gap1, pretilH, 0.24); pretilDer.position.set((150 + gap1) / 2, pretilH / 2, Z_BORDE + 0.18);
-    S.albIzq.scale.set(150 + gap0, 0.06, 0.34); S.albIzq.position.set((-150 + gap0) / 2, pretilH + 0.03, Z_BORDE + 0.18);
-    S.albDer.scale.set(150 - gap1, 0.06, 0.34); S.albDer.position.set((150 + gap1) / 2, pretilH + 0.03, Z_BORDE + 0.18);
+    // el pretil enrasado con las dos caras del muro (sin escalón a la vista) y su albardilla, que vuela 5 cm a cada
+    // lado (ronda 6: antes, 24 cm de fondo y enrasado solo por el mar; por el jardín asomaba la cabeza del muro, una
+    // repisa de 6 cm a 1,5 cm sobre el césped que de lejos salía como una raya blanca a trazos al pie del pretil)
+    pretilIzq.scale.set(150 + gap0, pretilH, 0.3); pretilIzq.position.set((-150 + gap0) / 2, pretilH / 2, Z_BORDE + 0.15);
+    pretilDer.scale.set(150 - gap1, pretilH, 0.3); pretilDer.position.set((150 + gap1) / 2, pretilH / 2, Z_BORDE + 0.15);
+    S.albIzq.scale.set(150 + gap0, 0.06, 0.4); S.albIzq.position.set((-150 + gap0) / 2, pretilH + 0.03, Z_BORDE + 0.15);
+    S.albDer.scale.set(150 - gap1, 0.06, 0.4); S.albDer.position.set((150 + gap1) / 2, pretilH + 0.03, Z_BORDE + 0.15);
     var vd = inf * (fase >= 7 ? 1 : 0);
     desborde.visible = canal.visible = aguaCanal.visible = vd > 0.01;
     desborde.scale.set(L, 1.06, 1); desborde.position.set(0, -0.04 - 0.53, Z_BORDE + 0.31);

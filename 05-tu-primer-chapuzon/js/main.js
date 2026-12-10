@@ -1075,7 +1075,8 @@
         if (e.shiftKey && doc.activeElement === primero) { e.preventDefault(); ultimo.focus(); }
         else if (!e.shiftKey && doc.activeElement === ultimo) { e.preventDefault(); primero.focus(); }
       });
-      window.addEventListener('resize', () => { if (!menu.hidden && window.innerWidth >= 1200) cerrarMenu(false); });
+      // el menú entero se ve desde 1320 px (styles.css)
+      window.addEventListener('resize', () => { if (!menu.hidden && window.innerWidth >= 1320) cerrarMenu(false); });
     }
 
     if (!('IntersectionObserver' in window)) return;
@@ -1137,7 +1138,9 @@
       let pendienteR = false;
       const mirarR = () => {
         pendienteR = false;
-        const suelto = mqAncho.matches && cfgRotulo.getBoundingClientRect().bottom < innerHeight - 28;
+        // (en reposo, su pie queda 30-54 px por encima del borde: el hueco mide 100vh − cabecera − 60 y la fila lo
+        // centra con el panel; con 28 px contaba ya como suelto y salía el de la escena, encima de la esquina del panel)
+        const suelto = mqAncho.matches && cfgRotulo.getBoundingClientRect().bottom < innerHeight - 72;
         cfgRotulo.classList.toggle('suelto', suelto);
         html.classList.toggle('cfg-rotulo-suelto', suelto);
       };

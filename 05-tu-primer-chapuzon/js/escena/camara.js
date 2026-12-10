@@ -78,7 +78,9 @@ export function crearCamara(S) {
   // de lente (el sujeto, a la derecha del titular); en móvil, el punto mirado queda justo bajo el texto (bajo: margen)
   var AJ = {
     portada: { cam: [2.0, 2.05, -1.3], tgt: [0.7, -0.2, 0.1], fov: 37, sx: 0.22, sy: 0.02 },
-    portadaM: { cam: [2.5, 2.6, -0.2], tgt: [0.5, -0.3, -0.2], fov: 50, sx: 0, bajo: 0.03 },
+    // (ronda 6: mira algo más hacia el mar; con el punto en z1 − 0,2 el tronco de la palmera cruzaba el titular y la
+    // sombrilla asomaba cortada detrás de los botones: ahora quedan en el borde derecho y detrás del texto, el mar)
+    portadaM: { cam: [2.5, 2.6, -0.2], tgt: [0.5, -0.3, 1.0], fov: 50, sx: 0, bajo: 0.03 },
     obra: { x0: -0.2, x1: 1.0, y0: -0.88, y1: 0.5 },
     // «Desde el mar»: cámara y punto mirado respecto a (x1, y, borde de la terraza). En escritorio, sin lente: el
     // plano ya deja el muro en diagonal a la izquierda del panel y el mar en el borde izquierdo

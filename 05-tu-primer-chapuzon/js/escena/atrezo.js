@@ -48,10 +48,17 @@ export function crearAtrezo(S) {
       const r = S.renderer, mats = [];
       c.traverse(function (o) { if (o.isMesh && o.material && mats.indexOf(o.material) < 0) mats.push(o.material); });
       const subidas = S.subirTexturas && S.marcas && S.marcas.listo ? S.subirTexturas(mats, calma) : Promise.resolve();
+      // ronda 6: lo que llega antes del «listo» y no se ve al entrar (las macetas, que asoman al llegar al
+      // configurador) no lo sube subirPorPartes, que solo sube lo que ve la cámara del primer fotograma: sus tres
+      // texturas de 1k subían juntas en el fotograma en que asomaban, en plena bajada. Se suben tras el «listo», de
+      // una en una y en reposo (escena.js)
+      if (!(S.marcas && S.marcas.listo)) (S.subirTrasListo ||= []).push(...mats);
       // lo que no corre prisa (gazanias, mesa, herramientas) se compila con el usuario quieto (render.js, enCalma)
       const quieto = calma && S.enCalma ? function () { return new Promise(function (ok) { S.enCalma(ok); }); } : function () {};
       return subidas.then(quieto).then(function () {
-        if (!r || !S.camera || !r.extensions.has('KHR_parallel_shader_compile') || r.getContext().isContextLost()) return c;
+        // (ronda 6: también sin KHR_parallel_shader_compile, que entonces compila en el acto: antes no se compilaban y
+        // la maceta de barro, las herramientas y sus sombras se estrenaban al asomar, en pleno scroll)
+        if (!r || !S.camera || r.getContext().isContextLost()) return c;
         const prev = r.getRenderTarget();
         r.setRenderTarget(S.post ? S.post.composer.inputBuffer : null);
         const listo = r.compileAsync(c, S.camera, S.scene).catch(function () {});

@@ -193,6 +193,11 @@ export function crearMateriales(S) {
         '  diffuseColor.rgb = col; }'].join('\n'));
   };
   mat.muro.customProgramCacheKey = function () { return 'aqf-muro-2'; };
+  /* Ronda 6: en el mapa de sombras, las caras de delante (three pinta las de detrás de los materiales de una cara). Con
+     las de detrás, el pretil y el muro guardaban su cara del jardín, la que pisa la tierra: a menos de unos 4 cm de ella
+     (el bias de la luz) la tierra no se veía tapada y al pie del pretil quedaba, en plena sombra, una raya clara de un
+     píxel. Con las de delante, lo que tapa es la cara del mar, 30 cm más allá: la sombra nace en el mismo pie. */
+  mat.muro.shadowSide = THREE.FrontSide;
   /* Vidrio de la casa: detrás, la habitación en penumbra (el suelo algo más claro) y visillos de lino
      recogidos a los lados de cada hoja, distintos en cada una; delante, el reflejo del cielo con el Fresnel
      del propio material (dieléctrico pulido). De noche (bucle.js), la luz cálida de dentro, más viva tras

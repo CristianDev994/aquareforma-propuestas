@@ -158,7 +158,9 @@ button { cursor: pointer; }
 }
 .btn-menu-rayas { width: 18px; height: 12px; background: linear-gradient(currentColor 0 0) 0 0/100% 2px no-repeat, linear-gradient(currentColor 0 0) 0 50%/100% 2px no-repeat, linear-gradient(currentColor 0 0) 0 100%/100% 2px no-repeat; }
 @media (min-width: 640px) { .solo-ancho { display: inline-flex; } }
-@media (min-width: 1200px) { .nav { display: block; } .btn-menu { display: none; } }
+/* Ronda 6: el menú entero desde 1320 px (antes, 1200): con la marca, los ocho enlaces y los dos botones hacen falta
+   unos 1295 px, y en un portátil de 1280 «Diseña tu piscina», «Cómo se hace» y el lema se partían en dos líneas */
+@media (min-width: 1320px) { .nav { display: block; } .btn-menu { display: none; } .nav a, .marca-sub { white-space: nowrap; } }
 /* De noche (LED encendido) la cabecera transparente pasa a blanco, sobre una sombra que baja del borde: el
    cielo de noche no es negro (horizonte con luz) y los enlaces se quedaban en 4,3:1 */
 /* De día, la cabecera transparente va sobre el cielo, el mar o el césped de la escena: un velo claro que baja del
@@ -605,6 +607,10 @@ input[type="range"]:focus-visible::-moz-range-thumb { box-shadow: 0 0 0 3px var(
 .historia-fin-caja { pointer-events: auto; max-width: 520px; padding: 26px; border-radius: var(--r-hoja); background: var(--blanco); box-shadow: var(--sombra-flotante); }
 .historia-fin-caja h3 { font-size: clamp(28px, 3vw, 38px); letter-spacing: -.02em; }
 .historia-fin-caja p { margin: 10px 0 18px; color: var(--tinta); }
+/* ronda 6: con el viaje 3D, la caja final llega cuando la historia ya ha terminado (fase 8) y se ha ido la última
+   tarjeta: antes entraba por abajo hacia la fase 7,7 y tapaba el chapuzón a ras de agua. Entre una y otra, el plano
+   del chapuzón se ve limpio un momento */
+.con-3d:not(.rm):not(.sin-3d) .historia-fin { padding-top: 62vh; min-height: 142vh; }
 @media (min-width: 900px) {
   .fase { min-height: 100vh; justify-content: flex-start; padding: 0; }
   .fase-tarjeta {
