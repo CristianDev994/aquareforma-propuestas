@@ -180,8 +180,9 @@ export function crearGobernador(S) {
       if (nombre === 'ao') S.aoGob = !recortado;   // bucle.js lo funde
       else if (nombre === 'bloom') S.post.activar('bloom', !recortado);
       else if (nombre === 'smaa') S.post.activar('smaa', !recortado);
-      else if (nombre === 'reflejo') { S.U.uDetalle.value = recortado ? 0 : 1; if (S.reflejo) S.reflejo.activo = !recortado; }
-      else if (nombre === 'ondas') { S.U.uCausticas.value = recortado ? 0 : 1; if (S.causticas) S.causticas.activo = !recortado; }
+      // reflejo y cáusticas: bucle.js los funde (ronda 6: antes saltaban de golpe)
+      else if (nombre === 'reflejo') S.reflejoGob = !recortado;
+      else if (nombre === 'ondas') S.ondasGob = !recortado;
       // escala de render desde el DPR de la pantalla (no desde el tope: con una pantalla 1× reponer a dprMax pintaba
       // a 2×). Ronda 3: también por debajo de 1 (el lienzo se amplía con el CSS): en una pantalla 1× los dos
       // escalones no recortaban nada

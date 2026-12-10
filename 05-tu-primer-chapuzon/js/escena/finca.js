@@ -148,18 +148,21 @@ export function crearFinca(S) {
   /* 4. Monte bajo al pie del muro y ladera abajo: lentisco (mata densa y oscura) y romero (gris verdoso,
      más suelto); más tupido junto al muro, donde llega el agua de los mechinales */
   const matMatorral = crearMatFollaje(S, { rugosidad: 0.8, clave: 'matorral' });
-  // tres masas solapadas (silueta irregular), hojas por todo el volumen y un núcleo pequeño
+  // tres masas solapadas (silueta irregular), hojas en la cáscara y un núcleo que tapa los huecos.
+  // Ronda 6: ramilletes más grandes en la capa de fuera y núcleo del tono de la mata, sombreado por abajo y a
+  // manchas. Antes, hojas de 10 cm repartidas también por dentro (la mitad quedaban tapadas) y un núcleo casi
+  // negro y liso: desde el mar, cada mata era una patata oscura salpicada de confeti
   function mata(semilla, n, tono, nucleo, largo, ancho) {
     const F = crearFollaje(semilla), rr = F.rnd;
     [[0, 0.42, 0, 0.62, 0.46, 0.55], [0.38, 0.3, 0.2, 0.42, 0.32, 0.4], [-0.32, 0.28, -0.18, 0.45, 0.34, 0.42]].forEach(function (b) {
       const centro = V3(b[0] + (rr() - 0.5) * 0.1, b[1], b[2]), rad = V3(b[3], b[4], b[5]);
-      F.nucleo({ centro: centro, radios: rad.clone().multiplyScalar(0.6), c: new THREE.Color(nucleo), segs: 8 });
-      F.hojas({ centro: centro, radios: rad, n: Math.round(n * kH * b[3] / 0.62), largo: largo, ancho: ancho, caida: 0.01, arriba: 0.45, hondo: 0.45, bultos: 0.45,
-        color: function (r2) { return variar(tono, r2, 0.26, 0.06); } });
+      F.nucleo({ centro: centro, radios: rad.clone().multiplyScalar(0.7), c: new THREE.Color(nucleo), segs: 9, degradado: 0.5 });
+      F.hojas({ centro: centro, radios: rad, n: Math.round(n * kH * b[3] / 0.62), largo: largo, ancho: ancho, caida: 0.02, arriba: 0.35, hondo: 0.28, bultos: 0.45, haciaFuera: 0.45,
+        color: function (r2) { return variar(tono, r2, 0.3, 0.07); } });
     });
     return F.geometria();
   }
-  const geoLentisco = mata(41, 340, '#4D6833', '#2E4122', 0.1, 0.056), geoRomero = mata(43, 320, '#7E9070', '#4A5940', 0.12, 0.03);
+  const geoLentisco = mata(41, 340, '#4D6833', '#3E5630', 0.17, 0.085), geoRomero = mata(43, 320, '#7E9070', '#65735A', 0.17, 0.05);
   const rm = aleatorio(61), lentiscos = [], romeros = [], N_MATAS = completo ? 72 : 44;
   for (let i = 0; i < N_MATAS; i++) {
     const x = (rm() - 0.5) * 84, zr = 0.35 + 8.5 * Math.pow(rm(), 1.7), e = 0.75 + rm() * 0.75;

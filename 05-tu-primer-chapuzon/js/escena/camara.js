@@ -83,7 +83,11 @@ export function crearCamara(S) {
     // «Desde el mar»: cámara y punto mirado respecto a (x1, y, borde de la terraza). En escritorio, sin lente: el
     // plano ya deja el muro en diagonal a la izquierda del panel y el mar en el borde izquierdo
     mar: { cam: [7.0, 1.2, 3.4], tgt: [-5.0, -0.7, 0.1], fov: 34 },
-    marM: { cam: [8.5, 1.6, 4.4], tgt: [-4.5, -0.8, 0.2], fov: 50 }
+    marM: { cam: [8.5, 1.6, 4.4], tgt: [-4.5, -0.8, 0.2], fov: 50 },
+    // sin desbordante (ronda 6), el pretil tapaba el agua: desde 1,2 m solo asomaban la sombrilla y las tumbonas
+    // por encima de un muro de 4 m. Más alta y más atrás en la ladera, mirando por encima del pretil a la lámina
+    marC: { cam: [6.0, 4.2, 5.5], tgt: [-4.5, -0.2, -2.0], fov: 34 },
+    marCM: { cam: [7.5, 4.8, 6.6], tgt: [-4.0, -0.3, -2.2], fov: 50 }
   };
   S.AJ = AJ;   // (para ajustar encuadres con ?debug)
   function rigPortada(o) {
@@ -150,7 +154,8 @@ export function crearCamara(S) {
     if (vista.agua <= 0.001) S.vistaAguaK = 0;
     if (vista.agua > 0.001) {
       rig(rAg, az0 + vista.az, 0.035, Math.max(S.marco.L * 0.86, 3.2), S.marco.x0 + 0.35, S.marco.nivel + 0.06, S.marco.cz + 0.25, fov,
-        (rC.x0 + rC.x1) / 2, port ? (rC.y0 + rC.y1) / 2 + 0.1 : 0.14);
+        // (ronda 6: en escritorio, el cuadro baja: con 0,14 la cabecera cortaba la sombrilla)
+        (rC.x0 + rC.x1) / 2, port ? (rC.y0 + rC.y1) / 2 + 0.1 : -0.08);
       // ronda 5: con cascada, el plano mira hacia ella, al otro extremo del vaso (antes la dejaba a la espalda y
       // elegir «Con cascada» no cambiaba nada en esta vista); se funde con lo que tarda en aparecer
       var kCas = S.actual ? suave(0.15, 0.85, S.actual.casc || 0) : 0;
@@ -174,6 +179,7 @@ export function crearCamara(S) {
         mezclarRig(o, rMr, wM, o);
       }
     }
+    if (S.saltoVista) o.el = Math.min(o.el + S.saltoVista, 1.3);   // viaje entre el agua y el mar (bucle.js)
     return o;
   }
   /* «Desde el mar» (ronda 5): de lado, desde la ladera junto al extremo del vaso que da al jardín (+x). El muro
@@ -183,13 +189,16 @@ export function crearCamara(S) {
      (vale para cualquier largo); la lente lleva el sujeto al hueco libre (a la izquierda del panel o entre las
      vistas y la hoja). daz, del: lo que se ha arrastrado desde la vista */
   function rigMar(o, port, daz, del) {
-    var m = S.marco, zb = S.Z_BORDE, a = port ? AJ.marM : AJ.mar;
-    var cx = m.x1 + a.cam[0], cy = a.cam[1], cz = zb + a.cam[2];
-    var tx = m.x1 + a.tgt[0], ty = a.tgt[1], tz = zb + a.tgt[2];
+    var m = S.marco, zb = S.Z_BORDE, a = port ? AJ.marM : AJ.mar, b = port ? AJ.marCM : AJ.marC;
+    // del plano del desbordante al de los otros vasos, a la par que cambia el vaso (S.actual ya va suavizado)
+    var w = 1 - suave(0.15, 0.85, S.actual ? S.actual.inf || 0 : 1);
+    var mz = function (k, i) { return a[k][i] + (b[k][i] - a[k][i]) * w; };
+    var cx = m.x1 + mz('cam', 0), cy = mz('cam', 1), cz = zb + mz('cam', 2);
+    var tx = m.x1 + mz('tgt', 0), ty = mz('tgt', 1), tz = zb + mz('tgt', 2);
     var dx = cx - tx, dy = cy - ty, dz = cz - tz, d = Math.hypot(dx, dy, dz);
     // en móvil, el sujeto en la franja libre entre las vistas y la hoja
     var sy = port ? clamp((rC.y0 + rC.y1) / 2, -0.6, 0.6) : 0;
-    rig(o, Math.atan2(dx, -dz) + (daz || 0), clamp(Math.asin(dy / d) + (del || 0), -0.05, 0.7), d, tx, ty, tz, a.fov, 0, sy);
+    rig(o, Math.atan2(dx, -dz) + (daz || 0), clamp(Math.asin(dy / d) + (del || 0), -0.05, 0.7), d, tx, ty, tz, a.fov + (b.fov - a.fov) * w, 0, sy);
     o.foco = d * 0.75;
     return o;
   }

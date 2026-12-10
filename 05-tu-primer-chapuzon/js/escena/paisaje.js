@@ -23,13 +23,41 @@ export function crearPaisaje(S) {
   [muroIzq, muroCen, muroDer, pretilIzq, pretilDer, albIzq, albDer].forEach(function (m) { m.castShadow = true; m.receiveShadow = true; scene.add(m); });
   /* Ronda 5: los mechinales (que mat.muro pinta cada 2,4 m a 2,3 m bajo la coronación, con su reguero) llevan su
      tubo de PVC, que asoma 7 cm de la cara del mar; de −36 a 36 m, lo que llega a verse */
+  /* Ronda 6: el tubo con su grosor (pared por fuera, canto y hueco por dentro, que se oscurece hacia el fondo) y
+     una sola cara. Antes era un cilindro abierto de doble cara: desde «Desde el mar» se veía su cara de dentro, en
+     sombra y teñida del cielo, y cada mechinal salía como un cuadradito azul marino flotando junto al muro */
   (function () {
-    var n = 31, tubo = new THREE.CylinderGeometry(0.052, 0.052, 0.09, 10, 1, true);
+    var n = 31, RE = 0.055, RI = 0.045, LT = 0.09, SEG = 12;
+    var pvc = C('#D2D1CA'), canto = C('#E2E1DA'), boca = C('#4A4843'), fondo = C('#0B0A09');
+    var conColor = function (g, fn) {
+      var p = g.attributes.position, c = new Float32Array(p.count * 3), col = new THREE.Color();
+      for (var i = 0; i < p.count; i++) { fn(col, p.getY(i)); c[i * 3] = col.r; c[i * 3 + 1] = col.g; c[i * 3 + 2] = col.b; }
+      g.setAttribute('color', new THREE.BufferAttribute(c, 3));
+      return g;
+    };
+    // (en el eje y; luego se gira para que salga hacia el mar, +z)
+    var fuera = conColor(new THREE.CylinderGeometry(RE, RE, LT, SEG, 1, true), function (c) { c.copy(pvc); });
+    // normales dobladas hacia el mar (el eje): el muro encalado de al lado le devuelve casi tanta luz como la que le
+    // llega a él, y eso el entorno no lo pone; con la normal del cilindro, de canto salía casi negro
+    var nf = fuera.attributes.normal, vn = new THREE.Vector3();
+    for (var q = 0; q < nf.count; q++) { vn.set(nf.getX(q) * 0.3, 1, nf.getZ(q) * 0.3).normalize(); nf.setXYZ(q, vn.x, vn.y, vn.z); }
+    var dentro = conColor(new THREE.CylinderGeometry(RI, RI, LT, SEG, 1, true), function (c, y) { c.copy(fondo).lerp(boca, Math.pow((y + LT / 2) / LT, 2)); });
+    // la cara de dentro mira al eje: triángulos al revés y normales hacia dentro
+    var ix = dentro.index.array;
+    for (var k = 0; k < ix.length; k += 3) { var t = ix[k + 1]; ix[k + 1] = ix[k + 2]; ix[k + 2] = t; }
+    var nd = dentro.attributes.normal;
+    for (var v = 0; v < nd.count; v++) nd.setXYZ(v, -nd.getX(v), -nd.getY(v), -nd.getZ(v));
+    var aro = conColor(new THREE.RingGeometry(RI, RE, SEG, 1), function (c) { c.copy(canto); });
+    aro.rotateX(-Math.PI / 2); aro.translate(0, LT / 2, 0);
+    var tapa = conColor(new THREE.CircleGeometry(RI, SEG), function (c) { c.copy(fondo); });
+    tapa.rotateX(-Math.PI / 2); tapa.translate(0, -LT / 2 + 0.01, 0);
+    var tubo = mergeGeometries([fuera, dentro, aro, tapa].map(function (g) { return g.index ? g.toNonIndexed() : g; }));
     tubo.rotateX(Math.PI / 2);
-    var mTubo = std({ color: C('#C9CBC6'), roughness: 0.55, side: THREE.DoubleSide });
+    var mTubo = std({ vertexColors: true, roughness: 0.6 });
     var tubos = new THREE.InstancedMesh(tubo, mTubo, n), m4 = new THREE.Matrix4();
     for (var i = 0; i < n; i++) tubos.setMatrixAt(i, m4.makeTranslation((i - 15) * 2.4, -2.3, Z_BORDE + 0.3 + 0.025));
-    tubos.castShadow = true; tubos.receiveShadow = true;
+    // sin sombras: con 10 cm de diámetro, el mapa de sombras no los resuelve y se sombreaban a sí mismos (acné)
+    tubos.castShadow = false; tubos.receiveShadow = false;
     S.tubosMechinal = tubos; scene.add(tubos);
   })();
   // perfil: cae deprisa junto al muro (oculto tras el pretil) y se tiende al llegar a la costa
@@ -131,10 +159,11 @@ export function crearPaisaje(S) {
       g.setAttribute('color', new THREE.BufferAttribute(col, 3));
       return g;
     }
-    piezas.push(teñir(new THREE.CylinderGeometry(0.2, 0.34, 7.4, 6, 1, true).translate(0, 3.7, 0).rotateZ(0.07), '#6E5646'));
+    // ronda 6: corteza más clara (las placas del piñonero son pardo rojizas): a contraluz y bajo la copa salía negra
+    piezas.push(teñir(new THREE.CylinderGeometry(0.2, 0.34, 7.4, 6, 1, true).translate(0, 3.7, 0).rotateZ(0.07), '#927663'));
     [[0.9, 2.2, 0.3], [-0.6, 1.8, 2.4], [0.1, 1.9, 4.3]].forEach(function (b) {
       var a = b[2] + (rr() - 0.5) * 0.7;
-      piezas.push(teñir(new THREE.CylinderGeometry(0.09, 0.15, b[1], 5, 1, true).translate(0, b[1] / 2, 0).rotateZ(b[0] * 0.55).rotateY(a).translate(0.26, 6.6, 0), '#6E5646'));
+      piezas.push(teñir(new THREE.CylinderGeometry(0.09, 0.15, b[1], 5, 1, true).translate(0, b[1] / 2, 0).rotateZ(b[0] * 0.55).rotateY(a).translate(0.26, 6.6, 0), '#927663'));
     });
     return mergeGeometries(piezas);
   }

@@ -92,15 +92,18 @@ export function crearFollaje(semilla) {
       }
     },
     /* Volumen liso (núcleo): elipsoide de color c, un poco más pequeño que la cáscara */
-    nucleo({ centro, radios, c, segs = 14 }) {
+    nucleo({ centro, radios, c, segs = 14, degradado = 0 }) {
       const g = new THREE.SphereGeometry(1, segs, Math.round(segs * 0.7));
-      const p = g.attributes.position, nn = g.attributes.normal, base = pos.length / 3;
+      const p = g.attributes.position, nn = g.attributes.normal, base = pos.length / 3, cv = new THREE.Color();
       for (let i = 0; i < p.count; i++) {
         tmp.set(p.getX(i), p.getY(i), p.getZ(i));
         const b = 1 + 0.18 * (ruido2(tmp.x * 2.3 + tmp.y * 1.7 + semilla, tmp.z * 2.3 - tmp.y * 1.1) - 0.5) * 2;
         P.set(centro.x + tmp.x * radios.x * b, centro.y + tmp.y * radios.y * b, centro.z + tmp.z * radios.z * b);
         N.set(nn.getX(i) / radios.x, nn.getY(i) / radios.y, nn.getZ(i) / radios.z).normalize();
-        vert(P, N, c, 0, 0);
+        // con degradado: más oscuro por abajo (la propia mata se hace sombra) y a manchas, para que entre las
+        // hojas se lea follaje espeso y no un volumen liso
+        const k = degradado ? (1 - degradado * (0.5 - 0.5 * tmp.y)) * (0.82 + 0.36 * ruido2(tmp.x * 3.1 + semilla, tmp.z * 3.1 + tmp.y * 2.3)) : 1;
+        vert(P, N, cv.copy(c).multiplyScalar(k), 0, 0);
       }
       const gi = g.index.array;
       for (let i = 0; i < gi.length; i++) idx.push(base + gi[i]);

@@ -1129,6 +1129,23 @@
         html.classList.toggle('cfg-activa', en[0].intersectionRatio >= 0.6);
       }, { threshold: [0, 0.6, 1] }).observe(disena);
     }
+    // ronda 6: en escritorio, el rótulo del configurador va pegado abajo mientras se ve su hueco; al bajar hacia la
+    // obra, el pie del hueco sube y el rótulo se quedaba flotando a media pantalla sobre la escena: se aparta en
+    // cuanto deja de ir pegado al borde (y vuelve el de la escena)
+    const cfgRotulo = $('.config-rotulo'), mqAncho = matchMedia('(min-width: 900px)');
+    if (cfgRotulo) {
+      let pendienteR = false;
+      const mirarR = () => {
+        pendienteR = false;
+        const suelto = mqAncho.matches && cfgRotulo.getBoundingClientRect().bottom < innerHeight - 28;
+        cfgRotulo.classList.toggle('suelto', suelto);
+        html.classList.toggle('cfg-rotulo-suelto', suelto);
+      };
+      const pedirR = () => { if (!pendienteR) { pendienteR = true; requestAnimationFrame(mirarR); } };
+      addEventListener('scroll', pedirR, { passive: true });
+      addEventListener('resize', pedirR);
+      pedirR();
+    }
   }
 
   /* ------------------------------------------------------------ arranque */

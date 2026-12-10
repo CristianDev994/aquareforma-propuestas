@@ -387,7 +387,9 @@ export async function crearJardin(S) {
   // piedra con el canto redondeado y algo abombada (perfil de torno), abollada: antes, un cilindro de canto vivo
   // (ronda 3: de abajo arriba; al revés, las caras quedaban mirando hacia dentro y la cara de arriba no se pintaba:
   // desde lo alto solo se veían el canto y la sombra de contacto, como óvalos de césped)
-  var perfilPaso = [[0.0, 0.034], [0.15, 0.033], [0.23, 0.03], [0.27, 0.024], [0.293, 0.012], [0.304, -0.006], [0.31, -0.03]].reverse().map(function (p) { return new THREE.Vector2(p[0], p[1]); });
+  // (ronda 6: más plana, con el canto más bajo: abombada y asomando 3,4 cm, desde arriba parecía una galleta o un
+  // huevo puesto sobre el césped, no una losa encajada)
+  var perfilPaso = [[0.0, 0.024], [0.15, 0.0235], [0.23, 0.021], [0.27, 0.017], [0.293, 0.009], [0.304, -0.006], [0.31, -0.03]].reverse().map(function (p) { return new THREE.Vector2(p[0], p[1]); });
   var pasos = new THREE.InstancedMesh(abollar(new THREE.LatheGeometry(perfilPaso, 13), 0.22, 41), mat.piedraCamino, N_PASOS);
   pasos.castShadow = true; pasos.receiveShadow = true; pasos.frustumCulled = false; scene.add(pasos);
   var rPasos = aleatorio(57), formaPasos = [];
@@ -432,7 +434,7 @@ export async function crearJardin(S) {
       cajaP = [Math.min(cajaP[0], px), Math.min(cajaP[1], pz), Math.max(cajaP[2], px), Math.max(cajaP[3], pz)];
       // encajada en el césped (asoma 2-3 cm, más las abolladuras: ronda 3, con 1 cm el césped de nivel 2 la tapaba
       // y solo se veía su sombra, como un fantasma) y con su sombra de contacto alrededor (cesped.js)
-      tmpQ.setFromAxisAngle(EJE_Y, f.rot); tmpS.set(f.sx, 1, f.sz); tmpP.set(px, -0.012, pz);
+      tmpQ.setFromAxisAngle(EJE_Y, f.rot); tmpS.set(f.sx, 1, f.sz); tmpP.set(px, -0.003, pz);
       if (S.uPasos) { S.uPasos.uPasosA.value[n].set(px, pz, Math.cos(f.rot), Math.sin(f.rot)); S.uPasos.uPasosB.value[n].set(0.31 * f.sx, 0.31 * f.sz); }
       pasos.setMatrixAt(n++, tmpM.compose(tmpP, tmpQ, tmpS));
     }

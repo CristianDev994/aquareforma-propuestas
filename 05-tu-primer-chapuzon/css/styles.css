@@ -211,7 +211,7 @@ button { cursor: pointer; }
   display: block; position: sticky; z-index: 2; bottom: 16px; width: max-content; margin: -44px 16px 17px auto;
   transition: opacity .4s ease;
 }
-.con-3d.cfg-activa .escenario-rotulo { opacity: 0; }
+.con-3d.cfg-activa:not(.cfg-rotulo-suelto) .escenario-rotulo { opacity: 0; }
 /* se aparta mientras un título pasa por debajo (en móvil tapaba el de la obra); vuelve en cuanto sale */
 .escenario-rotulo.apartado { opacity: 0; }
 .rm .escenario-rotulo, .sin-3d .escenario-rotulo { position: absolute; z-index: 1; right: 0; bottom: auto; top: calc(100vh - 44px); margin: 0 16px 0 0; }
@@ -220,7 +220,7 @@ button { cursor: pointer; }
 /* ronda 4: en escritorio, pegado al borde de abajo de la pantalla mientras se ve su hueco (al entrar en el
    configurador desde arriba, el pie del hueco aún quedaba fuera y no se veía ningún rótulo) */
 @media (min-width: 900px) { .con-3d .config-rotulo { position: sticky; bottom: 16px; } }
-.con-3d:not(.cfg-activa) .config-rotulo { opacity: 0; }
+.con-3d:not(.cfg-activa) .config-rotulo, .config-rotulo.suelto { opacity: 0; }
 @media (max-width: 899px) {
   .escenario-rotulo { bottom: calc(76px + env(safe-area-inset-bottom)); margin-right: 12px; }
   .rm .escenario-rotulo, .sin-3d .escenario-rotulo { top: calc(100vh - 104px); margin-right: 12px; }

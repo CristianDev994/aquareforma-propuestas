@@ -329,8 +329,11 @@ export function crearChapuzon(S) {
           // corona blanca y moteada, y transparente solo donde la lámina es fina (entre venas, junto a los rotos)
           float grosorA = 0.35 + 0.65 * vena + 0.5 * (1.0 - smoothstep(0.0, 0.3, vV));
           float moteado = ruido(cs * 38.0 + vec2(vV * 7.0, vTau * 3.0)) * 0.6 + ruido(cs * 90.0 + vec2(vV * 15.0, 0.0)) * 0.4;
-          float aire = clamp(0.42 + 0.8 * grosorA * (0.5 + 0.5 * moteado) + pie * 0.9 + burbujas * 0.5 + cordon * 0.8 + canto * 0.25
-            - 0.55 * smoothstep(0.3, 0.0, margen) * (1.0 - vena), 0.0, 1.0);
+          // ronda 6: blanca solo donde lleva aire de verdad (venas, pie, cordón del borde, rotos); entre venas la
+          // lámina es fina y clara y deja ver el flotador refractado. Con 0,42 de base, toda la corona era un cuenco
+          // de vidrio esmerilado que lo tapaba entero
+          float aire = clamp(0.1 + 0.5 * grosorA * moteado * (0.4 + 0.6 * vena) + pie * 0.85 + burbujas * 0.5 + cordon * 0.8 + canto * 0.3
+            - 0.3 * smoothstep(0.3, 0.0, margen) * (1.0 - vena), 0.0, 1.0);
           vec3 difusa = cieloGota() + sol * (0.35 + 0.65 * abs(dot(N, L)));
           float contraluz = pow(max(dot(-V, L), 0.0), 5.0);
           // borde suave en los rotos (sin dientes de sierra)

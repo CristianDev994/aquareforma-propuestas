@@ -667,13 +667,15 @@ export function crearMateriales(S) {
         '  float hueco = smoothstep(0.05, 0.9, -vPosV.y) * (1.0 - zG), pared = 1.0 - abs(nV.y);',
         '  vec3 ind = reflectedLight.indirectDiffuse;',
         '  ind = mix(ind, vec3(dot(ind, vec3(0.2126, 0.7152, 0.0722))) * vec3(1.06, 1.0, 0.9), hueco * (0.35 + 0.4 * pared));',
-        '  ind += uSolCol * max(uSol.y, 0.0) * 0.1 * pared * hueco * BRDF_Lambert(diffuseColor.rgb) * vec3(1.0, 0.93, 0.85);',
+        // (ronda 6: más rebote, también en el fondo: con 0,1 y solo en las paredes, la ferralla y la excavación
+        // quedaban en un hoyo casi negro a contraluz)
+        '  ind += uSolCol * max(uSol.y, 0.0) * 0.2 * (0.45 + 0.55 * pared) * hueco * BRDF_Lambert(diffuseColor.rgb) * vec3(1.0, 0.93, 0.85);',
         '  reflectedLight.indirectDiffuse = ind;',
         '}',
         '#include <aomap_fragment>'
       ].join('\n'));
   };
-  matVaso.customProgramCacheKey = function () { return 'aqf-vaso-6'; };
+  matVaso.customProgramCacheKey = function () { return 'aqf-vaso-7'; };
   /* Sombra del vaso con el mismo desplazamiento de la excavación (vaso.js la pone como customDepthMaterial) */
   S.matVasoSombra = new THREE.MeshDepthMaterial();
   S.matVasoSombra.onBeforeCompile = function (sh) {
