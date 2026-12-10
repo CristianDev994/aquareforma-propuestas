@@ -116,6 +116,7 @@ export function crearBucle(S) {
     hueco.introTop = S.introObra ? S.introObra.getBoundingClientRect().top - re.top - 32 : hueco.H;
     if (vistasCfg) { const rv = vistasCfg.getBoundingClientRect(); hueco.vistasBottom = rv.height ? rv.bottom - re.top : 0; }
     if (portada && textoPortada) hueco.textoBottom = textoPortada.getBoundingClientRect().bottom - portada.getBoundingClientRect().top;
+    if (S.sondaLibre) hueco.libre = S.sondaLibre.getBoundingClientRect().height;
     const res = { tCfg: tCfg, obra: false, P: 8, velo: 0, u: -1, reb: 1, tIntro: 0 };
     if (!S.RM) {
       const ro = secObra.getBoundingClientRect(), rl = listaFases.getBoundingClientRect();
@@ -221,7 +222,7 @@ export function crearBucle(S) {
       else if (!cerca && apartados.has(m)) { m.layers.mask = m.userData.capasAQF; apartados.delete(m); }
     });
   }
-  let aoMitad = null, aoLejos = false, aoNivel = 1;
+  let aoMitad = null, aoLejos = false, aoNivel = 1, reflNivel = 1, ondasNivel = 1;
   const AO_INTENSIDAD = 2.2;   // la de crearPost (render.js)
   function ponerAOMitad(w, h) {
     const n8 = S.post && S.post.n8ao;
@@ -241,6 +242,7 @@ export function crearBucle(S) {
     ponerAOMitad(w, h);
     camera.aspect = w / h;
     medirTarjetas();
+    if (S.prepararDof) S.prepararDof();   // ronda 6: los destinos de la profundidad de campo, con el tamaño nuevo
     despertar();
   }
   S.redimensionar = redimensionar;
@@ -374,8 +376,12 @@ export function crearBucle(S) {
       // palmeras, la buganvilla y el muro)
       const giroAz = Math.abs(vv.hasta.az - vv.desde.az), alAgua = Math.max(vv.desde.agua, vv.hasta.agua);
       vista.el += Math.min(0.5, giroAz * 0.17) * (1 - alAgua) * Math.sin(Math.PI * Math.pow(u, 0.8));
-      if (u >= 1) S.viajeVista = null;
+      // ronda 6: entre «A ras de agua» y «Desde el mar» la cámara salía del vaso a ras del solárium y atravesaba
+      // la lavanda y el pretil; ahora sube en arco por encima (camara.js lo suma a la elevación del plano ya mezclado)
+      S.saltoVista = 0.42 * Math.min(alAgua, Math.max(vv.desde.mar, vv.hasta.mar)) * Math.sin(Math.PI * u);
+      if (u >= 1) { S.viajeVista = null; S.saltoVista = 0; }
     } else {
+      S.saltoVista = 0;
       if (vv) S.viajeVista = null;
       const kv = am(6);
       vista.az = lerp(vista.az, vistaObj.az, kv);
@@ -443,12 +449,23 @@ export function crearBucle(S) {
         else S.olas.actualizar(Math.min(dt, reloj.dtFisica), tiempo);
         ua.uOlas.value = S.olas.textura(); ua.uHayOlas.value = 1;
       }
+      // ronda 6: el reflejo plano y las cáusticas se funden en 0,7 s al recortarlos o reponerlos el gobernador,
+      // como el AO; antes saltaban (los reflejos de la palmera y la sombrilla, o la red de luz del fondo, de golpe)
+      const objR = S.reflejoGob === false ? 0 : 1, objO = S.ondasGob === false ? 0 : 1;
+      if (objR !== reflNivel || objO !== ondasNivel) {
+        const paso = reloj.dt / 0.7, ir = (v, o) => (inst ? o : o > v ? Math.min(o, v + paso) : Math.max(o, v - paso));
+        reflNivel = ir(reflNivel, objR); ondasNivel = ir(ondasNivel, objO);
+        U.uDetalle.value = reflNivel; U.uCausticas.value = ondasNivel;
+        if (S.reflejo) S.reflejo.activo = reflNivel > 0;
+        if (S.causticas) S.causticas.activo = ondasNivel > 0;
+        S.sucio = true;
+      }
       const hayCaus = S.causticas ? S.causticas.render() : false;
       if (S.focosLed && U.uLed.value > 0.001) S.causticas.renderFocos();   // cookie de los focos LED
-      ua.uHayCaus.value = hayCaus ? 1 : 0;
+      ua.uHayCaus.value = hayCaus ? ondasNivel : 0;
       if (hayCaus) { ua.uCaus.value = S.causticas.textura; ua.uCausDom.value.copy(S.causticas.dominio); }
       const hayRefl = S.reflejo ? S.reflejo.render() : false;
-      ua.uHayReflejo.value = hayRefl ? 1 : 0;
+      ua.uHayReflejo.value = hayRefl ? reflNivel : 0;
       if (hayRefl) { ua.uReflejo.value = S.reflejo.textura; ua.uReflejoMat.value.copy(S.reflejo.matriz); }
       // con la lámina pequeña en pantalla (desde el mar) el AO no aporta (contactos de centímetros a 20 m) y
       // costaba 1,2 ms en 1440 y 3,5 en el móvil: fuera, con histéresis

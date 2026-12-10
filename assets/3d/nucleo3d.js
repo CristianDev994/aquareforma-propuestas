@@ -563,9 +563,14 @@ export async function crearPosproceso(renderer, escena, camara, { nivel = 3, ao,
       if (!existe[nombre]) return false;
       if (estado[nombre] === si) return true;
       estado[nombre] = si;
+      // bloom sin recompilar el pase (antes, setEffects y recompile: un parón de compilación en plena animación
+      // cada vez que el gobernador lo recortaba o lo reponía): apagado, sigue en el pase con intensidad 0 y sin su
+      // desenfoque por mipmaps, que es lo que cuesta
       if (nombre === 'bloom') {
-        pasoEfectos.setEffects(si ? [fx, tono] : [tono]); pasoEfectos.recompile();
-        renderer.getDrawingBufferSize(tam); pasoEfectos.setSize(tam.x, tam.y);
+        if (!fx.updateAQF) { fx.updateAQF = fx.update; fx.intensidadAQF = fx.intensity; }
+        if (!si) fx.intensidadAQF = fx.intensity;
+        fx.update = si ? fx.updateAQF : function () {};
+        fx.intensity = si ? fx.intensidadAQF : 0;
       }
       montar();
       return true;

@@ -8,7 +8,7 @@ import { clamp, easeInOut, lerp, suave } from './base.js';
 
 export function crearCamara(S) {
   const { camera, doc, esMovil, escenario, lienzo, ptsEncuadre, ptsVaso } = S;
-  Object.assign(S, { mezclarRig, rigPortada, rigConfig, rigObra, rigAgua, aplicarRig, actualizarCamara, micro, grua });
+  Object.assign(S, { mezclarRig, rigPortada, planoPortadaM, rigConfig, rigObra, rigAgua, aplicarRig, actualizarCamara, micro, grua });
   /* ----------------------------------------------------------- cámara */
   var vista = { az: 0, azp: 0, el: 0, dist: 1, ty: 0, tz: 0, agua: 0, mar: 0 }, vistaObj = { az: 0, azp: 0, el: 0, dist: 1, ty: 0, tz: 0, agua: 0, mar: 0 };
   var cam = { pos: new THREE.Vector3(-8, 4, -14), tgt: new THREE.Vector3(0, 0, 1), fov: 36, sx: 0, sy: 0 };
@@ -78,24 +78,68 @@ export function crearCamara(S) {
   // de lente (el sujeto, a la derecha del titular); en móvil, el punto mirado queda justo bajo el texto (bajo: margen)
   var AJ = {
     portada: { cam: [2.0, 2.05, -1.3], tgt: [0.7, -0.2, 0.1], fov: 37, sx: 0.22, sy: 0.02 },
-    portadaM: { cam: [2.5, 2.6, -0.2], tgt: [0.5, -0.3, -0.2], fov: 50, sx: 0, bajo: 0.03 },
+    // (ronda 6: mira más hacia el mar. Con el punto en z1 − 0,2, el tronco de la palmera cruzaba el titular y la
+    // sombrilla asomaba cortada detrás de los botones; en z1 + 1, el tronco y la tela de la sombrilla seguían en el
+    // borde derecho, cortados detrás de «Reforma tu casa». En z1 + 2,4 solo entran las frondas, por arriba: detrás
+    // del texto, el mar, y abajo, el vaso con el flotador, que en vertical tiene su sitio en este cuadro (agua.js).
+    // sx 0,14: en el borde derecho, entre «Reforma tu casa» y la tarjeta, asomaba cortado un farol con buganvilla)
+    portadaM: { cam: [2.5, 2.6, -0.2], tgt: [0.5, -0.3, 2.4], fov: 50, sx: 0.14, bajo: 0.03 },
     obra: { x0: -0.2, x1: 1.0, y0: -0.88, y1: 0.5 },
     // «Desde el mar»: cámara y punto mirado respecto a (x1, y, borde de la terraza). En escritorio, sin lente: el
     // plano ya deja el muro en diagonal a la izquierda del panel y el mar en el borde izquierdo
     mar: { cam: [7.0, 1.2, 3.4], tgt: [-5.0, -0.7, 0.1], fov: 34 },
-    marM: { cam: [8.5, 1.6, 4.4], tgt: [-4.5, -0.8, 0.2], fov: 50 }
+    marM: { cam: [8.5, 1.6, 4.4], tgt: [-4.5, -0.8, 0.2], fov: 50 },
+    // sin desbordante (ronda 6), el pretil tapaba el agua: desde 1,2 m solo asomaban la sombrilla y las tumbonas
+    // por encima de un muro de 4 m. Más alta y más atrás en la ladera, mirando por encima del pretil a la lámina
+    marC: { cam: [6.0, 4.2, 5.5], tgt: [-4.5, -0.2, -2.0], fov: 34 },
+    marCM: { cam: [7.5, 4.8, 6.6], tgt: [-4.0, -0.3, -2.2], fov: 50 }
   };
   S.AJ = AJ;   // (para ajustar encuadres con ?debug)
+  /* En móvil, el punto mirado justo debajo del bloque de texto (que mide distinto en cada teléfono), y el plano,
+     algo más arriba o más abajo según quepa el flotador (agua.js: queda FLOT_V.y por debajo del punto mirado). Ronda 6:
+     el lienzo mide 100lvh, pero al cargar las barras del navegador tapan su parte de abajo: en un iPhone con Safari
+     se ven 664 de sus 745 px y la barra de contacto empieza en 600. Por debajo del texto queda una franja que va de
+     unos 85 px (iPhone, Samsung pequeños) a más de 200 (Pixel, Android grandes), con el rótulo de la escena a la
+     derecha. El flotador va entero en ella (con su vaivén) si cabe; si no, entero tapado por la barra de contacto
+     (antes asomaba cortado por ella o por el rótulo). FLOT_MEDIO: su media altura en pantalla (de −1 a 1: el aro y su
+     espuma a 6,5 m miden unos 70 px de 844; FLOT_V.ay, la de su vaivén); hueco.libre: el borde de abajo de la franja
+     (styles.css, .sonda-libre); BARRA_BAJO_LIBRE: de ahí al borde de arriba de la barra de contacto */
+  var FLOT_MEDIO = 0.085, MARGEN_TEXTO = 8, BARRA_BAJO_LIBRE = 48;
+  function syPortadaM() {
+    var H = Math.max(hueco.H, 1), sy = 1 - 2 * (hueco.textoBottom / H + AJ.portadaM.bajo), f = S.FLOT_V;
+    if (f && hueco.libre > 0) {
+      var yN = (1 - sy - f.y) * H / 2, med = (FLOT_MEDIO + f.ay) * H / 2;
+      var arriba = hueco.textoBottom + MARGEN_TEXTO + med, abajo = hueco.libre - med;
+      var yC = abajo >= arriba ? clamp(yN, arriba, abajo) : Math.max(yN, hueco.libre + BARRA_BAJO_LIBRE + med);
+      sy -= 2 * (yC - yN) / H;
+    }
+    return clamp(sy, -0.75, 0.2);
+  }
+  /* (ronda 6) El cuadro vertical se ajustó a 390 × 844. En pantallas menos alargadas (el iPhone SE, una tableta y,
+     sobre todo, cualquier teléfono con la barra del navegador a la vista: el lienzo mide 100lvh) el cuadro es más
+     ancho y por la derecha volvían el tronco de la palmera y la sombrilla, cortados detrás de «Reforma tu casa». Con
+     la lente desplazada, el borde derecho sigue en la misma dirección y lo que se gana de ancho entra por la
+     izquierda, que es mar. asp: la proporción del cuadro (por defecto, la de la cámara; la de un póster, al encajarlo) */
+  var A_REF_M = 390 / 844;
+  function sxPortadaM(asp) { return AJ.portadaM.sx + Math.max(0, 1 - A_REF_M / (asp || camera.aspect)); }
   function rigPortada(o) {
     var port = camera.aspect < 1, a = port ? AJ.portadaM : AJ.portada, m = S.marco;
     camObj.fov = a.fov;
     var cx = m.x1 + a.cam[0], cy = a.cam[1], cz = m.z0 + a.cam[2];
     var tx = m.x0 + a.tgt[0], ty = a.tgt[1], tz = m.z1 + a.tgt[2];
     var dx = cx - tx, dy = cy - ty, dz = cz - tz, d = Math.hypot(dx, dy, dz);
-    // en móvil, el punto mirado justo debajo del bloque de texto (que mide distinto en cada teléfono)
-    var sy = port ? clamp(1 - 2 * (hueco.textoBottom / Math.max(hueco.H, 1) + a.bajo), -0.75, 0) : a.sy;
-    rig(o, Math.atan2(dx, -dz), Math.asin(dy / d), d, tx, ty, tz, a.fov, a.sx, sy);
+    rig(o, Math.atan2(dx, -dz), Math.asin(dy / d), d, tx, ty, tz, a.fov, port ? sxPortadaM() : a.sx, port ? syPortadaM() : a.sy);
     o.foco = d;
+    return o;
+  }
+  /* El plano de la portada en vertical, sin grúa ni respiro y sin tocar la cámara (rigPortada fija camObj.fov):
+     el flotador se coloca en su cuadro (agua.js, deriva). sx y ancho, los del cuadro de referencia (con la lente
+     desplazada, lo que queda a la derecha del eje no cambia: el flotador, en el mismo punto del vaso) */
+  function planoPortadaM(o) {
+    var a = AJ.portadaM, m = S.marco;
+    o.cx = m.x1 + a.cam[0]; o.cy = a.cam[1]; o.cz = m.z0 + a.cam[2];
+    o.tx = m.x0 + a.tgt[0]; o.ty = a.tgt[1]; o.tz = m.z1 + a.tgt[2];
+    o.fov = a.fov; o.sx = a.sx; o.sy = syPortadaM(); o.ancho = Math.min(camera.aspect, A_REF_M);
     return o;
   }
   /* Entrada (ronda 5): una grúa de 3 s que baja desde la altura de las copas de las palmeras hasta casi rozar la
@@ -105,22 +149,141 @@ export function crearCamara(S) {
   // (empieza alto y algo girado hacia el mar, que llena el fondo del titular; en lo más bajo, la cámara ya vuela
   // sobre el agua y el flotador cae a su derecha, en el hueco libre)
   var GRUA = { el0: 0.42, dm0: 1.05, az0: -0.18, elBajo: 0.05, dmBajo: 0.72, azBajo: 0.12, uBajo: 0.58 };
+  /* En vertical (ronda 6), su propio punto bajo: con el de escritorio, en el cuadro estrecho del teléfono (24° de
+     campo horizontal) el flotador caía fuera, por la derecha, o cortado en el borde, y a ras de agua el horizonte
+     queda justo debajo de la tarjeta del texto, así que el aro caía medio tapado por ella. Hasta el punto bajo la
+     lente es la del recorte del póster, distinta en cada pantalla (en un iPhone con Safari, con la barra del
+     navegador, se ven 664 px de un póster de 844; en una tableta, su tercio de arriba), así que aquí no vale un
+     punto fijo: se busca el giro y la altura (Newton, unas pocas vueltas, una vez por tamaño de ventana) con los que
+     el sitio donde cae el flotador sale en xCae del ancho y en medio de la franja libre que va del texto a la barra
+     de contacto, a la izquierda del rótulo. Se parte de azBajo y elBajo, y la distancia es dmBajo */
+  var GRUA_M = { elBajo: 0.1, dmBajo: 0.85, azBajo: -0.12, xCae: 0.34 };
+  var gM = { elBajo: 0, dmBajo: 0, azBajo: 0, dsy: 0, clave: '' }, vCae = new THREE.Vector3(), nC = { x: 0, y: 0 };
+  var pC = new THREE.Vector3(), pF = new THREE.Vector3(), pR = new THREE.Vector3(), pU = new THREE.Vector3(), pV = new THREE.Vector3(), ARRIBA = new THREE.Vector3(0, 1, 0);
+  // dónde sale el punto p en la pantalla (de −1 a 1) con este rig y esta lente (como aplicarRig y actualizarCamara)
+  function ndcDe(o, az, el, dist, fov, sx, sy, p, n) {
+    var cosE = Math.cos(el);
+    pC.set(o.tx + Math.sin(az) * cosE * dist, o.ty + Math.sin(el) * dist, o.tz - Math.cos(az) * cosE * dist);
+    pF.set(o.tx - pC.x, o.ty - pC.y, o.tz - pC.z).normalize();
+    pR.crossVectors(pF, ARRIBA).normalize(); pU.crossVectors(pR, pF);
+    pV.subVectors(p, pC);
+    var z = Math.max(pV.dot(pF), 0.05), tanV = Math.tan(fov * Math.PI / 360);
+    n.x = pV.dot(pR) / (z * tanV * camera.aspect) + sx; n.y = pV.dot(pU) / (z * tanV) + sy;
+    return n;
+  }
+  // Newton desde (az, el): giro y altura con los que p sale en (xO, yO) de la pantalla; deja en sol el resultado y
+  // el error que queda (de −1 a 1, en x más en y)
+  var sol = { az: 0, el: 0, err: 0, ey: 0 };
+  function resolverBajo(o, d, az, el, fov, sx, sy, p, xO, yO) {
+    var h = 1e-3, fx = 0, fy = 0;
+    // (la cámara no baja de camMinY, a ras de agua: actualizarCamara la sube. Por debajo de elMin la altura ya no
+    // cambia nada; antes el cálculo la bajaba hasta 0,02 y en el iPhone SE apuntaba 18 px más abajo de lo que salía)
+    var elMin = Math.max(0.02, Math.asin(clamp(((S.camMinY ?? 0.12) - o.ty) / d, -1, 1)));
+    el = clamp(el, elMin, 0.3);
+    for (var i = 0; i < 8; i++) {
+      ndcDe(o, az, el, d, fov, sx, sy, p, nC);
+      fx = nC.x - xO; fy = nC.y - yO;
+      if (Math.abs(fx) + Math.abs(fy) < 0.003) break;
+      ndcDe(o, az + h, el, d, fov, sx, sy, p, nC); var jxa = (nC.x - xO - fx) / h, jya = (nC.y - yO - fy) / h;
+      ndcDe(o, az, el + h, d, fov, sx, sy, p, nC); var jxe = (nC.x - xO - fx) / h, jye = (nC.y - yO - fy) / h;
+      var det = jxa * jye - jxe * jya, dEl = Math.abs(det) < 1e-6 ? 0 : (fy * jxa - fx * jya) / det;
+      // (en el suelo y queriendo bajar más: solo el giro, para la x; lo que falta en y lo pone la lente, bajoVertical)
+      if (el <= elMin + 1e-4 && dEl > 0) {
+        if (Math.abs(jxa) > 1e-6) az -= clamp(fx / jxa, -0.15, 0.15);
+        if (Math.abs(fx) < 0.0015) break;
+        continue;
+      }
+      if (Math.abs(det) < 1e-6) break;
+      az -= clamp((fx * jye - fy * jxe) / det, -0.15, 0.15);
+      el = clamp(el - clamp(dEl, -0.08, 0.08), elMin, 0.3);
+    }
+    ndcDe(o, az, el, d, fov, sx, sy, p, nC);
+    sol.az = az; sol.el = el; sol.ey = nC.y - yO; sol.err = Math.abs(nC.x - xO) + Math.abs(sol.ey);
+    return sol;
+  }
+  function bajoVertical(o, ep) {
+    var fov = ep ? ep.fov : o.fov, sx = ep ? ep.sx : o.sx, sy = ep ? ep.sy : o.sy;
+    // (el sitio de la caída, en cada fotograma: se mueve con la deriva, y en el primero de la página aún no tenía
+    // su sitio en el cuadro vertical; antes se calculaba una vez y el flotador caía fuera, por la izquierda)
+    S.puntoChapuzon(S.U.uTime.value, vCae);
+    var clave = hueco.W + '|' + hueco.H + '|' + Math.round(hueco.textoBottom) + '|' + Math.round(hueco.libre) + '|' + fov.toFixed(2) + '|' + sx.toFixed(3) + '|' + sy.toFixed(3) +
+      '|' + o.az.toFixed(3) + '|' + o.dist.toFixed(2) + '|' + vCae.x.toFixed(2) + '|' + vCae.z.toFixed(2);
+    if (clave === gM.clave) return gM;
+    var previa = gM.clave !== '';
+    gM.clave = clave; gM.dmBajo = GRUA_M.dmBajo;
+    var H = Math.max(hueco.H, 1), xO = 2 * GRUA_M.xCae - 1, yO = 1 - (hueco.textoBottom + hueco.libre + BARRA_BAJO_LIBRE) / H;
+    var d = o.dist * GRUA_M.dmBajo;
+    // (se parte de la solución anterior, que cambia poco de un fotograma a otro, y si no converge, de la de partida)
+    var r = resolverBajo(o, d, o.az + (previa ? gM.azBajo : GRUA_M.azBajo), previa ? gM.elBajo : GRUA_M.elBajo, fov, sx, sy, vCae, xO, yO);
+    if (previa && r.err > 0.01) r = resolverBajo(o, d, o.az + GRUA_M.azBajo, GRUA_M.elBajo, fov, sx, sy, vCae, xO, yO);
+    gM.azBajo = clamp(r.az - o.az, -0.45, 0.25); gM.elBajo = r.el;
+    // En los teléfonos bajos (iPhone SE con Safari, 553 px a la vista; Android de 360 × 640) la franja libre queda tan
+    // arriba que ni a ras de agua (el en su tope) se llega a ella: el flotador caía detrás de la barra de contacto. Lo
+    // que falta en vertical lo pone la lente (dsy, que grua suma a sy en la bajada y quita en la subida); sin franja
+    // (un SE de primera generación: el texto llega a la barra), nada
+    var banda = hueco.libre + BARRA_BAJO_LIBRE - hueco.textoBottom - MARGEN_TEXTO;
+    gM.dsy = banda >= 30 && Math.abs(r.ey) > 0.01 ? clamp(-r.ey, -0.35, 0.35) : 0;
+    return gM;
+  }
   function grua(o, u) {
     if (u >= 1) return o;
-    var g = GRUA, el1 = o.el, el, dm, daz;
+    var g = GRUA, b = camera.aspect < 1 ? bajoVertical(o, encajePoster(o)) : GRUA, el1 = o.el, el, dm, daz, wE = 0, kB;
     if (u < g.uBajo) {
       var e = easeInOut(u / g.uBajo);
-      el = lerp(g.el0, g.elBajo, e); dm = lerp(g.dm0, g.dmBajo, e); daz = lerp(g.az0, g.azBajo, e);
+      el = lerp(g.el0, b.elBajo, e); dm = lerp(g.dm0, b.dmBajo, e); daz = lerp(g.az0, b.azBajo, e); kB = e;
     } else {
       var v = (u - g.uBajo) / (1 - g.uBajo), w = v * v * v * (v * (v * 6 - 15) + 10);
-      el = lerp(g.elBajo, el1, w); dm = lerp(g.dmBajo, 1, w); daz = lerp(g.azBajo, 0, w);
+      el = lerp(b.elBajo, el1, w); dm = lerp(b.dmBajo, 1, w); daz = lerp(b.azBajo, 0, w); wE = w; kB = 1 - w;
     }
     o.el = el; o.dist *= dm; o.az += daz;
+    // el recorte del póster, hasta lo más bajo; en la subida, al encuadre propio (se abre mientras la cámara se aleja)
+    var ep = encajePoster(o);
+    if (ep) { o.fov = lerp(ep.fov, o.fov, wE); o.sx = lerp(ep.sx, o.sx, wE); o.sy = lerp(ep.sy, o.sy, wE); }
+    // (en los teléfonos bajos, la lente sube el punto bajo hasta la franja libre: bajoVertical)
+    if (b.dsy) o.sy += b.dsy * kB;
     return o;
   }
-  S.GRUA = GRUA;
+  /* Encaje del póster (ronda 6). El póster es un fotograma de esta escena (1890 × 900 en escritorio, más ancho que
+     una pantalla, y 390 × 844 en el móvil) y la página lo pinta con object-fit: cover. En una ventana de otra
+     proporción sale recortado y ampliado, y la escena arrancaba en su encuadre propio: al fundirse encima se veían
+     dos encuadres (con el póster de 1440 × 900, un 30 % de zoom de diferencia en 1366 × 657, y en el móvil la barra
+     del navegador acorta la ventana). Aquí se calculan el campo de visión y el centro óptico (sx, sy) con los que la
+     escena repite ese recorte: la grúa arranca en él y vuelve a su encuadre en la subida. Sin póster a la vista o
+     con otra pose (la del móvil en una ventana apaisada), nada; tampoco al hacer los propios pósters (?poster).
+     Con movimiento reducido no hay grúa: la escena aparece de golpe en su encuadre, como hasta ahora (en
+     escritorio, el póster ancho ya es ese encuadre). SY_POSTER_M y SY_POSTER_T: el sy de la portada vertical a
+     390 × 844 y a 768 × 1024, los tamaños de los pósters del teléfono y de la tableta (medidos con
+     pw/portada-movil.mjs; el sx sale de su proporción, sxPortadaM). Si cambia el texto de la portada o su encuadre,
+     medirlos otra vez y volver a hacer los pósters. */
+  var SY_POSTER_M = -0.2696, SY_POSTER_T = -0.1322;
+  var encaje = { clave: '', ok: false, fov: 0, sx: 0, sy: 0 };
+  function encajePoster(o) {
+    if (!S.conPoster || S.entradaFija === 0 || !poster || !poster.naturalWidth) return null;
+    var W = hueco.W, H = hueco.H, clave = poster.currentSrc + '|' + W + '|' + H + '|' + o.fov + '|' + o.sx;
+    if (clave !== encaje.clave) {
+      encaje.clave = clave;
+      // (la proporción, la del archivo elegido; naturalWidth/Height ya vienen corregidos por su densidad)
+      // (el póster se hizo con la lente de su proporción: sxPortadaM(A0); en el del teléfono, AJ.portadaM.sx)
+      var A0 = poster.naturalWidth / poster.naturalHeight, movil = A0 < 1;
+      var sx0 = movil ? sxPortadaM(A0) : AJ.portada.sx, sy0 = movil ? (A0 > 0.6 ? SY_POSTER_T : SY_POSTER_M) : AJ.portada.sy;
+      encaje.ok = movil === (camera.aspect < 1) && W > 0 && H > 0;
+      if (encaje.ok) {
+        var op = String(getComputedStyle(poster).objectPosition || '').split(/\s+/);
+        var pc = function (v) { return /%$/.test(v || '') ? parseFloat(v) / 100 : 0.5; };
+        var iw = W / H > A0 ? W : H * A0, ih = iw / A0;
+        var ox = pc(op[0]) * (W - iw), oy = pc(op[1]) * (H - ih);
+        // (en el póster, el centro óptico está en (1 + sx0, 1 − sy0) / 2 de su ancho y su alto; en pantalla, en
+        // (1 + sx', 1 − sy') / 2 de la ventana: igualados, y la escala por el alto)
+        encaje.fov = Math.atan(Math.tan(o.fov * Math.PI / 360) * H / ih) * 360 / Math.PI;
+        encaje.sx = 2 * (ox + iw * (1 + sx0) / 2) / W - 1;
+        encaje.sy = 1 - 2 * (oy + ih * (1 - sy0) / 2) / H;
+      }
+    }
+    return encaje.ok ? encaje : null;
+  }
+  S.GRUA = GRUA; S.GRUA_M = GRUA_M;
   /* Configurador: la piscina se encuadra en el hueco libre, encima de la hoja (móvil) o a su izquierda (escritorio) */
-  var hueco = { panelTop: 0, panelLeft: 0, panelBottom: 0, introTop: 0, vistasBottom: 0, textoBottom: 0, H: 1, W: 1 };
+  var hueco = { panelTop: 0, panelLeft: 0, panelBottom: 0, introTop: 0, vistasBottom: 0, textoBottom: 0, libre: 0, H: 1, W: 1 };
   function rigConfig(o) {
     var port = camera.aspect < 1;
     var fov = port ? 50 : 36;
@@ -150,7 +313,8 @@ export function crearCamara(S) {
     if (vista.agua <= 0.001) S.vistaAguaK = 0;
     if (vista.agua > 0.001) {
       rig(rAg, az0 + vista.az, 0.035, Math.max(S.marco.L * 0.86, 3.2), S.marco.x0 + 0.35, S.marco.nivel + 0.06, S.marco.cz + 0.25, fov,
-        (rC.x0 + rC.x1) / 2, port ? (rC.y0 + rC.y1) / 2 + 0.1 : 0.14);
+        // (ronda 6: en escritorio, el cuadro baja: con 0,14 la cabecera cortaba la sombrilla)
+        (rC.x0 + rC.x1) / 2, port ? (rC.y0 + rC.y1) / 2 + 0.1 : -0.08);
       // ronda 5: con cascada, el plano mira hacia ella, al otro extremo del vaso (antes la dejaba a la espalda y
       // elegir «Con cascada» no cambiaba nada en esta vista); se funde con lo que tarda en aparecer
       var kCas = S.actual ? suave(0.15, 0.85, S.actual.casc || 0) : 0;
@@ -174,6 +338,7 @@ export function crearCamara(S) {
         mezclarRig(o, rMr, wM, o);
       }
     }
+    if (S.saltoVista) o.el = Math.min(o.el + S.saltoVista, 1.3);   // viaje entre el agua y el mar (bucle.js)
     return o;
   }
   /* «Desde el mar» (ronda 5): de lado, desde la ladera junto al extremo del vaso que da al jardín (+x). El muro
@@ -183,13 +348,16 @@ export function crearCamara(S) {
      (vale para cualquier largo); la lente lleva el sujeto al hueco libre (a la izquierda del panel o entre las
      vistas y la hoja). daz, del: lo que se ha arrastrado desde la vista */
   function rigMar(o, port, daz, del) {
-    var m = S.marco, zb = S.Z_BORDE, a = port ? AJ.marM : AJ.mar;
-    var cx = m.x1 + a.cam[0], cy = a.cam[1], cz = zb + a.cam[2];
-    var tx = m.x1 + a.tgt[0], ty = a.tgt[1], tz = zb + a.tgt[2];
+    var m = S.marco, zb = S.Z_BORDE, a = port ? AJ.marM : AJ.mar, b = port ? AJ.marCM : AJ.marC;
+    // del plano del desbordante al de los otros vasos, a la par que cambia el vaso (S.actual ya va suavizado)
+    var w = 1 - suave(0.15, 0.85, S.actual ? S.actual.inf || 0 : 1);
+    var mz = function (k, i) { return a[k][i] + (b[k][i] - a[k][i]) * w; };
+    var cx = m.x1 + mz('cam', 0), cy = mz('cam', 1), cz = zb + mz('cam', 2);
+    var tx = m.x1 + mz('tgt', 0), ty = mz('tgt', 1), tz = zb + mz('tgt', 2);
     var dx = cx - tx, dy = cy - ty, dz = cz - tz, d = Math.hypot(dx, dy, dz);
     // en móvil, el sujeto en la franja libre entre las vistas y la hoja
     var sy = port ? clamp((rC.y0 + rC.y1) / 2, -0.6, 0.6) : 0;
-    rig(o, Math.atan2(dx, -dz) + (daz || 0), clamp(Math.asin(dy / d) + (del || 0), -0.05, 0.7), d, tx, ty, tz, a.fov, 0, sy);
+    rig(o, Math.atan2(dx, -dz) + (daz || 0), clamp(Math.asin(dy / d) + (del || 0), -0.05, 0.7), d, tx, ty, tz, a.fov + (b.fov - a.fov) * w, 0, sy);
     o.foco = d * 0.75;
     return o;
   }

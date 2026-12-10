@@ -107,14 +107,66 @@ export function crearAgua(S) {
   var VUELO = 1.15, ALTO_LANZ = 1.6;
   // altura del centro del flotador cuando su cara de abajo toca la lámina (radio del tubo, 12 cm): el instante t0
   var CONTACTO = 0.12;
-  var caidaFlot = { activa: false, t0: -100, avisado: true, x: 0, z: 0, dur: CAIDA, lateral: false, ox: 0, oz: 0, esperando: false };
+  var caidaFlot = { activa: false, t0: -100, avisado: true, x: 0, z: 0, dur: CAIDA, lateral: false, ox: 0, oz: 0, esperando: false, vertical: false, vuelo: VUELO, alto: ALTO_LANZ };
+  /* Vertical (ronda 6): en el cuadro estrecho del teléfono, todo lo que vuela por encima de la lámina sale detrás
+     del texto, y el flotador lanzado desde la derecha cruzaba, enorme y velado, por detrás del titular y de la
+     entradilla. Ahí entra por la izquierda, bajo y corto, por la franja libre de debajo del texto, y cae a la misma
+     hora (con la grúa en su punto bajo): dur, los segundos de vuelo (antes no se ve); lado y fondo, de dónde sale
+     (a la izquierda y hacia la cámara, en fracciones de la distancia de la cámara al punto de caída: sobre el agua,
+     fuera del cuadro); alto, sobre la altura del contacto. Elegido con la cámara de la grúa grabada fotograma a
+     fotograma a 390 × 844, 768 × 1024 y 390 × 745 con 664 visibles (iPhone con Safari: ahí la franja mide 89 px y el
+     aro, en lo más alto, pasa un poco por detrás del pie de la tarjeta) */
+  var LANZ_V = { dur: 0.55, lado: 0.25, fondo: -0.2, alto: 0 };
+  S.LANZ_V = LANZ_V;   // (para ajustarlo con ?debug)
   var vLanz = new THREE.Vector3();
   var ondaIdx = 0;
   // ronda 5: en «A ras de agua» el flotador se aparta hacia la pared del lado de la casa y hacia el fondo del plano
   // (evita, de 0 a 1, sin saltos): con la piscina pequeña tapaba una cuarta parte del encuadre
   var evita = 0;
-  function derivaX(t) { var m = S.marco, f = S.flotFrac ?? 0.5; return m.x0 + m.L * (f + (0.3 - f) * evita) + Math.sin(t * 0.07) * Math.max(m.L / 2 - 1.6, 0.3) * 0.5 * (1 - 0.7 * evita); }
-  function derivaZ(t) { var m = S.marco, z = m.cz - m.W * 0.08 + Math.sin(t * 0.053 + 1.3) * Math.max(m.W / 2 - 0.8, 0.2) * 0.45; return z + (m.cz - m.W / 2 + 0.72 - z) * evita; }
+  /* Deriva del flotador en el instante t (x y z en v). Ronda 6: en vertical, el plano de la portada es estrecho
+     (unos 24° de campo horizontal a 390 × 844) y el centro de la deriva caía en su borde derecho, a 1,3 m del eje a
+     6,6 m: se veía al llegar (en un extremo de su vaivén) y a los pocos segundos salía del cuadro, más de un minuto.
+     En vertical (ret, de 0 a 1, sin saltos al girar el teléfono), su sitio se fija en el cuadro de la portada
+     (FLOT_V: x e y en coordenadas de pantalla, de −1 a 1, en el cuadro de 390 × 844; en uno más ancho, el mismo
+     punto del vaso: camara.js, planoPortadaM. y, por debajo del punto mirado; el plano sube o baja para que el aro
+     quepa entero en la franja libre bajo el texto o quede entero tapado por la barra: camara.js, syPortadaM) y la
+     deriva es un vaivén pequeño alrededor (ax y ay). En el configurador se ve el vaso entero y vale igual. En
+     «A ras de agua» manda evita. */
+  var FLOT_V = { x: 0.44, y: -0.33, ax: 0.14, ay: 0.05 };
+  S.FLOT_V = FLOT_V;   // (para ajustarlo con ?debug)
+  var ret = -1, plano = {};
+  function deriva(t, v) {
+    var m = S.marco, f = S.flotFrac ?? 0.5;
+    var ax = Math.max(m.L / 2 - 1.6, 0.3) * 0.5, az = Math.max(m.W / 2 - 0.8, 0.2) * 0.45;
+    var dX = Math.sin(t * 0.07) * ax, dZ = Math.sin(t * 0.053 + 1.3) * az;
+    var x = m.x0 + m.L * f + dX, z = m.cz - m.W * 0.08 + dZ;
+    // (antes del primer fotograma de actualizarFlotador, ret aún no tiene valor: el de la proporción de ahora)
+    var r = ret < 0 ? (S.camera.aspect < 1 ? 1 : 0) : ret;
+    if (r > 0.001) {
+      var p = S.planoPortadaM(plano);
+      var hx = p.tx - p.cx, hz = p.tz - p.cz, hd = Math.hypot(hx, hz) || 1;
+      var fx = hx / hd, fz = hz / hd;   // hacia delante, en horizontal; a la derecha, (−fz, fx)
+      var el = Math.atan2(p.cy - p.ty, hd), ce = Math.cos(el), se = Math.sin(el), dy = m.nivelAgua - p.cy;
+      var tanV = Math.tan(p.fov * Math.PI / 360), tanH = tanV * p.ancho;
+      // el vaivén de la deriva visto desde la cámara: de lado (+ a la derecha) y de fondo (+ lejos), de −1 a 1
+      var lado = (fx * dZ - fz * dX) / (ax * Math.abs(fz) + az * Math.abs(fx) || 1);
+      var fondo = (fx * dX + fz * dZ) / (ax * Math.abs(fx) + az * Math.abs(fz) || 1);
+      var nx = FLOT_V.x + FLOT_V.ax * lado, ny = p.sy + FLOT_V.y + FLOT_V.ay * fondo;
+      // la distancia (en horizontal) a la que la lámina sale a esa altura de la pantalla, y el lado a ese ancho
+      var k = (ny - p.sy) * tanV, prof = dy * (ce + k * se) / (k * ce - se);
+      if (prof > 0.5) {
+        var lat = (nx - p.sx) * tanH * (prof * ce - dy * se);
+        var x2 = Math.min(Math.max(p.cx + fx * prof - fz * lat, m.x0 + 0.75), m.x1 - 0.75);
+        var z2 = Math.min(Math.max(p.cz + fz * prof + fx * lat, m.z0 + 0.75), m.z1 - 0.75);
+        x += (x2 - x) * r; z += (z2 - z) * r;
+      }
+    }
+    // «A ras de agua»: hacia la pared del lado de la casa y hacia el fondo del plano, con poco vaivén
+    v.x = x + (m.x0 + m.L * 0.3 + dX * 0.3 - x) * evita;
+    v.z = z + (m.cz - m.W / 2 + 0.72 - z) * evita;
+    return v;
+  }
+  var vD = { x: 0, z: 0 };
   // olas que deja el impacto (simulación) y anillos analíticos (sin simulación)
   function salpicar(x, z, fuerza, t) {
     var o = matAgua.uniforms.uOndas.value[ondaIdx++ % 3];
@@ -126,11 +178,24 @@ export function crearAgua(S) {
     caidaFlot.activa = true; caidaFlot.avisado = false; caidaFlot.esperando = false;
     caidaFlot.lateral = !!lateral; caidaFlot.dur = lateral ? VUELO : CAIDA;
     caidaFlot.t0 = t + caidaFlot.dur;
-    if (lateral) {
-      // sale de la derecha de la cámara, a media distancia de ella al punto de caída (fuera del encuadre)
-      var cx = derivaX(caidaFlot.t0), cz = derivaZ(caidaFlot.t0), cam = S.camera.position;
-      vLanz.set(cx - cam.x, 0, cz - cam.z);
-      var d = vLanz.length() || 1; vLanz.multiplyScalar(1 / d);
+    caidaFlot.vertical = !!lateral && S.camera.aspect < 1;
+    caidaFlot.vuelo = caidaFlot.vertical ? Math.min(LANZ_V.dur, VUELO) : VUELO;
+    caidaFlot.alto = caidaFlot.vertical ? LANZ_V.alto : ALTO_LANZ;
+    // (en vertical, la salida se calcula al empezar el vuelo, con la cámara de entonces: actualizarFlotador)
+    if (lateral && !caidaFlot.vertical) origenLanz(); else caidaFlot.ox = NaN;
+  }
+  // de dónde sale el flotador lanzado, respecto al punto de caída
+  function origenLanz() {
+    deriva(caidaFlot.t0, vD);
+    var cam = S.camera.position;
+    vLanz.set(vD.x - cam.x, 0, vD.z - cam.z);
+    var d = vLanz.length() || 1; vLanz.multiplyScalar(1 / d);
+    if (caidaFlot.vertical) {
+      // a la izquierda de la cámara, (vz, −vx), y hacia ella
+      caidaFlot.ox = (vLanz.z * LANZ_V.lado + vLanz.x * LANZ_V.fondo) * d;
+      caidaFlot.oz = (-vLanz.x * LANZ_V.lado + vLanz.z * LANZ_V.fondo) * d;
+    } else {
+      // a la derecha de la cámara, a media distancia de ella al punto de caída (fuera del encuadre)
       caidaFlot.ox = -vLanz.z * d * 0.5 - vLanz.x * d * 0.08;
       caidaFlot.oz = vLanz.x * d * 0.5 - vLanz.z * d * 0.08;
     }
@@ -143,13 +208,21 @@ export function crearAgua(S) {
   function actualizarFlotador(dt, t, visible) {
     var evitaObj = S.enConfig && !caidaFlot.activa ? (S.vistaAguaK || 0) : 0;
     evita = S.RM || S.reloj.congelado ? evitaObj : evita + (evitaObj - evita) * (1 - Math.exp(-Math.min(dt, 0.1) * 1.4));
+    // en vertical, el sitio en el cuadro de la portada (deriva); al girar el teléfono, nada (con la pantalla en
+    // reposo) o va hacia el nuevo en unos segundos
+    var retObj = S.camera.aspect < 1 ? 1 : 0;
+    ret = ret < 0 || S.RM || S.reloj.congelado ? retObj : ret + (retObj - ret) * (1 - Math.exp(-Math.min(dt, 0.1) * 0.8));
+    // (vertical: hasta que empieza su vuelo corto, el flotador no está)
+    if (caidaFlot.activa && caidaFlot.lateral && t - caidaFlot.t0 < -caidaFlot.vuelo) visible = false;
     S.flotador.visible = visible;
     var uc = matAgua.uniforms.uChap.value;
     if (!visible) { matAgua.uniforms.uFlotP.value.w = 0; uc.w = -100; return; }
     var nivel = S.marco.nivelAgua;
     var tau = t - caidaFlot.t0;
-    var bx = derivaX(t), bz = derivaZ(t);
-    var cx = derivaX(caidaFlot.t0), cz = derivaZ(caidaFlot.t0);
+    deriva(t, vD);
+    var bx = vD.x, bz = vD.z;
+    deriva(caidaFlot.t0, vD);
+    var cx = vD.x, cz = vD.z;
     if (caidaFlot.activa && tau >= 0) {
       caidaFlot.activa = false;
       if (!caidaFlot.avisado) { caidaFlot.avisado = true; caidaFlot.rebote = false; salpicar(cx, cz, 1, caidaFlot.t0); doc.dispatchEvent(new Event('aqf:chapuzon')); }
@@ -159,8 +232,10 @@ export function crearAgua(S) {
     var y, sy = 1, sxz = 1, inc = 0, giro = 0;
     if (caidaFlot.activa && caidaFlot.lateral) {
       // lanzado: avance horizontal uniforme y parábola que toca la lámina en t0, girando como un disco
-      var u = 1 + tau / VUELO, sV = tau + VUELO, vy = (4.905 * VUELO * VUELO - ALTO_LANZ) / VUELO;
-      y = nivel + CONTACTO + ALTO_LANZ + vy * sV - 4.905 * sV * sV;
+      if (caidaFlot.ox !== caidaFlot.ox) origenLanz();   // (NaN: el vuelo vertical empieza ahora)
+      var V = caidaFlot.vuelo, A = caidaFlot.alto;
+      var u = 1 + tau / V, sV = tau + V, vy = (4.905 * V * V - A) / V;
+      y = nivel + CONTACTO + A + vy * sV - 4.905 * sV * sV;
       bx = cx + caidaFlot.ox * (1 - u); bz = cz + caidaFlot.oz * (1 - u);
       inc = 0.32 * (1 - u) + 0.08; giro = 7 * tau;
     } else if (caidaFlot.activa) {
@@ -196,7 +271,8 @@ export function crearAgua(S) {
   /* Punto donde cae (o cayó) el flotador: lo mira la cámara a ras de agua */
   function puntoChapuzon(t, v) {
     var t0 = caidaFlot.t0 > -50 ? caidaFlot.t0 : t;
-    return v.set(derivaX(t0), S.marco.nivelAgua, derivaZ(t0));
+    deriva(t0, vD);
+    return v.set(vD.x, S.marco.nivelAgua, vD.z);
   }
   Object.assign(S, { agua, matDesborde, desborde, canal, zocaloCanal, aguaCanal, grupoCascada, matCascada, matHalo, halo, caidaFlot });
 }

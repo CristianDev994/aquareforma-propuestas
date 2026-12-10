@@ -129,7 +129,10 @@ export function crearMateriales(S) {
     mar: new THREE.MeshPhysicalMaterial({ color: '#26718E', roughness: 0.08, metalness: 0, ior: 1.333 }),
     monte: std({ color: '#7F9A93', roughness: 1, flatShading: true }),
     aguaCanal: new THREE.MeshPhysicalMaterial({ color: '#2E8F99', roughness: 0.05, metalness: 0, ior: 1.333 }),
-    vertices: std({ vertexColors: true, roughness: 0.6, side: THREE.DoubleSide }),
+    // (la lona de la sombrilla, de colores por gajo. Ronda 6: rugosidad 0,91, la media de su textura (0,72-0,95 con
+    // el canal de rugosidad a 0,825): con 0,6 brillaba como plástico y se veía clara hasta que llegaba la textura,
+    // ya con la escena a la vista; entonces se oscurecía un 23 % en los gajos blancos y un 41 % en los amarillos)
+    vertices: std({ vertexColors: true, roughness: 0.91, side: THREE.DoubleSide }),
     piedraCamino: std({ color: '#C6B69C', roughness: 0.95 }),   // arenisca, no galleta clara
     lavandaHoja: std({ color: '#7E9572', roughness: 1 }),
     lavandaFlor: std({ color: '#FFFFFF', roughness: 0.9 })
@@ -193,6 +196,11 @@ export function crearMateriales(S) {
         '  diffuseColor.rgb = col; }'].join('\n'));
   };
   mat.muro.customProgramCacheKey = function () { return 'aqf-muro-2'; };
+  /* Ronda 6: en el mapa de sombras, las caras de delante (three pinta las de detrás de los materiales de una cara). Con
+     las de detrás, el pretil y el muro guardaban su cara del jardín, la que pisa la tierra: a menos de unos 4 cm de ella
+     (el bias de la luz) la tierra no se veía tapada y al pie del pretil quedaba, en plena sombra, una raya clara de un
+     píxel. Con las de delante, lo que tapa es la cara del mar, 30 cm más allá: la sombra nace en el mismo pie. */
+  mat.muro.shadowSide = THREE.FrontSide;
   /* Vidrio de la casa: detrás, la habitación en penumbra (el suelo algo más claro) y visillos de lino
      recogidos a los lados de cada hoja, distintos en cada una; delante, el reflejo del cielo con el Fresnel
      del propio material (dieléctrico pulido). De noche (bucle.js), la luz cálida de dentro, más viva tras
@@ -272,7 +280,7 @@ export function crearMateriales(S) {
     madera: inyectarPlanar(mat.madera, { clave: 'madera', tam: 1.5, rug: [0.55, 0.9], normal: 1.0 }),
     // (ronda 5: triplanar, como el talud: en los flancos del montón la proyección planar giraba y hacía remolinos)
     tierra: inyectarPlanar(mat.tierra, { clave: 'tierra', tam: 1.3, rug: [0.85, 1.0], normal: 1.2, triplanar: true }),
-    lona: inyectarPlanar(mat.vertices, { clave: 'lona', tam: 0.4, rug: [0.72, 0.95], normal: 0.8 }),
+    lona: inyectarPlanar(mat.vertices, { clave: 'lona', tam: 0.4, rug: [0.72, 0.95], normal: 0.8, aoLiso: 0.79 }),
     ferralla: inyectarPlanar(mat.ferralla, { clave: 'ferralla', tam: 0.5, contraste: 0.9, rug: [0.55, 1.0], normal: 0.6 }),
     piedra: inyectarPlanar(mat.piedraCamino, { clave: 'piedra', tam: 0.9, contraste: 1.3, rug: [0.55, 0.95], normal: 1.2, porPieza: 1 })
   };
@@ -667,13 +675,15 @@ export function crearMateriales(S) {
         '  float hueco = smoothstep(0.05, 0.9, -vPosV.y) * (1.0 - zG), pared = 1.0 - abs(nV.y);',
         '  vec3 ind = reflectedLight.indirectDiffuse;',
         '  ind = mix(ind, vec3(dot(ind, vec3(0.2126, 0.7152, 0.0722))) * vec3(1.06, 1.0, 0.9), hueco * (0.35 + 0.4 * pared));',
-        '  ind += uSolCol * max(uSol.y, 0.0) * 0.1 * pared * hueco * BRDF_Lambert(diffuseColor.rgb) * vec3(1.0, 0.93, 0.85);',
+        // (ronda 6: más rebote, también en el fondo: con 0,1 y solo en las paredes, la ferralla y la excavación
+        // quedaban en un hoyo casi negro a contraluz)
+        '  ind += uSolCol * max(uSol.y, 0.0) * 0.2 * (0.45 + 0.55 * pared) * hueco * BRDF_Lambert(diffuseColor.rgb) * vec3(1.0, 0.93, 0.85);',
         '  reflectedLight.indirectDiffuse = ind;',
         '}',
         '#include <aomap_fragment>'
       ].join('\n'));
   };
-  matVaso.customProgramCacheKey = function () { return 'aqf-vaso-6'; };
+  matVaso.customProgramCacheKey = function () { return 'aqf-vaso-7'; };
   /* Sombra del vaso con el mismo desplazamiento de la excavación (vaso.js la pone como customDepthMaterial) */
   S.matVasoSombra = new THREE.MeshDepthMaterial();
   S.matVasoSombra.onBeforeCompile = function (sh) {

@@ -244,9 +244,15 @@ export function crearMatAgua(S, uV) {
         }
         float cauMalla = min(texture(uCaus, (X.xz - uCausDom.xy) * uCausDom.zw).r, 14.0);
         float dentro = smoothstep(-0.03, 0.03, min(min(ps.x - x0, x1 - ps.x), min(ps.z - z0, max(z1, uBordes.w) - ps.z)));
-        float cauAna = uCausticas > 0.5 ? causticaPiscina(ps.xz, uTime, sS, 2.6 * fBrisa) : 1.0;
-        cauAna = mix(1.0, cauAna, clamp(1.0 - length(fwidth(ps.xz)) * 5.0, 0.0, 1.0));   // sin centelleo a lo lejos
-        float cau = uHayCaus > 0.5 ? cauMalla : dentro * cauAna;
+        // ronda 6: las analíticas solo si hacen falta (antes se calculaban también con las de la malla, que las
+        // tapaban) y las dos con su peso, para fundirlas cuando el gobernador las recorta o las repone
+        float cau = dentro;
+        if (uHayCaus < 0.999 && uCausticas > 0.001) {
+          float cauAna = mix(1.0, causticaPiscina(ps.xz, uTime, sS, 2.6 * fBrisa), uCausticas);
+          cauAna = mix(1.0, cauAna, clamp(1.0 - length(fwidth(ps.xz)) * 5.0, 0.0, 1.0));   // sin centelleo a lo lejos
+          cau *= cauAna;
+        }
+        cau = mix(cau, cauMalla, uHayCaus);
         cau = mix(cau, 1.0, uTurbio * 0.85);   // en agua turbia la luz se difumina antes de enfocarse
         // pulso de cáusticas del chapuzón: un anillo de luz que corre por el fondo y se apaga
         float tauP = uTime - uChap.w;
@@ -291,12 +297,16 @@ export function crearMatAgua(S, uV) {
         float fSol = clamp(1.0 - Dm * abs(rs.x) / (sy * max(x1 - x0, 0.5)), 0.0, 1.0) * clamp(1.0 - Dm * abs(rs.z) / (sy * max(z1 - z0, 0.5)), 0.0, 1.0);
         vec3 Emedia = uSolCol * sy * fSol * exp(-${ABS_LUZ} * Dm / sy) * step(0.0, uSol.y) + irr * exp(-${ABS_LUZ} * Dm * 1.25) * 0.85;
         vec3 kI = alb * 0.47 * exp(-${ABS_LUZ} * 3.0 * Dm);
-        vec3 Lq = alb * (Esol + Ecielo + Emedia * kI / (1.0 - kI)) * INV_PI + alb * uLedCol * ledQ * 0.28 + uLedCol * discoOn * 3.2;
+        // ronda 6: lo que rebota de los focos por todo el vaso (gresite y reflexión total bajo la lámina): parte de
+        // su luz llega repartida a todas partes y los rebotes la multiplican, como a la del sol. Sin ella, de noche
+        // el vaso quedaba en penumbra salvo un charco junto a cada foco
+        vec3 Eled = uLedCol * (uLed * 1.3 / max((x1 - x0) * (z1 - z0), 4.0));
+        vec3 Lq = alb * (Esol + Ecielo + Emedia * kI / (1.0 - kI)) * INV_PI + alb * (uLedCol * ledQ * 0.28 + Eled / (1.0 - kI)) + uLedCol * discoOn * 3.2;
 
         // ---- camino por el agua: absorción y luz esparcida
         vec3 Tv = exp(-(${ABS_VISTA} + uTurbio * vec3(5.2, 4.9, 4.6)) * dv);
         vec3 Ebaja = uSolCol * max(uSol.y, 0.0) * mix(1.0, somP, 0.7) + irr;
-        vec3 Ls = uFondo * Ebaja * INV_PI * 0.7;
+        vec3 Ls = uFondo * (Ebaja * INV_PI * 0.7 + Eled * 0.5);
         Ls = mix(Ls, vec3(0.66, 0.74, 0.66) * Ebaja * INV_PI * 0.75, uTurbio);   // lo que flota esparce casi gris (agua lechosa)
         vec3 Lrefr = (Lq * Tv + Ls * (1.0 - Tv) + uLedCol * ledV * 0.012) * 0.84;   // al salir al aire la radiancia baja (ley n²) y algo se refleja
 

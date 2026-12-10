@@ -245,6 +245,8 @@ export async function iniciar() {
     // en reposo: variantes de LED, DoF y corona (render.js); en escritorio, también las texturas de la obra
     // (ronda 3: se pedían al asomar la intro y su llegada daba tirones en pleno scroll)
     S.precalentar();
+    // ronda 6: y las texturas de lo que llegó antes del «listo» sin verse al entrar (atrezo.js: las macetas)
+    if (S.subirTrasListo && S.subirTexturas) { S.subirTexturas(S.subirTrasListo); S.subirTrasListo = null; }
     if (!S.calidad.movil && !S.texturasObra) setTimeout(() => { if (!S.texturasObra) { S.texturasObra = true; S.cargarObra(); } }, 1500);
   };
   // red de seguridad: aunque algo no llegue, la captura no se queda esperando

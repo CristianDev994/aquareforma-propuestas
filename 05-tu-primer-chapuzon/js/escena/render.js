@@ -180,8 +180,9 @@ export function crearGobernador(S) {
       if (nombre === 'ao') S.aoGob = !recortado;   // bucle.js lo funde
       else if (nombre === 'bloom') S.post.activar('bloom', !recortado);
       else if (nombre === 'smaa') S.post.activar('smaa', !recortado);
-      else if (nombre === 'reflejo') { S.U.uDetalle.value = recortado ? 0 : 1; if (S.reflejo) S.reflejo.activo = !recortado; }
-      else if (nombre === 'ondas') { S.U.uCausticas.value = recortado ? 0 : 1; if (S.causticas) S.causticas.activo = !recortado; }
+      // reflejo y cáusticas: bucle.js los funde (ronda 6: antes saltaban de golpe)
+      else if (nombre === 'reflejo') S.reflejoGob = !recortado;
+      else if (nombre === 'ondas') S.ondasGob = !recortado;
       // escala de render desde el DPR de la pantalla (no desde el tope: con una pantalla 1× reponer a dprMax pintaba
       // a 2×). Ronda 3: también por debajo de 1 (el lienzo se amplía con el CSS): en una pantalla 1× los dos
       // escalones no recortaban nada
@@ -284,7 +285,10 @@ function compilarSombras(S, raiz) {
 export async function compilarPorPartes(S) {
   const { renderer, scene, camera } = S;
   S.compilarSombras = (raiz) => compilarSombras(S, raiz);
-  if (!renderer.extensions.has('KHR_parallel_shader_compile')) { renderer.compile(scene, camera); return; }
+  /* Ronda 6: también sin KHR_parallel_shader_compile (SwiftShader y algunos navegadores), por el mismo camino:
+     compileAsync compila entonces en el acto, pero por partes y con las sombras y los pases. Antes se hacía
+     renderer.compile de la escena y nada más: la sombra de lo que aún no se ve (la ferralla, con su material de
+     sombra propio) se compilaba la primera vez que la proyectaba, en plena bajada por la obra. */
   const destino = renderer.getRenderTarget(), promesas = [];
   try {
     const hijos = scene.children.filter((o) => !o.isLight);
@@ -345,6 +349,29 @@ export async function subirPorPartes(S) {
    no compila en el fotograma del impacto (antes, unos 9 programas al tocar el agua). Las texturas nuevas se
    suben a la GPU de una en una, también en reposo. Ronda 4: los focos LED ya no son SpotLight (luces.js) y no
    tienen variantes que compilar. */
+/* Reserva en la GPU los destinos de un efecto apagado y los limpia (con una limpieza basta: el navegador ya no tiene
+   que hacerlo en su primer uso). Si cambia el tamaño del lienzo, three los vuelve a reservar al usarlos. */
+function prepararDestinos(S, raiz) {
+  const { renderer } = S;
+  if (!raiz || renderer.getContext().isContextLost()) return;
+  const rts = new Set();
+  const buscar = (v, n) => {
+    if (!v || typeof v !== 'object' || n < 0) return;
+    if (v.isRenderTarget || v.isWebGLRenderTarget) { rts.add(v); return; }
+    if (v.isTexture || v.isMaterial || v.isCamera || v.isObject3D || v.isWebGLRenderer || v instanceof Map || v instanceof Set || ArrayBuffer.isView(v)) return;
+    (Array.isArray(v) ? v : Object.values(v)).forEach((w) => buscar(w, n - 1));
+  };
+  buscar(raiz, 2);
+  const prev = renderer.getRenderTarget();
+  try {
+    rts.forEach((rt) => { renderer.setRenderTarget(rt); renderer.clear(); });
+  } catch (e) {
+    if (N.depurar) console.info('[P5] preparar destinos:', e);
+  } finally {
+    renderer.setRenderTarget(prev);
+  }
+  return rts.size;
+}
 export function crearPrecalentar(S) {
   const enReposo = window.requestIdleCallback ? (f) => requestIdleCallback(f, { timeout: 2500 }) : (f) => setTimeout(f, 250);
   /* Ronda 4: lo que no corre prisa (atrezo extra, texturas que no hacen falta ya) espera a
@@ -359,6 +386,15 @@ export function crearPrecalentar(S) {
   S.enCalma = enCalma;
   let pendiente = false;
   let compilado = false;
+  /* Si cambia el tamaño del lienzo (girar el móvil, el gobernador con la resolución), postprocessing redimensiona los
+     destinos de la profundidad de campo y three los suelta: se vuelven a preparar, en calma y con el efecto apagado
+     (lo llama redimensionar(), en bucle.js) */
+  let dofPendiente = false;
+  S.prepararDof = () => {
+    if (!compilado || !S.dof || dofPendiente) return;
+    dofPendiente = true;
+    enCalma(() => { dofPendiente = false; if (S.dof && !S.dof.paso.enabled) prepararDestinos(S, S.dof.efecto); });
+  };
   function compilar() {
     pendiente = false;
     const { renderer, camera } = S;
@@ -381,6 +417,9 @@ export function crearPrecalentar(S) {
         const esc = new THREE.Scene(), geo = geoPantalla(S);
         mats.forEach((m) => { const q = new THREE.Mesh(geo, m); q.frustumCulled = false; esc.add(q); });
         renderer.compileAsync(esc, camera).catch(() => {});
+        // ronda 6: y en el siguiente respiro, sus destinos (8, del tamaño del lienzo), que three reservaba y el
+        // navegador limpiaba en el fotograma en que se encendía, a las puertas del chapuzón
+        enReposo(() => prepararDestinos(S, S.dof.efecto));
       }
     } catch (err) {
       if (N.depurar) console.info('[P5] precalentar:', err);

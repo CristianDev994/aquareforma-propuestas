@@ -76,7 +76,13 @@ export function crearVaso(S) {
     }
     return geoDinamica(oDer + nParZ, idx);
   })();
+  // ronda 6 (CPU): la forma del vaso solo depende del diseño, no de la fase: con el scroll de la obra se rehacía
+  // (posiciones y normales de unos 2000 vértices) en cada fotograma sin cambiar nada
+  var claveVaso = '';
   function actualizarVaso(L, W, D, playa, topeLejos) {
+    var clave = L + ',' + W + ',' + D + ',' + playa + ',' + topeLejos;
+    if (clave === claveVaso) return;
+    claveVaso = clave;
     var p = geoVaso.attributes.position.array, k = 0, i, j, r, x, a, y0;
     var x0 = -L / 2, z0 = -W / 2, tope = -0.02;
     var prof = new Float32Array(NX + 1);
