@@ -10,7 +10,7 @@ Cinco propuestas de diseño web para Aquareforma, empresa de reformas de viviend
 | [2 · Antes y después](https://cristiandev994.github.io/aquareforma-propuestas/02-antes-y-despues/) | Comparador antes y después que se arrastra con la gota del logo. |
 | [3 · Del plano a tu casa](https://cristiandev994.github.io/aquareforma-propuestas/03-del-plano-a-tu-casa/) | Casa en 3D que pasa del plano a la obra terminada, con simulador de presupuesto. |
 | [4 · Costa del Sol](https://cristiandev994.github.io/aquareforma-propuestas/04-costa-del-sol/) | Mapa de las 19 zonas con WhatsApp por zona y versión en inglés. |
-| [5 · Tu primer chapuzón](https://cristiandev994.github.io/aquareforma-propuestas/05-tu-primer-chapuzon/) | Configurador de piscina en 3D con precio orientativo y asistente para reformas. |
+| [5 · Tu primer chapuzón](https://cristiandev994.github.io/aquareforma-propuestas/05-tu-primer-chapuzon/) | Configurador de piscina en 3D con precio orientativo, la obra en 8 fases hasta el primer chapuzón y asistente para reformas. |
 
 ## Estructura
 
