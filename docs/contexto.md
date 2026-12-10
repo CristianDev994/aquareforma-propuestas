@@ -66,7 +66,7 @@ Vocabulario de oficio que se puede usar: alicatado, solado, enfoscado, revoco, s
 
 ## 3. Método (secuencia real de 12 pasos)
 
-1. Visita y medición sin compromiso
+1. Visita y medición (sin «sin compromiso»: ver §12)
 2. Presupuesto detallado por escrito, en 24–48 h (gratis si hacemos la obra), con el diseño o los planos en 3D cuando la obra lo pide (el 6 de diciembre marcó «Diseño o planos en 3D» entre sus pasos)
 3. Gestión de licencias y permisos
 4. Contrato o presupuesto firmado
@@ -217,7 +217,7 @@ Diego rellenó el cuestionario web el 6 de diciembre (completado al 24 %). En la
 | Tono | Muy cercano y muy técnico | **Serio ↔ Divertido: 1 de 5** | Serio y técnico, de tú, sin bromas ni exclamaciones |
 | Estilo B · Costa luminosa | Puede ser | **No es lo mío** | La 4, que sale de ese estilo, baja. A · Fondo de piscina (la 1) le sigue encantando |
 | Idiomas | Español (el inglés, pendiente) | **Neerlandés** | Versión en neerlandés de la propuesta que se elija (empezando por la 5). La revisa un nativo antes de publicarla |
-| Funciones | — | **Vídeo de fondo en la portada** | Queda preparado el hueco para su vídeo. Hasta que llegue, la portada sigue con el 3D ilustrativo, que no es un vídeo de sus obras |
+| Funciones | — | **Vídeo de fondo en la portada** | Se le pide el vídeo (10–20 s de una obra o piscina terminada, sin sonido, horizontal y, si puede, vertical). Se monta en la portada de la propuesta elegida cuando llegue; hasta entonces sigue el 3D ilustrativo, que no es un vídeo de sus obras |
 | Formación | — | Cursos de fabricantes de piscinas; mantenimiento y tratamiento del agua de piscinas | Se puede contar como formación, nunca como carné ni certificación |
 | Medios propios | — | Maquinaria propia; almacén o taller | Se puede contar |
 | Obras hechas | No publicar cifras | Menos de 25 | Sigue sin publicarse ninguna cifra |

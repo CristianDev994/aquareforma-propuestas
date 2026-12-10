@@ -1023,6 +1023,9 @@ input[type="range"]:focus-visible::-moz-range-thumb { box-shadow: 0 0 0 3px var(
 .contacto .entradilla { color: #BFDDE4; }
 .contacto a { color: #fff; }
 .contacto :focus-visible { outline-color: var(--flotador); }
+/* La llamada, primero: es como Diego prefiere que le contacten (cuestionario del 6 de diciembre) */
+.contacto-llamar { margin-top: 26px; }
+.contacto .contacto-llamar a { color: var(--abismo); white-space: normal; }
 .datos { list-style: none; display: grid; gap: 16px; margin-top: 30px; }
 .datos li { display: flex; gap: 14px; align-items: flex-start; }
 .datos .ico { width: 24px; height: 24px; margin-top: 2px; color: var(--flotador); }

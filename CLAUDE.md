@@ -10,6 +10,8 @@ Cinco propuestas de web estáticas (HTML, CSS y JavaScript sin compilar) para Aq
 
 **Relevo en curso de la mejora 3D (rama `mejora-3d`): falta la revisión final de las propuestas 1, 3 y 5 y la entrega.** Lee primero [docs/relevo-3d.md](docs/relevo-3d.md): dónde estamos, qué falta, cómo trabajar y el mapa de los anexos.
 
+Desde el 10 de diciembre hay además dos frentes nuevos: la **herramienta de presupuestos** (`presupuestos/`) y la **adaptación de las cinco propuestas al cuestionario del 6 de diciembre** (§12 de `docs/contexto.md`: presupuesto gratis solo si se hace la obra, respuesta en unas horas, la llamada primero, tarjeta, solo precios «desde», tono serio, neerlandés). Su estado está en el §1 de `docs/relevo/estado-entrega.md`.
+
 Después, **[docs/traspaso-3d.md](docs/traspaso-3d.md): llevar el 3D y las animaciones de las propuestas 1, 3 y 5 al máximo realismo posible.** Tiene el encargo del usuario con sus palabras, el plan por propuesta y cómo entregar.
 
 ## Dónde está cada cosa
@@ -18,6 +20,7 @@ Después, **[docs/traspaso-3d.md](docs/traspaso-3d.md): llevar el 3D y las anima
 |---|---|
 | `index.html` | Índice para Diego: capturas, comparativa y lo que falta por decidir |
 | `01-bajo-el-agua/` … `05-tu-primer-chapuzon/` | Una propuesta por carpeta (`index.html`, `css/`, `js/`) |
+| `presupuestos/` | Herramienta de presupuestos en PDF que pidió Diego (interna, sin compilar, funciona sin red). Ver su `LEEME.md` y el §13 de `docs/contexto.md` |
 | `assets/` | Logo provisional, capturas del índice (`capturas/`), imagen para compartir (`compartir.jpg`), catálogo de fotos de ejemplo con créditos (`imagenes.json`) y `propuesta-nav.js` (selector entre propuestas) |
 | `docs/contexto.md` | Datos reales, tono, reglas de honestidad, precios y requisitos técnicos. **Única fuente de verdad del contenido** |
 | `docs/conceptos/` | La idea y el elemento firma de cada propuesta |
