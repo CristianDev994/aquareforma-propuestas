@@ -4,9 +4,11 @@ El panel privado de presupuestos de Diego (la web, en `web/`) y su copia cifrada
 
 > **Esta carpeta no va a `main`.** GitHub Pages publica `main` y el repositorio es público: el panel no se sirve desde allí, sino desde Cloudflare, en su propia dirección.
 
+**Dónde está:** publicado el 10 de diciembre de 2026 en **https://panel.aquareformaw.com** (Worker `aquareforma-panel`, en la cuenta de Cloudflare que tiene el dominio `aquareformaw.com`), sin dirección de workers.dev. El código de activación está guardado como secreto en Cloudflare, nunca en el repositorio.
+
 ## Qué hace falta
 
-- Una cuenta de Cloudflare **a nombre de Diego** (gratis): así el panel y sus datos son suyos. Basta el plan gratuito de Workers.
+- La cuenta de Cloudflare que tiene el dominio `aquareformaw.com` (el dominio personalizado tiene que estar en la misma cuenta que el Worker). Basta el plan gratuito de Workers. Los datos de Diego llegan cifrados: desde la cuenta no se pueden leer.
 - Node 22 o superior en el ordenador desde el que se publica.
 - Unos 15 minutos.
 
@@ -15,13 +17,14 @@ El panel privado de presupuestos de Diego (la web, en `web/`) y su copia cifrada
 ```bash
 cd panel
 npm install                          # instala wrangler (versión fijada en package.json)
-npx wrangler login                   # abre el navegador: entra con la cuenta de Cloudflare de Diego
-npm run desplegar                    # publica y dice la dirección: https://aquareforma-panel.<subdominio>.workers.dev
+npx wrangler login --scopes account:read user:read workers:write workers_scripts:write workers_routes:write workers_tail:read zone:read ssl_certs:write
+                                     # abre el navegador: la cuenta del dominio, solo con los permisos que hacen falta
+npm run desplegar                    # publica en https://panel.aquareformaw.com (la ruta está en wrangler.toml)
 npm run codigo                       # inventa un código de activación: cópialo y guárdalo en un sitio seguro
 npx wrangler secret put CODIGO_ALTA  # pégalo cuando lo pida
 ```
 
-Si la cuenta es nueva, `npm run desplegar` pide antes elegir el subdominio de workers.dev (por ejemplo `aquareforma`, y la dirección queda `https://aquareforma-panel.aquareforma.workers.dev`). El código nunca va en un archivo del repositorio: solo en Cloudflare, como secreto.
+Con `workers_dev = false` no hace falta subdominio de workers.dev: el panel solo vive en `panel.aquareformaw.com` (la primera vez, el dominio puede tardar un minuto en responder; mientras, Cloudflare da un error 500). El código nunca va en un archivo del repositorio: solo en Cloudflare, como secreto.
 
 Para comprobar que está vivo:
 
@@ -32,23 +35,24 @@ Para comprobar que está vivo:
 
 ## Dárselo a Diego
 
-1. **En su móvil**, que abra el enlace de activación: `https://aquareforma-panel.<subdominio>.workers.dev/#activar/<CÓDIGO>`. Pulsa «Empezar», elige su PIN, la huella si quiere, y apunta la llave de emergencia en papel. La copia en la nube se activa sola y el código desaparece de la barra de direcciones.
+1. **En su móvil**, que abra el enlace de activación: `https://panel.aquareformaw.com/#activar/<CÓDIGO>`. Pulsa «Empezar», elige su PIN, la huella si quiere, y apunta la llave de emergencia en papel. La copia en la nube se activa sola y el código desaparece de la barra de direcciones.
 2. **En el móvil**, menú del navegador → «Añadir a pantalla de inicio»: queda como una aplicación y se abre sin cobertura.
 3. **En el ordenador**: en el móvil, Ajustes → Tus aparatos y la nube → «Conectar otro aparato»; en el ordenador, abre la dirección → «Ya lo uso en otro aparato» y escribe el código de 16 letras y números que sale en el móvil (dura 10 minutos y sirve una vez).
 
 El código de activación solo sirve para dar de alta la cuenta, y solo cabe una (`MAX_CUENTAS = "1"`): una vez activada, no le sirve a nadie más. Hará falta otra vez solo si algún día Diego borra la copia de la nube y quiere volver a tenerla. Para cambiarlo: `npx wrangler secret put CODIGO_ALTA`.
 
-## Con el dominio de Diego (opcional)
+## La dirección: panel.aquareformaw.com
 
-Mejor decidirlo **antes** de que Diego empiece a usarlo: los datos de cada aparato van atados a la dirección. Si cambia, en la nueva el panel empieza vacío: Diego entra con «Ya lo uso en otro aparato» (el código de 16 desde un aparato que ya lo tenga, o la llave de emergencia), los presupuestos llegan de la nube y la huella se vuelve a activar.
-
-Para usar `panel.` y su dominio, el dominio tiene que tener su DNS en Cloudflare (añadirlo es gratis). Luego, en el panel de Cloudflare: Workers y Pages → `aquareforma-panel` → Configuración (*Settings*) → Dominios y rutas (*Domains & Routes*) → Añadir → Dominio personalizado (*Custom domain*). O en `wrangler.toml`, y `npm run desplegar`:
+Decidida antes de que Diego empiece a usarlo, porque los datos de cada aparato van atados a la dirección. Está en `wrangler.toml` (Cloudflare crea solo el registro DNS y el certificado al desplegar):
 
 ```toml
-routes = [{ pattern = "panel.su-dominio.es", custom_domain = true }]
+routes = [{ pattern = "panel.aquareformaw.com", custom_domain = true }]
+workers_dev = false
 ```
 
-Con el dominio propio ya funcionando, `workers_dev = false` quita la dirección de workers.dev.
+La raíz `aquareformaw.com` y `www` quedan libres para la web de Aquareforma.
+
+Si algún día cambiara, en la nueva dirección el panel empezaría vacío: Diego entraría con «Ya lo uso en otro aparato» (el código de 16 desde un aparato que ya lo tenga, o la llave de emergencia), los presupuestos llegarían de la nube y la huella se volvería a activar.
 
 ## Actualizarlo
 
