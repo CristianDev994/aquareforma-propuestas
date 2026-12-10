@@ -30,8 +30,8 @@ Las propuestas 2 y 4 se abren con doble clic en local. Las 1, 3 y 5 necesitan un
 - `tools/`: comprobaciones automáticas (capturas, errores, enlaces). Ver `tools/README.md`.
 - La etiqueta `v1-entregada` marca la versión enviada a Diego.
 
-## Antes de publicar la web definitiva
+## La web definitiva
 
-- Quitar de la propuesta elegida `<meta name="robots" content="noindex, nofollow">` y la línea de `propuesta-nav.js`.
-- Cambiar el logo provisional, las fotos de ejemplo y los precios orientativos por los reales.
-- Añadir aviso legal, privacidad y cookies, y poner el dominio definitivo en `canonical` y en los datos estructurados.
+Diego eligió la propuesta 5. Está publicada en **https://aquareformaw.com** (Cloudflare): `sitio/construir.mjs` la prepara (sin `noindex` ni selector, con el dominio, el aviso legal, la privacidad y las cookies) y los precios orientativos los cambia Diego desde su panel. Ver `sitio/LEEME.md`.
+
+Falta: el logo original, las fotos de obras de Diego, sus opiniones de clientes y, en el aviso legal, el NIF y el domicilio.

@@ -10,6 +10,7 @@ Pruebas de extremo a extremo con Playwright contra el servidor local (`wrangler 
 | `huella.cjs` | Huella o cara con un autenticador virtual (WebAuthn con PRF): ofrecerla al preparar el panel, entrar con ella, quitarla y volver a activarla desde Seguridad, que una huella no reconocida no abra y que el PIN siga valiendo, y el aviso en un aparato sin PRF. Con `TRAZA=1` enseña las llamadas a WebAuthn y los avisos |
 | `cabecera.cjs` | La cabecera cabe en una línea, sin salirse, de 320 a 1920 px, con el aviso de la nube en su texto más largo (barra abajo hasta 1023 px, arriba desde 1024) |
 | `capturas.cjs` | Capturas con datos de ejemplo: el inicio en el ordenador (1440 × 900), la puerta en el móvil (390 × 844) y el inicio entero en el móvil. Otros guiones pueden reutilizar sus datos con `require('./capturas.cjs').preparar(page)` |
+| `precios.cjs` | Ajustes → Precios de la web: sin la nube pide activarla; con ella, las 27 cifras de partida, una cifra mal (no se publica, se marca y dice por qué), los ejemplos al momento, publicar, la lectura pública, que siga al volver y «Volver a los de partida». Si la web local está en marcha (`sitio/`, `npm run dev`), comprueba que enseña los precios publicados |
 | `reiniciar.sh` | Arranca o reinicia el servidor local con el estado vacío (solo el que arrancó él mismo) |
 
 ## Cómo se lanzan
@@ -23,12 +24,13 @@ ANCHO=1440 node pruebas/navegador/local.cjs
 node pruebas/navegador/cabecera.cjs
 node pruebas/navegador/huella.cjs              # usa «localhost»: una IP no vale como dominio para WebAuthn
 node pruebas/navegador/nube.cjs
+pruebas/navegador/reiniciar.sh && node pruebas/navegador/precios.cjs
 pruebas/navegador/reiniciar.sh && node pruebas/navegador/sinred.cjs
 ```
 
-`nube.cjs`, `sinred.cjs` y `npm run prueba` dan de alta la única cuenta que cabe: cada una necesita el servidor recién arrancado (`reiniciar.sh` antes). Las respuestas 401, 403, 404 y 409 que `nube.cjs` provoca a propósito no cuentan como errores. Si hay un proxy, `NO_PROXY=127.0.0.1,localhost`.
+`nube.cjs`, `sinred.cjs`, `precios.cjs` y `npm run prueba` dan de alta la única cuenta que cabe: cada una necesita el servidor recién arrancado (`reiniciar.sh` antes). Las respuestas 401, 403, 404 y 409 que `nube.cjs` provoca a propósito no cuentan como errores. Si hay un proxy, `NO_PROXY=127.0.0.1,localhost`.
 
-Si el navegador ofrece la huella del propio aparato (Windows Hello o Touch ID en un ordenador), la primera vez sale «¿Entrar con la huella?» y las pruebas que no lo esperan (todas menos `huella.cjs`) se paran ahí. Se escribieron para un navegador sin huella: en esos ordenadores, haz que `PublicKeyCredential.isUserVerifyingPlatformAuthenticatorAvailable` devuelva `false` con un `addInitScript` en cada contexto.
+Si el navegador ofrece la huella del propio aparato (Windows Hello o Touch ID en un ordenador), la primera vez sale «¿Entrar con la huella?» y las pruebas que no lo esperan (todas menos `huella.cjs`) se paran ahí. Se escribieron para un navegador sin huella: en esos ordenadores, haz que `PublicKeyCredential.isUserVerifyingPlatformAuthenticatorAvailable` devuelva `false` con un `addInitScript` en cada contexto (`nube.cjs` y `precios.cjs` ya lo hacen). Playwright no viene en `package.json`: `npm i --no-save playwright`, con la versión del Chromium que ya tengas instalado si no quieres bajar otro.
 
 ## Lo que ya encontraron
 

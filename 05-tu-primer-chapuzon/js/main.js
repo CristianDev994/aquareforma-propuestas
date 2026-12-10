@@ -482,10 +482,13 @@
     ledAntes = !!cfg.extras.led;
 
     /* Precio de cada extra junto a su casilla */
-    $$('[data-precio-extra]', panel).forEach((el) => {
+    const preciosExtras = () => $$('[data-precio-extra]', panel).forEach((el) => {
       const r = PRECIOS.piscina.extras[el.dataset.precioExtra];
       if (r) el.textContent = 'desde ' + euros(r[0]);
     });
+    preciosExtras();
+    // Si llegan los precios que pone Diego en su panel, el precio y los extras se rehacen con ellos
+    doc.addEventListener('aqf:precios', () => { preciosExtras(); actualizar(false); });
   }
 
   /* -------------------------------------------- precios en las secciones */
@@ -519,6 +522,50 @@
       else if (p.desde) el.textContent = 'desde ' + euros(p.desde);
       else if (p.porM2) el.textContent = 'desde ' + euros(p.porM2[0]) + '/m²';
     });
+    $$('[data-precio-prof]').forEach((el) => { el.textContent = '+' + coma(PRECIOS.piscina.profundidadMas16 * 100) + NB + '%'; });
+  }
+
+  /* ------------------------------------------- precios que cambia Diego */
+  /* En la web publicada, Diego cambia los precios desde su panel (Ajustes → Precios de la web). La página dice de
+     dónde leerlos con <meta name="aqf-precios" content="URL">, que pone sitio/construir.mjs; las propuestas no la
+     llevan y se quedan con los de arriba. Solo se toman cifras, y solo las que se pueden cambiar: los nombres y los
+     plazos son siempre los de aquí. Si algo no cuadra, o no llegan, siguen los de arriba. Son las mismas cifras y
+     los mismos límites que en panel/web/js/precios-web.js. */
+  const EDITABLES = ['calidad.basica', 'calidad.alta', 'bano.base', 'bano.porM2', 'ducha.fijo', 'cocina.base', 'cocina.porM2',
+    'integral.porM2', 'pintura.porM2', 'pladur.porM2', 'techo.porM2', 'porcelanico.porM2', 'tarima.porM2', 'impermeab.porM2',
+    'cesped.porM2', 'clima.fijo', 'gresite.porM2', 'fugas.desde', 'puestaPunto.desde', 'piscina.porM2Lamina',
+    'piscina.factorTipo.desbordante', 'piscina.profundidadMas16', 'piscina.extras.cascada', 'piscina.extras.playa',
+    'piscina.extras.led', 'piscina.extras.escalera', 'piscina.extras.bombaCalor'];
+  const leerRuta = (o, ruta) => ruta.split('.').reduce((x, k) => (x == null ? undefined : x[k]), o);
+  const cifraBuena = (v, min, max) => typeof v === 'number' && isFinite(v) && v >= min && v <= max;
+  function tomarPrecios(nuevos) {
+    const cambios = [];
+    for (let i = 0; i < EDITABLES.length; i++) {
+      const ruta = EDITABLES[i], v = leerRuta(nuevos, ruta), antes = leerRuta(PRECIOS, ruta);
+      if (v === undefined) continue;                     // una cifra que aún no ha puesto: se queda la de aquí
+      const bien = Array.isArray(antes)
+        ? Array.isArray(v) && v.length === 2 && cifraBuena(v[0], 0, 1e6) && cifraBuena(v[1], v[0], 1e6)
+        : /^(calidad|piscina\.factorTipo)\./.test(ruta) ? cifraBuena(v, 0.2, 5)
+          : /profundidadMas16$/.test(ruta) ? cifraBuena(v, 0, 1) : cifraBuena(v, 0, 1e6);
+      if (!bien) return false;                           // algo raro: mejor los de siempre que medio cambiados
+      cambios.push([ruta, Array.isArray(v) ? [v[0], v[1]] : v]);
+    }
+    cambios.forEach((c) => {
+      const ks = c[0].split('.'), ultima = ks.pop();
+      ks.reduce((x, k) => x[k], PRECIOS)[ultima] = c[1];
+    });
+    return cambios.length > 0;
+  }
+  function preciosDeDiego() {
+    const meta = $('meta[name="aqf-precios"]');
+    if (!meta || !meta.content || !window.fetch) return;
+    const ctrl = window.AbortController ? new AbortController() : null;
+    const t = setTimeout(() => { if (ctrl) ctrl.abort(); }, 6000);
+    fetch(meta.content, { credentials: 'omit', signal: ctrl ? ctrl.signal : undefined })
+      .then((r) => (r.ok ? r.json() : null))
+      .then((j) => { if (j && j.precios && tomarPrecios(j.precios)) doc.dispatchEvent(new CustomEvent('aqf:precios')); })
+      .catch(() => {})
+      .then(() => clearTimeout(t));
   }
 
   /* ------------------------------------------- asistente «¿Qué reformamos?» */
@@ -1161,6 +1208,7 @@
   preparar3D();
   titulo();
   precios();
+  doc.addEventListener('aqf:precios', precios);
   configurador();
   asistente();
   galeria();
@@ -1168,4 +1216,5 @@
   zonas();
   formularios();
   navegacion();
+  preciosDeDiego();
 })();

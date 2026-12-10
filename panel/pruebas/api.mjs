@@ -6,6 +6,7 @@
 // Nunca contra el servidor de verdad: da de alta una cuenta de prueba y ocuparía el sitio de la de Diego.
 import * as C from '../web/js/cripto.js';
 import { derivarMaestra, recuperar } from '../herramientas/rescate.mjs';
+import { DE_PARTIDA } from '../web/js/precios-web.js';
 
 const BASE = (process.argv.find((a) => a.startsWith('http')) || 'http://127.0.0.1:8787').replace(/\/+$/, '');
 const LIMITES = process.argv.includes('--limites');
@@ -150,6 +151,44 @@ const pedirJSON = (ruta, obj, o = {}) => pedir(ruta, { metodo: 'POST', cuerpo: J
     ok(/no reconoce/.test(e.message), 'Otra llave maestra no recoge nada');
   }
 
+  // Precios de la web: cualquiera los lee (la web, desde el navegador de quien la visita); solo la cuenta los cambia
+  const WEB = 'https://aquareformaw.com';
+  r = await pedir('/v1/web/precios', { origen: WEB });
+  let j = await r.json();
+  ok(r.status === 200 && j.precios === null && r.headers.get('access-control-allow-origin') === '*' && /public, max-age=60/.test(r.headers.get('cache-control') || ''),
+    `La web lee sus precios antes de que se cambien: ${r.status}, sin precios, abiertos y un minuto en caché`);
+  r = await pedir('/v1/web/precios', { metodo: 'HEAD', origen: null });
+  ok(r.status === 200, `HEAD de los precios: ${r.status}`);
+  const ponerPrecios = (p, o = {}) => pedir('/v1/web/precios', { metodo: 'PUT', cuerpo: JSON.stringify({ precios: p }), tipo: 'application/json', ...o });
+  const nuevos = structuredClone(DE_PARTIDA);
+  nuevos.piscina.porM2Lamina = [800, 1300];
+  nuevos.fugas.desde = 300;
+  r = await ponerPrecios(nuevos);
+  ok(r.status === 401, `Cambiarlos sin credenciales: ${r.status}`);
+  r = await ponerPrecios(nuevos, { cred: A, origen: WEB });
+  ok(r.status === 403, `Cambiarlos desde otra web, aunque sea la de Aquareforma: ${r.status}`);
+  r = await ponerPrecios({ ...nuevos, bano: { base: [3500, 2500], porM2: [450, 1100] } }, { cred: A });
+  ok(r.status === 400 && (await r.json()).campo === 'bano.base', `Con un «desde» mayor que el «hasta»: ${r.status}`);
+  r = await ponerPrecios({ ...nuevos, calidad: { basica: 9, alta: 1.35 } }, { cred: A });
+  ok(r.status === 400, `Con un multiplicador fuera de lo admitido: ${r.status}`);
+  r = await ponerPrecios({ ...nuevos, fugas: { desde: '300' } }, { cred: A });
+  ok(r.status === 400, `Con un texto en vez de una cifra: ${r.status}`);
+  const sinUna = structuredClone(nuevos);
+  delete sinUna.piscina.extras.led;
+  r = await ponerPrecios(sinUna, { cred: A });
+  ok(r.status === 400, `Con una cifra de menos: ${r.status}`);
+  r = await pedir('/v1/web/precios', { metodo: 'PUT', cuerpo: '{"precios":', tipo: 'application/json', cred: A });
+  ok(r.status === 400, `Con un JSON roto: ${r.status}`);
+  r = await ponerPrecios({ ...nuevos, cuela: '<script>', fugas: { desde: 300, nombre: '<b>otro</b>' } }, { cred: A });
+  j = await r.json();
+  ok(r.status === 200 && j.precios.fugas.desde === 300 && !('cuela' in j.precios) && !('nombre' in j.precios.fugas) && j.precios.piscina.porM2Lamina[1] === 1300,
+    `Cambiarlos con la cuenta: ${r.status}, y solo se guardan las cifras conocidas`);
+  await new Promise((fin) => setTimeout(fin, 300));   // la caché se vacía justo después de responder
+  r = await pedir('/v1/web/precios', { origen: WEB });
+  j = await r.json();
+  ok(r.status === 200 && j.precios?.piscina.porM2Lamina[0] === 800 && !Number.isNaN(Date.parse(j.actualizado)),
+    `La web los lee ya cambiados, sin esperar a la caché: ${r.status}`);
+
   // Borrar la cuenta
   r = await pedir('/v1/cuenta', { metodo: 'DELETE', cred: A });
   ok(r.status === 200, `Borrar la cuenta: ${r.status}`);
@@ -157,6 +196,8 @@ const pedirJSON = (ruta, obj, o = {}) => pedir(ruta, { metodo: 'POST', cuerpo: J
   ok(r.status === 401, `Después de borrarla, sin acceso: ${r.status}`);
   copias = await recuperar(MAESTRA_PRUEBA, { servidor: BASE });
   ok(copias.length === 0, 'Con la cuenta se borra también su copia para la llave maestra');
+  r = await pedir('/v1/web/precios?fresco=1');
+  ok((await r.json()).precios?.fugas.desde === 300, 'Los precios de la web siguen: son de la web, no de la cuenta');
 
   if (LIMITES) {
     let ultimo = 0;

@@ -1,0 +1,14 @@
+{
+  "name": "aquareforma-web",
+  "private": true,
+  "type": "module",
+  "description": "La web de Aquareforma (aquareformaw.com): la propuesta 5 preparada para publicarse en Cloudflare.",
+  "scripts": {
+    "construir": "node construir.mjs",
+    "dev": "node construir.mjs --precios=http://127.0.0.1:8787/v1/web/precios && wrangler dev --local --ip 127.0.0.1 --port 8788",
+    "desplegar": "node construir.mjs && wrangler deploy && wrangler deploy -c wrangler-www.toml"
+  },
+  "devDependencies": {
+    "wrangler": "4.172.1"
+  }
+}

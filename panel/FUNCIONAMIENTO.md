@@ -20,6 +20,7 @@ Se publica en Cloudflare, en su propia dirección y con `noindex`: cómo, en [LE
 6. **Clientes:** sus clientes con lo que les ha presupuestado, y los botones de llamar, WhatsApp, correo y «Nuevo presupuesto» para ese cliente.
 7. **El ordenador o un móvil nuevo:** Ajustes → Tus aparatos y la nube → «Conectar otro aparato». Sale un QR (se escanea con la cámara del otro móvil) y un código de 16 letras y números que dura 10 minutos y sirve una vez. En el otro aparato: «Ya lo uso en otro aparato».
 8. **Si olvida el PIN:** «¿Has olvidado el PIN?» y la llave de emergencia, y elige uno nuevo. **Si pierde el móvil:** en el aparato nuevo, «Ya lo uso en otro aparato» → «Usa tu llave de emergencia»; con la copia en la nube, los presupuestos llegan solos. **Si lo olvida todo** (el PIN y la llave): quien mantiene el panel saca su llave de emergencia con la llave maestra (ver «Cómo está protegido») y él sigue como si la tuviera.
+9. **Los precios de su web:** Ajustes → Precios de la web. Cambia el «desde» que ve la gente en aquareformaw.com (el m² de la piscina, los extras, cada servicio y las calidades), ve al momento cómo quedan unos ejemplos y pulsa «Publicar en la web»: la web los enseña en un minuto, como mucho. Hace falta conexión y la copia en la nube activada. «Volver a los de partida» escribe los de siempre, sin publicarlos.
 
 Dos formas de dar el precio:
 
@@ -85,6 +86,7 @@ Todo lo que ve Diego está en `web/`:
 | `js/boveda.js` | La llave envuelta, los fallos de PIN, abrir, cerrar y el cierre automático |
 | `js/datos.js` | El almacén cifrado en IndexedDB, numeración (`2026-001`…), copias de seguridad y paso desde la versión anterior |
 | `js/nube.js` | La sincronización con el servidor (y la copia para la llave maestra) |
+| `js/precios.js`, `js/precios-web.js` | Ajustes → Precios de la web; y las cifras que se pueden cambiar, sus límites y su comprobación (la misma en el panel, en el servidor y al construir la web) |
 | `js/config.js` | La dirección de la nube: la del propio panel (vacía: nube desactivada), y la parte pública de la llave maestra (`RESCATE`; vacía: sin copia) |
 | `js/ui.js`, `js/comun.js` | Piezas de pantalla (iconos, teclado del PIN, diálogos, avisos) y utilidades comunes (fechas, estados, enlaces, mensaje de seguimiento) |
 | `js/qr.js` | El QR para conectar otro aparato |
@@ -101,9 +103,11 @@ La sirve el mismo Worker que el panel (`src/index.js`), en su misma dirección, 
 
 **El servidor no puede leer nada.** Los presupuestos, los ajustes, el logo y la firma llegan ya cifrados (AES-GCM de 256 bits) con una llave que solo está en los aparatos de Diego. Por cada registro guarda su identificador, la fecha de su último cambio, si está borrado y los bytes cifrados. Para entrar, el panel manda un acceso que sale de la misma llave; aquí solo se guarda su SHA-256. La copia de la llave para la llave maestra tampoco la puede abrir: va cerrada con su parte pública, y la parte privada nunca pasa por el servidor. Quien entrase en la cuenta de Cloudflare vería datos ilegibles.
 
+**La excepción, los precios de la web:** son públicos, así que van sin cifrar (en la tabla `web` del mismo almacén). Solo los cambia la cuenta del panel, y el servidor los comprueba con `web/js/precios-web.js` antes de guardarlos. No se borran al borrar la cuenta: la web sigue con ellos.
+
 Sin la nube, el panel funciona igual en cada aparato: solo falta la sincronización (y quedan las copias de seguridad en archivo).
 
-Todo va bajo `/v1/`, en JSON salvo los registros (bytes). Solo se aceptan peticiones desde la propia dirección del panel (y desde las webs de `ORIGENES`, si se pone alguna). Las que llevan cuenta van con `Authorization: Bearer <cuenta>.<acceso>`.
+Todo va bajo `/v1/`, en JSON salvo los registros (bytes). Solo se aceptan peticiones desde la propia dirección del panel (y desde las webs de `ORIGENES`, si se pone alguna), salvo la lectura de los precios de la web, que vale desde cualquiera. Las que llevan cuenta van con `Authorization: Bearer <cuenta>.<acceso>`.
 
 | Petición | Para qué |
 |---|---|
@@ -117,8 +121,10 @@ Todo va bajo `/v1/`, en JSON salvo los registros (bytes). Solo se aceptan petici
 | `PUT /v1/rescate` `{sobre}` | Deja (o cambia) la copia de la llave cerrada con la llave maestra: `{v, para, epk, caja}` (`para` dice con qué llave maestra se abre) |
 | `POST /v1/rescate/recoger` | Sin cuenta: con `Authorization: Bearer <código>`, el código que sale de la llave maestra (aquí solo está su SHA-256, en el secreto `RESCATE_VERIFICADOR`). Devuelve las copias |
 | `DELETE /v1/cuenta` | Borra la cuenta y todo lo suyo (también su copia para la llave maestra) |
+| `GET /v1/web/precios` | Sin cuenta: `{precios, actualizado}`, o `null` si Diego aún no los ha cambiado. Un minuto de caché en Cloudflare y en el navegador; `?fresco` se la salta (lo usa el panel) |
+| `PUT /v1/web/precios` `{precios}` | Los cambia (400 `precios-no-validos`, con el `campo`, si alguno no vale) y vacía la caché |
 
-Frenos: como mucho 20 accesos fallidos, 10 altas, 30 recogidas de vínculo y 10 intentos fallidos de recoger las copias por IP cada 10 minutos (luego responde 429). Cabeceras de seguridad en todas las respuestas (`no-store`, `nosniff`, CSP `default-src 'none'`, `no-referrer`). Un registro puede ocupar hasta 40 MB (se guarda en trozos de 1,5 MB).
+Frenos: como mucho 20 accesos fallidos, 10 altas, 30 recogidas de vínculo y 10 intentos fallidos de recoger las copias por IP cada 10 minutos (luego responde 429). Cabeceras de seguridad en todas las respuestas (`no-store` salvo en la lectura de los precios de la web, `nosniff`, CSP `default-src 'none'`, `no-referrer`). Un registro puede ocupar hasta 40 MB (se guarda en trozos de 1,5 MB).
 
 ## Probarlo
 

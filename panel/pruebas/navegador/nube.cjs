@@ -29,7 +29,9 @@ const errores = [];
       bypassCSP: true, serviceWorkers: 'block', acceptDownloads: true
     });
     await ctx.route('**/js/config.js', (r) => r.fulfill({ status: 200, contentType: 'text/javascript',
-      body: `export const NUBE = '${NUBE}';\nexport const RESCATE = '${RESCATE}';\n` }));
+      body: `export const NUBE = '${NUBE}';\nexport const RESCATE = '${RESCATE}';\nexport const WEB = 'https://aquareformaw.com';\n` }));
+    // Sin la huella del propio ordenador (Windows Hello, Touch ID): si no, el panel la ofrece al empezar
+    await ctx.addInitScript(() => { if (window.PublicKeyCredential) PublicKeyCredential.isUserVerifyingPlatformAuthenticatorAvailable = async () => false; });
     const page = await ctx.newPage();
     page.on('console', (m) => {
       if (m.type() !== 'error' && m.type() !== 'warning') return;

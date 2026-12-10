@@ -12,6 +12,7 @@ import { $, principal, h, uid, anunciar, vista, descargar, icono, avisar, cerrar
 import { ESTADOS, S, fechaDe, enviadoEl, caducaEl, diasDesde, haceDias, firma, nombrePila } from './comun.js';
 import { vistaInicio, vistaClientes } from './inicio.js';
 import { vistaSeguridad, vistaNube, vistaCopias, activarNube } from './seguridad.js';
+import { vistaPreciosWeb } from './precios.js';
 
 const UNIDADES = ['ud', 'm²', 'm³', 'm', 'kg', 'l', 'sacos', 'kits', 'barras', 'tubos', 'rollos', 'h', 'días', 'partida'];
 
@@ -148,6 +149,7 @@ async function ir() {
     if (ruta === 'ajustes/seguridad') return await vistaSeguridad();
     if (ruta === 'ajustes/nube') return await vistaNube();
     if (ruta === 'ajustes/copias') return vistaCopias();
+    if (ruta === 'ajustes/precios') return await vistaPreciosWeb();
     return await vistaInicio();
   } catch (e) {
     console.error(e);
@@ -936,6 +938,7 @@ function vistaAjustes() {
     h('h1', {}, 'Ajustes'),
     h('ul', { class: 'menu-ajustes', role: 'list' },
       opcionAjustes('#/ajustes/empresa', 'documento', 'Tu empresa y el PDF', 'Tus datos, el logo, la firma, la numeración y los textos de los presupuestos.'),
+      opcionAjustes('#/ajustes/precios', 'euro', 'Precios de la web', 'Los precios orientativos que ve la gente en tu web.'),
       opcionAjustes('#/ajustes/seguridad', 'escudo', 'Seguridad', 'PIN, huella, llave de emergencia y cierre automático.'),
       opcionAjustes('#/ajustes/nube', 'nube', 'Tus aparatos y la nube', nube),
       opcionAjustes('#/ajustes/copias', 'descargar', 'Copias de seguridad', 'Guardar o recuperar un archivo con todos tus presupuestos.')),

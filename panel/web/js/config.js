@@ -7,3 +7,6 @@ export const NUBE = location.origin;
 // emergencia de Diego, para poder devolverle el acceso si un día olvida el PIN y pierde la llave. Vacía (''), no
 // se deja ninguna copia: sin PIN ni llave no habría vuelta atrás. Ver ../LEEME.md («Si Diego lo olvida todo»).
 export const RESCATE = 'BHMrARPImHIBU1DfeVWp2tuurm6lfIKflkMIwjVxv0JSNnxe2pH-Z3Y4ELNWvioG61LHd0LMOhv7SSbXt9-MkcY';
+
+// La web de Aquareforma, la que enseña los precios que Diego cambia en Ajustes → Precios de la web.
+export const WEB = 'https://aquareformaw.com';

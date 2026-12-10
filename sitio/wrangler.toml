@@ -1,0 +1,14 @@
+# La web de Aquareforma en Cloudflare: solo archivos (los de dist/, que hace construir.mjs), sin código en el
+# servidor. Así cada visita es gratis y no cuenta en el límite diario de Workers. Cómo funciona: LEEME.md.
+name = "aquareforma-web"
+compatibility_date = "2025-09-01"
+# La dirección de la web. www.aquareformaw.com lleva aquí con wrangler-www.toml.
+routes = [{ pattern = "aquareformaw.com", custom_domain = true }]
+workers_dev = false
+preview_urls = false
+
+[assets]
+directory = "./dist"
+# /aviso-legal sirve aviso-legal.html; lo que no existe, 404.html con el código 404
+html_handling = "auto-trailing-slash"
+not_found_handling = "404-page"

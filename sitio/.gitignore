@@ -1,0 +1,6 @@
+# Lo que se genera o se instala
+dist/
+node_modules/
+.wrangler/
+# Datos del titular para el aviso legal: privados (el repositorio es público)
+titular.json

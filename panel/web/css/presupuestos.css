@@ -623,3 +623,20 @@ h1 + .aviso { margin-top: 14px; }
 @keyframes temblar { 0%, 100% { transform: translateX(0); } 20%, 60% { transform: translateX(-9px); } 40%, 80% { transform: translateX(9px); } }
 @keyframes latido { 50% { opacity: .45; } }
 @keyframes girar { to { transform: rotate(360deg); } }
+/* ───────── Precios de la web ───────── */
+.precio-web { border: 0; border-top: 1px solid var(--junta); margin: 0; padding: 14px 0 4px; min-width: 0; }
+.precio-web legend { float: left; width: 100%; padding: 0; margin: 0 0 8px; display: flex; flex-direction: column; gap: 2px; }
+.precio-web legend strong { color: var(--abismo); }
+.precio-web legend span { color: var(--gris); font-size: .9rem; }
+.precio-web-cifras { clear: both; display: flex; flex-wrap: wrap; gap: 10px 14px; }
+.precio-web-cifras .campo { width: 150px; }
+.precio-web .con-sufijo input { padding-right: 52px; }
+.ejemplos-web { list-style: none; margin: 0; padding: 0; display: grid; gap: 8px; }
+.ejemplos-web li { display: flex; flex-wrap: wrap; justify-content: space-between; gap: 4px 16px; padding: 8px 0; border-bottom: 1px solid var(--junta); }
+.ejemplos-web b { color: var(--abismo); font-variant-numeric: tabular-nums; }
+.estado-precios { margin-top: 10px; }
+/* En el ordenador, dos cifras por fila: la mitad de largo */
+@media (min-width: 900px) {
+  .form-precios-web .bloque { display: grid; grid-template-columns: repeat(2, minmax(0, 1fr)); column-gap: 40px; }
+  .form-precios-web .bloque > :not(.precio-web) { grid-column: 1 / -1; }
+}

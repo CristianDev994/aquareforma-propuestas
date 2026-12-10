@@ -73,13 +73,13 @@ routes = [{ pattern = "panel.aquareformaw.com", custom_domain = true }]
 workers_dev = false
 ```
 
-La raíz `aquareformaw.com` y `www` quedan libres para la web de Aquareforma.
+La raíz `aquareformaw.com` y `www` son la web de Aquareforma ([`../sitio/`](../sitio/LEEME.md)), que lee de aquí los precios que Diego cambia en Ajustes → Precios de la web.
 
 Si algún día cambiara, en la nueva dirección el panel empezaría vacío: Diego entraría con «Ya lo uso en otro aparato» (el código de 16 desde un aparato que ya lo tenga, o la llave de emergencia), los presupuestos llegarían de la nube y la huella se volvería a activar.
 
 ## Actualizarlo
 
-Cambios en `web/` o en `src/`: `npm run desplegar`. Los aparatos cogen la versión nueva la próxima vez que abren el panel con conexión (el service worker va primero a la red). Si se añade o se quita un archivo de la aplicación, hay que cambiar también la lista de `web/sw.js` y subir su versión (ahora `aqf-presupuestos-v4` → `v5`).
+Cambios en `web/` o en `src/`: `npm run desplegar`. Los aparatos cogen la versión nueva la próxima vez que abren el panel con conexión (el service worker va primero a la red). Si se añade o se quita un archivo de la aplicación, hay que cambiar también la lista de `web/sw.js` y subir su versión (ahora `aqf-presupuestos-v5`).
 
 Cuando el repositorio sea privado, Cloudflare puede publicar solo con cada cambio: Workers y Pages → `aquareforma-panel` → Configuración (*Settings*) → Compilación (*Build*) → conectar el repositorio, con `panel` como directorio raíz y `npx wrangler deploy` como comando.
 
@@ -90,17 +90,17 @@ Nada, en el plan gratuito, con el uso de una persona:
 | | Gratis | Lo que usa el panel |
 |---|---|---|
 | Archivos del panel | Sin límite | — |
-| Peticiones a la nube | 100.000 al día | Una por minuto con el panel abierto (unas 600 en un día largo) |
+| Peticiones a la nube | 100.000 al día | Una por minuto con el panel abierto (unas 600 en un día largo), y una por cada visita a la web, que lee de aquí los precios |
 | Espacio en la nube | 1 GB en este almacén | Los presupuestos con las fotos reducidas: años |
 
-Si algún día se pasara, Cloudflare no cobra nada por su cuenta: la nube da error hasta el día siguiente (o, con el espacio, hasta pasar al plan de pago, 5 $ al mes). Mientras tanto el panel sigue funcionando en cada aparato y sube lo pendiente después. Precios y límites de diciembre de 2026.
+Si algún día se pasara, Cloudflare no cobra nada por su cuenta: la nube da error hasta el día siguiente (o, con el espacio, hasta pasar al plan de pago, 5 $ al mes). Mientras tanto el panel sigue funcionando en cada aparato y sube lo pendiente después, y la web enseña sus precios de partida. Precios y límites de diciembre de 2026.
 
 ## Qué hay
 
 | Ruta | Qué es |
 |---|---|
 | `web/` | El panel tal cual (HTML, CSS y JavaScript sin compilar), con pdf-lib y qrcode-generator en `web/vendor/` y las cabeceras de seguridad en `web/_headers` |
-| `src/index.js` | El Worker y el Durable Object `Almacen`: la nube (alta, cambios, registros, vínculos, copia para la llave maestra y borrado) |
+| `src/index.js` | El Worker y el Durable Object `Almacen`: la nube (alta, cambios, registros, vínculos, copia para la llave maestra, precios de la web y borrado) |
 | `herramientas/rescate.mjs` | La llave maestra: crearla, comprobar que la copia de Diego está en la nube y devolverle el acceso (`npm run rescate`) |
 | `wrangler.toml` | Nombre, carpeta de archivos, qué rutas van al Worker (`/v1/*`), cuentas que caben y la migración del Durable Object |
 | `package.json` | wrangler fijado y los atajos: `dev`, `prueba`, `codigo`, `rescate`, `comprobar`, `desplegar` |

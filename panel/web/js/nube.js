@@ -40,7 +40,8 @@ const MENSAJES = {
   'sin-acceso': 'La copia en la nube no reconoce este panel.',
   'origen-no-permitido': 'El servidor no acepta esta dirección de la web.',
   'codigo-caducado-o-usado': 'Ese código ya se usó o ha caducado (dura 10 minutos). Pide uno nuevo en tu otro aparato.',
-  'demasiado-grande': 'Este presupuesto es demasiado grande para la nube (quita alguna foto).'
+  'demasiado-grande': 'Este presupuesto es demasiado grande para la nube (quita alguna foto).',
+  'precios-no-validos': 'Algún precio no es válido.'
 };
 async function errorDe(r) {
   let codigo = 'http-' + r.status;
@@ -276,6 +277,23 @@ export async function borrarNube() {
   alCerrar();
   D.trasGuardar(marcarPendiente);
   emitir({ tipo: 'sin-activar' });
+}
+
+/* ───────────── Precios de la web ───────────── */
+/** Los precios que enseña ahora la web: { precios, actualizado } (precios null si nunca se han cambiado). */
+export async function leerPreciosWeb() {
+  if (!configurada()) throw new Error('La copia en la nube no está preparada en esta web.');
+  const r = await pedir('/v1/web/precios?fresco=1', { sinCredenciales: true });
+  if (!r.ok) throw await errorDe(r);
+  return r.json();
+}
+
+/** Publica los precios de la web (los comprueba también el servidor). Hace falta la nube activada: es la cuenta. */
+export async function guardarPreciosWeb(precios) {
+  if (!activada()) throw new Error('Primero activa la copia en la nube.');
+  const r = await pedir('/v1/web/precios', { method: 'PUT', headers: { 'Content-Type': 'application/json' }, body: JSON.stringify({ precios }) });
+  if (!r.ok) throw await errorDe(r);
+  return r.json();
 }
 
 /** Datos de la nube para Ajustes: cuántos presupuestos y cuánto ocupan. */

@@ -16,8 +16,14 @@
 // Para recogerla (POST /v1/rescate/recoger) hace falta un código que sale de la llave maestra; aquí solo está su
 // SHA-256 (secreto RESCATE_VERIFICADOR). Se usa si Diego olvida el PIN y pierde la llave: herramientas/rescate.mjs.
 //
+// Precios de la web (/v1/web/precios): las cifras orientativas de aquareformaw.com, que Diego cambia desde el
+// panel. Son públicas, así que van sin cifrar: cualquiera puede leerlas (la web las pide desde el navegador de
+// quien la visita, y se guardan un minuto en la caché de Cloudflare) y solo la cuenta puede cambiarlas, siempre
+// dentro de lo que admite web/js/precios-web.js. No son de la cuenta sino de la web: borrar la cuenta no las borra.
+//
 // Todo vive en un único Durable Object con SQLite (cabe en el plan gratuito de Cloudflare).
 import { DurableObject } from 'cloudflare:workers';
+import { validar as validarPreciosWeb } from '../web/js/precios-web.js';
 
 const MAX_TROZO = 1_500_000;             // bytes por fila (SQLite de Durable Objects: como mucho 2 MB por fila)
 const MAX_REGISTRO = 40 * 1024 * 1024;   // un presupuesto con muchas fotos, de sobra
@@ -31,6 +37,8 @@ const RE_ID = /^[A-Za-z0-9_-]{1,80}$/;
 const RE_CUENTA = /^[A-Za-z0-9_-]{22}$/;   // 16 bytes en base64url
 const RE_CLAVE = /^[A-Za-z0-9_-]{43}$/;    // 32 bytes en base64url
 const RE_FECHA = /^\d{4}-\d{2}-\d{2}T\d{2}:\d{2}:\d{2}(\.\d{1,3})?Z$/;
+const PRECIOS_WEB = '/v1/web/precios';
+const VIDA_PRECIOS = 60;                  // segundos que la caché (y el navegador) guardan los precios de la web
 
 const SEGURIDAD = {
   'Cache-Control': 'no-store',
@@ -59,9 +67,31 @@ function cabecerasCors(origen) {
   };
 }
 
+/* Precios de la web para cualquiera: desde la caché de Cloudflare si están (un minuto) y, si no, del almacén.
+   Con ?fresco (el panel, al abrir la pantalla de los precios) se saltan la caché. */
+async function preciosPublicos(peticion, env, ctx, url) {
+  const clave = new Request(url.origin + PRECIOS_WEB);
+  let r = url.searchParams.has('fresco') ? undefined : await caches.default.match(clave);
+  if (!r) {
+    const almacen = env.ALMACEN.get(env.ALMACEN.idFromName('principal'));
+    const d = await almacen.fetch(new Request(url.origin + PRECIOS_WEB));
+    r = respuesta(await d.text(), d.status, {
+      'Content-Type': 'application/json; charset=utf-8',
+      'Cache-Control': d.ok ? `public, max-age=${VIDA_PRECIOS}` : 'no-store',
+      'Access-Control-Allow-Origin': '*'
+    });
+    if (d.ok) ctx.waitUntil(caches.default.put(clave, r.clone()).catch(() => {}));
+  }
+  return peticion.method === 'HEAD' ? new Response(null, { status: r.status, headers: r.headers }) : r;
+}
+
 export default {
-  async fetch(peticion, env) {
+  async fetch(peticion, env, ctx) {
     const url = new URL(peticion.url);
+    // Los precios de la web los lee aquareformaw.com desde el navegador de quien la visita: abiertos a cualquier web.
+    if (url.pathname === PRECIOS_WEB && (peticion.method === 'GET' || peticion.method === 'HEAD')) {
+      return preciosPublicos(peticion, env, ctx, url);
+    }
     const origen = peticion.headers.get('Origin');
     // El panel habla con la nube desde su misma dirección; ORIGENES solo hace falta para otras webs.
     const mismo = origen === url.origin;
@@ -73,6 +103,10 @@ export default {
     if (!url.pathname.startsWith('/v1/')) return error('no-encontrado', 404);
     const almacen = env.ALMACEN.get(env.ALMACEN.idFromName('principal'));
     const r = await almacen.fetch(peticion);
+    // Precios nuevos: fuera los de la caché, para que la web los enseñe ya (en el resto del mundo, en un minuto).
+    if (url.pathname === PRECIOS_WEB && peticion.method === 'PUT' && r.ok) {
+      ctx.waitUntil(caches.default.delete(new Request(url.origin + PRECIOS_WEB)).catch(() => {}));
+    }
     if (!permitido || mismo) return r;
     const h = new Headers(r.headers);
     for (const [k, v] of Object.entries(cabecerasCors(origen))) h.set(k, v);
@@ -119,6 +153,7 @@ export class Almacen extends DurableObject {
       'CREATE TABLE IF NOT EXISTS trozos (cuenta TEXT NOT NULL, id TEXT NOT NULL, n INTEGER NOT NULL, datos BLOB NOT NULL, PRIMARY KEY (cuenta, id, n))',
       'CREATE TABLE IF NOT EXISTS vinculos (id TEXT PRIMARY KEY, cuenta TEXT NOT NULL, datos TEXT NOT NULL, caduca INTEGER NOT NULL)',
       'CREATE TABLE IF NOT EXISTS rescates (cuenta TEXT PRIMARY KEY, sobre TEXT NOT NULL, guardado INTEGER NOT NULL)',
+      'CREATE TABLE IF NOT EXISTS web (clave TEXT PRIMARY KEY, valor TEXT NOT NULL, actualizado TEXT NOT NULL)',
       'CREATE TABLE IF NOT EXISTS fallos (ip TEXT NOT NULL, tipo TEXT NOT NULL, ventana INTEGER NOT NULL, n INTEGER NOT NULL, PRIMARY KEY (ip, tipo, ventana))'
     ]) this.sql.exec(q);
   }
@@ -164,6 +199,7 @@ export class Almacen extends DurableObject {
       if (ruta === '/v1/alta' && peticion.method === 'POST') return await this.alta(peticion, ip);
       if (ruta === '/v1/vinculos/recoger' && peticion.method === 'POST') return await this.recogerVinculo(peticion, ip);
       if (ruta === '/v1/rescate/recoger' && peticion.method === 'POST') return await this.recogerRescates(peticion, ip);
+      if (ruta === PRECIOS_WEB && peticion.method === 'GET') return this.leerPreciosWeb();
 
       const a = await this.autenticar(peticion, ip);
       if (a.error) return a.error;
@@ -174,6 +210,7 @@ export class Almacen extends DurableObject {
       if (ruta === '/v1/vinculos' && peticion.method === 'POST') return await this.crearVinculo(cuenta, peticion);
       if (ruta === '/v1/rescate' && peticion.method === 'PUT') return await this.guardarRescate(cuenta, peticion);
       if (ruta === '/v1/cuenta' && peticion.method === 'DELETE') return this.borrarCuenta(cuenta);
+      if (ruta === PRECIOS_WEB && peticion.method === 'PUT') return await this.guardarPreciosWeb(peticion);
       const m = /^\/v1\/registros\/([^/]+)$/.exec(ruta);
       if (m) {
         const id = decodeURIComponent(m[1]);
@@ -327,6 +364,23 @@ export class Almacen extends DurableObject {
     }
     const filas = this.sql.exec('SELECT cuenta, sobre, guardado FROM rescates ORDER BY guardado').toArray();
     return json({ rescates: filas.map((f) => ({ cuenta: f.cuenta, guardado: f.guardado, sobre: JSON.parse(f.sobre) })) });
+  }
+
+  /* Precios de la web: una sola tabla, la de la web. null si nunca se han cambiado (la web usa los suyos). */
+  leerPreciosWeb() {
+    const f = this.sql.exec("SELECT valor, actualizado FROM web WHERE clave = 'precios'").toArray()[0];
+    return json(f ? { precios: JSON.parse(f.valor), actualizado: f.actualizado } : { precios: null, actualizado: null });
+  }
+
+  async guardarPreciosWeb(peticion) {
+    const { precios } = await leerJSON(peticion);
+    const v = validarPreciosWeb(precios);
+    if (v.error) return error('precios-no-validos', 400, { campo: v.campo });
+    const actualizado = new Date().toISOString();
+    this.sql.exec(
+      "INSERT INTO web (clave, valor, actualizado) VALUES ('precios', ?, ?) ON CONFLICT (clave) DO UPDATE SET valor = excluded.valor, actualizado = excluded.actualizado",
+      JSON.stringify(v.precios), actualizado);
+    return json({ ok: true, precios: v.precios, actualizado });
   }
 
   borrarCuenta(cuenta) {
