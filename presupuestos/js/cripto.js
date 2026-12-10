@@ -211,7 +211,7 @@ export function nuevoCodigoVinculo() {
 
 export function bytesDeCodigoVinculo(texto) {
   const s = normalizarCodigo(texto);
-  if (s.length !== 16) throw new Error('El código para conectar tiene 16 letras.');
+  if (s.length !== 16) throw new Error(`El código para conectar tiene 16 letras y números${s.length ? ` (has escrito ${s.length})` : ''}.`);
   try { return deBase32(s, 10); } catch (e) { throw new Error('Hay una letra que no existe en el código. Revísalo.'); }
 }
 

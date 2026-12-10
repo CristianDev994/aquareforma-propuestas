@@ -265,6 +265,8 @@ export async function vistaNube() {
       }
     });
     vista('Tus aparatos y la nube', migas(), h('h1', {}, 'Tus aparatos y la nube'),
+      N.copiaPerdida() ? h('div', { class: 'aviso' }, h('span', { class: 'aviso-ico' }, icono('nubeNo')),
+        h('p', {}, 'La copia en la nube se ha borrado desde otro aparato y ya no reconoce este panel. Tus presupuestos siguen aquí. Si quieres volver a tenerla, actívala otra vez.')) : null,
       seccion('n-activar', 'Activa la copia en la nube',
         h('p', {}, 'Con ella tienes los mismos presupuestos en el móvil y en el ordenador, y no se pierden aunque pierdas el móvil.'),
         h('p', {}, 'Se suben cifrados con tu llave: en la nube nadie puede leerlos, solo tus aparatos.'),

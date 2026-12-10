@@ -78,6 +78,7 @@ function pintarPill(s) {
     pill.hidden = !p;
     if (!p) return;
     pill.className = `nube-pill nube-${s.tipo}`;
+    pill.title = `Copia en la nube: ${p[1]}`;
     pill.replaceChildren(icono(p[0]), h('span', { class: 'vh' }, 'Copia en la nube: '), h('span', { class: 'nube-pill-texto' }, p[1]));
   };
   // «Actualizando» solo si tarda: la comprobación de cada minuto no tiene que hacer parpadear el aviso.
@@ -123,9 +124,12 @@ document.addEventListener('visibilitychange', () => { if (document.visibilitySta
 window.addEventListener('pagehide', () => { guardarTodo(); });
 
 /* ───────────── Rutas ───────────── */
+/** true mientras se ve el panel (no la puerta): con la puerta delante, el router no pinta nada. */
+let dentro = false;
+
 async function ir() {
   const enlace = E.recogerEnlace();
-  if (!B.abierta() || document.body.classList.contains('cerrado')) return;
+  if (!B.abierta() || !dentro) return;
   if (enlace === 'activar') { const c = E.tomarActivacion(); if (c) activarConCodigo(c); }
   if (enlace === 'vincular') { E.tomarVinculo(); avisar('Este aparato ya está conectado a tu panel.'); }
   await guardarTodo();
@@ -160,7 +164,7 @@ async function activarConCodigo(codigo) {
 /* ───────────── Cambios que llegan de fuera (la nube o una copia recuperada) ───────────── */
 let refrescoReloj = 0;
 function alCambiarDatos(ev) {
-  if (!B.abierta() || document.body.classList.contains('cerrado') || ev.tipo === 'presupuesto') return;
+  if (!B.abierta() || !dentro || ev.tipo === 'presupuesto') return;
   if (ev.tipo === 'importacion' || ev.id === D.ID_AJUSTES) {
     D.leerAjustes().then((a) => {
       if (rutaActual === 'ajustes/empresa') return;     // mientras los edita, mandan los de aquí
@@ -229,7 +233,10 @@ function vistaLista(estadoInicial = '') {
           h('span', { class: `estado estado-${p.estado}` }, ESTADOS[p.estado] || p.estado)),
         h('strong', { class: 'tarjeta-cliente' }, p.cliente?.nombre || 'Sin cliente'),
         h('span', { class: 'tarjeta-titulo' }, p.titulo || p.obra?.resumen || 'Sin título'),
-        h('span', { class: 'tarjeta-pie' }, `${fechaCorta(p.fecha)} · ${euros(p.total)}${p.modo === 'aparte' ? ' + IVA' : ''}`)),
+        h('span', { class: 'tarjeta-pie' },
+          h('span', { class: 'tarjeta-fecha' }, fechaCorta(p.fecha)),
+          h('span', { class: 'tarjeta-sep', 'aria-hidden': 'true' }, ' · '),
+          h('span', { class: 'tarjeta-total' }, `${euros(p.total)}${p.modo === 'aparte' ? ' + IVA' : ''}`))),
       h('div', { class: 'tarjeta-acciones' },
         h('button', { type: 'button', class: 'btn btn-ter', onclick: () => duplicar(p) }, 'Duplicar', h('span', { class: 'vh' }, ` el nº ${p.numero}`)),
         h('button', { type: 'button', class: 'btn btn-ter btn-peligro', onclick: () => borrarPresupuesto(p) }, 'Borrar', h('span', { class: 'vh' }, ` el nº ${p.numero}`))));
@@ -1068,10 +1075,15 @@ async function entrar({ mensaje = '', destino = '' } = {}) {
   const inf = await B.info();
   B.vigilar(inf?.cierre || 15);
   B.tocar();
-  document.body.classList.remove('cerrado');
-  await N.alAbrir();
-  if (destino) history.replaceState(null, '', destino);
-  await ir();
+  dentro = true;
+  try {
+    await N.alAbrir();
+    if (destino) history.replaceState(null, '', destino);
+    await ir();
+  } finally {
+    // Se quita la puerta cuando la pantalla del panel ya está pintada: así no asoma la cabecera sobre la puerta.
+    document.body.classList.remove('cerrado');
+  }
   if (mensaje) avisar(mensaje);
   const codigo = E.tomarActivacion();
   if (codigo) activarConCodigo(codigo);
@@ -1080,6 +1092,7 @@ async function entrar({ mensaje = '', destino = '' } = {}) {
 
 /** Al cerrar (a mano o solo): fuera de la memoria y de la pantalla todo lo descifrado. */
 function alCerrarPanel(motivo) {
+  dentro = false;
   N.alCerrar();
   cerrarDialogos();
   document.getElementById('hoja-llave')?.remove();
@@ -1095,7 +1108,13 @@ function alCerrarPanel(motivo) {
   S.ajustes = null;
   S.busqueda = '';
   S.clienteNuevo = null;
-  document.getElementById('tostada')?.classList.remove('visible');
+  const tostada = document.getElementById('tostada');
+  tostada?.classList.remove('visible');
+  tostada?.replaceChildren();
+  // Fuera de la pantalla ya, sin esperar a que se pinte la puerta: no debe quedar nada descifrado a la vista.
+  document.body.classList.add('cerrado');
+  principal.replaceChildren();
+  $('#aviso')?.replaceChildren();
   E.mostrarEntrada({ entrar, motivo });
 }
 
@@ -1120,6 +1139,13 @@ async function arrancar() {
   B.alCambiar((e) => { if (e === 'cerrada' || e === 'cerrada-tiempo') alCerrarPanel(e === 'cerrada-tiempo' ? 'tiempo' : ''); });
   D.alCambiar(alCambiarDatos);
   N.alCambiar(pintarPill);
+  // Al activarse o perderse la copia en la nube, el inicio cambia (su aviso): se repinta sin mover nada.
+  let nubeActiva = N.activada();
+  N.alCambiar(() => {
+    if (N.activada() === nubeActiva) return;
+    nubeActiva = N.activada();
+    if (dentro && rutaActual === '') repintarSinMover(ir);
+  });
   window.addEventListener('hashchange', ir);
   E.recogerEnlace();
   await E.mostrarEntrada({ entrar });

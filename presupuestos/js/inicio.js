@@ -265,24 +265,30 @@ export async function vistaInicio({ mantener = false } = {}) {
     lista.length ? formBuscar : null,
     primerosPasos(lista, a),
     N.configurada() && !N.activada()
-      ? aviso('aviso-nube-t', 'nube', 'Activa la copia en la nube', 'Con ella tienes tus presupuestos en el móvil y en el ordenador, y no se pierden aunque pierdas el móvil.', '#/ajustes/nube', 'Activarla')
+      ? (N.copiaPerdida()
+        ? aviso('aviso-nube-t', 'nubeNo', 'La copia en la nube se ha borrado', 'Se borró desde otro aparato. Tus presupuestos siguen aquí, pero ya no se guardan en la nube.', '#/ajustes/nube', 'Volver a activarla')
+        : aviso('aviso-nube-t', 'nube', 'Activa la copia en la nube', 'Con ella tienes tus presupuestos en el móvil y en el ordenador, y no se pierden aunque pierdas el móvil.', '#/ajustes/nube', 'Activarla'))
       : null,
     inf && !inf.llaveComprobada
       ? aviso('aviso-llave-t', 'llave', 'Comprueba tu llave de emergencia', 'Es lo que te deja entrar si olvidas el PIN o cambias de móvil. Apúntala en un papel y guárdala en casa.', '#/ajustes/seguridad', 'Verla ahora')
       : null,
     avisoCopia(lista),
-    lista.length ? h('section', { class: 'para-hoy', 'aria-labelledby': 'para-hoy-t' },
-      h('h2', { id: 'para-hoy-t', tabindex: '-1' }, 'Para hoy'),
-      ts.length ? [listaTareas, mas] : h('p', { class: 'todo-al-dia' }, icono('check'), 'Todo al día. No tienes nada pendiente.')) : null,
-    lista.length ? seccionCifras(lista) : null,
-    lista.length ? h('nav', { class: 'por-estado', 'aria-label': 'Presupuestos por estado' },
-      h('ul', { class: 'chips', role: 'list' }, cuentas.map(([k, n]) => h('li', {},
-        h('a', { class: 'chip', href: `#/presupuestos/${k}` }, h('span', { class: `chip-punto estado-${k}`, 'aria-hidden': 'true' }),
-          ESTADOS_PLURAL[k], h('strong', {}, String(n))))))) : null,
-    lista.length ? h('section', { class: 'recientes', 'aria-labelledby': 'recientes-t' },
-      h('div', { class: 'cabeza-seccion' }, h('h2', { id: 'recientes-t' }, 'Lo último'),
-        h('a', { href: '#/presupuestos' }, 'Ver todos', h('span', { class: 'vh' }, ' los presupuestos'))),
-      h('ul', { class: 'filas-p', role: 'list' }, lista.slice(0, 5).map(tarjetaCorta))) : null);
+    // En el ordenador, dos columnas: lo pendiente a la izquierda; las cifras, los estados y lo último a la derecha.
+    lista.length ? h('div', { class: 'inicio-cuerpo' },
+      h('div', { class: 'inicio-principal' },
+        h('section', { class: 'para-hoy', 'aria-labelledby': 'para-hoy-t' },
+          h('h2', { id: 'para-hoy-t', tabindex: '-1' }, 'Para hoy'),
+          ts.length ? [listaTareas, mas] : h('p', { class: 'todo-al-dia' }, icono('check'), 'Todo al día. No tienes nada pendiente.'))),
+      h('div', { class: 'inicio-lateral' },
+        seccionCifras(lista),
+        h('nav', { class: 'por-estado', 'aria-label': 'Presupuestos por estado' },
+          h('ul', { class: 'chips', role: 'list' }, cuentas.map(([k, n]) => h('li', {},
+            h('a', { class: 'chip', href: `#/presupuestos/${k}` }, h('span', { class: `chip-punto estado-${k}`, 'aria-hidden': 'true' }),
+              ESTADOS_PLURAL[k], h('strong', {}, String(n))))))),
+        h('section', { class: 'recientes', 'aria-labelledby': 'recientes-t' },
+          h('div', { class: 'cabeza-seccion' }, h('h2', { id: 'recientes-t' }, 'Lo último'),
+            h('a', { href: '#/presupuestos' }, 'Ver todos', h('span', { class: 'vh' }, ' los presupuestos'))),
+          h('ul', { class: 'filas-p', role: 'list' }, lista.slice(0, 5).map(tarjetaCorta))))) : null);
 
   if (mantener) {
     window.scrollTo(0, y);

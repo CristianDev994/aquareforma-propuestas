@@ -7,7 +7,7 @@ import * as C from './cripto.js';
 import { NUBE } from './config.js';
 
 const CLAVE = 'estado';
-const VACIO = { activada: false, cursor: 0, pendientes: [], ultima: '' };
+const VACIO = { activada: false, cursor: 0, pendientes: [], ultima: '', perdida: false };
 let estado = { ...VACIO };
 let enCurso = null;
 let temporizador = 0;
@@ -17,6 +17,8 @@ const oyentes = new Set();
 
 export const configurada = () => !!NUBE;
 export const activada = () => !!NUBE && estado.activada;
+/** La nube dejó de reconocer este panel (se borró la copia desde otro aparato): hay que volver a activarla. */
+export const copiaPerdida = () => !!estado.perdida;
 export const situacionActual = () => situacion;
 export function alCambiar(fn) { oyentes.add(fn); return () => oyentes.delete(fn); }
 function emitir(s) {
@@ -107,21 +109,34 @@ export function sincronizarPronto(ms = 0) {
 export async function sincronizar() {
   if (!activada() || !B.abierta()) return;
   if (enCurso) return enCurso;
-  enCurso = (async () => {
-    emitir({ tipo: 'sincronizando' });
-    try {
-      if (navigator.onLine === false) throw Object.assign(new Error('Sin conexión.'), { codigo: 'sin-conexion' });
-      await bajar();
-      await subir();
-      estado.ultima = new Date().toISOString();
+  // La tarea se guarda antes de esperarla: sin conexión termina sin ningún await, y si se limpiase dentro de ella
+  // quedaría guardada ya resuelta y nunca se volvería a sincronizar.
+  const tarea = sincronizarAhora();
+  enCurso = tarea;
+  try { await tarea; } finally { if (enCurso === tarea) enCurso = null; }
+}
+
+async function sincronizarAhora() {
+  emitir({ tipo: 'sincronizando' });
+  try {
+    if (navigator.onLine === false) throw Object.assign(new Error('Sin conexión.'), { codigo: 'sin-conexion' });
+    await bajar();
+    await subir();
+    estado.ultima = new Date().toISOString();
+    await guardarEstado();
+    emitir({ tipo: estado.pendientes.length ? 'pendiente' : 'al-dia' });
+  } catch (e) {
+    if (!B.abierta()) return;
+    if (e.codigo === 'sin-acceso') {
+      // La cuenta ya no está en la nube (se borró desde otro aparato): se deja de insistir y se ofrece activarla otra vez.
+      estado = { ...VACIO, perdida: true };
       await guardarEstado();
-      emitir({ tipo: estado.pendientes.length ? 'pendiente' : 'al-dia' });
-    } catch (e) {
-      if (!B.abierta()) return;
-      emitir({ tipo: e.codigo === 'sin-conexion' ? 'sin-conexion' : 'error', mensaje: e.message, codigo: e.codigo });
-    } finally { enCurso = null; }
-  })();
-  return enCurso;
+      clearInterval(reloj); reloj = 0;
+      emitir({ tipo: 'sin-activar' });
+      return;
+    }
+    emitir({ tipo: e.codigo === 'sin-conexion' ? 'sin-conexion' : 'error', mensaje: e.message, codigo: e.codigo });
+  }
 }
 
 function quitarPendiente(id) { estado.pendientes = estado.pendientes.filter((x) => x !== id); }
@@ -191,6 +206,7 @@ export async function activar(codigo = '', { esperar = true } = {}) {
   const r = await pedirJSON('/v1/alta', { cuenta: c.cuenta, verificador: c.verificador, codigo }, { sinCredenciales: true });
   if (!r.ok) throw await errorDe(r);
   estado.activada = true;
+  estado.perdida = false;
   estado.cursor = 0;
   estado.pendientes = await D.todosLosIds();   // la primera vez se sube todo lo de este aparato
   await guardarEstado();

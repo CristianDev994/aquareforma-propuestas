@@ -425,7 +425,7 @@ function pantallaConectar({ codigo = '' }) {
   puerta('Conectar con tu otro aparato', h('h1', {}, 'Conectar con tu otro aparato'),
     h('ol', { class: 'pasos-lista' },
       h('li', {}, 'En el aparato donde ya usas el panel, entra en ', h('strong', {}, 'Ajustes'), ', luego en ', h('strong', {}, 'Tus aparatos y la nube'), ', y pulsa ', h('strong', {}, 'Conectar otro aparato'), '.'),
-      h('li', {}, 'Escanea con la cámara de este móvil el código QR que sale allí, o escribe aquí el código de 16 letras.')),
+      h('li', {}, 'Si este aparato es un móvil, escanea con la cámara el código QR que sale allí. Si no, escribe aquí el código de 16 letras y números.')),
     form,
     h('p', { class: 'puerta-pie' }, '¿No tienes el otro aparato a mano? ',
       h('button', { type: 'button', class: 'btn btn-ter btn-ter-claro', onclick: pantallaLlaveNueva }, 'Usa tu llave de emergencia')),

@@ -239,9 +239,11 @@ export function avisar(texto, { accion = null, error = false } = {}) {
   t.classList.toggle('es-error', error);
   t.classList.add('visible');
   function quitar() { t.classList.remove('visible'); t.replaceChildren(); }
+  // Se queda mientras tiene el foco o el ratón encima; en pantallas táctiles el «encima» se queda pegado tras tocar, así que allí no cuenta.
+  const conRaton = matchMedia('(hover: hover)').matches;
   const programar = () => {
     clearTimeout(tostadaReloj);
-    tostadaReloj = setTimeout(() => { if (t.matches(':hover, :focus-within')) programar(); else quitar(); }, accion ? 9000 : 5000);
+    tostadaReloj = setTimeout(() => { if (t.matches(':focus-within') || (conRaton && t.matches(':hover'))) programar(); else quitar(); }, accion ? 9000 : 5000);
   };
   programar();
 }

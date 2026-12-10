@@ -20,7 +20,8 @@ Después, **[docs/traspaso-3d.md](docs/traspaso-3d.md): llevar el 3D y las anima
 |---|---|
 | `index.html` | Índice para Diego: capturas, comparativa y lo que falta por decidir |
 | `01-bajo-el-agua/` … `05-tu-primer-chapuzon/` | Una propuesta por carpeta (`index.html`, `css/`, `js/`) |
-| `presupuestos/` | Herramienta de presupuestos en PDF que pidió Diego (interna, sin compilar, funciona sin red). Ver su `LEEME.md` y el §13 de `docs/contexto.md` |
+| `presupuestos/` | Herramienta de presupuestos en PDF y panel privado de Diego (PIN o huella, datos cifrados, sin compilar, funciona sin red). Ver su `LEEME.md` y el §13 de `docs/contexto.md` |
+| `servidor/` | Copia en la nube del panel, opcional: Worker de Cloudflare que solo guarda datos cifrados. Lo despliega el usuario con su cuenta (`servidor/LEEME.md`); nunca subas secretos ni `.dev.vars` |
 | `assets/` | Logo provisional, capturas del índice (`capturas/`), imagen para compartir (`compartir.jpg`), catálogo de fotos de ejemplo con créditos (`imagenes.json`) y `propuesta-nav.js` (selector entre propuestas) |
 | `docs/contexto.md` | Datos reales, tono, reglas de honestidad, precios y requisitos técnicos. **Única fuente de verdad del contenido** |
 | `docs/conceptos/` | La idea y el elemento firma de cada propuesta |
@@ -28,7 +29,7 @@ Después, **[docs/traspaso-3d.md](docs/traspaso-3d.md): llevar el 3D y las anima
 | `docs/relevo-3d.md` | Punto de entrada del relevo de la mejora 3D: estado, lo que falta y cómo trabajar |
 | `docs/relevo/` | Anexos del relevo: estado de las propuestas 1, 3 y 5 y de la entrega, y resultados de los agentes (`resultados/`) |
 | `tools/relevo/` | Guiones de orquestación de la revisión y la entrega, peso por página y composiciones de antes y después (`LEEME.md`) |
-| `tools/verificacion/` | Scripts de verificación de las propuestas 1, 3 y 5 (`p1/`, `p3/`, `p5/`, cada uno con su `LEEME.md`) |
+| `tools/verificacion/` | Scripts de verificación de las propuestas 1, 3 y 5 (`p1/`, `p3/`, `p5/`) y del panel de presupuestos (`presupuestos/`: local, nube, huella, cabecera y capturas), cada uno con su `LEEME.md` |
 
 En local puede existir `_brief/` (ignorada por git) con los briefs internos completos: léelos si están, pero no los subas nunca (el repositorio es público).
 
