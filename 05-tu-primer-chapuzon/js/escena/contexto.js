@@ -21,6 +21,9 @@ export function crearContexto(S) {
   var portada = doc.getElementById('inicio'), textoPortada = doc.querySelector('.portada-promesa');
   var vistasCfg = doc.querySelector('.config-vistas');
   S.introObra = doc.querySelector('.historia-intro h2');
+  // (el hueco libre de la portada con las barras del navegador a la vista: styles.css, .sonda-libre)
+  S.sondaLibre = doc.createElement('div'); S.sondaLibre.className = 'sonda-libre'; S.sondaLibre.setAttribute('aria-hidden', 'true');
+  doc.body.appendChild(S.sondaLibre);
   if (!escenario || !viaje || !secConfig || !secObra || !listaFases) return false;
 
   var mqRM = window.matchMedia('(prefers-reduced-motion: reduce)');

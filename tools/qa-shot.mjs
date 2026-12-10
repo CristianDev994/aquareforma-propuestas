@@ -8,6 +8,7 @@
 // Options:
 //   --widths=1440,390     viewport widths (width < 768 => mobile emulation + touch, height 844)
 //   --height=900          desktop viewport height
+//   --mobile-height=844   mobile viewport height (e.g. 617: an iPhone SE in Safari with its bars collapsed)
 //   --dpr=1               device pixel ratio to emulate (2 = retina screenshots)
 //   --shots=8             screenshots per width, spread from top to bottom of the page
 //   --wait=2500           ms to wait after load before measuring (raise it for heavy 3D: 6000+)
@@ -256,7 +257,7 @@ const scrollTo = (y) => `(() => { const el = document.querySelector('[data-qa-sc
 
 for (const w of widths) {
   const mobile = w < 768;
-  const h = mobile ? 844 : deskH;
+  const h = mobile ? Number(opt['mobile-height'] || 844) : deskH;
   currentVp = String(w);
   await send('Emulation.setDeviceMetricsOverride', { width: w, height: h, deviceScaleFactor: dpr, mobile });
   await send('Emulation.setTouchEmulationEnabled', { enabled: mobile, maxTouchPoints: mobile ? 5 : 0 });

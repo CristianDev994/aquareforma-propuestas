@@ -520,4 +520,11 @@ Apunta aquí, con fecha, lo hecho, lo decidido y lo pendiente, para que otra ses
     - la sombrilla ya no se oscurece al llegar su textura: el color liso lleva la rugosidad y la oclusión medias de la textura;
     - pósters repetibles;
     - un falso error en el guion de los contratos.
+  - **Tercera tanda:**
+    - la portada vertical en teléfonos de verdad, con la barra del navegador a la vista: el flotador, entero en la franja libre bajo el texto o entero detrás de la barra de contacto, nunca cortado; sin la sombrilla ni el farol cortados en el borde derecho;
+    - la grúa de entrada en vertical deja caer el flotador en esa franja en cada pantalla, y el flotador entra por la izquierda, bajo y corto (antes cruzaba por detrás del titular);
+    - póster propio para la tableta en vertical (antes, el del teléfono ampliado al doble) y pósters del teléfono rehechos;
+    - la carretilla de la obra, con la rueda hacia el hoyo;
+    - en los teléfonos bajos (iPhone SE con Safari), la portada se aprieta y el rótulo «Recreación 3D ilustrativa» ya no se pinta encima de la promesa; si aun así no cabe, se aparta mientras la tapa. Allí el flotador ya cae a la vista (antes, detrás de la barra de contacto);
+    - tras un desplazamiento rápido de vuelta arriba, la portada ya no se queda sin cabecera, sin barra de contacto ni rótulo.
   - **Comprobado en la nube** (QA a 1440 y 390 con y sin movimiento reducido, contratos, precio frente a la v1, la 1 y la 3, contraste sobre el 3D y encaje del póster a seis tamaños); falta medirlo con la GPU y en un móvil, y no hay revisión independiente. Detalle en [analisis-3d/progreso-05.md](analisis-3d/progreso-05.md) («Ronda 6 de corrección») y [relevo/estado-p5.md](relevo/estado-p5.md). Publicarla pide el visto bueno del usuario.

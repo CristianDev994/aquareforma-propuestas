@@ -83,7 +83,9 @@ export function crearAcopio(scene) {
     const sube = (k) => -(1 - k) * 0.6;
     const pos = [[M.x0 - 0.75, M.z0 - 0.75], [M.x1 + 0.75, M.z0 - 0.75], [M.x0 - 0.75, M.z1 + 0.65]];
     conos.forEach((g, i) => { g.visible = kC > 0.001; g.position.set(pos[i][0], sube(kC), pos[i][1]); g.rotation.y = i * 0.7; });
-    carretilla.visible = kT > 0.001; carretilla.position.set(M.x0 + M.L * 0.86, sube(kT), M.z0 - 1.45); carretilla.rotation.y = 2.75;
+    // (ronda 6: con la rueda hacia el hoyo; hacia la cámara, en las fases 2,5-2,8 de escritorio la rueda negra salía
+    // cortada en el borde de abajo, una mancha oscura; ahora lo que corta el borde son las varas)
+    carretilla.visible = kT > 0.001; carretilla.position.set(M.x0 + M.L * 0.86, sube(kT), M.z0 - 1.45); carretilla.rotation.y = 2.75 - Math.PI;
     sacos.visible = kS > 0.001; sacos.position.set(M.x0 + M.L * 0.3, sube(kS), M.z0 - 1.75); sacos.rotation.y = 0.18;
     pale.visible = kP > 0.001; pale.position.set(M.x0 + M.L * 0.08, sube(kP), M.z0 - 1.6); pale.rotation.y = -0.1;
   }

@@ -24,6 +24,9 @@
 //   propio gastan. --picos=15 (con --medir y --perfil): de cada paso con más de 15 ms de JS, sus funciones más
 //   caras (el perfil se reparte por pasos con una marca de 0,6 ms al empezar cada uno, fuera del tiempo medido).
 //   Las capturas se pueden quitar con cada=0 en el guion.
+// --visible=664 (móvil): el alto que se ve al cargar en un teléfono de verdad (100svh; el lienzo mide 100lvh, --height):
+//   franja gris abajo en lugar de la barra del navegador, y la barra de contacto, el rótulo y la sonda del hueco libre
+//   subidos lo mismo (como pw/portada-movil.mjs). 390 × 745 con 664 visibles es un iPhone 12-15 en Safari.
 import { spawn } from 'node:child_process';
 import fs from 'node:fs';
 import net from 'node:net';
@@ -160,7 +163,13 @@ on('Runtime.consoleAPICalled', (p) => { if (['error', 'warning'].includes(p.type
 on('Runtime.exceptionThrown', (p) => report.exceptions.push((p.exceptionDetails.exception?.description || p.exceptionDetails.text || '').slice(0, 400)));
 on('Network.loadingFailed', (p) => { if (!p.canceled) report.failed.push(p.errorText + ' ' + (p.requestId || '')); });
 await send('Page.enable'); await send('Runtime.enable'); await send('Network.enable');
-await send('Page.addScriptToEvaluateOnNewDocument', { source: SHIM + (opt['al-revelar'] ? '\n;window.__VT.alRevelar(true);' : '') });
+const tapa = opt.visible ? H - Number(opt.visible) : 0;
+const VISIBLE = tapa > 0 ? '\n;document.addEventListener("DOMContentLoaded", function () { var e = document.createElement("style"); e.textContent = ' + JSON.stringify(
+  '.barra-movil{bottom:' + tapa + 'px!important}.escenario-rotulo{bottom:calc(76px + ' + tapa + 'px)!important}' +
+  '.rm .escenario-rotulo{bottom:auto!important;top:' + (H - tapa - 104) + 'px!important}.sonda-libre{height:' + (H - tapa - 112) + 'px!important}' +
+  'body::after{content:"";position:fixed;left:0;right:0;bottom:0;height:' + tapa + 'px;z-index:99;background:rgba(225,228,232,.94);border-top:1px solid rgba(0,0,0,.15)}') +
+  '; document.head.appendChild(e); });' : '';
+await send('Page.addScriptToEvaluateOnNewDocument', { source: SHIM + (opt['al-revelar'] ? '\n;window.__VT.alRevelar(true);' : '') + VISIBLE });
 if (opt.rm) await send('Emulation.setEmulatedMedia', { features: [{ name: 'prefers-reduced-motion', value: 'reduce' }] });
 await send('Emulation.setDeviceMetricsOverride', { width: W, height: H, deviceScaleFactor: 1, mobile });
 await send('Emulation.setTouchEmulationEnabled', { enabled: mobile, maxTouchPoints: mobile ? 5 : 0 });

@@ -176,11 +176,15 @@
       <!-- Póster: un fotograma de esta misma escena 3D (reloj fijo, calidad alta, a 2×) para el primer pintado y
            para la versión sin WebGL; la escena lo releva con un fundido. Recreación ilustrativa, rotulada como el 3D.
            El de escritorio, de 1890 × 900: más ancho que la ventana, se recorta por los lados (sizes: el ancho con que
-           se pinta, 2,1 veces el alto si la ventana es más estrecha) -->
+           se pinta, 2,1 veces el alto si la ventana es más estrecha). En vertical, el del teléfono (390 × 844) y, desde
+           600 px de ancho, el de tableta (768 × 1024): con el del teléfono, una tableta veía su tercio de arriba
+           ampliado al doble -->
       <picture>
         <!-- con «reducir movimiento», el fotograma fijo que pinta la escena (sin la bajada de la grúa): sin salto al relevo -->
+        <source media="(prefers-reduced-motion: reduce) and (max-aspect-ratio: 1/1) and (min-width: 600px)" srcset="img/poster-tableta-quieto.webp 768w, img/poster-tableta-quieto@2x.webp 1536w" sizes="max(100vw, 75vh)" width="768" height="1024">
         <source media="(prefers-reduced-motion: reduce) and (max-aspect-ratio: 1/1)" srcset="img/poster-movil-quieto.webp 390w, img/poster-movil-quieto@2x.webp 780w" sizes="100vw" width="390" height="844">
         <source media="(prefers-reduced-motion: reduce)" srcset="img/poster-escritorio-quieto.webp 1890w, img/poster-escritorio-quieto@1.5x.webp 2835w" sizes="max(100vw, 210vh)" width="1890" height="900">
+        <source media="(max-aspect-ratio: 1/1) and (min-width: 600px)" srcset="img/poster-tableta.webp 768w, img/poster-tableta@2x.webp 1536w" sizes="max(100vw, 75vh)" width="768" height="1024">
         <source media="(max-aspect-ratio: 1/1)" srcset="img/poster-movil.webp 390w, img/poster-movil@2x.webp 780w" sizes="100vw" width="390" height="844">
         <img class="escenario-foto" src="img/poster-escritorio.webp" srcset="img/poster-escritorio.webp 1890w, img/poster-escritorio@1.5x.webp 2835w"
           sizes="max(100vw, 210vh)" alt="" width="1890" height="900" decoding="async" fetchpriority="low">

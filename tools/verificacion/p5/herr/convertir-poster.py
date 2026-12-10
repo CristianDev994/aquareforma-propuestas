@@ -1,4 +1,4 @@
-# Del PNG a 2x que devuelve eval/poster.js (report.json de qa-shot en gen1890/ y gen390/) a los WebP de los
+# Del PNG a 2x que devuelve eval/poster.js (report.json de qa-shot en gen1890/, gen390/ y gen768/) a los WebP de los
 # pósters: @2x tal cual, @1.5x (solo escritorio) y 1x con Lanczos, más una vista JPG de cada uno. Los deja en la
 # misma carpeta; copiarlos a 05-tu-primer-chapuzon/img/ ya es cambiar la web. Los de la etapa 4 se hicieron con
 # calidad 72. Ronda 6: el de escritorio pasa de 1440 × 900 a 1890 × 900 (más ancho que casi cualquier ventana de
@@ -8,7 +8,10 @@ import base64, io, json, os, sys
 from PIL import Image
 O = (sys.argv[1] if len(sys.argv) > 1 else '/tmp/aqf-bloc/p05/verif/poster').rstrip('/') + '/'
 calidad = int(sys.argv[2]) if len(sys.argv) > 2 else 72
-for ancho, nombre, tam1, escalas in [('1890', 'poster-escritorio', (1890, 900), [2, 1.5, 1]), ('390', 'poster-movil', (390, 844), [2, 1])]:
+# (ronda 6: y el de tableta en vertical, de 768 × 1024, a 1× y 2×: con el del teléfono, una tableta veía su tercio de
+# arriba ampliado al doble y la grúa arrancaba en ese recorte)
+for ancho, nombre, tam1, escalas in [('1890', 'poster-escritorio', (1890, 900), [2, 1.5, 1]), ('390', 'poster-movil', (390, 844), [2, 1]),
+                                     ('768', 'poster-tableta', (768, 1024), [2, 1])]:
     try:
         d = json.load(open(O + 'gen' + ancho + '/report.json'))
     except FileNotFoundError:

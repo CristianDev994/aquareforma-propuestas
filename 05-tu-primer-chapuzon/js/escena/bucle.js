@@ -116,6 +116,7 @@ export function crearBucle(S) {
     hueco.introTop = S.introObra ? S.introObra.getBoundingClientRect().top - re.top - 32 : hueco.H;
     if (vistasCfg) { const rv = vistasCfg.getBoundingClientRect(); hueco.vistasBottom = rv.height ? rv.bottom - re.top : 0; }
     if (portada && textoPortada) hueco.textoBottom = textoPortada.getBoundingClientRect().bottom - portada.getBoundingClientRect().top;
+    if (S.sondaLibre) hueco.libre = S.sondaLibre.getBoundingClientRect().height;
     const res = { tCfg: tCfg, obra: false, P: 8, velo: 0, u: -1, reb: 1, tIntro: 0 };
     if (!S.RM) {
       const ro = secObra.getBoundingClientRect(), rl = listaFases.getBoundingClientRect();

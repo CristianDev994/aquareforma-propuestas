@@ -29,6 +29,7 @@ Opciones útiles:
 | Opción | Para qué |
 |---|---|
 | `--widths=1440,390` | Anchos a probar (menos de 768 = móvil con táctil, alto 844) |
+| `--mobile-height=617` | Alto del móvil (por defecto 844): 617 es un iPhone SE con las barras de Safari recogidas. Para escritorio, `--height=900` |
 | `--shots=8` | Capturas repartidas de arriba abajo |
 | `--wait=6000` | Espera tras cargar (súbela con 3D pesado) |
 | `--reduced-motion` | Simula "reducir movimiento" |

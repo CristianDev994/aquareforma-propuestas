@@ -1102,7 +1102,10 @@
     // contacto, y en el móvil se veía en un 11 % de la obra; ahora se mira el cruce con su propia caja (8 px de margen)
     const rotulo = $('.escenario-rotulo');
     if (rotulo) {
-      const textos = $$('.historia-intro h2, .historia-intro p, .historia-fin-caja'), tarjetas = $$('.fase-tarjeta');
+      // ronda 6: también la portada. En un teléfono bajo (iPhone SE) la promesa le quedaba debajo y el rótulo se pintaba
+      // encima de su texto; ahora la portada se aprieta para caber (css) y esto queda de red si aun así no cabe
+      // (letra más grande en los ajustes del teléfono, pantallas aún más bajas)
+      const textos = $$('.portada-titulo, .portada-lead, .portada-ctas, .portada-promesa, .historia-intro h2, .historia-intro p, .historia-fin-caja'), tarjetas = $$('.fase-tarjeta');
       const cruza = (el, r) => { const a = el.getBoundingClientRect(); return a.width > 0 && a.bottom > r.top - 8 && a.top < r.bottom + 8 && a.right > r.left - 8 && a.left < r.right + 8; };
       let pendiente = false;
       const mirar = () => {
@@ -1121,13 +1124,18 @@
       // la tarjeta activa cambia con el scroll (bucle.js) y entra con su transición: se vuelve a mirar al terminarla
       tarjetas.forEach((el) => el.addEventListener('transitionend', pedir));
       pedir();
+      // la portada cambia de alto cuando llega su letra: se vuelve a mirar entonces
+      if (doc.fonts && doc.fonts.ready) doc.fonts.ready.then(pedir);
     }
 
     // Mientras configuras la piscina en el móvil, la barra de contacto se aparta
     const disena = $('#disena');
     if (disena) {
+      // (ronda 6: la última entrada, no la primera. Con el hilo ocupado llegan varias juntas, de la más vieja a la más
+      // nueva, y tras un desplazamiento rápido de vuelta arriba se quedaba la vieja: cabecera, barra de contacto y
+      // rótulo escondidos en la portada, como si se estuviera configurando)
       new IntersectionObserver((en) => {
-        html.classList.toggle('cfg-activa', en[0].intersectionRatio >= 0.6);
+        html.classList.toggle('cfg-activa', en[en.length - 1].intersectionRatio >= 0.6);
       }, { threshold: [0, 0.6, 1] }).observe(disena);
     }
     // ronda 6: en escritorio, el rótulo del configurador va pegado abajo mientras se ve su hueco; al bajar hacia la

@@ -200,6 +200,15 @@ button { cursor: pointer; }
    ventana de 1366 × 657 salía ampliado un 30 %, sin la sombrilla ni la palmera y con el titular sobre el agua. En el
    móvil, anclado arriba: con la barra del navegador la ventana es más baja que el póster y, anclado abajo, el agua
    subía detrás del texto; arriba, el titular sigue sobre el mar, como en la escena */
+/* Sonda (ronda 6): su alto es el borde de abajo del hueco libre de la portada al cargar, con las barras del navegador
+   a la vista (100svh; el lienzo mide 100lvh y su parte de abajo queda detrás de ellas), menos el rótulo de la
+   escena y su margen. La escena coloca ahí el flotador de la portada vertical (camara.js, syPortadaM) */
+.sonda-libre { position: fixed; top: 0; left: 0; width: 1px; height: calc(100vh - 51px); visibility: hidden; pointer-events: none; }
+@supports (height: 100svh) { .sonda-libre { height: calc(100svh - 51px - env(safe-area-inset-bottom)); } }
+@media (max-width: 899px) {
+  .sonda-libre { height: calc(100vh - 112px); }
+  @supports (height: 100svh) { .sonda-libre { height: calc(100svh - 112px - env(safe-area-inset-bottom)); } }
+}
 .escenario-foto { position: absolute; inset: 0; width: 100%; height: 100%; object-fit: cover; object-position: 61% 50%; }
 @media (max-aspect-ratio: 1/1) { .escenario-foto { object-position: 50% 0%; } }
 .escenario.listo .escenario-foto { visibility: hidden; transition: visibility 0s linear 1s; }
@@ -281,6 +290,18 @@ button { cursor: pointer; }
 @media (max-width: 479px) {
   .portada-ctas { flex-wrap: nowrap; gap: 10px; }
   .portada-ctas .btn { flex: 1 1 auto; min-width: 0; min-height: 52px; padding: 0 12px; font-size: 16.5px; }
+}
+/* ronda 6: teléfonos bajos (iPhone SE en Safari: 553 px a la vista al cargar). La portada entera bajaba hasta 506 px:
+   la promesa quedaba bajo el rótulo «Recreación 3D ilustrativa» (449-476), que se pintaba encima de su texto, y
+   bajo la barra de contacto (489). Más apretada, la promesa acaba en 431 y todo cabe sobre el rótulo
+   (más bajos aún, como un 360 × 640 de Android, el rótulo se aparta mientras la tapa: main.js) */
+@media (max-width: 899px) and (max-height: 640px) {
+  .portada-in { padding-top: calc(var(--cab-alto) + 10px); padding-bottom: 28px; }
+  .portada-titulo { font-size: 50px; }
+  .portada-lead { margin-top: 14px; font-size: 17px; line-height: 1.4; }
+  .portada-ctas { margin-top: 14px; }
+  .portada-ctas .btn { min-height: 48px; }
+  .portada-promesa { margin-top: 12px; padding: 9px 14px 10px; font-size: 14.5px; line-height: 1.42; }
 }
 /* el teléfono, con la letra de títulos como en Contacto: el cero sin barra */
 .portada-contacto a { display: inline-flex; align-items: center; gap: 8px; min-height: 44px; font: 700 17px/1.2 var(--f-titulo); color: var(--abismo); }
