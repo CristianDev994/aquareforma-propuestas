@@ -31,7 +31,7 @@ Hace falta la sesión de wrangler en la cuenta de Cloudflare del dominio (`npx w
 
 - `wrangler.toml`: la web, solo archivos (sin código en el servidor), así que las visitas no cuentan en el límite diario de Workers. `/aviso-legal` sirve `aviso-legal.html` y lo que no existe, `404.html` con el código 404.
 - `wrangler-www.toml` y `src/www.js`: un Worker mínimo que lleva `www.aquareformaw.com` a `aquareformaw.com` con la misma ruta (301).
-- Para que `http://aquareformaw.com` lleve siempre a `https://`, en Cloudflare: el dominio → SSL/TLS → Edge Certificates → *Always Use HTTPS*. La web manda además HSTS para que el navegador no vuelva a usar `http`.
+- `http://` lleva siempre a `https://`: en Cloudflare está activado el dominio → SSL/TLS → Edge Certificates → *Always Use HTTPS* (desde el 10 de diciembre de 2026, para todo el dominio, también el panel). La web manda además HSTS para que el navegador no vuelva a usar `http`.
 
 ## Probar en local
 
