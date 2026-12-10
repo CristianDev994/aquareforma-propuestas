@@ -52,11 +52,11 @@ async function luminanciaMedia(tex) {
 }
 
 /* Inyección en un MeshStandard/PhysicalMaterial (encadena el onBeforeCompile que ya tuviera). */
-export function inyectarPlanar(material, { clave, tam = 1, tinte = 1, contraste = 1, normal = 1, rug = [0.5, 1], ao = 1, porPieza = 0, triplanar = false }) {
+export function inyectarPlanar(material, { clave, tam = 1, tinte = 1, contraste = 1, normal = 1, rug = [0.5, 1], ao = 1, aoLiso = 1, porPieza = 0, triplanar = false }) {
   const u = {
     uPCol: { value: RELLENO.col }, uPNor: { value: RELLENO.nor }, uPArm: { value: RELLENO.arm }, uPUsa: { value: 0 },
     uPEsc: { value: 1 / tam }, uPMedia: { value: 0.5 }, uPTinte: { value: tinte }, uPNormal: { value: normal },
-    uPRug: { value: new THREE.Vector2(rug[0], rug[1]) }, uPAo: { value: ao }, uPPieza: { value: porPieza }, uPContraste: { value: contraste }
+    uPRug: { value: new THREE.Vector2(rug[0], rug[1]) }, uPAo: { value: ao }, uPAoLiso: { value: aoLiso }, uPPieza: { value: porPieza }, uPContraste: { value: contraste }
   };
   const previo = material.onBeforeCompile, clavePrevia = material.customProgramCacheKey;
   material.onBeforeCompile = function (sh, r) {
@@ -80,7 +80,7 @@ export function inyectarPlanar(material, { clave, tam = 1, tinte = 1, contraste 
       .replace('#include <common>', [
         '#include <common>',
         'varying vec3 vPosP; varying vec3 vNorP; varying vec2 vDespP;',
-        'uniform sampler2D uPCol, uPNor, uPArm; uniform float uPUsa, uPEsc, uPMedia, uPTinte, uPNormal, uPAo, uPPieza, uPContraste; uniform vec2 uPRug;',
+        'uniform sampler2D uPCol, uPNor, uPArm; uniform float uPUsa, uPEsc, uPMedia, uPTinte, uPNormal, uPAo, uPAoLiso, uPPieza, uPContraste; uniform vec2 uPRug;',
         GLSL_PERFIL, GLSL_FAROLES, GLSL_FOCOS
       ].join('\n'))
       .replace('#include <map_fragment>', [
@@ -117,13 +117,16 @@ export function inyectarPlanar(material, { clave, tam = 1, tinte = 1, contraste 
       .replace('#include <roughnessmap_fragment>', '#include <roughnessmap_fragment>\nroughnessFactor = mix(roughnessFactor, mix(uPRug.x, uPRug.y, aP.g), uPUsa);')
       .replace('#include <normal_fragment_maps>', [
         '#include <normal_fragment_maps>',
-        'if (uPUsa > 0.5) {',
-        triplanar ? '  vec3 nwP = normalize(nGP + dNP);' : '  vec3 nwP = normalize(tGP * nPm.x * uPNormal + bGP * nPm.y * uPNormal + nGP * nPm.z);',
+        // ronda 6: el relieve entra con el fundido (antes, de golpe al pasar uPUsa de 0,5: un salto de sombreado a
+        // mitad de los 0,8 s con que se funden la lona y la madera al llegar con la escena ya a la vista)
+        'if (uPUsa > 0.0) {',
+        triplanar ? '  vec3 nwP = normalize(nGP + dNP * uPUsa);' : '  vec3 nwP = normalize((tGP * nPm.x + bGP * nPm.y) * uPNormal * uPUsa + nGP * nPm.z);',
         '  normal = normalize((viewMatrix * vec4(nwP, 0.0)).xyz);',
         '}'
       ].join('\n'))
       .replace('#include <aomap_fragment>', [
-        '{ float ambientOcclusion = mix(1.0, (aP.r - 1.0) * uPAo + 1.0, uPUsa);',
+        // (uPAoLiso: la oclusión media de la textura, para que el color liso de antes de que llegue no sea más claro)
+        '{ float ambientOcclusion = mix(uPAoLiso, (aP.r - 1.0) * uPAo + 1.0, uPUsa);',
         '  reflectedLight.indirectDiffuse *= ambientOcclusion;',
         '  #if defined( USE_CLEARCOAT )',
         '  clearcoatSpecularIndirect *= ambientOcclusion;',

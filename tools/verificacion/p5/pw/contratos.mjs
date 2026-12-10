@@ -19,7 +19,7 @@ const L = (...a) => { const s = ((Date.now() - t0) / 1000).toFixed(1) + 's ' + a
   const ctx = await b.newContext({ viewport: { width: W, height: movil ? 844 : 900 }, isMobile: movil, hasTouch: movil, deviceScaleFactor: movil ? 3 : 1 });
   const page = await ctx.newPage();
   const errores = [], fallos = [], avisos = [];
-  page.on('pageerror', (e) => errores.push('pageerror: ' + e.message));
+  page.on('pageerror', (e) => errores.push('pageerror: ' + e.message + ' ' + String(e.stack || '').split('\n').slice(1, 3).map((l) => l.trim()).join(' | ')));
   page.on('console', (m) => { if (m.type() === 'error') errores.push('console: ' + m.text()); else if (m.type() === 'warning') avisos.push(m.text().slice(0, 160)); });
   page.on('requestfailed', (r) => fallos.push(r.url() + ' ' + r.failure()?.errorText));
   page.on('response', (r) => { if (r.status() >= 400) fallos.push(r.status() + ' ' + r.url()); });
@@ -29,7 +29,11 @@ const L = (...a) => { const s = ((Date.now() - t0) / 1000).toFixed(1) + 's ' + a
     ['aqf:escena-lista', 'aqf:3d-listo', 'aqf:chapuzon', 'aqf:piscina', 'aqf:vista', 'aqf:dianoche'].forEach((n) =>
       document.addEventListener(n, (e) => ev.push({ n, t: T(), d: e.detail === undefined ? null : JSON.parse(JSON.stringify(e.detail)) }), true));
     window.addEventListener('aqf3d:listo', (e) => ev.push({ n: 'aqf3d:listo', t: T(), d: JSON.parse(JSON.stringify(e.detail || null)) }));
-    new MutationObserver(() => ev.push({ n: 'html.class', t: T(), d: document.documentElement.className })).observe(document.documentElement, { attributes: true, attributeFilter: ['class'] });
+    const vigilarHtml = () => new MutationObserver(() => ev.push({ n: 'html.class', t: T(), d: document.documentElement.className })).observe(document.documentElement, { attributes: true, attributeFilter: ['class'] });
+    // Este guion corre antes que los de la página y puede que <html> aún no exista (según cuándo llegue el primer trozo del documento):
+    // observar entonces sin más lanzaba «parameter 1 is not of type 'Node'», un error del propio guion que salía como error de la página.
+    if (document.documentElement) vigilarHtml();
+    else new MutationObserver((_, o) => { if (document.documentElement) { o.disconnect(); vigilarHtml(); } }).observe(document, { childList: true });
     document.addEventListener('DOMContentLoaded', () => {
       const e = document.querySelector('[data-escenario]');
       if (e) new MutationObserver(() => ev.push({ n: 'escenario.class', t: T(), d: e.className })).observe(e, { attributes: true, attributeFilter: ['class'] });

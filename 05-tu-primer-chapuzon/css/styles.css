@@ -194,8 +194,14 @@ button { cursor: pointer; }
 .escenario-velo { position: absolute; inset: 0; z-index: 2; background: var(--gresite); opacity: 0; pointer-events: none; }
 /* Póster (fotograma de la propia escena): primer pintado y versión sin 3D. La piscina queda abajo a la derecha
    (abajo en vertical), así que al recortar se conserva esa esquina. Cuando el lienzo ya se ha fundido encima, se oculta. */
-.escenario-foto { position: absolute; inset: 0; width: 100%; height: 100%; object-fit: cover; object-position: 100% 100%; }
-@media (max-aspect-ratio: 1/1) { .escenario-foto { object-position: 50% 100%; } }
+/* Ronda 6: el póster de escritorio mide 1890 × 900, más ancho que casi cualquier ventana, y cover lo recorta por los
+   lados sin ampliarlo: con el 61 % (el centro óptico de la portada, (1 + sx) / 2 con sx = 0,22 en camara.js) lo que
+   queda es justo el encuadre de la escena en esa ventana. Antes (1440 × 900, anclado abajo a la derecha), en una
+   ventana de 1366 × 657 salía ampliado un 30 %, sin la sombrilla ni la palmera y con el titular sobre el agua. En el
+   móvil, anclado arriba: con la barra del navegador la ventana es más baja que el póster y, anclado abajo, el agua
+   subía detrás del texto; arriba, el titular sigue sobre el mar, como en la escena */
+.escenario-foto { position: absolute; inset: 0; width: 100%; height: 100%; object-fit: cover; object-position: 61% 50%; }
+@media (max-aspect-ratio: 1/1) { .escenario-foto { object-position: 50% 0%; } }
 .escenario.listo .escenario-foto { visibility: hidden; transition: visibility 0s linear 1s; }
 .sin-3d .escenario-foto { visibility: visible; transition: none; }
 .viaje > section { position: relative; z-index: 1; pointer-events: none; }

@@ -113,16 +113,53 @@ export function crearCamara(S) {
   var GRUA = { el0: 0.42, dm0: 1.05, az0: -0.18, elBajo: 0.05, dmBajo: 0.72, azBajo: 0.12, uBajo: 0.58 };
   function grua(o, u) {
     if (u >= 1) return o;
-    var g = GRUA, el1 = o.el, el, dm, daz;
+    var g = GRUA, el1 = o.el, el, dm, daz, wE = 0;
     if (u < g.uBajo) {
       var e = easeInOut(u / g.uBajo);
       el = lerp(g.el0, g.elBajo, e); dm = lerp(g.dm0, g.dmBajo, e); daz = lerp(g.az0, g.azBajo, e);
     } else {
       var v = (u - g.uBajo) / (1 - g.uBajo), w = v * v * v * (v * (v * 6 - 15) + 10);
-      el = lerp(g.elBajo, el1, w); dm = lerp(g.dmBajo, 1, w); daz = lerp(g.azBajo, 0, w);
+      el = lerp(g.elBajo, el1, w); dm = lerp(g.dmBajo, 1, w); daz = lerp(g.azBajo, 0, w); wE = w;
     }
     o.el = el; o.dist *= dm; o.az += daz;
+    // el recorte del póster, hasta lo más bajo; en la subida, al encuadre propio (se abre mientras la cámara se aleja)
+    var ep = encajePoster(o);
+    if (ep) { o.fov = lerp(ep.fov, o.fov, wE); o.sx = lerp(ep.sx, o.sx, wE); o.sy = lerp(ep.sy, o.sy, wE); }
     return o;
+  }
+  /* Encaje del póster (ronda 6). El póster es un fotograma de esta escena (1890 × 900 en escritorio, más ancho que
+     una pantalla, y 390 × 844 en el móvil) y la página lo pinta con object-fit: cover. En una ventana de otra
+     proporción sale recortado y ampliado, y la escena arrancaba en su encuadre propio: al fundirse encima se veían
+     dos encuadres (con el póster de 1440 × 900, un 30 % de zoom de diferencia en 1366 × 657, y en el móvil la barra
+     del navegador acorta la ventana). Aquí se calculan el campo de visión y el centro óptico (sx, sy) con los que la
+     escena repite ese recorte: la grúa arranca en él y vuelve a su encuadre en la subida. Sin póster a la vista o
+     con otra pose (la del móvil en una ventana apaisada), nada; tampoco al hacer los propios pósters (?poster).
+     Con movimiento reducido no hay grúa: la escena aparece de golpe en su encuadre, como hasta ahora (en
+     escritorio, el póster ancho ya es ese encuadre). SY_POSTER_M: el sy de la portada del móvil a 390 × 844
+     (medido); si cambia el texto de la portada, medirlo otra vez y volver a hacer los pósters. */
+  var SY_POSTER_M = -0.2804;
+  var encaje = { clave: '', ok: false, fov: 0, sx: 0, sy: 0 };
+  function encajePoster(o) {
+    if (!S.conPoster || S.entradaFija === 0 || !poster || !poster.naturalWidth) return null;
+    var W = hueco.W, H = hueco.H, clave = poster.currentSrc + '|' + W + '|' + H + '|' + o.fov + '|' + o.sx;
+    if (clave !== encaje.clave) {
+      encaje.clave = clave;
+      // (la proporción, la del archivo elegido; naturalWidth/Height ya vienen corregidos por su densidad)
+      var A0 = poster.naturalWidth / poster.naturalHeight, movil = A0 < 1, sy0 = movil ? SY_POSTER_M : AJ.portada.sy;
+      encaje.ok = movil === (camera.aspect < 1) && W > 0 && H > 0;
+      if (encaje.ok) {
+        var op = String(getComputedStyle(poster).objectPosition || '').split(/\s+/);
+        var pc = function (v) { return /%$/.test(v || '') ? parseFloat(v) / 100 : 0.5; };
+        var iw = W / H > A0 ? W : H * A0, ih = iw / A0;
+        var ox = pc(op[0]) * (W - iw), oy = pc(op[1]) * (H - ih);
+        // (en el póster, el centro óptico está en (1 + sx, 1 − sy) / 2 de su ancho y su alto, con el mismo sx de la
+        // pose; en pantalla, en (1 + sx', 1 − sy') / 2 de la ventana: igualados, y la escala por el alto)
+        encaje.fov = Math.atan(Math.tan(o.fov * Math.PI / 360) * H / ih) * 360 / Math.PI;
+        encaje.sx = 2 * (ox + iw * (1 + o.sx) / 2) / W - 1;
+        encaje.sy = 1 - 2 * (oy + ih * (1 - sy0) / 2) / H;
+      }
+    }
+    return encaje.ok ? encaje : null;
   }
   S.GRUA = GRUA;
   /* Configurador: la piscina se encuadra en el hueco libre, encima de la hoja (móvil) o a su izquierda (escritorio) */
