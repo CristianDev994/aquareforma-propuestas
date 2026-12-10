@@ -113,9 +113,9 @@ function ventaja(ico, titulo, texto) {
 function pantallaBienvenida() {
   puerta('Tu panel de presupuestos',
     h('h1', {}, 'Tu panel de presupuestos'),
-    h('p', { class: 'puerta-intro' }, 'Aquí guardas tus presupuestos y ves de un vistazo lo que tienes pendiente. Solo tú puedes abrirlo.'),
+    h('p', { class: 'puerta-intro' }, 'Aquí guardas tus presupuestos y ves de un vistazo lo que tienes pendiente.'),
     h('ul', { class: 'ventajas', role: 'list' },
-      ventaja('candado', 'Bajo llave', 'Se abre con tu PIN o con tu huella. Todo se guarda cifrado: sin tu PIN nadie puede leerlo, aunque tenga el móvil en la mano.'),
+      ventaja('candado', 'Bajo llave', 'Se abre con tu PIN o con tu huella, se cierra solo si lo dejas y todo se guarda cifrado.'),
       N.configurada()
         ? ventaja('aparato', 'En el móvil y en el ordenador', 'Los mismos presupuestos en los dos, siempre al día.')
         : ventaja('aparato', 'Funciona sin cobertura', 'Todo se guarda en este aparato.'),

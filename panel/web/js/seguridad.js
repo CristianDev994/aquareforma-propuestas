@@ -135,7 +135,7 @@ export async function vistaSeguridad({ foco = '' } = {}) {
   vista('Seguridad',
     migas(),
     h('h1', {}, 'Seguridad'),
-    h('p', { class: 'intro' }, 'Tus presupuestos se guardan cifrados: sin tu PIN, tu huella o tu llave de emergencia no se pueden leer, ni en este aparato ni en la nube.'),
+    h('p', { class: 'intro' }, 'Tus presupuestos se guardan cifrados y se abren con tu PIN, tu huella o tu llave de emergencia.' + (N.conRescate() ? ' Con la copia en la nube activada, quien te preparó el panel también podría abrirlos con su llave maestra: es la que usa para devolverte el acceso si un día lo olvidas todo.' : '')),
     seccion('a-entrar', 'Cómo entras',
       h('p', {}, inf?.huella ? 'Con tu PIN de 6 cifras, o con la huella o la cara de este aparato.' : 'Con tu PIN de 6 cifras.'),
       h('div', { class: 'botones' },
@@ -378,7 +378,7 @@ export function vistaCopias() {
   });
   vista('Copias de seguridad', migas(), h('h1', {}, 'Copias de seguridad'),
     seccion('c-guardar', 'Guardar una copia',
-      h('p', {}, 'Un archivo con todos tus presupuestos y los ajustes (logo y firma incluidos). Va cifrado: solo se abre en tu panel, o con tu llave de emergencia.'),
+      h('p', {}, 'Un archivo con todos tus presupuestos y los ajustes (logo y firma incluidos). Va cifrado: se abre en tu panel, o con tu llave de emergencia.'),
       N.activada() ? h('p', { class: 'ayuda' }, 'Con la copia en la nube activada no hace falta, pero tener una en el ordenador o en un pendrive nunca sobra.') : null,
       h('p', { class: 'ayuda' }, ultima ? `La última la guardaste el ${fechaDe(ultima)}.` : 'Todavía no has guardado ninguna en este aparato.'),
       h('div', { class: 'botones' }, h('button', { type: 'button', class: 'btn btn-pri', onclick: async (e) => {
