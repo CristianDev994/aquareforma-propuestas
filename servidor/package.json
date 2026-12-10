@@ -1,0 +1,15 @@
+{
+  "name": "aquareforma-panel-servidor",
+  "private": true,
+  "description": "Copia cifrada del panel de presupuestos de Aquareforma (Cloudflare Workers con un Durable Object de SQLite). Solo guarda datos cifrados.",
+  "license": "UNLICENSED",
+  "type": "module",
+  "scripts": {
+    "dev": "wrangler dev --local --port 8787",
+    "prueba": "node pruebas/api.mjs",
+    "desplegar": "wrangler deploy"
+  },
+  "devDependencies": {
+    "wrangler": "4.172.1"
+  }
+}

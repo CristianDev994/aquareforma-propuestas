@@ -1,0 +1,20 @@
+# Copia en la nube del panel de presupuestos de Aquareforma. Instrucciones en LEEME.md.
+name = "aquareforma-panel"
+main = "src/index.js"
+compatibility_date = "2025-09-01"
+workers_dev = true
+
+[vars]
+# Webs desde las que el panel puede hablar con el servidor (separadas por comas, sin barra final).
+# Cuando la web pase al dominio de Diego, añade aquí su dirección (por ejemplo, https://www.aquareforma.es).
+ORIGENES = "https://cristiandev994.github.io"
+# Cuentas que caben: la de Diego.
+MAX_CUENTAS = "1"
+
+[[durable_objects.bindings]]
+name = "ALMACEN"
+class_name = "Almacen"
+
+[[migrations]]
+tag = "v1"
+new_sqlite_classes = ["Almacen"]

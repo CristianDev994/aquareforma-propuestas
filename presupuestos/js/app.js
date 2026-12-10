@@ -1,13 +1,18 @@
-// Presupuestos de Aquareforma: lista, editor, ajustes y PDF. Todo se guarda en este navegador: nada sale
-// del dispositivo salvo el PDF que Diego decida compartir.
+// Presupuestos de Aquareforma: el panel privado de Diego. Rutas, lista, editor, PDF y ajustes de la empresa.
+// Todo se guarda cifrado en este aparato (datos.js) y, si está activada, en la copia en la nube (nube.js). El
+// panel se abre con el PIN, la huella o la llave de emergencia (entrada.js y boveda.js).
 import * as D from './datos.js';
+import * as B from './boveda.js';
+import * as N from './nube.js';
+import * as E from './entrada.js';
 import { PLANTILLAS, pagosPiscina } from './plantillas.js';
 import { totales, pagos as calcPagos, importe, IVA, piscina } from './calculos.js';
-import { euros, numero, leerNumero, fechaCorta, sumarDias, hoyISO, telefonoWhatsApp, nombreArchivo, resumen } from './formato.js';
+import { euros, numero, leerNumero, fechaCorta, hoyISO, telefonoWhatsApp, nombreArchivo, resumen } from './formato.js';
+import { $, principal, h, uid, anunciar, vista, descargar, icono, avisar, cerrarDialogos, confirmar, textoError, repintarSinMover } from './ui.js';
+import { ESTADOS, S, fechaDe, enviadoEl, caducaEl, diasDesde, haceDias, firma, nombrePila } from './comun.js';
+import { vistaInicio, vistaClientes } from './inicio.js';
+import { vistaSeguridad, vistaNube, vistaCopias, activarNube } from './seguridad.js';
 
-const $ = (s, r = document) => r.querySelector(s);
-const principal = $('#principal');
-const ESTADOS = { borrador: 'Borrador', enviado: 'Enviado', aceptado: 'Aceptado', rechazado: 'Rechazado' };
 const UNIDADES = ['ud', 'm²', 'm³', 'm', 'kg', 'l', 'sacos', 'kits', 'barras', 'tubos', 'rollos', 'h', 'días', 'partida'];
 
 let ajustes = null;
@@ -17,26 +22,7 @@ let pendiente = false;
 let pdf = null;             // { blob, url, nombre, version } del último PDF preparado
 let version = 0;            // sube con cada cambio: el PDF se rehace si no coincide
 let pdfMod = null;
-
-/* ───────────── Utilidades de DOM ───────────── */
-function h(tag, attrs, ...hijos) {
-  const el = document.createElement(tag);
-  for (const [k, v] of Object.entries(attrs || {})) {
-    if (v === null || v === undefined || v === false) continue;
-    if (k === 'class') el.className = v;
-    else if (k.startsWith('on') && typeof v === 'function') el.addEventListener(k.slice(2), v);
-    else if (k === 'value') el.value = v;
-    else if (k === 'checked') el.checked = !!v;
-    else el.setAttribute(k, v === true ? '' : v);
-  }
-  for (const c of hijos.flat(Infinity)) {
-    if (c === null || c === undefined || c === false) continue;
-    el.append(c instanceof Node ? c : document.createTextNode(String(c)));
-  }
-  return el;
-}
-let contadorIds = 0;
-const uid = (pref) => `${pref}-${++contadorIds}`;
+let rutaActual = '';
 
 function autoAlto(t) {
   const ajustar = () => { t.style.height = 'auto'; t.style.height = t.scrollHeight + 2 + 'px'; };
@@ -45,38 +31,57 @@ function autoAlto(t) {
   return t;
 }
 
-function anunciar(msg) {
-  const r = $('#aviso');
-  r.textContent = '';
-  setTimeout(() => { r.textContent = msg; }, 30);
+/* ───────────── Cabecera: navegación, nube y cerrar ───────────── */
+const NAV = [
+  { clave: 'inicio', href: '#/', ico: 'inicio', texto: 'Inicio' },
+  { clave: 'presupuestos', href: '#/presupuestos', ico: 'documento', texto: 'Presupuestos' },
+  { clave: 'nuevo', href: '#/nuevo', ico: 'mas', texto: 'Nuevo', clase: 'nav-nuevo', etiqueta: 'Nuevo presupuesto' },
+  { clave: 'clientes', href: '#/clientes', ico: 'personas', texto: 'Clientes' },
+  { clave: 'ajustes', href: '#/ajustes', ico: 'ajustes', texto: 'Ajustes' }
+];
+
+function pintarCabecera() {
+  $('#nav').replaceChildren(...NAV.map((n) => h('a', { href: n.href, class: n.clase || null, 'data-clave': n.clave, 'aria-label': n.etiqueta || null },
+    icono(n.ico), h('span', { class: 'nav-texto' }, n.texto))));
+  const cerrar = $('#btn-cerrar');
+  cerrar.replaceChildren(icono('candado'), h('span', { class: 'btn-cerrar-texto' }, 'Cerrar'));
+  cerrar.addEventListener('click', () => B.cerrar('manual'));
+}
+
+function seccionDeRuta(ruta) {
+  if (!ruta) return 'inicio';
+  if (ruta.startsWith('p/') || ruta.startsWith('presupuestos')) return 'presupuestos';
+  return ruta.split('/')[0];
 }
 
 function marcarNav(ruta) {
-  document.querySelectorAll('.nav a').forEach((a) => {
-    const activa = (ruta === 'ajustes') === (a.getAttribute('href') === '#/ajustes');
-    if (activa) a.setAttribute('aria-current', 'page'); else a.removeAttribute('aria-current');
+  const sec = seccionDeRuta(ruta);
+  document.querySelectorAll('#nav a').forEach((a) => {
+    if (a.dataset.clave === sec) a.setAttribute('aria-current', 'page'); else a.removeAttribute('aria-current');
   });
 }
 
-let primeraVista = true;
-function vista(tituloPagina, ...contenido) {
-  document.title = `${tituloPagina} · Presupuestos · Aquareforma`;
-  principal.replaceChildren(...contenido.flat());
-  const h1 = principal.querySelector('h1');
-  // Al cambiar de pantalla, el foco va al título (el lector de pantalla la anuncia);
-  // al abrir la página no se mueve, para que el tabulador empiece por «Saltar al contenido».
-  if (h1) { h1.setAttribute('tabindex', '-1'); if (!primeraVista) h1.focus({ preventScroll: true }); }
-  primeraVista = false;
-  window.scrollTo(0, 0);
-}
-
-function descargar(blob, nombre) {
-  const url = URL.createObjectURL(blob);
-  const a = h('a', { href: url, download: nombre });
-  document.body.append(a);
-  a.click();
-  a.remove();
-  setTimeout(() => URL.revokeObjectURL(url), 60000);
+const PILL = {
+  'al-dia': ['nubeOk', 'Al día'],
+  pendiente: ['nube', 'Por subir'],
+  sincronizando: ['nube', 'Actualizando'],
+  'sin-conexion': ['nubeNo', 'Sin conexión'],
+  error: ['nubeNo', 'Error']
+};
+let pillReloj = 0;
+function pintarPill(s) {
+  const pill = $('#nube-pill');
+  if (!pill) return;
+  clearTimeout(pillReloj);
+  const poner = () => {
+    const p = PILL[s.tipo];
+    pill.hidden = !p;
+    if (!p) return;
+    pill.className = `nube-pill nube-${s.tipo}`;
+    pill.replaceChildren(icono(p[0]), h('span', { class: 'vh' }, 'Copia en la nube: '), h('span', { class: 'nube-pill-texto' }, p[1]));
+  };
+  // «Actualizando» solo si tarda: la comprobación de cada minuto no tiene que hacer parpadear el aviso.
+  if (s.tipo === 'sincronizando') pillReloj = setTimeout(poner, 900); else poner();
 }
 
 /* ───────────── Guardado ───────────── */
@@ -103,38 +108,101 @@ async function guardarPendiente() {
   pendiente = false;
   try {
     await D.guardar(actual);
-    estadoGuardado('Guardado en este dispositivo');
+    estadoGuardado('Guardado');
   } catch (e) {
     pendiente = true;
     estadoGuardado('No se ha podido guardar: ' + (e?.message || e) + '. Haz una copia de seguridad.', true);
   }
 }
-document.addEventListener('visibilitychange', () => { if (document.visibilityState === 'hidden') guardarPendiente(); });
-window.addEventListener('pagehide', () => { guardarPendiente(); });
+/** Antes de cerrar el panel o de salir: lo que se esté escribiendo (presupuesto y ajustes). */
+async function guardarTodo() {
+  await guardarAjustesYa();
+  await guardarPendiente();
+}
+document.addEventListener('visibilitychange', () => { if (document.visibilityState === 'hidden') guardarTodo(); });
+window.addEventListener('pagehide', () => { guardarTodo(); });
 
 /* ───────────── Rutas ───────────── */
 async function ir() {
-  await guardarPendiente();
-  const ruta = location.hash.replace(/^#\/?/, '');
+  const enlace = E.recogerEnlace();
+  if (!B.abierta() || document.body.classList.contains('cerrado')) return;
+  if (enlace === 'activar') { const c = E.tomarActivacion(); if (c) activarConCodigo(c); }
+  if (enlace === 'vincular') { E.tomarVinculo(); avisar('Este aparato ya está conectado a tu panel.'); }
+  await guardarTodo();
+  const ruta = location.hash.replace(/^#\/?/, '').replace(/\/$/, '');
+  rutaActual = ruta;
   marcarNav(ruta);
+  document.body.classList.toggle('en-editor', ruta.startsWith('p/'));
   try {
     if (ruta.startsWith('p/')) return await vistaEditor(decodeURIComponent(ruta.slice(2)));
+    actual = null;
     if (ruta === 'nuevo') return vistaNuevo();
+    if (ruta === 'presupuestos' || ruta.startsWith('presupuestos/')) return vistaLista(ruta.split('/')[1] || '');
+    if (ruta === 'clientes') return vistaClientes();
     if (ruta === 'ajustes') return vistaAjustes();
-    return await vistaLista();
+    if (ruta === 'ajustes/empresa') return vistaEmpresa();
+    if (ruta === 'ajustes/seguridad') return await vistaSeguridad();
+    if (ruta === 'ajustes/nube') return await vistaNube();
+    if (ruta === 'ajustes/copias') return vistaCopias();
+    return await vistaInicio();
   } catch (e) {
     console.error(e);
-    vista('Error', h('h1', {}, 'Algo ha fallado'), h('p', {}, String(e?.message || e)), h('p', {}, h('a', { href: '#/' }, 'Volver a la lista')));
+    vista('Error', h('h1', {}, 'Algo ha fallado'), h('p', {}, textoError(e)), h('p', {}, h('a', { href: '#/' }, 'Volver al inicio')));
   }
 }
 
+async function activarConCodigo(codigo) {
+  if (!N.configurada()) { avisar('La copia en la nube todavía no está activada en esta web.', { error: true }); return; }
+  if (N.activada()) return;
+  try { await activarNube(codigo); } catch (e) { avisar(`No se ha podido activar la copia en la nube: ${textoError(e)}`, { error: true }); }
+}
+
+/* ───────────── Cambios que llegan de fuera (la nube o una copia recuperada) ───────────── */
+let refrescoReloj = 0;
+function alCambiarDatos(ev) {
+  if (!B.abierta() || document.body.classList.contains('cerrado') || ev.tipo === 'presupuesto') return;
+  if (ev.tipo === 'importacion' || ev.id === D.ID_AJUSTES) {
+    D.leerAjustes().then((a) => {
+      if (rutaActual === 'ajustes/empresa') return;     // mientras los edita, mandan los de aquí
+      ajustes = a; S.ajustes = a;
+    }).catch(() => {});
+  }
+  if (actual) {
+    if (ev.id === actual.id) avisoCambioEditor();
+    return;
+  }
+  clearTimeout(refrescoReloj);
+  refrescoReloj = setTimeout(refrescarVista, 600);
+}
+
+function refrescarVista() {
+  const r = rutaActual;
+  const esLista = r === '' || r === 'clientes' || r === 'presupuestos' || r.startsWith('presupuestos/');
+  if (!esLista || !B.abierta()) return;
+  const enfocado = document.activeElement;
+  if (enfocado && principal.contains(enfocado) && enfocado.tagName !== 'H1') {
+    avisar('Han llegado cambios de tu otro aparato.', { accion: { texto: 'Ver', fn: () => ir() } });
+    return;
+  }
+  repintarSinMover(() => ir());
+}
+
+function avisoCambioEditor() {
+  if ($('#aviso-cambio')) return;
+  const caja = h('div', { class: 'aviso aviso-cambio', id: 'aviso-cambio', role: 'status' },
+    h('p', {}, h('strong', {}, 'Este presupuesto ha cambiado en tu otro aparato.'), ' Si sigues escribiendo aquí, se queda lo de aquí.'),
+    h('div', { class: 'botones' }, h('button', { type: 'button', class: 'btn btn-sec btn-peq', onclick: () => { pendiente = false; clearTimeout(temporizador); vistaEditor(actual.id); } }, 'Ver la versión nueva')));
+  $('#seguimiento')?.after(caja);
+}
+
 /* ───────────── Lista ───────────── */
-async function vistaLista() {
-  actual = null;
-  const lista = await D.listar();
-  const buscar = h('input', { type: 'search', id: 'buscar', placeholder: 'Cliente, obra o número', autocomplete: 'off' });
+function vistaLista(estadoInicial = '') {
+  const lista = D.listar();
+  const buscar = h('input', { type: 'search', id: 'buscar', placeholder: 'Cliente, obra o número', autocomplete: 'off', value: S.busqueda });
+  S.busqueda = '';
   const filtro = h('select', { id: 'filtro' }, h('option', { value: '' }, 'Todos'),
     Object.entries(ESTADOS).map(([k, v]) => h('option', { value: k }, v)));
+  filtro.value = ESTADOS[estadoInicial] ? estadoInicial : '';
   const ul = h('ul', { class: 'lista', role: 'list' });
   const cuenta = h('p', { class: 'cuenta', role: 'status' });
 
@@ -142,23 +210,26 @@ async function vistaLista() {
     const q = buscar.value.trim().toLowerCase();
     const est = filtro.value;
     const vistos = lista.filter((p) => (!est || p.estado === est) &&
-      (!q || [p.numero, p.titulo, p.cliente?.nombre, p.cliente?.poblacion].join(' ').toLowerCase().includes(q)));
+      (!q || [p.numero, p.titulo, p.cliente?.nombre, p.cliente?.poblacion, p.cliente?.telefono].join(' ').toLowerCase().includes(q)));
     ul.replaceChildren(...vistos.map(tarjeta));
     cuenta.textContent = vistos.length === lista.length ? `${lista.length} ${lista.length === 1 ? 'presupuesto' : 'presupuestos'}` : `${vistos.length} de ${lista.length}`;
   };
   buscar.addEventListener('input', pintar);
-  filtro.addEventListener('change', pintar);
+  filtro.addEventListener('change', () => {
+    history.replaceState(null, '', filtro.value ? `#/presupuestos/${filtro.value}` : '#/presupuestos');
+    rutaActual = filtro.value ? `presupuestos/${filtro.value}` : 'presupuestos';
+    pintar();
+  });
 
   function tarjeta(p) {
-    const t = totales(p);
     return h('li', { class: 'tarjeta' },
       h('a', { class: 'tarjeta-enlace', href: '#/p/' + encodeURIComponent(p.id) },
         h('span', { class: 'tarjeta-arriba' },
           h('span', { class: 'tarjeta-num' }, `Nº ${p.numero || '—'}`),
           h('span', { class: `estado estado-${p.estado}` }, ESTADOS[p.estado] || p.estado)),
         h('strong', { class: 'tarjeta-cliente' }, p.cliente?.nombre || 'Sin cliente'),
-        h('span', { class: 'tarjeta-titulo' }, p.titulo || resumen(p.obra?.descripcion) || 'Sin título'),
-        h('span', { class: 'tarjeta-pie' }, `${fechaCorta(p.fecha)} · ${euros(t.total)}${t.modo === 'aparte' ? ' + IVA' : ''}`)),
+        h('span', { class: 'tarjeta-titulo' }, p.titulo || p.obra?.resumen || 'Sin título'),
+        h('span', { class: 'tarjeta-pie' }, `${fechaCorta(p.fecha)} · ${euros(p.total)}${p.modo === 'aparte' ? ' + IVA' : ''}`)),
       h('div', { class: 'tarjeta-acciones' },
         h('button', { type: 'button', class: 'btn btn-ter', onclick: () => duplicar(p) }, 'Duplicar', h('span', { class: 'vh' }, ` el nº ${p.numero}`)),
         h('button', { type: 'button', class: 'btn btn-ter btn-peligro', onclick: () => borrarPresupuesto(p) }, 'Borrar', h('span', { class: 'vh' }, ` el nº ${p.numero}`))));
@@ -171,130 +242,67 @@ async function vistaLista() {
   vista('Presupuestos',
     h('div', { class: 'cabeza-vista' },
       h('h1', {}, 'Presupuestos'),
-      h('a', { class: 'btn btn-pri', href: '#/nuevo' }, 'Nuevo presupuesto')),
-    avisoCopia(lista),
+      h('a', { class: 'btn btn-pri', href: '#/nuevo' }, icono('mas'), 'Nuevo presupuesto')),
     lista.length
       ? [h('div', { class: 'filtros' },
           h('div', { class: 'campo' }, h('label', { for: 'buscar' }, 'Buscar'), buscar),
           h('div', { class: 'campo' }, h('label', { for: 'filtro' }, 'Estado'), filtro)),
         cuenta, ul]
       : vacio,
-    seccionCopia(),
-    h('p', { class: 'nota' }, 'Los presupuestos se guardan solo en este dispositivo y en este navegador: no se envían a ningún sitio. Para pasarlos a otro móvil u ordenador, o por si acaso, guarda una copia de seguridad de vez en cuando.'));
+    h('p', { class: 'nota' }, N.activada()
+      ? 'Se guardan cifrados en este aparato y en tu copia en la nube.'
+      : 'Se guardan cifrados en este aparato. Para no perderlos, guarda de vez en cuando una copia de seguridad (en Ajustes).'));
   if (lista.length) pintar();
 }
 
-/* ───────────── Copia de seguridad ───────────── */
-// La fecha de la última copia y la del «Ahora no» se quedan en este navegador: no viajan en la copia.
-const CLAVE_COPIA = 'aqf-presupuestos-ultima-copia';
-const CLAVE_APLAZADA = 'aqf-presupuestos-copia-aplazada';
-const DIA = 86400000;
-const leerLS = (k) => { try { return localStorage.getItem(k) || ''; } catch (e) { return ''; } };
-const escribirLS = (k, v) => { try { localStorage.setItem(k, v); } catch (e) { /* sin más */ } };
-
-/** «2026-12-10T08:15:00.000Z» → «10/12/2026», con la fecha de aquí. */
-function fechaDe(isoCompleta) {
-  const d = new Date(isoCompleta);
-  if (Number.isNaN(d.getTime())) return '';
-  return fechaCorta(`${d.getFullYear()}-${String(d.getMonth() + 1).padStart(2, '0')}-${String(d.getDate()).padStart(2, '0')}`);
-}
-
-async function guardarCopia() {
-  const datos = await D.exportarTodo();
-  const nombre = `presupuestos-aquareforma-${hoyISO()}.json`;
-  descargar(new Blob([JSON.stringify(datos)], { type: 'application/json' }), nombre);
-  escribirLS(CLAVE_COPIA, datos.exportado);
-  anunciar(`Copia de seguridad guardada: ${nombre}.`);
-}
-
-/**
- * Aviso para guardar una copia: los presupuestos solo están en este dispositivo. Sale si hay cambios sin copia
- * y, o bien nunca se ha guardado ninguna (con tres presupuestos o con el primero de hace dos semanas),
- * o bien la última es de hace un mes o más. «Ahora no» lo calla una semana.
- */
-function avisoCopia(lista) {
-  const ahora = Date.now();
-  if (!lista.length || Number(leerLS(CLAVE_APLAZADA)) > ahora) return null;
-  const ultima = leerLS(CLAVE_COPIA);
-  const cambiados = lista.filter((p) => !ultima || String(p.actualizado || '') > ultima).length;
-  if (!cambiados) return null;
-  if (ultima) {
-    if (ahora - (Date.parse(ultima) || 0) < 30 * DIA) return null;
-  } else {
-    const primero = Math.min(...lista.map((p) => Date.parse(p.creado || p.actualizado || '') || ahora));
-    if (lista.length < 3 && ahora - primero < 14 * DIA) return null;
-  }
-  const cuando = ultima
-    ? `La última copia es del ${fechaDe(ultima)} y desde entonces ${cambiados === 1 ? 'ha cambiado 1 presupuesto' : `han cambiado ${cambiados} presupuestos`}.`
-    : 'Todavía no has guardado ninguna.';
-  const cerrar = () => { aviso.remove(); $('#principal h1')?.focus({ preventScroll: true }); };
-  const aviso = h('section', { class: 'aviso-copia', id: 'aviso-copia', 'aria-labelledby': 'aviso-copia-t' },
-    h('h2', { id: 'aviso-copia-t' }, 'Guarda una copia de tus presupuestos'),
-    h('p', {}, `Solo están en este dispositivo: si se pierde o se borran los datos del navegador, se pierden con él. ${cuando}`),
-    h('div', { class: 'botones' },
-      h('button', { type: 'button', class: 'btn btn-pri', onclick: async () => { await guardarCopia(); cerrar(); } }, 'Guardar copia ahora'),
-      h('button', { type: 'button', class: 'btn btn-ter', onclick: () => { escribirLS(CLAVE_APLAZADA, String(ahora + 7 * DIA)); cerrar(); } }, 'Ahora no')));
-  return aviso;
-}
-
-function seccionCopia() {
-  const entrada = h('input', { type: 'file', accept: 'application/json,.json', class: 'vh', id: 'copia-archivo', tabindex: '-1' });
-  entrada.addEventListener('change', async () => {
-    const f = entrada.files?.[0];
-    if (!f) return;
-    try {
-      const datos = JSON.parse(await f.text());
-      const r = await D.importarTodo(datos);
-      // Lo recuperado ya está en ese archivo: cuenta como copia si es más reciente que la última de aquí.
-      if (typeof datos.exportado === 'string' && datos.exportado > leerLS(CLAVE_COPIA)) escribirLS(CLAVE_COPIA, datos.exportado);
-      ajustes = await D.leerAjustes();
-      anunciar(`Copia recuperada: ${r.nuevos} nuevos y ${r.actualizados} actualizados.`);
-      await vistaLista();
-    } catch (e) {
-      alert('No se ha podido recuperar la copia: ' + (e?.message || e));
-    } finally { entrada.value = ''; }
-  });
-  return h('section', { class: 'copia', 'aria-labelledby': 'copia-t' },
-    h('h2', { id: 'copia-t' }, 'Copia de seguridad'),
-    h('p', {}, 'Un archivo con todos los presupuestos y los ajustes (logo y firma incluidos).'),
-    h('div', { class: 'botones' },
-      h('button', { type: 'button', class: 'btn btn-sec', onclick: async () => {
-        await guardarCopia();
-        $('#aviso-copia')?.remove();
-      } }, 'Guardar copia'),
-      h('button', { type: 'button', class: 'btn btn-sec', onclick: () => entrada.click() }, 'Recuperar una copia'),
-      entrada));
-}
-
-async function duplicar(p) {
+async function duplicar(r) {
   await guardarPendiente();
+  const p = await D.leer(r.id);
+  if (!p) { avisar('No encuentro ese presupuesto.', { error: true }); return; }
   const copia = JSON.parse(JSON.stringify(p));
   copia.id = D.nuevoId();
   copia.fecha = hoyISO();
   copia.estado = 'borrador';
+  copia.historial = [];
+  copia.enviado = '';
+  copia.respuesta = '';
   copia.creado = new Date().toISOString();
   copia.numero = await D.siguienteNumero(ajustes, copia.fecha);
   for (const k of ['trabajos', 'materiales', 'opcionales', 'pagos', 'imagenes']) (copia[k] || []).forEach((x) => { x.id = D.nuevoId('i'); });
   await D.guardar(copia);
-  anunciar(`Copia creada: nº ${copia.numero}.`);
+  avisar(`Copia creada: nº ${copia.numero}, con la fecha de hoy.`);
   location.hash = '#/p/' + encodeURIComponent(copia.id);
 }
 
-async function borrarPresupuesto(p) {
-  if (!confirm(`¿Borrar el presupuesto nº ${p.numero}${p.cliente?.nombre ? ' de ' + p.cliente.nombre : ''}? No se puede deshacer.`)) return;
-  if (actual && actual.id === p.id) { pendiente = false; clearTimeout(temporizador); actual = null; }
-  await D.borrar(p.id);
-  anunciar(`Presupuesto nº ${p.numero} borrado.`);
-  if (location.hash === '#/' || location.hash === '' || location.hash === '#') await vistaLista();
-  else location.hash = '#/';
+async function borrarPresupuesto(r) {
+  const ok = await confirmar({
+    titulo: `¿Borrar el presupuesto nº ${r.numero}?`,
+    texto: `${r.cliente?.nombre ? `Es el de ${r.cliente.nombre}. ` : ''}Se borra de este aparato${N.activada() ? ', de la nube y de tus otros aparatos' : ''}.`,
+    si: 'Borrar', peligro: true
+  });
+  if (!ok) return;
+  const copia = await D.leer(r.id);
+  if (actual && actual.id === r.id) { pendiente = false; clearTimeout(temporizador); actual = null; }
+  await D.borrar(r.id);
+  avisar(`Presupuesto nº ${r.numero} borrado.`, copia ? { accion: { texto: 'Deshacer', fn: async () => {
+    await D.guardar(copia);
+    avisar(`Presupuesto nº ${r.numero} recuperado.`);
+    if (!rutaActual.startsWith('p/') && !rutaActual.startsWith('ajustes')) ir();
+  } } } : {});
+  if (rutaActual.startsWith('presupuestos')) vistaLista(rutaActual.split('/')[1] || '');
+  else location.hash = '#/presupuestos';
 }
 
 /* ───────────── Nuevo ───────────── */
 function vistaNuevo() {
-  actual = null;
+  const base = S.clienteNuevo ? D.listar().find((r) => r.id === S.clienteNuevo) : null;
+  if (!base) S.clienteNuevo = null;
   vista('Nuevo presupuesto',
-    h('p', { class: 'migas' }, h('a', { href: '#/' }, 'Presupuestos')),
+    h('p', { class: 'migas' }, h('a', { href: '#/presupuestos' }, 'Presupuestos')),
     h('h1', {}, 'Nuevo presupuesto'),
+    base ? h('p', { class: 'para-cliente' }, icono('personas'),
+      h('span', {}, 'Para ', h('strong', {}, base.cliente?.nombre || base.cliente?.telefono || 'el cliente'), ', con sus datos ya puestos.'),
+      h('button', { type: 'button', class: 'btn btn-ter btn-peq', onclick: () => { S.clienteNuevo = null; vistaNuevo(); } }, 'Empezar sin cliente')) : null,
     h('p', { class: 'intro' }, 'Elige una plantilla. Trae los trabajos y materiales de siempre, sin cantidades ni precios: los ajustas a lo que quiere el cliente.'),
     h('ul', { class: 'plantillas', role: 'list' },
       PLANTILLAS.map((pl) => h('li', {},
@@ -311,6 +319,11 @@ async function crear(pl) {
   p.trabajos = datos.trabajos || [];
   p.materiales = datos.materiales || [];
   p.pagos = datos.pagos || [];
+  if (S.clienteNuevo) {
+    const otro = await D.leer(S.clienteNuevo).catch(() => null);
+    if (otro?.cliente) for (const k of Object.keys(p.cliente)) p.cliente[k] = otro.cliente[k] || '';
+    S.clienteNuevo = null;
+  }
   p.numero = await D.siguienteNumero(ajustes, p.fecha);
   await D.guardar(p);
   D.pedirPersistencia();
@@ -366,7 +379,7 @@ function seccion(id, titulo, ...contenido) {
 async function vistaEditor(id) {
   const p = await D.leer(id);
   if (!p) {
-    vista('No encontrado', h('h1', {}, 'No encuentro ese presupuesto'), h('p', {}, h('a', { href: '#/' }, 'Volver a la lista')));
+    vista('No encontrado', h('h1', {}, 'No encuentro ese presupuesto'), h('p', {}, h('a', { href: '#/presupuestos' }, 'Volver a la lista')));
     return;
   }
   actual = p;
@@ -383,7 +396,7 @@ function pintarEditor({ foco = null } = {}) {
   const y = window.scrollY;
   const estado = h('select', { id: 'estado' }, Object.entries(ESTADOS).map(([k, v]) => h('option', { value: k }, v)));
   estado.value = p.estado || 'borrador';
-  estado.addEventListener('change', () => { p.estado = estado.value; cambiado(); });
+  estado.addEventListener('change', () => { D.ponerEstado(p, estado.value); cambiado(); pintarSeguimiento(); });
 
   const cerrado = p.modoPrecio === 'cerrado';
   const radioModo = (valor, texto, ayuda) => {
@@ -398,10 +411,11 @@ function pintarEditor({ foco = null } = {}) {
   ivaSel.addEventListener('change', () => { p.iva = ivaSel.value; cambiado(); });
 
   vista(`Nº ${p.numero || ''}`,
-    h('p', { class: 'migas' }, h('a', { href: '#/' }, 'Presupuestos')),
+    h('p', { class: 'migas' }, h('a', { href: '#/presupuestos' }, 'Presupuestos')),
     h('div', { class: 'cabeza-vista' },
       h('h1', {}, `${ajustes.tituloDoc || 'Presupuesto'} nº ${p.numero || '—'}`),
-      h('p', { id: 'guardado', class: 'guardado', role: 'status' }, 'Guardado en este dispositivo')),
+      h('p', { id: 'guardado', class: 'guardado', role: 'status' }, 'Guardado')),
+    h('p', { id: 'seguimiento', class: 'seguimiento' }),
     h('div', { class: 'rejilla rejilla-4 datos-doc' },
       campo(p, 'numero', 'Número', { alCambiar: () => { cambiado(); const t = principal.querySelector('h1'); if (t) t.textContent = `${ajustes.tituloDoc || 'Presupuesto'} nº ${p.numero || '—'}`; } }),
       h('div', { class: 'campo' }, h('label', { for: 'estado' }, 'Estado'), estado),
@@ -470,7 +484,27 @@ function pintarEditor({ foco = null } = {}) {
       h('button', { type: 'button', class: 'btn btn-pri', id: 'btn-pdf', onclick: prepararPDF }, 'Preparar PDF')));
 
   actualizarTotales();
+  pintarSeguimiento();
   if (foco) { window.scrollTo(0, y); const f = document.getElementById(foco); if (f) f.focus({ preventScroll: true }); }
+}
+
+/** Una línea bajo el título: cuándo se envió, hasta cuándo vale y si ha respondido. */
+function pintarSeguimiento() {
+  const el = $('#seguimiento');
+  if (!el || !actual) return;
+  const p = actual;
+  const cad = caducaEl({ validez: Number(p.validez) || 0, fecha: p.fecha });
+  let texto = '';
+  if (p.estado === 'enviado') {
+    const d = diasDesde(enviadoEl(p));
+    texto = `Enviado el ${fechaDe(enviadoEl(p))}${d !== null && d > 0 ? ` (${haceDias(d)})` : ''}, sin respuesta todavía.${cad ? ` Vale hasta el ${fechaCorta(cad)}.` : ''}`;
+  } else if (p.estado === 'aceptado' || p.estado === 'rechazado') {
+    texto = `${ESTADOS[p.estado]} el ${fechaDe(p.respuesta || p.actualizado)}.`;
+  } else {
+    texto = 'Borrador: todavía no se lo has enviado.';
+  }
+  el.className = `seguimiento seguimiento-${p.estado || 'borrador'}`;
+  el.textContent = texto;
 }
 
 function actualizarTotales() {
@@ -637,8 +671,8 @@ function listaPagos() {
   return h('div', {}, caja, suma,
     h('div', { class: 'botones' },
       h('button', { type: 'button', class: 'btn btn-sec', onclick: () => { actual.pagos.push({ id: D.nuevoId('f'), pct: null, desc: '' }); cambiado(); pintar(); [...caja.querySelectorAll('.pago input.num')].pop()?.focus(); } }, 'Añadir pago'),
-      h('button', { type: 'button', class: 'btn btn-sec', onclick: () => {
-        if (actual.pagos.length && !confirm('¿Cambiar la forma de pago por la de piscina por fases (20, 30, 30, 10 y 10 %)?')) return;
+      h('button', { type: 'button', class: 'btn btn-sec', onclick: async () => {
+        if (actual.pagos.length && !(await confirmar({ titulo: '¿Cambiar la forma de pago?', texto: 'Se pone la de piscina por fases: 20, 30, 30, 10 y 10 %.', si: 'Cambiarla' }))) return;
         actual.pagos = pagosPiscina(); cambiado(); pintar();
       } }, 'Pagos por fases de piscina')));
 }
@@ -659,7 +693,7 @@ function listaImagenes() {
     entrada.value = '';
     for (const f of archivos) {
       try { actual.imagenes.push({ id: D.nuevoId('m'), src: await leerImagen(f, { max: 1600, formato: 'image/jpeg', calidad: 0.82, fondo: '#ffffff' }), pie: '' }); }
-      catch (e) { alert(`No he podido leer «${f.name}». Prueba con una foto en JPG o PNG.`); }
+      catch (e) { avisar(`No he podido leer «${f.name}». Prueba con una foto en JPG o PNG.`, { error: true }); }
     }
     cambiado();
     pintar();
@@ -789,10 +823,10 @@ function nombrePdf(p) {
 
 function mensajeCliente(p) {
   const t = totales(p);
-  const saludo = p.cliente?.nombre ? `Hola, ${p.cliente.nombre.split(' ')[0]}:` : 'Hola:';
+  const saludo = p.cliente?.nombre ? `Hola, ${nombrePila(p.cliente.nombre)}:` : 'Hola:';
   const que = p.titulo ? ` para ${p.titulo.charAt(0).toLowerCase() + p.titulo.slice(1)}` : '';
   const iva = t.modo === 'aparte' ? 'IVA no incluido' : t.modo === 'isp' ? 'inversión del sujeto pasivo' : 'IVA incluido';
-  return `${saludo}\n\nTe envío el ${(ajustes.tituloDoc || 'presupuesto').toLowerCase()} nº ${p.numero}${que}. Importe total: ${euros(t.total).replace(' ', ' ')} (${iva}).\n\nCualquier duda, llámame${ajustes.telefono ? ' al ' + ajustes.telefono : ''}.\n\nUn saludo,\n${ajustes.titular ? ajustes.titular.split(' ')[0] : 'Diego'} · ${ajustes.empresa || 'Aquareforma'}`;
+  return `${saludo}\n\nTe envío el ${(ajustes.tituloDoc || 'presupuesto').toLowerCase()} nº ${p.numero}${que}. Importe total: ${euros(t.total).replace(' ', ' ')} (${iva}).\n\nCualquier duda, llámame${ajustes.telefono ? ' al ' + ajustes.telefono : ''}.\n\nUn saludo,\n${firma(ajustes)}`;
 }
 
 async function prepararPDF() {
@@ -814,7 +848,7 @@ async function prepararPDF() {
     abrirAcciones(p);
   } catch (e) {
     console.error(e);
-    alert('No se ha podido preparar el PDF: ' + (e?.message || e));
+    avisar('No se ha podido preparar el PDF: ' + textoError(e), { error: true });
   } finally {
     btn.disabled = false;
     btn.textContent = antes;
@@ -828,6 +862,12 @@ function abrirAcciones(p) {
   const texto = mensajeCliente(p);
   const kb = Math.max(1, Math.round(pdf.blob.size / 1024));
   const aviso = h('p', { class: 'ayuda', role: 'status' });
+  const marcarEnviado = (texto) => {
+    if (D.ponerEstado(p, 'enviado')) { cambiado(); const s = $('#estado'); if (s) s.value = 'enviado'; pintarSeguimiento(); }
+    aviso.textContent = texto;
+    yaEnviado.hidden = true;
+  };
+  const yaEnviado = h('button', { type: 'button', class: 'btn btn-ter', hidden: p.estado !== 'borrador', onclick: () => marcarEnviado('Marcado como «Enviado». En el inicio te recordaré si no responde.') }, icono('check'), 'Ya se lo he enviado');
   const dlg = h('dialog', { class: 'dialogo', 'aria-labelledby': 'pdf-t' },
     h('form', { method: 'dialog', class: 'dialogo-caja' },
       h('h2', { id: 'pdf-t' }, 'El PDF está listo'),
@@ -836,8 +876,8 @@ function abrirAcciones(p) {
         puedeCompartir ? h('button', { type: 'button', class: 'btn btn-pri', onclick: async () => {
           try {
             await navigator.share({ files: [archivo], title: pdf.nombre, text: texto });
-            if (p.estado === 'borrador') { p.estado = 'enviado'; cambiado(); const s = $('#estado'); if (s) s.value = 'enviado'; }
-            aviso.textContent = 'Enviado. Lo marco como «Enviado».';
+            if (p.estado === 'borrador') marcarEnviado('Enviado. Lo marco como «Enviado».');
+            else aviso.textContent = 'Enviado.';
           } catch (e) { if (e?.name !== 'AbortError') aviso.textContent = 'No se ha podido compartir: ' + (e?.message || e); }
         } }, 'Compartir el PDF (WhatsApp, correo…)') : null,
         h('a', { class: 'btn ' + (puedeCompartir ? 'btn-sec' : 'btn-pri'), href: pdf.url, target: '_blank', rel: 'noopener' }, 'Ver el PDF'),
@@ -845,11 +885,11 @@ function abrirAcciones(p) {
         h('a', { class: 'btn btn-whatsapp', href: `https://wa.me/${tel}?text=${encodeURIComponent(texto)}`, target: '_blank', rel: 'noopener' },
           tel ? 'Abrir su chat de WhatsApp' : 'Abrir WhatsApp'),
         p.cliente?.email ? h('a', { class: 'btn btn-sec', href: `mailto:${encodeURIComponent(p.cliente.email)}?subject=${encodeURIComponent(`${ajustes.tituloDoc || 'Presupuesto'} nº ${p.numero} · ${ajustes.empresa || 'Aquareforma'}`)}&body=${encodeURIComponent(texto)}` }, 'Escribirle un correo') : null),
-      h('p', { class: 'ayuda' }, puedeCompartir
+      h('div', {}, h('p', { class: 'ayuda' }, puedeCompartir
         ? 'Con «Compartir» el PDF va adjunto. El chat de WhatsApp y el correo se abren con el mensaje escrito: adjunta tú el PDF descargado.'
         : 'Descarga el PDF y adjúntalo en WhatsApp o en el correo: el chat y el correo se abren con el mensaje escrito.'),
-      aviso,
-      h('div', { class: 'botones' }, h('button', { type: 'button', class: 'btn btn-ter', onclick: cerrarDialogo }, 'Cerrar'))));
+      aviso),
+      h('div', { class: 'botones' }, yaEnviado, h('button', { type: 'button', class: 'btn btn-ter', onclick: cerrarDialogo }, 'Cerrar'))));
   // Al cerrar, el foco vuelve a «Preparar PDF» (mientras se preparaba estaba desactivado y lo perdió)
   dlg.addEventListener('close', () => { dlg.remove(); $('#btn-pdf')?.focus(); });
   soloCerrarConBoton(dlg);
@@ -858,18 +898,47 @@ function abrirAcciones(p) {
 }
 
 /* ───────────── Ajustes ───────────── */
+let ajustesPendientes = false;
+let ajustesReloj = 0;
 function guardarAjustesPronto() {
   estadoGuardado('Guardando…');
-  clearTimeout(guardarAjustesPronto.t);
-  guardarAjustesPronto.t = setTimeout(async () => {
-    try { await D.guardarAjustes(ajustes); estadoGuardado('Guardado en este dispositivo'); }
-    catch (e) { estadoGuardado('No se ha podido guardar: ' + (e?.message || e), true); }
-  }, 350);
+  ajustesPendientes = true;
+  clearTimeout(ajustesReloj);
+  ajustesReloj = setTimeout(guardarAjustesYa, 350);
   pdf = null;
 }
 
+async function guardarAjustesYa() {
+  clearTimeout(ajustesReloj);
+  if (!ajustesPendientes || !ajustes || !B.abierta()) return;
+  ajustesPendientes = false;
+  try { await D.guardarAjustes(ajustes); estadoGuardado('Guardado'); }
+  catch (e) { ajustesPendientes = true; estadoGuardado('No se ha podido guardar: ' + textoError(e), true); }
+}
+
+function opcionAjustes(href, ico, titulo, texto) {
+  return h('li', {}, h('a', { class: 'opcion-ajustes', href },
+    h('span', { class: 'opcion-ajustes-ico' }, icono(ico)),
+    h('span', {}, h('strong', {}, titulo), h('span', {}, texto)),
+    icono('flecha', { clase: 'ico opcion-ajustes-flecha' })));
+}
+
 function vistaAjustes() {
-  actual = null;
+  const nube = !N.configurada() ? 'Todavía no está activada en esta web.' : N.activada() ? 'Activada. Conecta aquí el ordenador o un móvil nuevo.' : 'Actívala para tener tus presupuestos en el móvil y en el ordenador.';
+  vista('Ajustes',
+    h('h1', {}, 'Ajustes'),
+    h('ul', { class: 'menu-ajustes', role: 'list' },
+      opcionAjustes('#/ajustes/empresa', 'documento', 'Tu empresa y el PDF', 'Tus datos, el logo, la firma, la numeración y los textos de los presupuestos.'),
+      opcionAjustes('#/ajustes/seguridad', 'escudo', 'Seguridad', 'PIN, huella, llave de emergencia y cierre automático.'),
+      opcionAjustes('#/ajustes/nube', 'nube', 'Tus aparatos y la nube', nube),
+      opcionAjustes('#/ajustes/copias', 'descargar', 'Copias de seguridad', 'Guardar o recuperar un archivo con todos tus presupuestos.')),
+    h('section', { class: 'bloque', 'aria-labelledby': 'a-app-t' },
+      h('h2', { id: 'a-app-t' }, 'En el móvil'),
+      h('p', {}, 'Añade esta página a la pantalla de inicio (en el menú del navegador: «Añadir a pantalla de inicio»). Se abre como una aplicación, funciona sin cobertura y el móvil no borra lo guardado.')),
+    h('div', { class: 'botones' }, h('button', { type: 'button', class: 'btn btn-sec', onclick: () => B.cerrar('manual') }, icono('candado'), 'Cerrar el panel')));
+}
+
+function vistaEmpresa() {
   const A = ajustes;
   const c = (ruta, etq, o = {}) => campo(A, ruta, etq, { ...o, alCambiar: guardarAjustesPronto });
 
@@ -885,7 +954,7 @@ function vistaAjustes() {
       vistaLogo.src = A.logo;
       guardarAjustesPronto();
       anunciar('Logo cambiado.');
-    } catch (e) { alert('No he podido leer ese logo. Prueba con un PNG o un JPG.'); }
+    } catch (e) { avisar('No he podido leer ese logo. Prueba con un PNG o un JPG.', { error: true }); }
   });
 
   // Firma
@@ -901,10 +970,10 @@ function vistaAjustes() {
   const anio = hoyISO().slice(0, 4);
   const cont = { n: Number(A.contador?.[anio] || 0) + 1 };
 
-  vista('Ajustes',
-    h('p', { class: 'migas' }, h('a', { href: '#/' }, 'Presupuestos')),
-    h('div', { class: 'cabeza-vista' }, h('h1', {}, 'Ajustes'), h('p', { id: 'guardado', class: 'guardado', role: 'status' }, 'Guardado en este dispositivo')),
-    h('p', { class: 'intro' }, 'Tus datos salen en la cabecera de cada PDF. Se guardan solo en este dispositivo.'),
+  vista('Tu empresa y el PDF',
+    h('p', { class: 'migas' }, h('a', { href: '#/ajustes' }, 'Ajustes')),
+    h('div', { class: 'cabeza-vista' }, h('h1', {}, 'Tu empresa y el PDF'), h('p', { id: 'guardado', class: 'guardado', role: 'status' }, 'Guardado')),
+    h('p', { class: 'intro' }, 'Tus datos salen en la cabecera de cada presupuesto en PDF.'),
     seccion('a-empresa', 'Tu empresa',
       h('div', { class: 'rejilla' },
         c('empresa', 'Nombre comercial', { auto: 'organization' }),
@@ -944,10 +1013,7 @@ function vistaAjustes() {
       h('div', { class: 'rejilla' },
         c('garantia', 'Garantía', { filas: 2, ancho: 'entero' }),
         c('condiciones', 'Condiciones (una por línea)', { filas: 4, ancho: 'entero' }),
-        c('pie', 'Al final de las condiciones', { filas: 2, ancho: 'entero', ayuda: 'Por ejemplo, la cuenta para las transferencias.' }))),
-    seccion('a-app', 'En el móvil',
-      h('p', {}, 'Añade esta página a la pantalla de inicio (en el menú del navegador: «Añadir a pantalla de inicio»). Se abre como una aplicación, funciona sin cobertura y el móvil no borra los presupuestos guardados.'),
-      h('p', { class: 'ayuda' }, `Se guardan con ${D.almacenamiento()}.`)));
+        c('pie', 'Al final de las condiciones', { filas: 2, ancho: 'entero', ayuda: 'Por ejemplo, la cuenta para las transferencias.' }))));
 }
 
 function padFirma() {
@@ -994,17 +1060,69 @@ function padFirma() {
   };
 }
 
+/* ───────────── Abrir y cerrar el panel ───────────── */
+/** El panel ya está abierto (PIN, huella, llave o recién creado): se cargan los ajustes y se enseña el inicio. */
+async function entrar({ mensaje = '', destino = '' } = {}) {
+  ajustes = await D.leerAjustes();
+  S.ajustes = ajustes;
+  const inf = await B.info();
+  B.vigilar(inf?.cierre || 15);
+  B.tocar();
+  document.body.classList.remove('cerrado');
+  await N.alAbrir();
+  if (destino) history.replaceState(null, '', destino);
+  await ir();
+  if (mensaje) avisar(mensaje);
+  const codigo = E.tomarActivacion();
+  if (codigo) activarConCodigo(codigo);
+  D.pedirPersistencia();
+}
+
+/** Al cerrar (a mano o solo): fuera de la memoria y de la pantalla todo lo descifrado. */
+function alCerrarPanel(motivo) {
+  N.alCerrar();
+  cerrarDialogos();
+  document.getElementById('hoja-llave')?.remove();
+  document.body.classList.remove('imprimiendo', 'en-editor');
+  if (pdf?.url) URL.revokeObjectURL(pdf.url);
+  pdf = null;
+  actual = null;
+  pendiente = false;
+  clearTimeout(temporizador);
+  ajustesPendientes = false;
+  clearTimeout(ajustesReloj);
+  ajustes = null;
+  S.ajustes = null;
+  S.busqueda = '';
+  S.clienteNuevo = null;
+  document.getElementById('tostada')?.classList.remove('visible');
+  E.mostrarEntrada({ entrar, motivo });
+}
+
 /* ───────────── Arranque ───────────── */
 async function arrancar() {
-  document.body.append(h('datalist', { id: 'unidades' }, UNIDADES.map((u) => h('option', { value: u }))));
-  try {
-    ajustes = await D.leerAjustes();
-  } catch (e) {
-    principal.replaceChildren(h('h1', {}, 'No se pueden guardar datos'), h('p', {}, 'Este navegador no deja guardar datos (¿navegación privada?). Ábrela en una ventana normal.'));
+  // Dentro de un marco de otra página no se abre: nadie puede poner el panel debajo de otra cosa.
+  if (window.top !== window.self) {
+    principal.replaceChildren(h('h1', {}, 'Abre el panel en su propia ventana'),
+      h('p', {}, h('a', { href: location.href, target: '_top', rel: 'noopener' }, 'Abrir el panel')));
     return;
   }
+  document.body.append(h('datalist', { id: 'unidades' }, UNIDADES.map((u) => h('option', { value: u }))));
+  try {
+    await D.abrirBD();
+  } catch (e) {
+    principal.replaceChildren(h('h1', {}, 'No se pueden guardar datos'),
+      h('p', {}, 'Este navegador no deja guardar datos (¿navegación privada?). Abre el panel en una ventana normal.'));
+    return;
+  }
+  pintarCabecera();
+  B.antesDeCerrarHacer(guardarTodo);
+  B.alCambiar((e) => { if (e === 'cerrada' || e === 'cerrada-tiempo') alCerrarPanel(e === 'cerrada-tiempo' ? 'tiempo' : ''); });
+  D.alCambiar(alCambiarDatos);
+  N.alCambiar(pintarPill);
   window.addEventListener('hashchange', ir);
-  await ir();
+  E.recogerEnlace();
+  await E.mostrarEntrada({ entrar });
   if ('serviceWorker' in navigator && (location.protocol === 'https:' || location.hostname === 'localhost' || location.hostname === '127.0.0.1')) {
     navigator.serviceWorker.register('sw.js').catch(() => {});
   }

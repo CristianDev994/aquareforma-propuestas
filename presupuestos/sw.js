@@ -1,12 +1,15 @@
 // Service worker de la herramienta de presupuestos: guarda la aplicación para abrirla sin cobertura.
 // Primero la red, para estar siempre al día; sin red, o si tarda más de 4 s, la copia guardada.
-// Solo guarda los archivos de la aplicación: los presupuestos están en IndexedDB y no pasan por aquí.
-const CACHE = 'aqf-presupuestos-v1';
+// Solo guarda los archivos de la aplicación: los presupuestos están cifrados en IndexedDB y no pasan por aquí, y
+// las llamadas a la copia en la nube (otro dominio) tampoco.
+const CACHE = 'aqf-presupuestos-v2';
 const BASE = [
   './', 'index.html', 'manifest.webmanifest', 'css/presupuestos.css',
-  'js/app.js', 'js/datos.js', 'js/formato.js', 'js/calculos.js', 'js/plantillas.js', 'js/pdf.js',
+  'js/app.js', 'js/datos.js', 'js/cripto.js', 'js/boveda.js', 'js/nube.js', 'js/config.js', 'js/entrada.js',
+  'js/inicio.js', 'js/seguridad.js', 'js/comun.js', 'js/ui.js', 'js/qr.js',
+  'js/formato.js', 'js/calculos.js', 'js/plantillas.js', 'js/pdf.js',
   'img/icono-180.png', 'img/icono-192.png',
-  '../vendor/pdf-lib/pdf-lib.esm.min.js', '../assets/logo-aquareforma.svg'
+  '../vendor/pdf-lib/pdf-lib.esm.min.js', '../vendor/qrcode-generator/qrcode.mjs', '../assets/logo-aquareforma.svg'
 ];
 
 self.addEventListener('install', (e) => {
