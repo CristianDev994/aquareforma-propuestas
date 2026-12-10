@@ -11,6 +11,11 @@
 // mucho caben MAX_CUENTAS cuentas (1 por defecto: la de Diego). Los vínculos (para conectar otro aparato)
 // guardan la llave cifrada con un código de un solo uso que caduca a los 10 minutos.
 //
+// Copia para la llave maestra (rescates): el panel deja aquí su llave cerrada con la parte pública de la llave
+// maestra (ECDH P-256, web/js/cripto.js). Este servidor no puede abrirla: la llave maestra no pasa nunca por aquí.
+// Para recogerla (POST /v1/rescate/recoger) hace falta un código que sale de la llave maestra; aquí solo está su
+// SHA-256 (secreto RESCATE_VERIFICADOR). Se usa si Diego olvida el PIN y pierde la llave: herramientas/rescate.mjs.
+//
 // Todo vive en un único Durable Object con SQLite (cabe en el plan gratuito de Cloudflare).
 import { DurableObject } from 'cloudflare:workers';
 
@@ -19,7 +24,9 @@ const MAX_REGISTRO = 40 * 1024 * 1024;   // un presupuesto con muchas fotos, de 
 const MAX_JSON = 16 * 1024;
 const VIDA_VINCULO = 10 * 60 * 1000;
 const VENTANA = 10 * 60 * 1000;          // ventana de los contadores de intentos fallidos
-const LIMITES = { acceso: 20, alta: 10, vinculo: 30 };
+const LIMITES = { acceso: 20, alta: 10, vinculo: 30, rescate: 10 };
+const RE_EPK = /^[A-Za-z0-9_-]{87}$/;      // punto P-256 sin comprimir (65 bytes) en base64url
+const RE_B64 = /^[A-Za-z0-9_-]+$/;
 const RE_ID = /^[A-Za-z0-9_-]{1,80}$/;
 const RE_CUENTA = /^[A-Za-z0-9_-]{22}$/;   // 16 bytes en base64url
 const RE_CLAVE = /^[A-Za-z0-9_-]{43}$/;    // 32 bytes en base64url
@@ -111,6 +118,7 @@ export class Almacen extends DurableObject {
       'CREATE INDEX IF NOT EXISTS registros_seq ON registros (cuenta, seq)',
       'CREATE TABLE IF NOT EXISTS trozos (cuenta TEXT NOT NULL, id TEXT NOT NULL, n INTEGER NOT NULL, datos BLOB NOT NULL, PRIMARY KEY (cuenta, id, n))',
       'CREATE TABLE IF NOT EXISTS vinculos (id TEXT PRIMARY KEY, cuenta TEXT NOT NULL, datos TEXT NOT NULL, caduca INTEGER NOT NULL)',
+      'CREATE TABLE IF NOT EXISTS rescates (cuenta TEXT PRIMARY KEY, sobre TEXT NOT NULL, guardado INTEGER NOT NULL)',
       'CREATE TABLE IF NOT EXISTS fallos (ip TEXT NOT NULL, tipo TEXT NOT NULL, ventana INTEGER NOT NULL, n INTEGER NOT NULL, PRIMARY KEY (ip, tipo, ventana))'
     ]) this.sql.exec(q);
   }
@@ -155,6 +163,7 @@ export class Almacen extends DurableObject {
     try {
       if (ruta === '/v1/alta' && peticion.method === 'POST') return await this.alta(peticion, ip);
       if (ruta === '/v1/vinculos/recoger' && peticion.method === 'POST') return await this.recogerVinculo(peticion, ip);
+      if (ruta === '/v1/rescate/recoger' && peticion.method === 'POST') return await this.recogerRescates(peticion, ip);
 
       const a = await this.autenticar(peticion, ip);
       if (a.error) return a.error;
@@ -163,6 +172,7 @@ export class Almacen extends DurableObject {
       if (ruta === '/v1/cambios' && peticion.method === 'GET') return this.cambios(cuenta, url);
       if (ruta === '/v1/estado' && peticion.method === 'GET') return this.estado(cuenta);
       if (ruta === '/v1/vinculos' && peticion.method === 'POST') return await this.crearVinculo(cuenta, peticion);
+      if (ruta === '/v1/rescate' && peticion.method === 'PUT') return await this.guardarRescate(cuenta, peticion);
       if (ruta === '/v1/cuenta' && peticion.method === 'DELETE') return this.borrarCuenta(cuenta);
       const m = /^\/v1\/registros\/([^/]+)$/.exec(ruta);
       if (m) {
@@ -293,9 +303,35 @@ export class Almacen extends DurableObject {
     return json({ datos: fila.datos });
   }
 
+  /* La copia de la llave para la llave maestra: una por cuenta; la nueva sustituye a la anterior. */
+  async guardarRescate(cuenta, peticion) {
+    const { sobre } = await leerJSON(peticion);
+    const valido = !!sobre && sobre.v === 1 && RE_CLAVE.test(sobre.para || '') && RE_EPK.test(sobre.epk || '')
+      && typeof sobre.caja === 'string' && sobre.caja.length <= 128 && RE_B64.test(sobre.caja);
+    if (!valido) return error('datos-no-validos', 400);
+    this.sql.exec(
+      'INSERT INTO rescates (cuenta, sobre, guardado) VALUES (?, ?, ?) ON CONFLICT (cuenta) DO UPDATE SET sobre = excluded.sobre, guardado = excluded.guardado',
+      cuenta, JSON.stringify({ v: 1, para: sobre.para, epk: sobre.epk, caja: sobre.caja }), Date.now());
+    return json({ ok: true });
+  }
+
+  /* Para devolver el acceso: las copias, a quien traiga el código que sale de la llave maestra. */
+  async recogerRescates(peticion, ip) {
+    if (this.limitado(ip, 'rescate')) return error('demasiados-intentos', 429);
+    const esperado = String(this.env.RESCATE_VERIFICADOR || '').trim();
+    if (!esperado) return error('rescate-sin-configurar', 503);
+    const m = /^Bearer ([A-Za-z0-9_-]{43})$/.exec(peticion.headers.get('Authorization') || '');
+    if (!m || !iguales(await sha256B64(deB64(m[1])), esperado)) {
+      this.fallo(ip, 'rescate');
+      return error('sin-acceso', 401);
+    }
+    const filas = this.sql.exec('SELECT cuenta, sobre, guardado FROM rescates ORDER BY guardado').toArray();
+    return json({ rescates: filas.map((f) => ({ cuenta: f.cuenta, guardado: f.guardado, sobre: JSON.parse(f.sobre) })) });
+  }
+
   borrarCuenta(cuenta) {
     this.ctx.storage.transactionSync(() => {
-      for (const t of ['trozos', 'registros', 'vinculos', 'cuentas']) this.sql.exec(`DELETE FROM ${t} WHERE cuenta = ?`, cuenta);
+      for (const t of ['trozos', 'registros', 'vinculos', 'rescates', 'cuentas']) this.sql.exec(`DELETE FROM ${t} WHERE cuenta = ?`, cuenta);
     });
     return json({ ok: true });
   }

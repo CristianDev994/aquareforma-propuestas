@@ -230,3 +230,34 @@ export async function llaveDeVinculo(codigoBytes, datos) {
   const clave = await claveDeSecreto(codigoBytes, 'vinculo');
   return descifrarBytes(clave, deB64(datos), 'vinculo');
 }
+
+/* ───────────── Copia para la llave maestra ───────────── */
+// La llave maestra la guarda quien mantiene el panel, fuera de él (herramientas/rescate.mjs); aquí solo llega su
+// parte pública (config.js). Con ella se cierra una copia de la llave de emergencia que se deja en la nube: ECDH
+// P-256 con una llave de un solo uso, HKDF y AES-GCM. El servidor no puede abrirla: solo quien tenga la maestra.
+const P256 = { name: 'ECDH', namedCurve: 'P-256' };
+
+export async function sobreDeRescate(llave, publicaB64) {
+  const publicaBytes = deB64(publicaB64);
+  const publica = await subtle.importKey('raw', publicaBytes, P256, false, []);
+  const unUso = await subtle.generateKey(P256, false, ['deriveBits']);
+  const secreto = new Uint8Array(await subtle.deriveBits({ name: 'ECDH', public: publica }, unUso.privateKey, 256));
+  const epk = aB64(new Uint8Array(await subtle.exportKey('raw', unUso.publicKey)));
+  const clave = await claveDeSecreto(secreto, 'rescate');
+  secreto.fill(0);
+  return {
+    v: 1,
+    para: aB64(new Uint8Array(await subtle.digest('SHA-256', publicaBytes))),   // con qué llave maestra se abre
+    epk,
+    caja: aB64(await cifrarBytes(clave, llave, 'rescate:' + epk))
+  };
+}
+
+/** Lo contrario, con la parte privada de la llave maestra (una CryptoKey ECDH P-256): da la llave de emergencia. */
+export async function abrirSobreDeRescate(sobre, privada) {
+  const publica = await subtle.importKey('raw', deB64(sobre.epk), P256, false, []);
+  const secreto = new Uint8Array(await subtle.deriveBits({ name: 'ECDH', public: publica }, privada, 256));
+  const clave = await claveDeSecreto(secreto, 'rescate');
+  secreto.fill(0);
+  return descifrarBytes(clave, deB64(sobre.caja), 'rescate:' + sobre.epk);
+}

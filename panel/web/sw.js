@@ -2,7 +2,7 @@
 // Primero la red, para estar siempre al día; sin red, o si tarda más de 4 s, la copia guardada.
 // Solo guarda los archivos de la aplicación: los presupuestos están cifrados en IndexedDB y no pasan por aquí, y
 // las llamadas a la copia en la nube (/v1/, en esta misma dirección) tampoco.
-const CACHE = 'aqf-presupuestos-v3';
+const CACHE = 'aqf-presupuestos-v4';
 const BASE = [
   './', 'manifest.webmanifest', 'css/presupuestos.css',
   'js/app.js', 'js/datos.js', 'js/cripto.js', 'js/boveda.js', 'js/nube.js', 'js/config.js', 'js/entrada.js',

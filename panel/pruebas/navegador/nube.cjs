@@ -2,27 +2,34 @@
 // el móvil (A) activa la nube con el enlace de activación, crea un presupuesto y conecta el ordenador (B) con el código;
 // B recibe los datos, los cambia y A los recibe; un tercer aparato (C) se conecta con el enlace del QR;
 // en el servidor no hay nada legible; B se abre sin conexión; un borrado llega a los demás; al borrar la nube desde A,
-// B deja de insistir y ofrece activarla otra vez.
+// B deja de insistir y ofrece activarla otra vez. La copia de la llave para la llave maestra (la de prueba, con su
+// verificador en .dev.vars) llega al servidor y la llave maestra de prueba recupera con ella la llave de A.
 const { chromium } = require('playwright');
 const fs = require('fs');
 const path = require('path');
+const { pathToFileURL } = require('url');
 const BASE = process.env.BASE || 'http://127.0.0.1:8787/';
 const NUBE = process.env.NUBE || new URL(BASE).origin;
 const OUT = process.env.OUT || '/tmp/aqf-bloc/panel/nube';
 const ESTADO_SERVIDOR = path.join(__dirname, '../../.wrangler/state');
+const MAESTRA_PRUEBA = Uint8Array.from({ length: 16 }, (_, i) => i + 1);   // la de pruebas/api.mjs
 fs.mkdirSync(OUT, { recursive: true });
 let ok = 0, mal = 0;
 const comprobar = (c, txt) => { if (c) { ok++; console.log('OK  ', txt); } else { mal++; console.log('MAL ', txt); } };
 const errores = [];
 
 (async () => {
+  const rescate = await import(pathToFileURL(path.join(__dirname, '../../herramientas/rescate.mjs')).href);
+  const cripto = await import(pathToFileURL(path.join(__dirname, '../../web/js/cripto.js')).href);
+  const { publica: RESCATE } = await rescate.derivarMaestra(MAESTRA_PRUEBA);
   const browser = await chromium.launch();
   async function aparato(nombre, ancho) {
     const ctx = await browser.newContext({
       viewport: { width: ancho, height: ancho < 600 ? 844 : 900 }, locale: 'es-ES', timezoneId: 'Europe/Madrid',
       bypassCSP: true, serviceWorkers: 'block', acceptDownloads: true
     });
-    await ctx.route('**/js/config.js', (r) => r.fulfill({ status: 200, contentType: 'text/javascript', body: `export const NUBE = '${NUBE}';\n` }));
+    await ctx.route('**/js/config.js', (r) => r.fulfill({ status: 200, contentType: 'text/javascript',
+      body: `export const NUBE = '${NUBE}';\nexport const RESCATE = '${RESCATE}';\n` }));
     const page = await ctx.newPage();
     page.on('console', (m) => {
       if (m.type() !== 'error' && m.type() !== 'warning') return;
@@ -83,10 +90,14 @@ const errores = [];
     await A.page.click('text=Empezar');
     await elegirPin(A, '135792');
     await A.page.waitForSelector('h1:text("Tu llave de emergencia")', { timeout: 20000 });
+    const llaveA = await A.page.$$eval('.llave-grupo', (gs) => gs.map((g) => g.lastChild.textContent.trim()).join('-'));
     await A.page.click('text=Lo haré más tarde');
     await hastaDentro(A);
     await A.alDia();
     comprobar(true, 'A: nube activada con el enlace y al día');
+    const copias = await rescate.recuperar(MAESTRA_PRUEBA, { servidor: NUBE });
+    comprobar(copias.length === 1 && copias[0].llave && cripto.codigoDeLlave(copias[0].llave) === llaveA,
+      `la llave maestra (de prueba) recupera la llave de emergencia de A desde la nube (${copias.length} copia)`);
     await A.foto('01-inicio');
 
     // ── A: un presupuesto ──

@@ -5,7 +5,7 @@ Pruebas de extremo a extremo con Playwright contra el servidor local (`wrangler 
 | Script | Qué prueba |
 |---|---|
 | `local.cjs` | Sin activar la nube: bienvenida, PIN fácil rechazado, llave de emergencia y su comprobación, inicio, editor y seguimiento, cifras, clientes, lista filtrada, que en IndexedDB no haya nada legible, cerrar, 5 PIN mal y la espera (que sigue al recargar), entrar con la llave y un PIN nuevo, copia cifrada y recuperarla, y el PDF con la política de seguridad. `ANCHO=1440` para el ordenador (390 por defecto) |
-| `nube.cjs` | Con la nube: el móvil la activa con el enlace `#activar/…`, el ordenador se conecta con el código de 16 (antes, uno equivocado), los cambios van y vienen (también con el editor abierto: aviso «ha cambiado en tu otro aparato»), una tableta se conecta con el enlace del QR, en el servidor no hay nada legible, el ordenador se abre y trabaja sin conexión y lo sube al volver, un borrado llega a los demás, los datos de la empresa también, al borrar la nube desde un aparato los otros lo dicen y se puede volver a activar, y otro panel (otra llave) no puede usar la nube ocupada |
+| `nube.cjs` | Con la nube: el móvil la activa con el enlace `#activar/…`, el ordenador se conecta con el código de 16 (antes, uno equivocado), los cambios van y vienen (también con el editor abierto: aviso «ha cambiado en tu otro aparato»), una tableta se conecta con el enlace del QR, en el servidor no hay nada legible, el ordenador se abre y trabaja sin conexión y lo sube al volver, un borrado llega a los demás, los datos de la empresa también, al borrar la nube desde un aparato los otros lo dicen y se puede volver a activar, y otro panel (otra llave) no puede usar la nube ocupada. Además, la copia de la llave para la llave maestra (la de prueba de `pruebas/api.mjs`) llega al servidor y con ella se recupera la llave de emergencia del móvil |
 | `sinred.cjs` | Con el service worker (en `localhost`): guarda la aplicación pero nunca las respuestas de la nube, y sin conexión el panel se abre, se trabaja y se sube al volver |
 | `huella.cjs` | Huella o cara con un autenticador virtual (WebAuthn con PRF): ofrecerla al preparar el panel, entrar con ella, quitarla y volver a activarla desde Seguridad, que una huella no reconocida no abra y que el PIN siga valiendo, y el aviso en un aparato sin PRF. Con `TRAZA=1` enseña las llamadas a WebAuthn y los avisos |
 | `cabecera.cjs` | La cabecera cabe en una línea, sin salirse, de 320 a 1920 px, con el aviso de la nube en su texto más largo (barra abajo hasta 1023 px, arriba desde 1024) |
@@ -27,6 +27,8 @@ pruebas/navegador/reiniciar.sh && node pruebas/navegador/sinred.cjs
 ```
 
 `nube.cjs`, `sinred.cjs` y `npm run prueba` dan de alta la única cuenta que cabe: cada una necesita el servidor recién arrancado (`reiniciar.sh` antes). Las respuestas 401, 403, 404 y 409 que `nube.cjs` provoca a propósito no cuentan como errores. Si hay un proxy, `NO_PROXY=127.0.0.1,localhost`.
+
+Si el navegador ofrece la huella del propio aparato (Windows Hello o Touch ID en un ordenador), la primera vez sale «¿Entrar con la huella?» y las pruebas que no lo esperan (todas menos `huella.cjs`) se paran ahí. Se escribieron para un navegador sin huella: en esos ordenadores, haz que `PublicKeyCredential.isUserVerifyingPlatformAuthenticatorAvailable` devuelva `false` con un `addInitScript` en cada contexto.
 
 ## Lo que ya encontraron
 

@@ -1,6 +1,6 @@
 # Panel de presupuestos de Aquareforma: cómo funciona
 
-Lo pidió Diego el 7 de diciembre: «elaborar una factura para hacer cotizaciones», «con el logo y datos específicos», para pasar presupuestos a los clientes. Después se pidió que tuviera guardados todos sus presupuestos en un panel que **solo él pueda ver**, fácil de usar en el móvil y en el ordenador. Los requisitos están en el §13 de `docs/contexto.md`.
+Lo pidió Diego el 7 de diciembre: «elaborar una factura para hacer cotizaciones», «con el logo y datos específicos», para pasar presupuestos a los clientes. Después se pidió que tuviera guardados todos sus presupuestos en un panel que **solo él pueda ver**, fácil de usar en el móvil y en el ordenador. Los requisitos están en el §13 de `docs/contexto.md`. El 10 de diciembre se añadió una llave maestra, para poder devolverle el acceso si un día lo olvida todo. Quien la guarda también podría leer los presupuestos: lo explica «Límites (dichos claro)», abajo.
 
 Se publica en Cloudflare, en su propia dirección y con `noindex`: cómo, en [LEEME.md](LEEME.md).
 
@@ -19,7 +19,7 @@ Se publica en Cloudflare, en su propia dirección y con `noindex`: cómo, en [LE
 5. **Preparar PDF:** «Compartir» lo adjunta en WhatsApp o en el correo (en el móvil); también puede verlo, descargarlo o abrir el chat del cliente con el mensaje escrito. Al enviarlo, el presupuesto pasa a «Enviado» y el inicio le recordará si no responde.
 6. **Clientes:** sus clientes con lo que les ha presupuestado, y los botones de llamar, WhatsApp, correo y «Nuevo presupuesto» para ese cliente.
 7. **El ordenador o un móvil nuevo:** Ajustes → Tus aparatos y la nube → «Conectar otro aparato». Sale un QR (se escanea con la cámara del otro móvil) y un código de 16 letras y números que dura 10 minutos y sirve una vez. En el otro aparato: «Ya lo uso en otro aparato».
-8. **Si olvida el PIN:** «¿Has olvidado el PIN?» y la llave de emergencia, y elige uno nuevo. **Si pierde el móvil:** en el aparato nuevo, «Ya lo uso en otro aparato» → «Usa tu llave de emergencia»; con la copia en la nube, los presupuestos llegan solos.
+8. **Si olvida el PIN:** «¿Has olvidado el PIN?» y la llave de emergencia, y elige uno nuevo. **Si pierde el móvil:** en el aparato nuevo, «Ya lo uso en otro aparato» → «Usa tu llave de emergencia»; con la copia en la nube, los presupuestos llegan solos. **Si lo olvida todo** (el PIN y la llave): quien mantiene el panel saca su llave de emergencia con la llave maestra (ver «Cómo está protegido») y él sigue como si la tuviera.
 
 Dos formas de dar el precio:
 
@@ -45,13 +45,16 @@ En el móvil conviene abrirlo una vez con cobertura y elegir «Añadir a pantall
 - **PIN equivocado:** a partir del 5.º fallo seguido hay que esperar (30 s, 1 min, 2 min, 5 min, 15 min), también si se recarga la página. Al 10.º el PIN deja de valer en ese aparato y se entra con la huella o con la llave (y se elige uno nuevo).
 - **Al cerrar** (a mano, por tiempo o al volver tras más de 5 minutos en otra aplicación) se guarda lo pendiente y se borra de la memoria y de la pantalla todo lo descifrado.
 - **La nube no puede leer nada** (ver «La nube»). Para conectar otro aparato, la llave viaja cifrada con el código de 16 de un solo uso, y el servidor solo ve el SHA-256 del código.
+- **La llave maestra, para devolver el acceso.** La guarda quien mantiene el panel, fuera del panel y del repositorio. El panel solo tiene su parte pública (`RESCATE` en `web/js/config.js`, ECDH P-256). Con ella cierra una copia de la llave de emergencia (ECDH con una llave de un solo uso, HKDF y AES-GCM) y la deja en la nube la primera vez que se sincroniza. El servidor no puede abrirla. Si Diego olvida el PIN y pierde la llave, `herramientas/rescate.mjs` recoge esa copia con la llave maestra y da su llave de emergencia, y él elige un PIN nuevo en «¿Has olvidado el PIN?» ([LEEME.md](LEEME.md#si-diego-lo-olvida-todo)).
 - **La página:** política de seguridad estricta (solo sus propios archivos, sin scripts de fuera ni en línea, sin enviar el origen a nadie), no se deja meter en marcos de otras webs (cabeceras de `web/_headers`), no se indexa, y los textos de Diego y de sus clientes entran siempre como texto (nunca como HTML).
 
 ### Límites (dichos claro)
 
 - **El PIN frena a quien coge el móvil, no a quien ya ha copiado los datos.** Si alguien saca del aparato los datos guardados del navegador (con el móvil desbloqueado y herramientas de desarrollo, o con un programa malicioso), puede probar uno a uno el millón de PIN posibles fuera del panel: las 600 000 iteraciones lo hacen lento, pero con una tarjeta gráfica sería cuestión de minutos. La protección de verdad del aparato es su bloqueo de pantalla. La copia de la nube no tiene este problema: va cifrada con la llave de 128 bits, no con el PIN.
 - **Va atado a su dirección.** El panel vive solo en la suya (`panel.aquareformaw.com`, en su propio Worker), sin compartir el sitio con otras páginas. Si algún día cambia de dirección, en la nueva empieza vacío: se conecta con el código de 16 desde el aparato de siempre (o con la llave), y la huella se vuelve a activar (va atada al dominio).
-- **Sin PIN y sin llave no hay vuelta atrás**: nadie puede recuperar los presupuestos (es lo que los hace privados). Con la nube activada, otro aparato ya conectado sigue abriéndolos y puede crear un código para el aparato nuevo.
+- **La llave maestra también abre los presupuestos.** Quien la tenga saca con ella la llave de emergencia de Diego y, con esa llave, puede leerlo todo. Así que no solo Diego puede leer sus presupuestos: también quien guarda la llave maestra. Por eso se guarda igual que la de Diego: en un gestor de contraseñas y en papel, nunca en el repositorio, en una foto ni en un mensaje. Cloudflare sigue sin poder leer nada.
+- **Si se pierde la llave maestra,** se crea otra y el panel de Diego cierra una copia nueva la próxima vez que se abre con conexión. **Si alguien la ha visto,** también se crea otra, pero quien la vio pudo sacar ya la llave de Diego, y esa llave no se cambia sin empezar un panel nuevo: guardar una copia de seguridad, borrar la nube, empezar en un aparato sin datos y recuperar en él la copia.
+- **Sin PIN, sin llave y sin la copia en la nube no hay vuelta atrás.** La copia para la llave maestra solo existe con la nube activada y tras la primera sincronización. Sin ella, nadie puede recuperar los presupuestos. Con la nube activada, además, otro aparato ya conectado sigue abriéndolos y puede crear un código para el aparato nuevo.
 - **La huella depende del aparato y del navegador:** si no permiten PRF, el panel lo dice y se entra con el PIN.
 - Si se borran los datos del navegador, lo del aparato se pierde: por eso la nube o las copias de seguridad.
 
@@ -78,11 +81,11 @@ Todo lo que ve Diego está en `web/`:
 | `js/entrada.js` | La puerta: bienvenida, PIN, huella, llave de emergencia, olvido del PIN y conectar otro aparato |
 | `js/inicio.js` | Inicio («Para hoy», cifras, estados, lo último) y clientes |
 | `js/seguridad.js` | Ajustes de seguridad, nube y aparatos, y copias de seguridad |
-| `js/cripto.js` | El cifrado (WebCrypto): llave, claves derivadas, PIN, huella (WebAuthn con PRF) y códigos |
+| `js/cripto.js` | El cifrado (WebCrypto): llave, claves derivadas, PIN, huella (WebAuthn con PRF), códigos y la copia para la llave maestra |
 | `js/boveda.js` | La llave envuelta, los fallos de PIN, abrir, cerrar y el cierre automático |
 | `js/datos.js` | El almacén cifrado en IndexedDB, numeración (`2026-001`…), copias de seguridad y paso desde la versión anterior |
-| `js/nube.js` | La sincronización con el servidor |
-| `js/config.js` | La dirección de la nube: la del propio panel (vacía: nube desactivada) |
+| `js/nube.js` | La sincronización con el servidor (y la copia para la llave maestra) |
+| `js/config.js` | La dirección de la nube: la del propio panel (vacía: nube desactivada), y la parte pública de la llave maestra (`RESCATE`; vacía: sin copia) |
 | `js/ui.js`, `js/comun.js` | Piezas de pantalla (iconos, teclado del PIN, diálogos, avisos) y utilidades comunes (fechas, estados, enlaces, mensaje de seguimiento) |
 | `js/qr.js` | El QR para conectar otro aparato |
 | `js/calculos.js`, `js/plantillas.js`, `js/formato.js` | Importes, IVA y medidas de piscina; plantillas; euros, números y fechas en español |
@@ -96,7 +99,7 @@ pdf-lib 1.17.1 (MIT) está en [`web/vendor/pdf-lib/`](web/vendor/pdf-lib/) y qrc
 
 La sirve el mismo Worker que el panel (`src/index.js`), en su misma dirección, bajo `/v1/`: Cloudflare manda allí solo esas rutas (`run_worker_first` en `wrangler.toml`) y sirve el resto de archivos tal cual. Todo vive en un único Durable Object con SQLite, que cabe en el plan gratuito.
 
-**El servidor no puede leer nada.** Los presupuestos, los ajustes, el logo y la firma llegan ya cifrados (AES-GCM de 256 bits) con una llave que solo está en los aparatos de Diego. Por cada registro guarda su identificador, la fecha de su último cambio, si está borrado y los bytes cifrados. Para entrar, el panel manda un acceso que sale de la misma llave; aquí solo se guarda su SHA-256. Quien entrase en la cuenta de Cloudflare vería datos ilegibles.
+**El servidor no puede leer nada.** Los presupuestos, los ajustes, el logo y la firma llegan ya cifrados (AES-GCM de 256 bits) con una llave que solo está en los aparatos de Diego. Por cada registro guarda su identificador, la fecha de su último cambio, si está borrado y los bytes cifrados. Para entrar, el panel manda un acceso que sale de la misma llave; aquí solo se guarda su SHA-256. La copia de la llave para la llave maestra tampoco la puede abrir: va cerrada con su parte pública, y la parte privada nunca pasa por el servidor. Quien entrase en la cuenta de Cloudflare vería datos ilegibles.
 
 Sin la nube, el panel funciona igual en cada aparato: solo falta la sincronización (y quedan las copias de seguridad en archivo).
 
@@ -111,9 +114,11 @@ Todo va bajo `/v1/`, en JSON salvo los registros (bytes). Solo se aceptan petici
 | `GET /v1/estado` | Cuántos registros hay y cuánto ocupan |
 | `POST /v1/vinculos` `{id, datos}` | Deja la llave cifrada con un código de un solo uso (10 minutos); el servidor solo ve el SHA-256 del código |
 | `POST /v1/vinculos/recoger` `{id}` | El aparato nuevo la recoge (una vez) |
-| `DELETE /v1/cuenta` | Borra la cuenta y todo lo suyo |
+| `PUT /v1/rescate` `{sobre}` | Deja (o cambia) la copia de la llave cerrada con la llave maestra: `{v, para, epk, caja}` (`para` dice con qué llave maestra se abre) |
+| `POST /v1/rescate/recoger` | Sin cuenta: con `Authorization: Bearer <código>`, el código que sale de la llave maestra (aquí solo está su SHA-256, en el secreto `RESCATE_VERIFICADOR`). Devuelve las copias |
+| `DELETE /v1/cuenta` | Borra la cuenta y todo lo suyo (también su copia para la llave maestra) |
 
-Frenos: como mucho 20 accesos fallidos, 10 altas y 30 recogidas de vínculo por IP cada 10 minutos (luego responde 429). Cabeceras de seguridad en todas las respuestas (`no-store`, `nosniff`, CSP `default-src 'none'`, `no-referrer`). Un registro puede ocupar hasta 40 MB (se guarda en trozos de 1,5 MB).
+Frenos: como mucho 20 accesos fallidos, 10 altas, 30 recogidas de vínculo y 10 intentos fallidos de recoger las copias por IP cada 10 minutos (luego responde 429). Cabeceras de seguridad en todas las respuestas (`no-store`, `nosniff`, CSP `default-src 'none'`, `no-referrer`). Un registro puede ocupar hasta 40 MB (se guarda en trozos de 1,5 MB).
 
 ## Probarlo
 

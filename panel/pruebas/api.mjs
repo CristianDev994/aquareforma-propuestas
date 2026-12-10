@@ -1,11 +1,16 @@
-// Prueba del servidor contra `npm run dev` (http://127.0.0.1:8787, con CODIGO_ALTA=PRUEBA-LOCAL en .dev.vars:
-// copia .dev.vars.ejemplo) y con el estado vacío. Uso: node pruebas/api.mjs [base] [--limites]
+// Prueba del servidor contra `npm run dev` (http://127.0.0.1:8787, con CODIGO_ALTA=PRUEBA-LOCAL y el
+// RESCATE_VERIFICADOR de prueba en .dev.vars: copia .dev.vars.ejemplo) y con el estado vacío.
+// Uso: node pruebas/api.mjs [base] [--limites]
 // Con --limites prueba también el freno de intentos fallidos, que deja la IP local bloqueada 10 minutos:
 // luego reinicia el servidor con el estado limpio (rm -rf .wrangler/state).
 // Nunca contra el servidor de verdad: da de alta una cuenta de prueba y ocuparía el sitio de la de Diego.
+import * as C from '../web/js/cripto.js';
+import { derivarMaestra, recuperar } from '../herramientas/rescate.mjs';
+
 const BASE = (process.argv.find((a) => a.startsWith('http')) || 'http://127.0.0.1:8787').replace(/\/+$/, '');
 const LIMITES = process.argv.includes('--limites');
 const ORIGEN = new URL(BASE).origin;   // el panel habla con la nube desde su misma dirección
+const MAESTRA_PRUEBA = Uint8Array.from({ length: 16 }, (_, i) => i + 1);   // su verificador está en .dev.vars.ejemplo
 const fallos = [];
 let n = 0;
 const ok = (cond, msg) => { n++; if (!cond) fallos.push(msg); console.log(`${cond ? 'OK ' : 'MAL'} ${msg}`); };
@@ -16,17 +21,18 @@ const azar = (k) => {
   for (let i = 0; i < k; i += 65536) crypto.getRandomValues(b.subarray(i, Math.min(k, i + 65536)));
   return b;
 };
+const iguales = (a, b) => Buffer.compare(Buffer.from(a), Buffer.from(b)) === 0;
+/** Como en el panel: la cuenta y el acceso salen de una llave de emergencia. */
 async function credenciales() {
-  const acceso = azar(32);
-  const cuenta = aB64(azar(16));
-  const verificador = aB64(new Uint8Array(await crypto.subtle.digest('SHA-256', acceso)));
-  return { cuenta, acceso: aB64(acceso), verificador };
+  const llave = azar(16);
+  const d = await C.derivar(llave);
+  return { llave, cuenta: d.cuenta, acceso: d.acceso, verificador: d.verificador };
 }
-const pedir = (ruta, { metodo = 'GET', cred, cuerpo, tipo, origen = ORIGEN } = {}) => fetch(BASE + ruta, {
+const pedir = (ruta, { metodo = 'GET', cred, auth, cuerpo, tipo, origen = ORIGEN } = {}) => fetch(BASE + ruta, {
   method: metodo,
   headers: {
     ...(origen ? { Origin: origen } : {}),
-    ...(cred ? { Authorization: `Bearer ${cred.cuenta}.${cred.acceso}` } : {}),
+    ...(auth ? { Authorization: auth } : cred ? { Authorization: `Bearer ${cred.cuenta}.${cred.acceso}` } : {}),
     ...(tipo ? { 'Content-Type': tipo } : {})
   },
   body: cuerpo
@@ -118,16 +124,46 @@ const pedirJSON = (ruta, obj, o = {}) => pedir(ruta, { metodo: 'POST', cuerpo: J
   r = await pedirJSON('/v1/vinculos/recoger', { id: idV });
   ok(r.status === 404, `Recogerlo otra vez (un solo uso): ${r.status}`);
 
+  // La copia para la llave maestra
+  const M = await derivarMaestra(MAESTRA_PRUEBA);
+  const sobre = await C.sobreDeRescate(A.llave, M.publica);
+  const ponerCopia = (s, o = {}) => pedir('/v1/rescate', { metodo: 'PUT', cuerpo: JSON.stringify({ sobre: s }), tipo: 'application/json', ...o });
+  r = await ponerCopia(sobre);
+  ok(r.status === 401, `Dejar la copia sin credenciales: ${r.status}`);
+  r = await ponerCopia({ ...sobre, epk: 'corto' }, { cred: A });
+  ok(r.status === 400, `Dejar una copia mal hecha: ${r.status}`);
+  r = await ponerCopia(sobre, { cred: A });
+  ok(r.status === 200, `Dejar la copia: ${r.status}`);
+  r = await ponerCopia(await C.sobreDeRescate(A.llave, M.publica), { cred: A });
+  ok(r.status === 200, `Dejarla otra vez (sustituye a la anterior): ${r.status}`);
+  r = await pedir('/v1/rescate/recoger', { metodo: 'POST' });
+  if ((await r.clone().json().catch(() => ({}))).error === 'rescate-sin-configurar') console.log('Falta RESCATE_VERIFICADOR en .dev.vars (cópialo de .dev.vars.ejemplo) y reinicia el servidor.');
+  ok(r.status === 401, `Recoger las copias sin la llave maestra: ${r.status}`);
+  r = await pedir('/v1/rescate/recoger', { metodo: 'POST', auth: `Bearer ${aB64(azar(32))}` });
+  ok(r.status === 401, `Recogerlas con otro código: ${r.status}`);
+  r = await pedir('/v1/rescate/recoger', { metodo: 'POST', auth: `Bearer ${M.token}`, origen: 'https://otra-web.example' });
+  ok(r.status === 403, `Recogerlas desde otra web: ${r.status}`);
+  let copias = await recuperar(MAESTRA_PRUEBA, { servidor: BASE });
+  ok(copias.length === 1 && copias[0].cuenta === A.cuenta && copias[0].llave && iguales(copias[0].llave, A.llave),
+    `La llave maestra recupera la llave de emergencia de la cuenta (${copias.length} copia)`);
+  try { await recuperar(azar(16), { servidor: BASE }); ok(false, 'Otra llave maestra no recoge nada'); } catch (e) {
+    ok(/no reconoce/.test(e.message), 'Otra llave maestra no recoge nada');
+  }
+
   // Borrar la cuenta
   r = await pedir('/v1/cuenta', { metodo: 'DELETE', cred: A });
   ok(r.status === 200, `Borrar la cuenta: ${r.status}`);
   r = await pedir('/v1/estado', { cred: A });
   ok(r.status === 401, `Después de borrarla, sin acceso: ${r.status}`);
+  copias = await recuperar(MAESTRA_PRUEBA, { servidor: BASE });
+  ok(copias.length === 0, 'Con la cuenta se borra también su copia para la llave maestra');
 
   if (LIMITES) {
     let ultimo = 0;
     for (let i = 0; i < 22; i++) ultimo = (await pedir('/v1/estado', { cred: B })).status;
     ok(ultimo === 429, `Freno tras 20 accesos fallidos: ${ultimo}`);
+    for (let i = 0; i < 10; i++) ultimo = (await pedir('/v1/rescate/recoger', { metodo: 'POST', auth: `Bearer ${aB64(azar(32))}` })).status;
+    ok(ultimo === 429, `Freno tras 10 intentos fallidos de recoger las copias: ${ultimo}`);
   }
 
   console.log(fallos.length ? `\n${fallos.length} de ${n} MAL` : `\nTodo bien (${n} comprobaciones)`);

@@ -184,7 +184,9 @@ export function tarjetaLlave(codigo) {
 export const CONSEJOS_LLAVE = [
   'No le hagas una foto ni la mandes por WhatsApp o por correo.',
   'Quien la tenga puede abrir tus presupuestos.',
-  'Si olvidas el PIN y pierdes la llave, nadie puede recuperar tus presupuestos por ti.'
+  N.conRescate()
+    ? 'Si olvidas el PIN y pierdes la llave, quien te preparó el panel puede devolverte el acceso (con la copia en la nube activada).'
+    : 'Si olvidas el PIN y pierdes la llave, nadie puede recuperar tus presupuestos por ti.'
 ];
 
 function pantallaLlave({ codigo, pasoTexto = '', alTerminar }) {

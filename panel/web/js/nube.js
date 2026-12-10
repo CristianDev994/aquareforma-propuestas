@@ -1,13 +1,16 @@
 // Copia en la nube: sube y baja los presupuestos ya cifrados (el servidor no puede leerlos) para tenerlos en el
 // móvil y en el ordenador. Gana el cambio más reciente. Sin cobertura, todo sigue funcionando en el aparato y
 // se sube al volver la conexión. Si config.js no tiene servidor, la nube está desactivada y no se nota.
+// Si config.js tiene la parte pública de la llave maestra (RESCATE), deja también en la nube una copia de la llave
+// cerrada con ella, para poder devolverle el acceso a Diego si un día lo olvida todo.
 import * as D from './datos.js';
 import * as B from './boveda.js';
 import * as C from './cripto.js';
-import { NUBE } from './config.js';
+import { NUBE, RESCATE } from './config.js';
 
 const CLAVE = 'estado';
-const VACIO = { activada: false, cursor: 0, pendientes: [], ultima: '', perdida: false };
+// rescate: con qué llave maestra (su parte pública) se dejó la copia de la llave en la nube; '' si aún no se ha dejado.
+const VACIO = { activada: false, cursor: 0, pendientes: [], ultima: '', perdida: false, rescate: '' };
 let estado = { ...VACIO };
 let enCurso = null;
 let temporizador = 0;
@@ -17,6 +20,8 @@ const oyentes = new Set();
 
 export const configurada = () => !!NUBE;
 export const activada = () => !!NUBE && estado.activada;
+/** Hay llave maestra: con la copia en la nube activada, se puede devolver el acceso aunque se olvide todo. */
+export const conRescate = () => !!NUBE && !!RESCATE;
 /** La nube dejó de reconocer este panel (se borró la copia desde otro aparato): hay que volver a activarla. */
 export const copiaPerdida = () => !!estado.perdida;
 export const situacionActual = () => situacion;
@@ -122,6 +127,7 @@ async function sincronizarAhora() {
     if (navigator.onLine === false) throw Object.assign(new Error('Sin conexión.'), { codigo: 'sin-conexion' });
     await bajar();
     await subir();
+    await subirRescate();
     estado.ultima = new Date().toISOString();
     await guardarEstado();
     emitir({ tipo: estado.pendientes.length ? 'pendiente' : 'al-dia' });
@@ -198,6 +204,24 @@ async function subir() {
   }
 }
 
+/**
+ * La copia de la llave para la llave maestra: se deja una vez (y otra si cambia la llave maestra de config.js).
+ * Si el servidor no la acepta, se vuelve a probar en la próxima sincronización sin dar la nube por estropeada.
+ */
+async function subirRescate() {
+  if (!RESCATE || estado.rescate === RESCATE || !B.abierta()) return;
+  try {
+    const sobre = await B.sobreParaRescate(RESCATE);
+    const r = await pedir('/v1/rescate', { method: 'PUT', headers: { 'Content-Type': 'application/json' }, body: JSON.stringify({ sobre }) });
+    if (!r.ok) throw await errorDe(r);
+    estado.rescate = RESCATE;
+    await guardarEstado();
+  } catch (e) {
+    if (e.codigo === 'sin-conexion' || e.codigo === 'sin-acceso') throw e;
+    console.warn('No se ha podido dejar en la nube la copia para la llave maestra:', e.message);
+  }
+}
+
 /* ───────────── Activar, conectar aparatos y borrar ───────────── */
 /** Da de alta la cuenta (con el código de activación) o la reconoce si ya existía (otro aparato del mismo panel). */
 export async function activar(codigo = '', { esperar = true } = {}) {
@@ -208,6 +232,7 @@ export async function activar(codigo = '', { esperar = true } = {}) {
   estado.activada = true;
   estado.perdida = false;
   estado.cursor = 0;
+  estado.rescate = '';   // la cuenta puede ser nueva: la copia para la llave maestra se vuelve a dejar
   estado.pendientes = await D.todosLosIds();   // la primera vez se sube todo lo de este aparato
   await guardarEstado();
   arrancarReloj();

@@ -1,3 +1,5 @@
-# Solo para probar en local: cópialo como .dev.vars (npm run dev lo lee). El código de verdad nunca va en un
-# archivo: se guarda en Cloudflare con «npx wrangler secret put CODIGO_ALTA».
+# Solo para probar en local: cópialo como .dev.vars (npm run dev lo lee). Los valores de verdad nunca van en un
+# archivo: se guardan en Cloudflare con «npx wrangler secret put CODIGO_ALTA» y «… RESCATE_VERIFICADOR».
 CODIGO_ALTA=PRUEBA-LOCAL
+# El de la llave maestra de prueba de pruebas/api.mjs (los bytes 1 a 16), nunca el de la de verdad.
+RESCATE_VERIFICADOR=Xle9SdqKwmyr6_31lKlSZoKzoQVUW6_J-2PrImTkVwU

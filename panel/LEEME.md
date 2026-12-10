@@ -4,7 +4,7 @@ El panel privado de presupuestos de Diego (la web, en `web/`) y su copia cifrada
 
 > **Esta carpeta no va a `main`.** GitHub Pages publica `main` y el repositorio es público: el panel no se sirve desde allí, sino desde Cloudflare, en su propia dirección.
 
-**Dónde está:** publicado el 10 de diciembre de 2026 en **https://panel.aquareformaw.com** (Worker `aquareforma-panel`, en la cuenta de Cloudflare que tiene el dominio `aquareformaw.com`), sin dirección de workers.dev. El código de activación está guardado como secreto en Cloudflare, nunca en el repositorio.
+**Dónde está:** publicado el 10 de diciembre de 2026 en **https://panel.aquareformaw.com** (Worker `aquareforma-panel`, en la cuenta de Cloudflare que tiene el dominio `aquareformaw.com`), sin dirección de workers.dev. El código de activación está guardado como secreto en Cloudflare, nunca en el repositorio. La llave maestra (para devolverle el acceso a Diego si lo olvida todo) se creó el mismo día: su parte pública está en `web/js/config.js`, su comprobación en Cloudflare (`RESCATE_VERIFICADOR`) y la llave, fuera del repositorio.
 
 ## Qué hace falta
 
@@ -22,6 +22,10 @@ npx wrangler login --scopes account:read user:read workers:write workers_scripts
 npm run desplegar                    # publica en https://panel.aquareformaw.com (la ruta está en wrangler.toml)
 npm run codigo                       # inventa un código de activación: cópialo y guárdalo en un sitio seguro
 npx wrangler secret put CODIGO_ALTA  # pégalo cuando lo pida
+npm run rescate -- nueva --archivo=RUTA        # la llave maestra, en un archivo FUERA del repositorio
+                                     # pon la parte pública que enseña en web/js/config.js (RESCATE)
+npx wrangler secret put RESCATE_VERIFICADOR    # pega el otro valor que enseña
+npm run desplegar                    # otra vez, para publicar config.js
 ```
 
 Con `workers_dev = false` no hace falta subdominio de workers.dev: el panel solo vive en `panel.aquareformaw.com` (la primera vez, el dominio puede tardar un minuto en responder; mientras, Cloudflare da un error 500). El código nunca va en un archivo del repositorio: solo en Cloudflare, como secreto.
@@ -38,8 +42,27 @@ Para comprobar que está vivo:
 1. **En su móvil**, que abra el enlace de activación: `https://panel.aquareformaw.com/#activar/<CÓDIGO>`. Pulsa «Empezar», elige su PIN, la huella si quiere, y apunta la llave de emergencia en papel. La copia en la nube se activa sola y el código desaparece de la barra de direcciones.
 2. **En el móvil**, menú del navegador → «Añadir a pantalla de inicio»: queda como una aplicación y se abre sin cobertura.
 3. **En el ordenador**: en el móvil, Ajustes → Tus aparatos y la nube → «Conectar otro aparato»; en el ordenador, abre la dirección → «Ya lo uso en otro aparato» y escribe el código de 16 letras y números que sale en el móvil (dura 10 minutos y sirve una vez).
+4. **Tú, después**: `npm run rescate -- comprobar` (pega la llave maestra cuando la pida). Debe decir que la copia de su llave está en la nube y que tu llave maestra la abre.
 
 El código de activación solo sirve para dar de alta la cuenta, y solo cabe una (`MAX_CUENTAS = "1"`): una vez activada, no le sirve a nadie más. Hará falta otra vez solo si algún día Diego borra la copia de la nube y quiere volver a tenerla. Para cambiarlo: `npx wrangler secret put CODIGO_ALTA`.
+
+## Si Diego lo olvida todo
+
+Si olvida el PIN pero tiene su llave de emergencia, no hace falta nada: «¿Has olvidado el PIN?», la escribe y elige otro. Si además ha perdido la llave, se la devuelves con la **llave maestra**:
+
+```bash
+cd panel
+npm run rescate                      # pide la llave maestra (no se ve al escribirla) y da la llave de emergencia de Diego
+```
+
+Dásela en mano o díctasela (no por WhatsApp ni por correo). En su panel: «¿Has olvidado el PIN?», la escribe y elige un PIN nuevo. En un móvil nuevo: «Ya lo uso en otro aparato» → «Usa tu llave de emergencia»; sus presupuestos llegan de la nube.
+
+- `npm run rescate -- comprobar` solo comprueba que su copia está en la nube y que tu llave maestra la abre, sin enseñar nada.
+- `--archivo=RUTA` lee la llave maestra de un archivo en vez de pedirla. No hace falta `npm install`: basta Node 22.
+- **Cómo funciona:** el panel cierra una copia de su llave con la parte pública de la llave maestra (`RESCATE` en `web/js/config.js`) y la deja en la nube la primera vez que se sincroniza. El servidor no puede abrirla. Para pedírsela hace falta un código que sale de la llave maestra, y en Cloudflare solo está su SHA-256 (`RESCATE_VERIFICADOR`). Detalles en [FUNCIONAMIENTO.md](FUNCIONAMIENTO.md#cómo-está-protegido).
+- **Lo que supone:** quien tenga la llave maestra puede leer los presupuestos de Diego. Guárdala como la suya: en tu gestor de contraseñas y en papel, nunca en el repositorio, en una foto ni en un mensaje.
+- **Si la pierdes:** `npm run rescate -- nueva --archivo=RUTA`, cambia `RESCATE` en `web/js/config.js`, `npx wrangler secret put RESCATE_VERIFICADOR` y `npm run desplegar`. El panel de Diego cierra una copia nueva la próxima vez que se abre con conexión; hasta entonces, `comprobar` avisa de que la copia es de la llave anterior.
+- Solo hay copia si la nube está activada. Sin nube, sin PIN y sin llave no hay vuelta atrás.
 
 ## La dirección: panel.aquareformaw.com
 
@@ -56,7 +79,7 @@ Si algún día cambiara, en la nueva dirección el panel empezaría vacío: Dieg
 
 ## Actualizarlo
 
-Cambios en `web/` o en `src/`: `npm run desplegar`. Los aparatos cogen la versión nueva la próxima vez que abren el panel con conexión (el service worker va primero a la red). Si se añade o se quita un archivo de la aplicación, hay que cambiar también la lista de `web/sw.js` y subir su versión (`aqf-presupuestos-v3` → `v4`).
+Cambios en `web/` o en `src/`: `npm run desplegar`. Los aparatos cogen la versión nueva la próxima vez que abren el panel con conexión (el service worker va primero a la red). Si se añade o se quita un archivo de la aplicación, hay que cambiar también la lista de `web/sw.js` y subir su versión (ahora `aqf-presupuestos-v4` → `v5`).
 
 Cuando el repositorio sea privado, Cloudflare puede publicar solo con cada cambio: Workers y Pages → `aquareforma-panel` → Configuración (*Settings*) → Compilación (*Build*) → conectar el repositorio, con `panel` como directorio raíz y `npx wrangler deploy` como comando.
 
@@ -77,11 +100,12 @@ Si algún día se pasara, Cloudflare no cobra nada por su cuenta: la nube da err
 | Ruta | Qué es |
 |---|---|
 | `web/` | El panel tal cual (HTML, CSS y JavaScript sin compilar), con pdf-lib y qrcode-generator en `web/vendor/` y las cabeceras de seguridad en `web/_headers` |
-| `src/index.js` | El Worker y el Durable Object `Almacen`: la nube (alta, cambios, registros, vínculos y borrado) |
+| `src/index.js` | El Worker y el Durable Object `Almacen`: la nube (alta, cambios, registros, vínculos, copia para la llave maestra y borrado) |
+| `herramientas/rescate.mjs` | La llave maestra: crearla, comprobar que la copia de Diego está en la nube y devolverle el acceso (`npm run rescate`) |
 | `wrangler.toml` | Nombre, carpeta de archivos, qué rutas van al Worker (`/v1/*`), cuentas que caben y la migración del Durable Object |
-| `package.json` | wrangler fijado y los atajos: `dev`, `prueba`, `codigo`, `comprobar`, `desplegar` |
+| `package.json` | wrangler fijado y los atajos: `dev`, `prueba`, `codigo`, `rescate`, `comprobar`, `desplegar` |
 | `pruebas/` | La prueba de la API (`api.mjs`) y las de extremo a extremo con el navegador ([`navegador/`](pruebas/navegador/LEEME.md)) |
-| `.dev.vars.ejemplo` | El código de prueba para el servidor local |
+| `.dev.vars.ejemplo` | El código de prueba y la comprobación de la llave maestra de prueba, para el servidor local |
 
 Se ignoran `node_modules/`, `.wrangler/` (el estado local) y `.dev.vars`.
 
@@ -90,7 +114,7 @@ Se ignoran `node_modules/`, `.wrangler/` (el estado local) y `.dev.vars`.
 ```bash
 cd panel
 npm install
-cp .dev.vars.ejemplo .dev.vars       # CODIGO_ALTA=PRUEBA-LOCAL, solo para local
+cp .dev.vars.ejemplo .dev.vars       # CODIGO_ALTA=PRUEBA-LOCAL y la llave maestra de prueba, solo para local
 npm run dev                          # el panel y la nube en http://127.0.0.1:8787/, con el estado en .wrangler/state
 npm run prueba                       # en otra terminal: la API (con --limites, también los frenos)
 ```

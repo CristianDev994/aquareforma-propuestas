@@ -269,7 +269,9 @@ export async function vistaNube() {
         h('p', {}, 'La copia en la nube se ha borrado desde otro aparato y ya no reconoce este panel. Tus presupuestos siguen aquí. Si quieres volver a tenerla, actívala otra vez.')) : null,
       seccion('n-activar', 'Activa la copia en la nube',
         h('p', {}, 'Con ella tienes los mismos presupuestos en el móvil y en el ordenador, y no se pierden aunque pierdas el móvil.'),
-        h('p', {}, 'Se suben cifrados con tu llave: en la nube nadie puede leerlos, solo tus aparatos.'),
+        h('p', {}, N.conRescate()
+          ? 'Se suben cifrados con tu llave: Cloudflare, donde se guardan, no puede leerlos. También se guarda una copia de tu llave cerrada con la llave maestra de quien te preparó el panel: si un día olvidas el PIN y pierdes la llave, con ella te devuelve el acceso (y por eso también podría abrir tus presupuestos).'
+          : 'Se suben cifrados con tu llave: en la nube nadie puede leerlos, solo tus aparatos.'),
         form));
     return;
   }

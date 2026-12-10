@@ -84,6 +84,12 @@ export function codigoEmergencia() {
   return C.codigoDeLlave(llave);
 }
 
+/** Para la llave maestra: la llave, cerrada con su parte pública (solo la abre quien tenga la llave maestra). */
+export async function sobreParaRescate(publica) {
+  if (!llave) throw new Error('El panel está cerrado.');
+  return C.sobreDeRescate(llave, publica);
+}
+
 /** Para conectar otro aparato: la llave, cifrada con un código de un solo uso. */
 export async function sobreParaVincular(codigoBytes) {
   if (!llave) throw new Error('El panel está cerrado.');
