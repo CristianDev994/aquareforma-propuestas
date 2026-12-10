@@ -12,11 +12,14 @@ Cinco propuestas de diseño web para Aquareforma, empresa de reformas de viviend
 | [4 · Costa del Sol](https://cristiandev994.github.io/aquareforma-propuestas/04-costa-del-sol/) | Mapa de las 19 zonas con WhatsApp por zona y versión en inglés. |
 | [5 · Tu primer chapuzón](https://cristiandev994.github.io/aquareforma-propuestas/05-tu-primer-chapuzon/) | Configurador de piscina en 3D con precio orientativo, la obra en 8 fases hasta el primer chapuzón y asistente para reformas. |
 
+Aparte de las webs, **[la herramienta de presupuestos](https://cristiandev994.github.io/aquareforma-propuestas/presupuestos/)** que pidió Diego: rellena los datos del cliente y de la obra y sale un PDF con su logo y sus datos para mandarlo por WhatsApp o por correo. Funciona sin red y guarda los presupuestos en el propio teléfono. Ver [`presupuestos/LEEME.md`](presupuestos/LEEME.md).
+
 ## Estructura
 
 - `index.html`: índice con capturas, comparativa y lo que queda por decidir.
 - `NN-nombre/`: cada propuesta, independiente (HTML, CSS y JavaScript sin compilar). Las fuentes y las fotos de ejemplo se cargan de Google Fonts y Unsplash.
-- `vendor/`: three.js (MIT), postprocessing (Zlib) y N8AO (CC0), servidos desde la propia web; cada carpeta lleva su licencia y las versiones están en `vendor/versiones.json`.
+- `presupuestos/`: la herramienta de presupuestos en PDF para Diego (sin compilar, instalable en el móvil).
+- `vendor/`: three.js (MIT), postprocessing (Zlib) y N8AO (CC0), servidos desde la propia web; cada carpeta lleva su licencia y las versiones están en `vendor/versiones.json`. Para la herramienta de presupuestos, pdf-lib (MIT), con su versión y licencias en `vendor/pdf-lib/VERSION.txt`.
 - `assets/`: logo provisional, capturas del índice, catálogo de fotos de ejemplo con sus créditos de Unsplash (`imagenes.json`) y `propuesta-nav.js`, el selector para pasar de una propuesta a otra.
 - `assets/3d/`: lo común del 3D de las propuestas 1, 3 y 5: el núcleo (`nucleo3d.js`), el mapa de importación y los cielos HDR, texturas y modelos CC0 con sus créditos (`CREDITOS.md`). El código de terceros y las técnicas publicadas que se han programado, con sus licencias, están en [`assets/3d/CREDITOS-CODIGO.md`](assets/3d/CREDITOS-CODIGO.md).
 

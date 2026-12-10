@@ -1,0 +1,41 @@
+<!doctype html>
+<html lang="es">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1, viewport-fit=cover">
+<meta name="robots" content="noindex, nofollow">
+<title>Presupuestos · Aquareforma</title>
+<meta name="description" content="Herramienta interna de Aquareforma para preparar presupuestos en PDF con el logo y los datos de la empresa.">
+<meta name="theme-color" content="#05304A">
+<meta name="color-scheme" content="light">
+<link rel="manifest" href="manifest.webmanifest">
+<!-- LOGO PROVISIONAL como icono: sustituir por el archivo original de Diego -->
+<link rel="icon" href="../assets/logo-aquareforma.svg" type="image/svg+xml">
+<link rel="apple-touch-icon" href="img/icono-180.png">
+<meta name="apple-mobile-web-app-title" content="Presupuestos">
+<link rel="stylesheet" href="css/presupuestos.css">
+<link rel="modulepreload" href="js/datos.js">
+<script type="module" src="js/app.js"></script>
+</head>
+<body>
+<a class="saltar" href="#principal">Saltar al contenido</a>
+<header class="cab">
+  <div class="cab-in">
+    <a class="marca" href="#/">
+      <!-- LOGO PROVISIONAL: sustituir por el archivo original de Diego -->
+      <img src="../assets/logo-aquareforma.svg" alt="" width="30" height="38">
+      <span class="marca-texto"><strong>Aquareforma</strong> <span>Presupuestos</span></span>
+    </a>
+    <nav class="nav" aria-label="Herramienta">
+      <a href="#/">Presupuestos</a>
+      <a href="#/ajustes">Ajustes</a>
+    </nav>
+  </div>
+</header>
+<main id="principal" class="principal" tabindex="-1">
+  <p class="cargando">Cargando…</p>
+  <noscript><p>Esta herramienta necesita JavaScript.</p></noscript>
+</main>
+<div id="aviso" class="vh" role="status" aria-live="polite"></div>
+</body>
+</html>
