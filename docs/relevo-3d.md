@@ -4,6 +4,22 @@ Punto de entrada para quien sigue el trabajo sin contexto. Estado a **7 de dicie
 UTC**. Se lee en 10 minutos; el detalle está en los anexos (mapa en el §7). Si algo de aquí choca con el
 diario de una propuesta (`docs/analisis-3d/progreso-0N.md`), manda el diario.
 
+> **Al día a 10 de diciembre de 2026.** El 9 de diciembre, por decisión del usuario, la 1 y la 3 se publicaron
+> en `main` tal como estaban, «incluidos los fallos» (`3ff4b8e`), y la 5, tal como estaba ese día (`d85de87`).
+> Desde entonces todo el trabajo fue para la 5. Terminó cinco rondas de revisión y corrección (9 y 10 de
+> diciembre) y su entrega está hecha en `mejora-3d`. Solo falta el PR de `mejora-3d` a `main`, que está a
+> punto de abrirse y **no se fusiona** sin el visto bueno del usuario.
+>
+> Están al día a esa fecha:
+>
+> - el §3 («Dónde estamos»: commits, `main`, la 5 y lo que no está hecho);
+> - lo de la 5 en el §4;
+> - el mapa del §7.
+>
+> El resto es del 7 de diciembre. Lo de la 1 y la 3 se queda como estaba, porque su revisión y su parte de la
+> entrega no siguen. Dónde queda la entrega: §1 de [estado-entrega.md](relevo/estado-entrega.md). La 5:
+> [estado-p5.md](relevo/estado-p5.md).
+
 ## 1. Cómo empezar
 
 1. **Rama y etiqueta.** Se trabaja en `mejora-3d` por orden expresa del usuario. Si el entorno de tu sesión
@@ -111,12 +127,21 @@ romper»), §7 «Cómo trabajar» y §8. Las reglas generales, en [CLAUDE.md](..
 
 ## 3. Dónde estamos
 
-- **Commits.** El último con trabajo de las propuestas es `0c49d99` (diario de la 3). Después solo hay
-  commits del relevo: `4196fd5`, `0f3edcb` (que además arregla `tools/linkcheck.mjs` con Node 22), `226c83f`,
-  `1001a56` y los de este documento. Compruébalo con `git log --oneline 0c49d99..mejora-3d`.
-- **`main` y la web.** `main` está en `eb82bab`: la v1 más los documentos del traspaso, sin cambios en las
-  propuestas. La web publicada enseña la v1. No hay ningún PR
-  (`gh api "repos/CristianDev994/aquareforma-propuestas/pulls?state=all"` devuelve `[]`).
+- **Commits (10 de diciembre).**
+  - El 8 de diciembre se arregló el núcleo común (`3063877`).
+  - Las carpetas de la 1 y la 3 no han cambiado desde que se publicaron, el 9 de diciembre.
+  - El último trabajo de la 5 es su ronda 5 (`dadd6bc` a `af9b680`, diario `7ceeab9`).
+  - Después solo hay commits de la entrega: `d02f49d`, `8ce6d0d`, `2145891`, `0f03039` y el de este relevo.
+  - El 7 de diciembre, el último con trabajo de las propuestas era `0c49d99` (diario de la 3), seguido de los
+    commits del relevo `4196fd5`, `0f3edcb` (que además arregla `tools/linkcheck.mjs` con Node 22), `226c83f`,
+    `1001a56` y los de este documento.
+- **`main` y la web (10 de diciembre).**
+  - `main` está en `d85de87`. El 9 de diciembre, por decisión del usuario, se publicaron la 1 y la 3 tal como
+    estaban (`3ff4b8e`, con `vendor/` y `assets/3d/`) y la 5 tal como estaba ese día (`d85de87`, con la rama en
+    `676f9e3`, sin ninguna de sus cinco rondas). Eso es lo que enseña la web.
+  - No hay ningún PR todavía (`gh api "repos/CristianDev994/aquareforma-propuestas/pulls?state=all"` devuelve
+    `[]`).
+  - El 7 de diciembre, `main` estaba en `eb82bab`: la v1 más los documentos del traspaso.
 - **Base común, hecha** ([traspaso-3d.md](traspaso-3d.md) §10): librerías en `vendor/`, importmap común
   `assets/3d/importmap.js`, núcleo `assets/3d/nucleo3d.js` (niveles de calidad 0-3 con gobernador, reloj y
   curvas propios, cielos HDR, posproceso, captura determinista) y recursos CC0 en `assets/3d/`. La auditoría
@@ -124,7 +149,9 @@ romper»), §7 «Cómo trabajar» y §8. Las reglas generales, en [CLAUDE.md](..
 - **Cómo se trabajó.** Un flujo de la herramienta Workflow por propuesta: 4 etapas, luego hasta 2 rondas de
   revisión adversarial (visual y técnica en paralelo) con una corrección tras cada ronda. Las 4 etapas de las
   tres propuestas terminaron. La ronda 1 se cortó por el límite de uso hacia las 17:45-17:50 UTC y no hubo
-  ninguna corrección. El flujo de la entrega no se llegó a lanzar.
+  ninguna corrección. El flujo de la entrega no se llegó a lanzar. Después, ya en local con la GPU del PC, la
+  5 se relanzó con hasta cinco rondas («mejórala al máximo»), y la entrega de la 5 se hizo el 10 de diciembre
+  con agentes, cada uno en su parte.
 
 **Propuesta 1 · Bajo el agua** ([estado-p1.md](relevo/estado-p1.md) · [diario](analisis-3d/progreso-01.md))
 
@@ -149,27 +176,45 @@ romper»), §7 «Cómo trabajar» y §8. Las reglas generales, en [CLAUDE.md](..
 
 **Propuesta 5 · Tu primer chapuzón** ([estado-p5.md](relevo/estado-p5.md) · [diario](analisis-3d/progreso-05.md))
 
-- Hecho (4 etapas; último código `d5ca7cc`, diario `c79aa2d`): 27 módulos ES; cielo HDR por horas con IBL;
-  agua física (refracción contra el vaso, reflejo plano, ondas en la GPU, cáusticas por malla); obra ligada al
-  scroll con rebobinado; chapuzón final a ras de agua; configurador vivo con noche LED; jardín, finca y mar;
-  pósters pintados por el motor; niveles 0-3 con gobernador. Su revisión de cierre: contratos a 1440 y 390,
-  precio idéntico a la v1, consola limpia, movimiento reducido, `?sin3d`, `file://` y teclado. Peso al entrar:
-  unos 5,7 MB en escritorio y 2,7 MB en móvil; con la obra, 7,7 y **3,7 MB (el móvil pasa de los 3 MB)**.
-- Ronda 1: **cortada sin veredicto**. La técnica confirmó `profundidad()` y el precio (72 de 72 casos iguales
-  a la v1) y los contratos a 1440 hasta la obra. La visual sacó 29 capturas a 1440 sin escribir nada; el anexo
-  recoge cinco lecturas sin confirmar (C1-C5).
+- **Las 4 etapas** (7 de diciembre; último código `d5ca7cc`, diario `c79aa2d`) y **cinco rondas de revisión
+  adversarial y corrección** (9 y 10 de diciembre; la última, `dadd6bc` a `af9b680`, diario `7ceeab9`).
+- **Lo que hay ahora:**
+  - 30 módulos ES y cielo físico de verano.
+  - Agua física sobre gresite en placas.
+  - Portada a la altura de los ojos con una grúa de entrada de 3 s.
+  - Obra en 8 fases ligada al scroll, con miniexcavadora, doble parrilla de ferralla, gunita e
+    impermeabilización.
+  - Chapuzón final con corona, gotas y cámara lenta.
+  - Configurador vivo con focos LED analíticos (encenderlos ya no congela la página) y «Desde el mar» con la
+    lámina del desbordante.
+  - Casa con teja árabe, pinares, sierras con laderas y mar abierto.
+  - Pósters con movimiento y «quietos».
+  - Reposo y escena dormida.
+- **Al cerrar la ronda 5,** con la GPU del PC:
+  - QA a 1440 y 390, con y sin movimiento reducido, sin errores;
+  - contraste AA sobre el 3D;
+  - 1,7-3,2 ms por fotograma (mediana) a 1440 y 0,7-1,2 ms a 390.
+- **Peso** (`peso.cjs`, 10 de diciembre): en el móvil, 1,87 MB hasta que el 3D está listo y 3,22 MB al final
+  (2,50 propios); en escritorio, 2,87 y 7,15 MB.
+- **La entrega de la 5, hecha** (10 de diciembre): licencias y créditos, antes y después, índice,
+  `compartir.jpg`, README, diario general y relevo.
+- **No hay sexta revisión:** lo corregido en la ronda 5 no lo ha mirado un revisor independiente, y el precio
+  y los contratos de la v1 no se han vuelto a pasar después de esa corrección. La revisión técnica de la ronda
+  5 los dio por buenos: 72 de 72 precios iguales.
+- Las rondas una a una, lo verificado y lo pendiente están en el anexo.
 
-**Lo que no está hecho**
+**Lo que no está hecho** (10 de diciembre)
 
-- La revisión adversarial completa (la visual de la 1; la técnica y la visual de la 3 y la 5) y todas las
-  correcciones.
-- La entrega entera: capturas del índice (`assets/capturas/01-…`, `03-…` y `05-…` son las de la v1), textos de
-  `index.html`, `assets/compartir.jpg`, filas del `README.md`, `assets/3d/CREDITOS-CODIGO.md` (no existe), peso
-  v1 → ahora de todas las páginas con `tools/relevo/peso.cjs` (solo está medida la 1; las cifras de la 3 y la 5
-  de arriba son de sus diarios, con su método), composiciones de antes y después (`docs/capturas-mejora-3d/`
-  no existe), diario general de las etapas 2-4 y el PR. Lista comprobada con git en el §1 de
+- **La 1 y la 3:** se publicaron tal como estaban el 9 de diciembre, por decisión del usuario. Su revisión y
+  su parte de la entrega (capturas y textos del índice, antes y después, peso) no siguen.
+- **La 5:**
+  - la sexta revisión;
+  - probarla en un móvil de verdad (Android, e iPhone con Safari), porque solo se ha medido con la GPU del PC;
+  - lo que sigue en «Pendiente» de su diario y en el §5 de [estado-p5.md](relevo/estado-p5.md);
+  - lo que no convence en las composiciones de antes y después: la corona del chapuzón, las matas y los pinos
+    de «Desde el mar», la portada del móvil, la noche con LED y la obra en el paso 3, entre otras.
+- **El PR** de `mejora-3d` a `main`, a punto de abrirse. Lo demás de la entrega está en el §1 de
   [estado-entrega.md](relevo/estado-entrega.md).
-- Nada medido con GPU real, en un móvil ni en Safari o iPhone: en la nube no hay GPU.
 
 ## 4. Qué falta, en orden
 
@@ -178,7 +223,9 @@ romper»), §7 «Cómo trabajar» y §8. Las reglas generales, en [CLAUDE.md](..
 Hasta dos rondas por propuesta: revisión visual y técnica adversarial en paralelo (buscan lo que falla), y
 después una corrección. Con `tools/relevo/mejora-propuesta.js` o a mano (§5).
 
-1. **El núcleo común, primero y una sola vez** (afecta a las tres; que lo toque solo un agente):
+1. **El núcleo común, primero y una sola vez** (afecta a las tres; que lo toque solo un agente). **Hecho el 8
+   de diciembre** (`3063877`): los iPhone y iPad parten del nivel 2 y el núcleo rehace el PMREM al recuperar el
+   contexto WebGL; lo que sigue es cómo estaba el 7 de diciembre.
    - **iPhone en el nivel 1.** `detectarCalidad()` baja un nivel a los móviles con `hardwareConcurrency` ≤ 4 y
      WebKit da 4 (`assets/3d/nucleo3d.js:95-100`). Prueba: el caso `iphone` de
      `tools/verificacion/p1/pw/extra.mjs` (con 4 núcleos y agente de iOS tiene que dar el nivel 2). Solo lee el
@@ -203,7 +250,9 @@ después una corrección. Con `tools/relevo/mejora-propuesta.js` o a mano (§5).
    Hazlo tú antes de lanzar las revisiones y apúntalo en los tres diarios y en los tres `estado-pN.md`: los
    agentes de los flujos los leen antes de empezar, y si dos flujos a la vez tocaran el núcleo (sus reglas se
    lo permiten para un fallo claro) chocarían.
-2. **Propuesta 1 y propuesta 3 a la vez; la 5 cuando acabe una.** Nunca más de dos flujos a la vez.
+2. **Propuesta 1 y propuesta 3 a la vez; la 5 cuando acabe una.** Nunca más de dos flujos a la vez. (La 1 y
+   la 3 se publicaron el 9 de diciembre tal como estaban, por decisión del usuario, y no siguen: sus puntos
+   quedan como estaban el 7 de diciembre.)
    - **P1:** reutiliza la revisión técnica (`previas.tecnica`, §5). Empieza por los medios 3 (texto blanco sobre
      la coronación clara con scroll rápido, 1,27:1; `01-bajo-el-agua/js/agua3d/glsl.js:832`) y 4 (logo del
      nivel 1 escrito a mano en `01-bajo-el-agua/js/agua.js:136-210`, o corregir la documentación que dice lo
@@ -212,10 +261,20 @@ después una corrección. Con `tools/relevo/mejora-propuesta.js` o a mano (§5).
    - **P3:** decide el tramo de obra largo (`.step--obra` a 280svh y 320svh: `css/styles.css:320` y `:1032`,
      `tramos()` en `js/main.js:345-364`) y si el agua debe responder al toque; anota la decisión en el diario.
      Enganchar el simulador y el Gantt a la maqueta es prioridad media: solo si da tiempo.
-   - **P5:** termina los contratos con Playwright (la obra a 1440 y todo a 390:
-     `tools/verificacion/p5/pw/contratos.mjs`), confirma y arregla C1 (pinos de icosaedro,
-     `js/escena/paisaje.js:88-96`) y C2 (franja de sierra con corte vertical, `paisaje.js:133-155`), luego
-     C3-C5 y el tope de radiancia (`js/escena/render.js:48`). Valora bajar el peso del móvil con la obra.
+   - **P5: hecha** (9 y 10 de diciembre). Cinco rondas de revisión y corrección: el flujo se relanzó con un
+     máximo de cinco. Lo que el 7 de diciembre quedaba por hacer se hizo así:
+     - los contratos y el precio se pasaron varias veces (la última, en la revisión técnica de la ronda 5);
+     - C1-C5 se arreglaron en las rondas 1 y 2;
+     - el tope de radiancia se queda, por decisión;
+     - el móvil con la obra bajó de ~3,7 MB a ~2,76 MB en la ronda 2. Hoy, con `peso.cjs`, son 2,50 MB
+       propios al final.
+
+     Queda:
+     - una sexta revisión de lo corregido en la ronda 5, con el precio y los contratos otra vez;
+     - un móvil de verdad;
+     - lo de «Pendiente» del diario.
+
+     Todo en [estado-p5.md](relevo/estado-p5.md) §3 y §5.
 
    Al acabar cada flujo, pon tú al día §4-§5 de su `estado-pN.md` con el resultado (commits, qué se corrigió,
    qué se descartó y por qué, qué queda) y guárdalo con `tools/nube/guardar.sh "…" docs/relevo/estado-pN.md`:
@@ -235,6 +294,10 @@ después una corrección. Con `tools/relevo/mejora-propuesta.js` o a mano (§5).
   `tools/verificacion/p5/herr/profundidad.mjs`); ningún hash prohibido; capturas miradas a ojo.
 
 ### b) La entrega
+
+> **10 de diciembre de 2026:** hecha para la 5 y lo común, salvo el PR, que está a punto de abrirse. Estado
+> punto por punto en el §1 de [estado-entrega.md](relevo/estado-entrega.md). La parte de la 1 y la 3 no se
+> hace: se publicaron tal como estaban.
 
 Sigue los pasos 1-11 de [estado-entrega.md](relevo/estado-entrega.md) (o lanza `tools/relevo/entrega.js`):
 
@@ -377,8 +440,9 @@ anterior y sus imágenes dan 200, `main` sigue igual y el usuario tiene el enlac
 | `docs/relevo-3d.md` | Este documento: el punto de entrada |
 | [docs/relevo/estado-p1.md](relevo/estado-p1.md) | P1: hecho, verificado, los 13 hallazgos de la técnica 1, la visual sin confirmar, pendiente, recetas de captura, coste y peso, trampas |
 | [docs/relevo/estado-p3.md](relevo/estado-p3.md) | P3: lo mismo, con las observaciones del relevo (la del contexto WebGL, ya probada) |
-| [docs/relevo/estado-p5.md](relevo/estado-p5.md) | P5: lo mismo, con lo que midió la ronda 1 y las lecturas C1-C5 |
-| [docs/relevo/estado-entrega.md](relevo/estado-entrega.md) | La entrega: lista comprobada con git y pasos 1-11 con comandos, recetas de antes y después y peticiones abiertas de los diarios |
+| [docs/relevo/estado-p5.md](relevo/estado-p5.md) | P5, estado final (10 de diciembre): hecho por etapa y por ronda (cinco), lo verificado y lo que no, pendiente, peticiones, recetas de captura, coste con la GPU del PC, peso, archivos y trampas |
+| [docs/relevo/estado-entrega.md](relevo/estado-entrega.md) | La entrega: lista comprobada con git (al día a 10 de diciembre) y pasos 1-11 con comandos, recetas de antes y después y peticiones abiertas de los diarios |
+| [docs/capturas-mejora-3d/](capturas-mejora-3d/README.md) | Antes y después de la 5 para el PR: nueve composiciones y su índice (título, pie, las dos URL de cada una y lo que aún no convence) |
 | [docs/relevo/resultados/](relevo/resultados/LEEME.md) | Informes finales de los agentes en JSON: la base (núcleo y recursos), cada etapa de 1, 3 y 5 y la revisión técnica 1 de la P1 |
 | [tools/relevo/](../tools/relevo/LEEME.md) | Guiones de orquestación (`mejora-propuesta.js`, `entrega.js`, `ensayo.mjs`), `peso.cjs`, `componer.py`, `clic-v1.js` y `revision-tecnica-p1-ronda1.json` |
 | [tools/verificacion/p1/](../tools/verificacion/p1/LEEME.md), [p3/](../tools/verificacion/p3/LEEME.md), [p5/](../tools/verificacion/p5/LEEME.md) | Scripts de verificación de cada propuesta, con su `LEEME.md`; `comprobar.sh` revisa la sintaxis sin Chrome |
