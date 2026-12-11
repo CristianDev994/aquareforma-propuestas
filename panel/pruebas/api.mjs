@@ -199,9 +199,34 @@ const pedirJSON = (ruta, obj, o = {}) => pedir(ruta, { metodo: 'POST', cuerpo: J
   r = await pedir('/v1/web/precios?fresco=1');
   ok((await r.json()).precios?.fugas.desde === 300, 'Los precios de la web siguen: son de la web, no de la cuenta');
 
+  // Volver a activarla: con la misma llave y sin el código, pero solo si se pide
+  r = await pedirJSON('/v1/alta', { cuenta: A.cuenta, verificador: A.verificador, codigo: '' });
+  ok(r.status === 409 && (await r.json()).error === 'copia-borrada', `Un aparato que se conecta no la reactiva por su cuenta: ${r.status}`);
+  r = await pedirJSON('/v1/alta', { cuenta: A.cuenta, verificador: B.verificador, codigo: '', reactivar: true });
+  ok(r.status === 409 && (await r.json()).error === 'cuenta-ocupada', `Reactivarla con otra llave: ${r.status}`);
+  r = await pedirJSON('/v1/alta', { cuenta: A.cuenta, verificador: A.verificador, codigo: '', reactivar: true });
+  ok(r.status === 200 && (await r.json()).reactivada, `Reactivarla con su llave, sin el código: ${r.status}`);
+  r = await pedir('/v1/estado', { cred: A });
+  j = await r.json();
+  ok(r.status === 200 && j.registros === 0 && j.bytes === 0, `Reactivada, con acceso y sin los datos de antes: ${r.status}, ${j.registros} registros`);
+  r = await pedir('/v1/cambios?desde=0', { cred: A });
+  ok(r.status === 200 && (await r.json()).registros.length === 0, 'No vuelve ningún registro borrado');
+  r = await pedir(`/v1/registros/p_prueba1?actualizado=${encodeURIComponent(new Date().toISOString())}`, { metodo: 'PUT', cred: A, cuerpo: azar(64), tipo: 'application/octet-stream' });
+  j = await r.json();
+  ok(r.status === 200 && j.seq > 1, `Se puede subir otra vez, y la secuencia sigue donde iba (${j.seq}): ${r.status}`);
+
+  // Borrada, no ocupa sitio: otra cuenta puede darse de alta (con el código), y entonces la borrada ya no cabe
+  r = await pedir('/v1/cuenta', { metodo: 'DELETE', cred: A });
+  ok(r.status === 200, `Borrarla otra vez: ${r.status}`);
+  r = await pedirJSON('/v1/alta', { cuenta: B.cuenta, verificador: B.verificador, codigo: 'PRUEBA-LOCAL' });
+  ok(r.status === 200 && (await r.json()).ok, `Otra cuenta, con la borrada sin ocupar sitio: ${r.status}`);
+  r = await pedirJSON('/v1/alta', { cuenta: A.cuenta, verificador: A.verificador, codigo: '', reactivar: true });
+  ok(r.status === 409 && (await r.json()).error === 'sin-sitio', `Reactivar la borrada con el sitio ocupado: ${r.status}`);
+
   if (LIMITES) {
     let ultimo = 0;
-    for (let i = 0; i < 22; i++) ultimo = (await pedir('/v1/estado', { cred: B })).status;
+    const X = await credenciales();   // una cuenta que no existe
+    for (let i = 0; i < 22; i++) ultimo = (await pedir('/v1/estado', { cred: X })).status;
     ok(ultimo === 429, `Freno tras 20 accesos fallidos: ${ultimo}`);
     for (let i = 0; i < 10; i++) ultimo = (await pedir('/v1/rescate/recoger', { metodo: 'POST', auth: `Bearer ${aB64(azar(32))}` })).status;
     ok(ultimo === 429, `Freno tras 10 intentos fallidos de recoger las copias: ${ultimo}`);

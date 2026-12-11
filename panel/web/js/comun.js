@@ -95,15 +95,25 @@ export const nombrePila = (n) => String(n || '').trim().split(/\s+/)[0] || '';
 const minuscula = (t) => t.charAt(0).toLowerCase() + t.slice(1);
 export const firma = (a) => `${nombrePila(a?.titular) || 'Diego'} · ${a?.empresa || 'Aquareforma'}`;
 
+/**
+ * El nombre del documento (Ajustes → «Título del documento») con su género, para que las frases concuerden:
+ * «el presupuesto … es válido», «la cotización … es válida».
+ */
+export function nombreDoc(a) {
+  const titulo = a?.tituloDoc || 'Presupuesto';
+  const f = /ción$/i.test(titulo);
+  return { titulo, nombre: titulo.toLowerCase(), el: f ? 'la' : 'el', este: f ? 'Esta' : 'Este', lo: f ? 'la' : 'lo', valido: f ? 'válida' : 'válido' };
+}
+
 /** Mensaje para preguntar por un presupuesto enviado que no ha tenido respuesta. Serio y de tú. */
 export function mensajeSeguimiento(r, a) {
   const saludo = r.cliente?.nombre ? `Hola, ${nombrePila(r.cliente.nombre)}:` : 'Hola:';
-  const doc = (a?.tituloDoc || 'Presupuesto').toLowerCase();
+  const d = nombreDoc(a);
   const que = r.titulo ? ` para ${minuscula(r.titulo)}` : '';
   const cuando = enviadoEl(r) ? ` que te envié el ${fechaDe(enviadoEl(r))}` : '';
   const cad = caducaEl(r);
-  const validez = cad && diasHasta(cad) >= 0 ? ` Es válido hasta el ${fechaCorta(cad)}.` : '';
-  return `${saludo}\n\nTe escribo por el ${doc} nº ${r.numero}${que}${cuando}. ¿Has podido verlo?${validez} Si tienes cualquier duda o quieres cambiar algo, dímelo y lo ajustamos.\n\nUn saludo,\n${firma(a)}`;
+  const validez = cad && diasHasta(cad) >= 0 ? ` Es ${d.valido} hasta el ${fechaCorta(cad)}.` : '';
+  return `${saludo}\n\nTe escribo por ${d.el} ${d.nombre} nº ${r.numero}${que}${cuando}. ¿Has podido ver${d.lo}?${validez} Si tienes cualquier duda o quieres cambiar algo, dímelo y lo ajustamos.\n\nUn saludo,\n${firma(a)}`;
 }
 
 /** Cambia el estado sin abrir el presupuesto (desde el inicio o los clientes). Devuelve el estado que tenía. */
@@ -115,10 +125,36 @@ export async function cambiarEstado(id, estado) {
   return { p, antes };
 }
 
-/** Clave para juntar los presupuestos de un mismo cliente: el nombre sin tildes ni mayúsculas, o el teléfono. */
+/**
+ * Clave para juntar los presupuestos de un mismo cliente: el nombre sin tildes ni mayúsculas; si no tiene, el
+ * teléfono, el correo o la dirección de la obra. Sin ningún dato del cliente no hay cliente que enseñar.
+ */
 export function claveCliente(c) {
-  const nombre = String(c?.nombre || '').normalize('NFD').replace(/[̀-ͯ]/g, '').toLowerCase().replace(/\s+/g, ' ').trim();
+  const limpio = (t) => String(t || '').normalize('NFD').replace(/[̀-ͯ]/g, '').toLowerCase().replace(/\s+/g, ' ').trim();
+  const nombre = limpio(c?.nombre);
   if (nombre) return 'n:' + nombre;
-  const tel = telefonoWhatsApp(c?.telefono);
-  return tel ? 't:' + tel : '';
+  const tel = telefonoWhatsApp(c?.telefono) || String(c?.telefono || '').replace(/\D/g, '');
+  if (tel) return 't:' + tel;
+  const email = limpio(c?.email);
+  if (email) return 'e:' + email;
+  const sitio = limpio([c?.direccion, c?.poblacion].filter(Boolean).join(', '));
+  return sitio ? 'd:' + sitio : '';
+}
+
+/** Copia de un presupuesto con la fecha de hoy, un número nuevo y como borrador. Devuelve la copia, ya guardada. */
+export async function duplicarPresupuesto(id) {
+  const p = await D.leer(id);
+  if (!p) throw new Error('No encuentro ese presupuesto.');
+  const copia = JSON.parse(JSON.stringify(p));
+  copia.id = D.nuevoId();
+  copia.fecha = hoyISO();
+  copia.estado = 'borrador';
+  copia.historial = [];
+  copia.enviado = '';
+  copia.respuesta = '';
+  copia.creado = new Date().toISOString();
+  copia.numero = await D.siguienteNumero(S.ajustes, copia.fecha);
+  for (const k of ['trabajos', 'materiales', 'opcionales', 'pagos', 'imagenes']) (copia[k] || []).forEach((x) => { x.id = D.nuevoId('i'); });
+  await D.guardar(copia);
+  return copia;
 }

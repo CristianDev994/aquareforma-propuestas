@@ -2,8 +2,10 @@
 // el móvil (A) activa la nube con el enlace de activación, crea un presupuesto y conecta el ordenador (B) con el código;
 // B recibe los datos, los cambia y A los recibe; un tercer aparato (C) se conecta con el enlace del QR;
 // en el servidor no hay nada legible; B se abre sin conexión; un borrado llega a los demás; al borrar la nube desde A,
-// B deja de insistir y ofrece activarla otra vez. La copia de la llave para la llave maestra (la de prueba, con su
-// verificador en .dev.vars) llega al servidor y la llave maestra de prueba recupera con ella la llave de A.
+// B deja de insistir y los dos la vuelven a activar sin el código; una copia de seguridad recuperada después de un
+// borrado vuelve a todos los aparatos; quitar el panel de un aparato con cambios sin subir avisa antes. La copia de la
+// llave para la llave maestra (la de prueba, con su verificador en .dev.vars) llega al servidor y la llave maestra de
+// prueba recupera con ella la llave de A.
 const { chromium } = require('playwright');
 const fs = require('fs');
 const path = require('path');
@@ -42,10 +44,15 @@ const errores = [];
       errores.push(`${nombre} ${m.type()}: ${t}`);
     });
     page.on('pageerror', (e) => errores.push(`${nombre} pageerror: ${e.message}`));
-    page.on('requestfailed', (r) => { if (!/net::ERR_INTERNET_DISCONNECTED/.test(r.failure()?.errorText || '')) errores.push(`${nombre} requestfailed: ${r.url()} ${r.failure()?.errorText}`); });
+    page.on('requestfailed', (r) => {
+      const t = r.failure()?.errorText || '';
+      // Sin conexión, a propósito; o la página se recarga (al quitar el panel) y el navegador cancela lo que tenía abierto
+      if (/net::ERR_INTERNET_DISCONNECTED/.test(t) || (yo.saliendo && /net::ERR_ABORTED/.test(t))) return;
+      errores.push(`${nombre} requestfailed: ${r.url()} ${t}`);
+    });
     page.on('response', (r) => { if (r.status() >= 400 && !esperado(r)) errores.push(`${nombre} HTTP ${r.status()} ${r.url()}`); });
     const yo = {
-      ctx, page, nombre,
+      ctx, page, nombre, saliendo: false,
       foto: (n) => page.screenshot({ path: `${OUT}/${nombre}-${n}.png` }),
       pin: (p) => page.keyboard.type(p, { delay: 30 }),
       campo: (etq) => page.locator(`label:text-is("${etq}")`).locator('xpath=following-sibling::*[1]'),
@@ -231,6 +238,15 @@ const errores = [];
     await A.page.waitForSelector('.tarjeta:has-text("Cliente Sin Cobertura")', { timeout: 25000 });
     comprobar(true, 'A: recibe lo hecho sin conexión en B');
 
+    // ── Una copia de seguridad en A, para recuperar después lo que se borre ──
+    await A.page.goto(BASE + '#/ajustes/copias');
+    await A.page.waitForSelector('h1:text("Copias de seguridad")');
+    const [descargaA] = await Promise.all([A.page.waitForEvent('download'), A.page.click('button:text("Guardar copia")')]);
+    const copiaA = path.join(OUT, 'copia-movil.json');
+    await descargaA.saveAs(copiaA);
+    await A.page.goto(BASE + '#/presupuestos');
+    await A.page.waitForSelector('.tarjeta:has-text("Cliente Sin Cobertura")');
+
     // ── Borrar en A llega a B y C ──
     await A.page.click('.tarjeta:has-text("Cliente Sin Cobertura") >> text=Borrar').catch(async () => {
       await A.page.goto(BASE + '#/presupuestos');
@@ -245,6 +261,22 @@ const errores = [];
     await B2.sincronizar();
     await B2.page.waitForFunction(() => !document.body.textContent.includes('Cliente Sin Cobertura'), null, { timeout: 25000 });
     comprobar(true, 'B: el borrado de A llega');
+
+    // ── Recuperar en A la copia de antes del borrado: vuelve en A y, por la nube, en B ──
+    actual = A;
+    await A.page.goto(BASE + '#/ajustes/copias');
+    await A.page.waitForSelector('h1:text("Copias de seguridad")');
+    await A.page.setInputFiles('#copia-archivo', copiaA);
+    await A.page.waitForSelector('.tostada.visible:has-text("Copia recuperada")', { timeout: 20000 });
+    await A.page.goto(BASE + '#/presupuestos');
+    await A.page.waitForSelector('.tarjeta:has-text("Cliente Sin Cobertura")', { timeout: 15000 });
+    comprobar(true, 'A: la copia de seguridad devuelve el presupuesto borrado');
+    await A.alDia(25000);
+    actual = B2;
+    await B2.page.goto(BASE + '#/presupuestos');
+    await B2.sincronizar();
+    await B2.page.waitForSelector('.tarjeta:has-text("Cliente Sin Cobertura")', { timeout: 25000 });
+    comprobar(true, 'B: lo recuperado en A vuelve también aquí, por la nube');
 
     // ── Ajustes de la empresa: un cambio en A llega a B ──
     actual = A;
@@ -271,8 +303,8 @@ const errores = [];
     await A.pin('135792');
     await A.page.waitForSelector('dialog[open] .btn-peligro-lleno');
     await A.page.click('dialog[open] .btn-peligro-lleno');
-    await A.page.waitForSelector('h2:text("Activa la copia en la nube")', { timeout: 15000 });
-    comprobar(true, 'A: copia de la nube borrada');
+    await A.page.waitForSelector('h2:text("Vuelve a activar la copia en la nube")', { timeout: 15000 });
+    comprobar(/Borraste la copia de la nube/.test(await A.page.textContent('#principal')), 'A: copia de la nube borrada; ofrece volver a activarla');
     actual = B2;
     esperados.push((r) => r.status() === 401); codigosEsperados.add(401);
     await B2.page.goto(BASE + '#/');
@@ -285,17 +317,21 @@ const errores = [];
     await B2.page.goto(BASE + '#/');
     await B2.page.waitForSelector('#aviso-nube-t:text("La copia en la nube se ha borrado")');
     comprobar(true, 'B: el inicio lo dice también');
-    // B la vuelve a activar con el código (B tiene la misma llave que A: misma cuenta)
+    // B la vuelve a activar sin el código: con su llave basta (es la misma que la de A: la misma cuenta)
     await B2.page.goto(BASE + '#/ajustes/nube');
-    await B2.page.fill('label:text("Código de activación") >> xpath=following-sibling::input', 'PRUEBA-LOCAL');
-    await B2.page.click('button:text("Activar")');
+    await B2.page.waitForSelector('button:text("Volver a activarla")');
+    comprobar(!(await B2.page.isVisible('label:text("Código de activación")')), 'B: no pide el código de activación');
+    await B2.page.click('button:text("Volver a activarla")');
     await B2.alDia(25000);
-    comprobar(true, 'B: activada otra vez');
+    comprobar(true, 'B: activada otra vez, sin el código');
     actual = A;
     await A.page.goto(BASE + '#/ajustes/nube');
-    await A.page.click('button:text("Activar")');
+    await A.page.click('button:text("Volver a activarla")');
     await A.alDia(25000);
     comprobar(true, 'A: se une sin código (la cuenta ya existe con su llave)');
+    await A.page.goto(BASE + '#/presupuestos');
+    await A.page.waitForSelector('.tarjeta:has-text("Cliente Nube Dos")', { timeout: 15000 });
+    comprobar(true, 'A: con sus presupuestos de siempre');
 
     // ── Otro panel (otra llave) no puede usar la nube ocupada ──
     const D4 = await aparato('ajeno', 390);
@@ -311,6 +347,43 @@ const errores = [];
     comprobar(true, 'otro panel: «La copia en la nube ya la usa otro panel»');
     await D4.ctx.close();
     await C3.ctx.close();
+
+    // ── Quitar el panel de un aparato con cambios sin subir: avisa antes de perderlos ──
+    actual = B2;
+    await B2.page.goto(BASE + '#/');
+    await B2.sincronizar();
+    await B2.alDia(25000);
+    await B2.ctx.setOffline(true);
+    await B2.page.goto(BASE + '#/nuevo');
+    await B2.page.click('.plantilla >> nth=2');
+    await B2.page.waitForSelector('#s-cliente');
+    await B2.campo('Nombre y apellidos (o empresa)').fill('Cliente Por Subir');
+    await B2.page.waitForTimeout(900);
+    await B2.page.goto(BASE + '#/ajustes/seguridad');
+    await B2.page.click('button:text-is("Quitar el panel de este aparato")');
+    await B2.page.waitForSelector('.dialogo-pin');
+    await B2.pin('864201');
+    await B2.page.waitForSelector('dialog[open] .btn-peligro-lleno', { timeout: 25000 });
+    const avisoQuitar = (await B2.page.textContent('dialog[open]')).replace(/\s+/g, ' ');
+    comprobar(/cambios de este aparato que todavía no se han subido a la nube \(ahora no hay conexión\)\. Si quitas el panel ahora, esos cambios se pierden/.test(avisoQuitar) &&
+      (await B2.page.textContent('dialog[open] .btn-peligro-lleno')) === 'Quitarlo de todas formas', 'B: sin conexión y con cambios sin subir, avisa antes de quitar el panel');
+    await B2.foto('09-quitar-sin-subir');
+    await B2.page.click('dialog[open] button:text-is("Cancelar")');
+    await B2.ctx.setOffline(false);
+    await B2.page.click('button:text-is("Quitar el panel de este aparato")');
+    await B2.page.waitForSelector('.dialogo-pin');
+    await B2.pin('864201');
+    await B2.page.waitForSelector('dialog[open] .btn-peligro-lleno', { timeout: 25000 });
+    comprobar(/Está todo guardado en la nube/.test(await B2.page.textContent('dialog[open]')), 'B: con conexión, lo sube antes y dice que está todo en la nube');
+    B2.saliendo = true;
+    await B2.page.click('dialog[open] .btn-peligro-lleno');
+    await B2.page.waitForSelector('text=Ya lo uso en otro aparato', { timeout: 15000 });
+    comprobar(true, 'B: panel quitado de este aparato');
+    actual = A;
+    await A.page.goto(BASE + '#/presupuestos');
+    await A.sincronizar();
+    await A.page.waitForSelector('.tarjeta:has-text("Cliente Por Subir")', { timeout: 25000 });
+    comprobar(true, 'A: tiene lo que B subió justo antes de quitar el panel');
   } catch (e) {
     mal++;
     console.log('FALLO:', e.message.split('\n')[0]);

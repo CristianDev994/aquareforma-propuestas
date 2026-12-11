@@ -6,7 +6,7 @@
 import * as N from './nube.js';
 import { GRUPOS, CAMPOS, DE_PARTIDA, LIMITES, validar, leerRuta, ponerRuta, ejemplos } from './precios-web.js';
 import { WEB } from './config.js';
-import { h, vista, avisar, confirmar, anunciar, textoError, uid } from './ui.js';
+import { h, vista, avisar, confirmar, textoError, uid } from './ui.js';
 import { numero, leerNumero } from './formato.js';
 import { fechaDe, horaDe } from './comun.js';
 
@@ -193,7 +193,7 @@ function formulario({ precios, actualizado }) {
     }
     limpiarErrores();
     huboCambio();
-    anunciar('Puestos los precios de partida. Pulsa «Publicar en la web» para que salgan en tu web.');
+    avisar('Puestos los precios de partida. Pulsa «Publicar en la web» para que salgan en tu web.');
   }
 
   const ayudaGrupo = {

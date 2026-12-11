@@ -10,7 +10,9 @@ import { NUBE, RESCATE } from './config.js';
 
 const CLAVE = 'estado';
 // rescate: con qué llave maestra (su parte pública) se dejó la copia de la llave en la nube; '' si aún no se ha dejado.
-const VACIO = { activada: false, cursor: 0, pendientes: [], ultima: '', perdida: false, rescate: '' };
+// perdida: la nube se borró desde otro aparato; borrada: se borró desde este. En los dos casos se puede volver a activar
+// con la misma llave, sin el código de activación.
+const VACIO = { activada: false, cursor: 0, pendientes: [], ultima: '', perdida: false, borrada: false, rescate: '' };
 let estado = { ...VACIO };
 let enCurso = null;
 let temporizador = 0;
@@ -24,6 +26,10 @@ export const activada = () => !!NUBE && estado.activada;
 export const conRescate = () => !!NUBE && !!RESCATE;
 /** La nube dejó de reconocer este panel (se borró la copia desde otro aparato): hay que volver a activarla. */
 export const copiaPerdida = () => !!estado.perdida;
+/** La copia de la nube se borró desde este aparato. */
+export const copiaBorrada = () => !!estado.borrada;
+/** Cuántos registros de este aparato faltan por subir a la nube. */
+export const pendientes = () => estado.pendientes.length;
 export const situacionActual = () => situacion;
 export function alCambiar(fn) { oyentes.add(fn); return () => oyentes.delete(fn); }
 function emitir(s) {
@@ -41,7 +47,8 @@ const MENSAJES = {
   'origen-no-permitido': 'El servidor no acepta esta dirección de la web.',
   'codigo-caducado-o-usado': 'Ese código ya se usó o ha caducado (dura 10 minutos). Pide uno nuevo en tu otro aparato.',
   'demasiado-grande': 'Este presupuesto es demasiado grande para la nube (quita alguna foto).',
-  'precios-no-validos': 'Algún precio no es válido.'
+  'precios-no-validos': 'Algún precio no es válido.',
+  'copia-borrada': 'La copia en la nube está borrada. Para volver a tenerla, pulsa «Volver a activarla» en «Tus aparatos y la nube».'
 };
 async function errorDe(r) {
   let codigo = 'http-' + r.status;
@@ -74,6 +81,8 @@ async function pedir(ruta, { sinCredenciales = false, tiempo = 20000, headers = 
   } finally { clearTimeout(t); }
 }
 const pedirJSON = (ruta, cuerpo, o = {}) => pedir(ruta, { method: 'POST', headers: { 'Content-Type': 'application/json' }, body: JSON.stringify(cuerpo), ...o });
+/** Lee y descarta una respuesta que no hace falta: así la petición termina del todo (si no, sigue abierta hasta salir de la página). */
+const soltar = (r) => r.arrayBuffer().catch(() => {});
 
 /* ───────────── Al abrir y al cerrar el panel ───────────── */
 function marcarPendiente(id) {
@@ -148,9 +157,10 @@ async function sincronizarAhora() {
 
 function quitarPendiente(id) { estado.pendientes = estado.pendientes.filter((x) => x !== id); }
 
+/** Baja un registro de la nube. Devuelve 'borrado' si allí ya no está (se ha borrado). */
 async function bajarUno(id, actualizado) {
   const r = await pedir(`/v1/registros/${encodeURIComponent(id)}`, { tiempo: 120000 });
-  if (r.status === 404) return;
+  if (r.status === 404) return 'borrado';
   if (!r.ok) throw await errorDe(r);
   const bytes = new Uint8Array(await r.arrayBuffer());
   try {
@@ -191,13 +201,16 @@ async function subir() {
       method: 'PUT', body: reg.bytes || null, headers: { 'Content-Type': 'application/octet-stream' }, tiempo: 180000
     });
     if (r.status === 409) {
-      // En la nube hay un cambio más reciente (de otro aparato): ese gana y se baja.
+      // En la nube hay un cambio más reciente (de otro aparato): ese gana y se baja. Si es un borrado, se borra aquí
+      // también, para que este aparato no se quede con uno que ya no está en ningún otro sitio.
       const j = await r.json().catch(() => ({}));
-      await bajarUno(id, j.actualizado);
+      const bajado = await bajarUno(id, j.actualizado);
+      if (bajado === 'borrado' && j.actualizado) await D.aplicarDeLaNube({ id, actualizado: j.actualizado, borrado: true });
       quitarPendiente(id);
     } else if (!r.ok) {
       throw await errorDe(r);
     } else {
+      await soltar(r);
       const ahora = await D.fechaLocal(id);
       if (!ahora || ahora.actualizado === reg.actualizado) quitarPendiente(id);
     }
@@ -215,6 +228,7 @@ async function subirRescate() {
     const sobre = await B.sobreParaRescate(RESCATE);
     const r = await pedir('/v1/rescate', { method: 'PUT', headers: { 'Content-Type': 'application/json' }, body: JSON.stringify({ sobre }) });
     if (!r.ok) throw await errorDe(r);
+    await soltar(r);
     estado.rescate = RESCATE;
     await guardarEstado();
   } catch (e) {
@@ -224,14 +238,19 @@ async function subirRescate() {
 }
 
 /* ───────────── Activar, conectar aparatos y borrar ───────────── */
-/** Da de alta la cuenta (con el código de activación) o la reconoce si ya existía (otro aparato del mismo panel). */
-export async function activar(codigo = '', { esperar = true } = {}) {
+/**
+ * Da de alta la cuenta (con el código de activación) o la reconoce si ya existía (otro aparato del mismo panel).
+ * Con `reactivar`, vuelve a activar una copia que se borró (con la misma llave no hace falta el código).
+ */
+export async function activar(codigo = '', { esperar = true, reactivar = false } = {}) {
   if (!configurada()) throw new Error('La copia en la nube no está preparada en esta web.');
   const c = B.credencialesNube();
-  const r = await pedirJSON('/v1/alta', { cuenta: c.cuenta, verificador: c.verificador, codigo }, { sinCredenciales: true });
+  const r = await pedirJSON('/v1/alta', { cuenta: c.cuenta, verificador: c.verificador, codigo, ...(reactivar ? { reactivar: true } : {}) }, { sinCredenciales: true });
   if (!r.ok) throw await errorDe(r);
+  await soltar(r);
   estado.activada = true;
   estado.perdida = false;
+  estado.borrada = false;
   estado.cursor = 0;
   estado.rescate = '';   // la cuenta puede ser nueva: la copia para la llave maestra se vuelve a dejar
   estado.pendientes = await D.todosLosIds();   // la primera vez se sube todo lo de este aparato
@@ -241,10 +260,17 @@ export async function activar(codigo = '', { esperar = true } = {}) {
   return situacion;
 }
 
-/** En un aparato recién conectado: si la cuenta ya existe, se activa sola (sin código). */
+/**
+ * En un aparato recién conectado: si la cuenta ya existe, se activa sola (sin código). Si la copia se había borrado,
+ * no se vuelve a activar por su cuenta: queda a un botón («Volver a activarla»).
+ */
 export async function activarSiYaExiste() {
   if (!configurada()) return false;
-  try { await activar('', { esperar: false }); return true; } catch (e) { emitir({ tipo: 'sin-activar' }); return false; }
+  try { await activar('', { esperar: false }); return true; } catch (e) {
+    if (e.codigo === 'copia-borrada') { estado.perdida = true; await guardarEstado().catch(() => {}); }
+    emitir({ tipo: 'sin-activar' });
+    return false;
+  }
 }
 
 /** Código de un solo uso (10 minutos) para conectar otro aparato. */
@@ -272,7 +298,8 @@ export async function recogerVinculo(texto) {
 export async function borrarNube() {
   const r = await pedir('/v1/cuenta', { method: 'DELETE' });
   if (!r.ok && r.status !== 401) throw await errorDe(r);
-  estado = { ...VACIO };
+  await soltar(r);
+  estado = { ...VACIO, borrada: true };
   await guardarEstado();
   alCerrar();
   D.trasGuardar(marcarPendiente);

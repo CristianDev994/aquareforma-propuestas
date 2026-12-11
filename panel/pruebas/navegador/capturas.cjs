@@ -78,6 +78,8 @@ async function principal() {
   const errores = [];
   // Ordenador: el inicio
   const ctx = await browser.newContext({ viewport: { width: 1440, height: 900 }, deviceScaleFactor: 1, locale: 'es-ES', timezoneId: 'Europe/Madrid' });
+  // Sin la huella del propio ordenador (Windows Hello, Touch ID): si no, el panel la ofrece al empezar
+  await ctx.addInitScript(() => { if (window.PublicKeyCredential) PublicKeyCredential.isUserVerifyingPlatformAuthenticatorAvailable = async () => false; });
   const page = await ctx.newPage();
   page.on('console', (m) => { if (m.type() === 'error') errores.push(m.text()); });
   page.on('pageerror', (e) => errores.push(e.message));

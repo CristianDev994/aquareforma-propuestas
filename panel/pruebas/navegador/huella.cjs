@@ -1,5 +1,6 @@
 // Huella o cara (WebAuthn con PRF) con un autenticador virtual del navegador: activarla al preparar el panel,
-// entrar con ella, que falle sin abrir si no se reconoce, y el aviso digno en un aparato sin PRF.
+// entrar con ella, usarla en lugar del PIN dentro del panel (cambiar un PIN olvidado, ver la llave), que falle sin
+// abrir si no se reconoce, y el aviso digno en un aparato sin PRF.
 const { chromium } = require('playwright');
 const fs = require('fs');
 const BASE = process.env.BASE || 'http://localhost:8787/';
@@ -89,6 +90,31 @@ const errores = [];
     await dentro(A.page);
     comprobar(true, 'entra con la huella nueva');
 
+    // Con el PIN olvidado pero con la huella: «Cambiar el PIN» y «Ver la llave» dejan usarla en lugar del PIN
+    await A.page.goto(BASE + '#/ajustes/seguridad');
+    await A.page.waitForSelector('text=Si olvidas el PIN pero entras con la huella');
+    comprobar(true, 'Seguridad explica qué hacer si olvidas el PIN y entras con la huella');
+    await A.page.click('button:has-text("Cambiar el PIN")');
+    await A.page.waitForSelector('.dialogo-pin button:has-text("Usar la huella")');
+    await A.page.screenshot({ path: `${OUT}/06-pin-o-huella.png` });
+    await A.page.click('.dialogo-pin button:has-text("Usar la huella")');
+    await A.page.waitForSelector('dialog[open] h2:text("Elige el PIN nuevo")', { timeout: 15000 });
+    await A.pin('975318');
+    await A.page.waitForSelector('dialog[open] h2:text("Repite el PIN nuevo")');
+    await A.pin('975318');
+    await A.page.waitForSelector('.tostada.visible:has-text("PIN cambiado")', { timeout: 15000 });
+    comprobar(true, '«Cambiar el PIN» con la huella en lugar del PIN de ahora');
+    await A.page.click('button:has-text("Ver la llave")');
+    await A.page.click('.dialogo-pin button:has-text("Usar la huella")');
+    await A.page.waitForSelector('dialog[open] .llave-zona .llave-grupo', { timeout: 15000 });
+    comprobar(true, '«Ver la llave» con la huella');
+    await A.page.click('dialog[open] button:text-is("Cerrar")');
+    await A.page.click('#btn-cerrar');
+    await A.page.waitForSelector('h1:text("Tu panel de presupuestos")');
+    await A.pin('975318');
+    await dentro(A.page);
+    comprobar(true, 'el PIN nuevo abre el panel');
+
     // Si no reconoce la huella, no entra (y el PIN sigue valiendo). Va al final: el autenticador virtual de Chrome
     // ya no responde tras un fallo de verificación (en un móvil, el sistema deja reintentar o usar su código).
     await A.page.click('#btn-cerrar');
@@ -98,7 +124,7 @@ const errores = [];
     await A.page.waitForSelector('.pin-mensaje:text-matches(".+")', { timeout: 20000 });
     comprobar(await A.page.evaluate(() => document.body.classList.contains('cerrado')), 'huella no reconocida: sigue cerrado (' + (await A.page.textContent('.pin-mensaje')) + ')');
     await A.page.screenshot({ path: `${OUT}/03-no-reconoce.png` });
-    await A.pin('135792');
+    await A.pin('975318');
     await dentro(A.page);
     comprobar(true, 'el PIN sigue valiendo');
   } catch (e) {

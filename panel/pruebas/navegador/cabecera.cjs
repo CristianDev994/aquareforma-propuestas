@@ -8,6 +8,8 @@ const ANCHOS = [320, 360, 390, 430, 600, 768, 820, 1023, 1024, 1100, 1180, 1279,
 (async () => {
   const browser = await chromium.launch();
   const ctx = await browser.newContext({ viewport: { width: 390, height: 844 }, locale: 'es-ES', timezoneId: 'Europe/Madrid' });
+  // Sin la huella del propio ordenador (Windows Hello, Touch ID): si no, el panel la ofrece al empezar
+  await ctx.addInitScript(() => { if (window.PublicKeyCredential) PublicKeyCredential.isUserVerifyingPlatformAuthenticatorAvailable = async () => false; });
   const page = await ctx.newPage();
   const errores = [];
   page.on('console', (m) => { if (m.type() === 'error') errores.push(m.text()); });

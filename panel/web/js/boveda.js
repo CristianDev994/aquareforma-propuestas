@@ -164,13 +164,33 @@ export async function cambiarPin(pinNuevo) {
   await guardarSobre({ ...s, pin: await C.envolverConPin(llave, pinNuevo), fallos: 0, esperaHasta: 0 });
 }
 
-/** Comprueba el PIN con el panel abierto (antes de enseñar la llave de emergencia). Tras 5 fallos, cierra el panel. */
+/** Fallos seguidos del PIN con el panel abierto (en Ajustes, antes de lo delicado) que lo cierran. */
+export const MAX_FALLOS_DENTRO = 5;
+
+/**
+ * Comprueba el PIN con el panel abierto (antes de enseñar la llave de emergencia, cambiar el PIN…).
+ * Devuelve { ok, quedan }; tras 5 fallos seguidos cierra el panel ({ ok: false, cerrado: true }).
+ */
 export async function comprobarPin(pin) {
   const s = await leerSobre();
-  try { await C.abrirConPin(s.pin, pin); fallosComprobar = 0; return true; } catch (e) {
-    if (++fallosComprobar >= 5) { fallosComprobar = 0; await cerrar(); }
-    return false;
+  try { await C.abrirConPin(s.pin, pin); fallosComprobar = 0; return { ok: true }; } catch (e) {
+    if (++fallosComprobar >= MAX_FALLOS_DENTRO) { fallosComprobar = 0; await cerrar('pin'); return { ok: false, cerrado: true }; }
+    return { ok: false, quedan: MAX_FALLOS_DENTRO - fallosComprobar };
   }
+}
+
+/**
+ * Comprueba la huella o la cara con el panel abierto: vale en lugar del PIN para lo delicado (así, quien olvida el PIN
+ * pero entra con la huella puede ponerse uno nuevo o ver su llave). true si es la de este panel.
+ */
+export async function comprobarHuella() {
+  const s = await leerSobre();
+  if (!s?.huella || !llave) return false;
+  const l = await C.abrirConHuella(s.huella);
+  const igual = l.length === llave.length && l.every((b, i) => b === llave[i]);
+  l.fill(0);
+  if (igual) fallosComprobar = 0;
+  return igual;
 }
 
 export async function activarHuella() {
@@ -200,7 +220,7 @@ export async function cerrar(motivo = 'manual') {
   llave = null;
   claves = null;
   D.cerrarAlmacen();
-  avisar(motivo === 'tiempo' ? 'cerrada-tiempo' : 'cerrada');
+  avisar(motivo === 'tiempo' ? 'cerrada-tiempo' : motivo === 'pin' ? 'cerrada-pin' : 'cerrada');
 }
 
 /** Olvida el panel en este aparato: borra la bóveda y los datos de aquí (la nube no se toca). */

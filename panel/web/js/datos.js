@@ -223,14 +223,24 @@ export function nuevoId(pref = 'p') {
   return `${pref}_${Date.now().toString(36)}${r}`;
 }
 
-/** Número siguiente del año de la fecha («2026-004», con el prefijo de Ajustes delante). Lo apunta en los ajustes. */
-export async function siguienteNumero(ajustes, fechaISO = hoyISO()) {
+function calcularNumero(ajustes, fechaISO) {
   const anio = String(fechaISO).slice(0, 4);
   // Por si se recuperó una copia, llegó uno de otro aparato o se cambió un número a mano: nunca repite uno de ese año.
   let n = Number(ajustes.contador?.[anio] || 0);
   const usados = new Set(listar().map((p) => p.numero));
   let numero;
   do { n += 1; numero = `${ajustes.prefijo || ''}${anio}-${String(n).padStart(3, '0')}`; } while (usados.has(numero));
+  return { anio, n, numero };
+}
+
+/** El número que le tocaría al siguiente, sin apartarlo (para enseñarlo en uno nuevo que aún no se ha guardado). */
+export function numeroPrevisto(ajustes, fechaISO = hoyISO()) {
+  return calcularNumero(ajustes, fechaISO).numero;
+}
+
+/** Número siguiente del año de la fecha («2026-004», con el prefijo de Ajustes delante). Lo apunta en los ajustes. */
+export async function siguienteNumero(ajustes, fechaISO = hoyISO()) {
+  const { anio, n, numero } = calcularNumero(ajustes, fechaISO);
   ajustes.contador = { ...(ajustes.contador || {}), [anio]: n };
   await guardarAjustes(ajustes);
   return numero;
@@ -305,7 +315,14 @@ export async function importarTodo(datos, { ajustesTambien = true } = {}) {
   for (const p of datos.presupuestos) {
     if (!p || typeof p.id !== 'string' || !/^[A-Za-z0-9_-]{1,80}$/.test(p.id)) continue;
     const actual = resumenes.get(p.id);
-    if (!actual) { await guardar(p, { tocar: false }); nuevos++; }
+    if (!actual) {
+      // Si se borró después de esta versión (aquí o en otro aparato), recuperarlo es volver a ponerlo: con la fecha de
+      // ahora, para que gane al borrado y vuelva también a la nube y a los otros aparatos.
+      const local = await fechaLocal(p.id);
+      const reponer = !!local?.borrado && local.actualizado >= String(p.actualizado || '');
+      await guardar(p, { tocar: reponer });
+      nuevos++;
+    }
     else if (String(p.actualizado || '') > String(actual.actualizado || '')) { await guardar(p, { tocar: false }); actualizados++; }
   }
   let ajustes = false;

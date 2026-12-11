@@ -11,6 +11,10 @@
 // mucho caben MAX_CUENTAS cuentas (1 por defecto: la de Diego). Los vínculos (para conectar otro aparato)
 // guardan la llave cifrada con un código de un solo uso que caduca a los 10 minutos.
 //
+// Borrar la copia de la nube (DELETE /v1/cuenta) borra todos sus datos, pero la cuenta se queda marcada como
+// borrada: sin acceso para nadie (sus otros aparatos dejan de sincronizar) y sin ocupar sitio, y la misma llave la
+// puede volver a activar sin el código de alta (POST /v1/alta con reactivar: true).
+//
 // Copia para la llave maestra (rescates): el panel deja aquí su llave cerrada con la parte pública de la llave
 // maestra (ECDH P-256, web/js/cripto.js). Este servidor no puede abrirla: la llave maestra no pasa nunca por aquí.
 // Para recogerla (POST /v1/rescate/recoger) hace falta un código que sale de la llave maestra; aquí solo está su
@@ -156,6 +160,18 @@ export class Almacen extends DurableObject {
       'CREATE TABLE IF NOT EXISTS web (clave TEXT PRIMARY KEY, valor TEXT NOT NULL, actualizado TEXT NOT NULL)',
       'CREATE TABLE IF NOT EXISTS fallos (ip TEXT NOT NULL, tipo TEXT NOT NULL, ventana INTEGER NOT NULL, n INTEGER NOT NULL, PRIMARY KEY (ip, tipo, ventana))'
     ]) this.sql.exec(q);
+    // Columna añadida después (cuentas borradas que se pueden volver a activar): en las bases de antes no está.
+    let tiene = false;
+    try { tiene = this.sql.exec('PRAGMA table_info(cuentas)').toArray().some((c) => c.name === 'borrada'); } catch (e) { /* se prueba a añadirla */ }
+    if (!tiene) {
+      try { this.sql.exec('ALTER TABLE cuentas ADD COLUMN borrada INTEGER NOT NULL DEFAULT 0'); }
+      catch (e) { if (!/duplicate column/i.test(String(e?.message || e))) throw e; }
+    }
+  }
+
+  /** Cuentas en uso (las borradas no ocupan sitio). */
+  cuentasActivas() {
+    return this.sql.exec('SELECT COUNT(*) AS n FROM cuentas WHERE borrada = 0').one().n;
   }
 
   /* Intentos fallidos por IP y tipo, en ventanas de 10 minutos */
@@ -183,7 +199,7 @@ export class Almacen extends DurableObject {
   async autenticar(peticion, ip) {
     if (this.limitado(ip, 'acceso')) return { error: error('demasiados-intentos', 429) };
     const m = /^Bearer ([A-Za-z0-9_-]{22})\.([A-Za-z0-9_-]{43})$/.exec(peticion.headers.get('Authorization') || '');
-    const fila = m && this.sql.exec('SELECT verificador FROM cuentas WHERE cuenta = ?', m[1]).toArray()[0];
+    const fila = m && this.sql.exec('SELECT verificador FROM cuentas WHERE cuenta = ? AND borrada = 0', m[1]).toArray()[0];
     if (!fila || !iguales(await sha256B64(deB64(m[2])), fila.verificador)) {
       this.fallo(ip, 'acceso');
       return { error: error('sin-acceso', 401) };
@@ -226,14 +242,23 @@ export class Almacen extends DurableObject {
 
   async alta(peticion, ip) {
     if (this.limitado(ip, 'alta')) return error('demasiados-intentos', 429);
-    const { cuenta, verificador, codigo } = await leerJSON(peticion);
+    const { cuenta, verificador, codigo, reactivar } = await leerJSON(peticion);
     if (!RE_CUENTA.test(cuenta || '') || !RE_CLAVE.test(verificador || '')) return error('datos-no-validos', 400);
-    const existe = this.sql.exec('SELECT verificador FROM cuentas WHERE cuenta = ?', cuenta).toArray()[0];
+    const max = Math.max(1, Number(this.env.MAX_CUENTAS || 1));
+    const existe = this.sql.exec('SELECT verificador, borrada FROM cuentas WHERE cuenta = ?', cuenta).toArray()[0];
     if (existe) {
+      if (!iguales(verificador, existe.verificador)) {
+        this.fallo(ip, 'alta');
+        return error('cuenta-ocupada', 409);
+      }
       // Otro aparato de la misma persona (misma llave): la cuenta ya está dada de alta.
-      if (iguales(verificador, existe.verificador)) return json({ ok: true, yaExistia: true });
-      this.fallo(ip, 'alta');
-      return error('cuenta-ocupada', 409);
+      if (!existe.borrada) return json({ ok: true, yaExistia: true });
+      // Borró la copia de la nube y la quiere otra vez: con la misma llave no hace falta el código de alta. Solo si lo
+      // pide: un aparato que se conecta no la vuelve a activar por su cuenta.
+      if (!reactivar) return error('copia-borrada', 409);
+      if (this.cuentasActivas() >= max) return error('sin-sitio', 409);
+      this.sql.exec('UPDATE cuentas SET borrada = 0 WHERE cuenta = ?', cuenta);
+      return json({ ok: true, reactivada: true });
     }
     const esperado = String(this.env.CODIGO_ALTA || '');
     if (!esperado) return error('alta-sin-configurar', 503);
@@ -241,8 +266,7 @@ export class Almacen extends DurableObject {
       this.fallo(ip, 'alta');
       return error('codigo-no-valido', 403);
     }
-    const n = this.sql.exec('SELECT COUNT(*) AS n FROM cuentas').one().n;
-    if (n >= Math.max(1, Number(this.env.MAX_CUENTAS || 1))) return error('sin-sitio', 409);
+    if (this.cuentasActivas() >= max) return error('sin-sitio', 409);
     this.sql.exec('INSERT INTO cuentas (cuenta, verificador, creada, seq) VALUES (?, ?, ?, 0)', cuenta, verificador, Date.now());
     return json({ ok: true });
   }
@@ -385,7 +409,10 @@ export class Almacen extends DurableObject {
 
   borrarCuenta(cuenta) {
     this.ctx.storage.transactionSync(() => {
-      for (const t of ['trozos', 'registros', 'vinculos', 'rescates', 'cuentas']) this.sql.exec(`DELETE FROM ${t} WHERE cuenta = ?`, cuenta);
+      for (const t of ['trozos', 'registros', 'vinculos', 'rescates']) this.sql.exec(`DELETE FROM ${t} WHERE cuenta = ?`, cuenta);
+      // La cuenta se queda, sin ningún dato y marcada como borrada (ver arriba). Su contador sigue donde iba: así un
+      // aparato que estuviera sin conexión no se salta nada de lo que se suba si se vuelve a activar.
+      this.sql.exec('UPDATE cuentas SET borrada = 1 WHERE cuenta = ?', cuenta);
     });
     return json({ ok: true });
   }

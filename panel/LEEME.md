@@ -44,11 +44,11 @@ Para comprobar que está vivo:
 3. **En el ordenador**: en el móvil, Ajustes → Tus aparatos y la nube → «Conectar otro aparato»; en el ordenador, abre la dirección → «Ya lo uso en otro aparato» y escribe el código de 16 letras y números que sale en el móvil (dura 10 minutos y sirve una vez).
 4. **Tú, después**: `npm run rescate -- comprobar` (pega la llave maestra cuando la pida). Debe decir que la copia de su llave está en la nube y que tu llave maestra la abre.
 
-El código de activación solo sirve para dar de alta la cuenta, y solo cabe una (`MAX_CUENTAS = "1"`): una vez activada, no le sirve a nadie más. Hará falta otra vez solo si algún día Diego borra la copia de la nube y quiere volver a tenerla. Para cambiarlo: `npx wrangler secret put CODIGO_ALTA`.
+El código de activación solo sirve para dar de alta la cuenta, y solo cabe una (`MAX_CUENTAS = "1"`): una vez activada, no le sirve a nadie más. Si algún día Diego borra la copia de la nube, la vuelve a tener desde cualquiera de sus aparatos con «Volver a activarla», sin el código: la cuenta borrada se queda sin datos y sin ocupar sitio, y su llave la reconoce. El código solo haría falta otra vez para un panel nuevo (otra llave) después de borrar la nube. Para cambiarlo: `npx wrangler secret put CODIGO_ALTA`.
 
 ## Si Diego lo olvida todo
 
-Si olvida el PIN pero tiene su llave de emergencia, no hace falta nada: «¿Has olvidado el PIN?», la escribe y elige otro. Si además ha perdido la llave, se la devuelves con la **llave maestra**:
+Si olvida el PIN pero tiene su llave de emergencia, no hace falta nada: «¿Has olvidado el PIN?», la escribe y elige otro. Si entra con la huella, ni eso: Ajustes → Seguridad → «Cambiar el PIN» → «Usar la huella». Si además ha perdido la llave, se la devuelves con la **llave maestra**:
 
 ```bash
 cd panel

@@ -113,6 +113,7 @@ export async function crearPDF(p, a, { logo = null } = {}) {
   };
 
   const titulo = L(a.tituloDoc || 'Presupuesto');
+  const fem = /ción$/i.test(a.tituloDoc || '');   // «Cotización»: «Esta cotización es válida…»
   const num = L(p.numero || '');
   const empresa = L(a.empresa || 'Aquareforma');
   doc.setTitle(`${titulo} ${num}`.trim() + (p.cliente?.nombre ? ` · ${L(p.cliente.nombre)}` : ''));
@@ -203,7 +204,7 @@ export async function crearPDF(p, a, { logo = null } = {}) {
   /* ── Título, número y fechas ── */
   texto(titulo.toUpperCase(), M.izq, y - 16, { f: FB, tam: 21, color: C.abismo });
   derecha(`Nº ${num}`, ANCHO - M.der, y - 9, { f: FB, tam: 11.5, color: C.abismo });
-  const fechas = [p.fecha ? `Fecha: ${fechaCorta(p.fecha)}` : '', p.fecha && p.validez ? `Válido hasta: ${fechaCorta(sumarDias(p.fecha, p.validez))}` : ''].filter(Boolean);
+  const fechas = [p.fecha ? `Fecha: ${fechaCorta(p.fecha)}` : '', p.fecha && p.validez ? `${fem ? 'Válida' : 'Válido'} hasta: ${fechaCorta(sumarDias(p.fecha, p.validez))}` : ''].filter(Boolean);
   fechas.forEach((s, i) => derecha(s, ANCHO - M.der, y - 23 - i * 11.5, { tam: 9, color: C.gris }));
   y -= Math.max(30, 23 + fechas.length * 11.5);
   if (p.titulo) {
@@ -370,7 +371,7 @@ export async function crearPDF(p, a, { logo = null } = {}) {
 
   /* ── Garantía y condiciones ── */
   const condiciones = String(p.condiciones || '').split('\n').map((s) => s.trim()).filter(Boolean);
-  const validez = p.fecha && p.validez ? `Este presupuesto es válido hasta el ${fechaCorta(sumarDias(p.fecha, p.validez))}.` : '';
+  const validez = p.fecha && p.validez ? `${fem ? 'Esta' : 'Este'} ${titulo.toLowerCase()} es ${fem ? 'válida' : 'válido'} hasta el ${fechaCorta(sumarDias(p.fecha, p.validez))}.` : '';
   const ALTO_FIRMAS = 118 + 26;
   // Condiciones y firmas van juntas: si no caben en lo que queda de página pero sí en una entera, pasan las
   // dos a la siguiente (así la firma nunca se queda sola en una hoja, y no sale ninguna página de más).

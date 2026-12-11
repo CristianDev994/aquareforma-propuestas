@@ -15,18 +15,33 @@ const migas = () => h('p', { class: 'migas' }, h('a', { href: '#/ajustes' }, 'Aj
 const seccion = (id, titulo, ...contenido) => h('section', { class: 'bloque', id, 'aria-labelledby': `${id}-t` }, h('h2', { id: `${id}-t` }, titulo), ...contenido);
 
 /* ───────────── Pedir el PIN antes de lo delicado ───────────── */
-export function pedirPin({ titulo = 'Escribe tu PIN', texto = '' } = {}) {
+/** Pide el PIN (o la huella, si entra con ella en este aparato). Devuelve true si es correcto. */
+export async function pedirPin({ titulo = 'Escribe tu PIN', texto = '' } = {}) {
+  const conHuella = !!(await B.info())?.huella;
   return new Promise((ok) => {
     let bien = false;
     const pad = tecladoPin({ etiqueta: 'PIN', alCompletar: async (pin) => {
-      if (await B.comprobarPin(pin)) { bien = true; dlg.close(); return; }
-      if (!B.abierta()) return;            // tras 5 fallos el panel se cierra solo (y el diálogo con él)
-      throw new Error('PIN incorrecto.');
+      const r = await B.comprobarPin(pin);
+      if (r.ok) { bien = true; dlg.close(); return; }
+      // Tras 5 fallos seguidos el panel se cierra solo (y el diálogo con él); la puerta dice por qué.
+      if (r.cerrado || !B.abierta()) return;
+      throw new Error(r.quedan === 1 ? 'PIN incorrecto. Si vuelves a fallar, el panel se cerrará.'
+        : r.quedan === 2 ? 'PIN incorrecto. Te quedan 2 intentos antes de que el panel se cierre.' : 'PIN incorrecto.');
     } });
+    const btnHuella = conHuella ? h('button', { type: 'button', class: 'btn btn-sec', onclick: async () => {
+      btnHuella.disabled = true;
+      try {
+        if (await B.comprobarHuella()) { bien = true; dlg.close(); return; }
+        pad.decir('Esa huella no abre este panel. Escribe el PIN.');
+      } catch (e) {
+        pad.decir(e?.name === 'NotAllowedError' ? 'No se ha comprobado la huella. Vuelve a probar o escribe el PIN.' : textoError(e));
+      }
+      btnHuella.disabled = false;
+    } }, icono('huella'), 'Usar la huella') : null;
     const dlg = dialogo({
       titulo, clase: 'dialogo-pin',
       cuerpo: [texto ? h('p', { class: 'dialogo-texto' }, texto) : null, pad],
-      botones: [h('button', { type: 'button', class: 'btn btn-ter', onclick: () => dlg.close() }, 'Cancelar')],
+      botones: [btnHuella, h('button', { type: 'button', class: 'btn btn-ter', onclick: () => dlg.close() }, 'Cancelar')].filter(Boolean),
       alCerrar: () => ok(bien)
     });
   });
@@ -95,30 +110,75 @@ async function quitarHuella() {
 export async function verLlave() {
   if (!(await pedirPin({ titulo: 'Escribe tu PIN', texto: 'Para ver tu llave de emergencia.' }))) return;
   const codigo = B.codigoEmergencia();
-  const dlg = dialogo({
-    titulo: 'Tu llave de emergencia', clase: 'dialogo-llave',
-    cuerpo: [
+  const ultimo = codigo.split('-').pop();
+  const zona = h('div', { class: 'llave-zona' });
+  let dlg = null;
+  const verla = () => {
+    if (dlg) dlg.titulo.textContent = 'Tu llave de emergencia';
+    zona.replaceChildren(
       h('p', { class: 'dialogo-texto' }, 'Con ella recuperas el panel si olvidas el PIN, o si cambias de móvil o lo pierdes. Apúntala en un papel y guárdala en casa, lejos del móvil.'),
       tarjetaLlave(codigo),
-      h('ul', { class: 'consejos' }, CONSEJOS_LLAVE.map((c) => h('li', {}, c)))
-    ],
-    botones: [
-      h('button', { type: 'button', class: 'btn btn-pri', onclick: async () => { await B.marcarLlaveComprobada(); dlg.close(); avisar('Perfecto. Guárdala bien.'); } }, 'Ya la tengo apuntada'),
-      h('button', { type: 'button', class: 'btn btn-sec', onclick: () => imprimirLlave(codigo) }, 'Imprimir'),
-      h('button', { type: 'button', class: 'btn btn-ter', onclick: () => dlg.close() }, 'Cerrar')
-    ]
-  });
+      h('ul', { class: 'consejos' }, CONSEJOS_LLAVE.map((c) => h('li', {}, c))),
+      h('div', { class: 'botones' },
+        h('button', { type: 'button', class: 'btn btn-pri', onclick: comprobarla }, 'Ya la tengo apuntada'),
+        h('button', { type: 'button', class: 'btn btn-sec', onclick: () => imprimirLlave(codigo) }, 'Imprimir'),
+        h('button', { type: 'button', class: 'btn btn-ter', onclick: () => dlg.close() }, 'Cerrar')));
+    if (dlg) zona.querySelector('.btn-pri')?.focus();
+  };
+  // Como la primera vez: para dar la llave por apuntada, se escribe su último grupo leyéndolo del papel.
+  const comprobarla = () => {
+    dlg.titulo.textContent = 'Comprueba tu llave';
+    const id = uid('ll');
+    const entrada = h('input', { id, type: 'text', class: 'campo-llave', autocomplete: 'off', autocapitalize: 'characters', spellcheck: 'false', maxlength: '8', 'aria-describedby': `${id}-a` });
+    const msg = h('p', { class: 'campo-error', role: 'alert' });
+    const form = h('form', { novalidate: true },
+      h('p', { class: 'dialogo-texto' }, 'Para estar seguros de que la tienes bien apuntada: escribe el último grupo de la llave (el 7), leyéndolo del papel.'),
+      h('div', { class: 'campo' }, h('label', { for: id }, 'Grupo 7 de la llave'), entrada,
+        h('p', { id: `${id}-a`, class: 'ayuda' }, 'El último, de 4 letras y números.')),
+      msg,
+      h('div', { class: 'botones' },
+        h('button', { type: 'submit', class: 'btn btn-pri' }, 'Comprobar'),
+        h('button', { type: 'button', class: 'btn btn-sec', onclick: verla }, 'Volver a verla')));
+    entrada.addEventListener('input', () => { msg.textContent = ''; });
+    form.addEventListener('submit', async (e) => {
+      e.preventDefault();
+      if (C.normalizarCodigo(entrada.value) === ultimo) {
+        await B.marcarLlaveComprobada();
+        dlg.close();
+        avisar('Perfecto: la tienes bien apuntada. Guárdala en casa, lejos del móvil.');
+        if (location.hash === '#/ajustes/seguridad') await vistaSeguridad({ foco: 'a-llave-t' });
+      } else {
+        msg.textContent = 'No coincide. Míralo bien en el papel, o vuelve a ver la llave.';
+        entrada.select();
+      }
+    });
+    zona.replaceChildren(form);
+    entrada.focus();
+  };
+  verla();
+  dlg = dialogo({ titulo: 'Tu llave de emergencia', clase: 'dialogo-llave', cuerpo: zona });
 }
 
 async function olvidarAparato() {
-  const enNube = N.activada();
   if (!(await pedirPin({ titulo: 'Escribe tu PIN', texto: 'Para quitar el panel de este aparato.' }))) return;
+  const enNube = N.activada();
+  let sinSubir = false;
+  if (enNube) {
+    // Antes de borrar nada, lo último que se haya cambiado aquí se sube a la nube.
+    if (N.pendientes() && navigator.onLine !== false) avisar('Subiendo a la nube los últimos cambios…');
+    await N.sincronizar();
+    sinSubir = N.activada() && N.pendientes() > 0;
+  }
+  const s = N.situacionActual();
+  const porque = s.tipo === 'sin-conexion' ? ' (ahora no hay conexión)' : s.tipo === 'error' ? ' (la nube ha dado un error)' : '';
   const ok = await confirmar({
     titulo: '¿Quitar el panel de este aparato?',
-    texto: enNube
-      ? ['Se borran de este aparato el panel y los presupuestos. En la nube y en tus otros aparatos siguen todos.', 'Para volver a usarlo aquí, conecta este aparato o entra con tu llave de emergencia.']
-      : ['Se borran de este aparato el panel y todos los presupuestos. Sin la copia en la nube, solo los recuperas con una copia de seguridad y tu llave de emergencia.', 'Si no tienes copia, guárdala antes.'],
-    si: 'Quitar el panel de este aparato', peligro: true
+    texto: !enNube
+      ? ['Se borran de este aparato el panel y todos los presupuestos. Sin la copia en la nube, solo los recuperas con una copia de seguridad y tu llave de emergencia.', 'Si no tienes copia, guárdala antes.']
+      : sinSubir
+        ? [`Hay cambios de este aparato que todavía no se han subido a la nube${porque}. Si quitas el panel ahora, esos cambios se pierden.`, 'Mejor espera a tener conexión y a que en «Tus aparatos y la nube» salga «Todo guardado en la nube».']
+        : ['Se borran de este aparato el panel y los presupuestos. Está todo guardado en la nube: allí y en tus otros aparatos siguen todos.', 'Para volver a usarlo aquí, conecta este aparato o entra con tu llave de emergencia.'],
+    si: sinSubir ? 'Quitarlo de todas formas' : 'Quitar el panel de este aparato', peligro: true
   });
   if (!ok) return;
   await B.olvidarEsteAparato();
@@ -146,7 +206,8 @@ export async function vistaSeguridad({ foco = '' } = {}) {
             : h('button', { type: 'button', class: 'btn btn-sec', onclick: activarHuella }, icono('huella'), 'Entrar también con la huella'))
           : null),
       puedeHuella ? null : h('p', { class: 'ayuda' }, 'En este aparato no se puede entrar con la huella o la cara (no tiene, o el navegador no lo permite).'),
-      h('p', { class: 'ayuda' }, 'Si te equivocas de PIN 5 veces seguidas, hay que esperar un poco para volver a probar; a las 10, el PIN deja de valer y se entra con la huella o con la llave de emergencia.')),
+      h('p', { class: 'ayuda' }, 'Si te equivocas de PIN 5 veces seguidas, hay que esperar un poco para volver a probar; a las 10, el PIN deja de valer y se entra con la huella o con la llave de emergencia.'),
+      inf?.huella ? h('p', { class: 'ayuda' }, 'Si olvidas el PIN pero entras con la huella, aquí puedes ponerte uno nuevo: en «Cambiar el PIN», pulsa «Usar la huella».') : null),
     seccion('a-llave', 'Llave de emergencia',
       h('p', {}, 'Abre el panel si olvidas el PIN, o si cambias de móvil o lo pierdes. Es de 28 letras y números.'),
       inf && !inf.llaveComprobada ? h('p', { class: 'aviso-linea' }, icono('reloj'), 'Todavía no has confirmado que la tienes apuntada.') : null,
@@ -221,7 +282,8 @@ async function borrarNube() {
   if (!(await pedirPin({ titulo: 'Escribe tu PIN', texto: 'Para borrar la copia de la nube.' }))) return;
   const ok = await confirmar({
     titulo: '¿Borrar la copia de la nube?',
-    texto: ['Se borran de la nube todos tus presupuestos. En este aparato se quedan.', 'Tus otros aparatos conservan los suyos, pero dejan de estar al día entre ellos.'],
+    texto: ['Se borran de la nube todos tus presupuestos. En este aparato se quedan.', 'Tus otros aparatos conservan los suyos, pero dejan de estar al día entre ellos.',
+      'Mientras esté borrada no podrás cambiar los precios de tu web (los que salen ahora se quedan). Puedes volver a activarla cuando quieras, sin el código de activación.'],
     si: 'Borrar la copia de la nube', peligro: true
   });
   if (!ok) return;
@@ -244,14 +306,36 @@ export async function vistaNube() {
     return;
   }
   if (!N.activada()) {
+    // Si ya la tuvo (la borró él, o se borró desde otro aparato), se vuelve a activar con su llave, sin el código.
+    const volver = N.copiaBorrada() || N.copiaPerdida();
     const id = uid('act');
     const entrada = h('input', { id, type: 'text', autocomplete: 'off', autocapitalize: 'characters', spellcheck: 'false', 'aria-describedby': `${id}-a` });
     const msg = h('p', { class: 'campo-error', role: 'alert' });
-    const boton = h('button', { type: 'submit', class: 'btn btn-pri' }, 'Activar');
-    const form = h('form', { class: 'form-activar', novalidate: true },
+    const boton = h('button', { type: 'submit', class: volver ? 'btn btn-sec' : 'btn btn-pri' }, 'Activar');
+    const form = h('form', { class: 'form-activar', novalidate: true, hidden: volver },
       h('div', { class: 'campo campo-medio' }, h('label', { for: id }, 'Código de activación'), entrada,
         h('p', { class: 'ayuda', id: `${id}-a` }, 'El que te dieron junto con el enlace del panel.')),
       msg, h('div', { class: 'botones' }, boton));
+    const msgVolver = h('p', { class: 'campo-error', role: 'alert' });
+    const btnVolver = volver ? h('button', { type: 'button', class: 'btn btn-pri', onclick: async () => {
+      msgVolver.textContent = '';
+      btnVolver.disabled = true;
+      btnVolver.textContent = 'Activando…';
+      try {
+        await N.activar('', { esperar: false, reactivar: true });
+        avisar('Copia en la nube activada otra vez. Tus presupuestos se están subiendo.');
+        await vistaNube();
+      } catch (err) {
+        btnVolver.disabled = false;
+        btnVolver.textContent = 'Volver a activarla';
+        if (err.codigo === 'codigo-no-valido') {
+          // La nube ya no la conoce (se borró antes de poder reactivarla así): hace falta el código.
+          msgVolver.textContent = 'Esta vez hace falta el código de activación: escríbelo aquí debajo.';
+          form.hidden = false;
+          entrada.focus();
+        } else msgVolver.textContent = textoError(err);
+      }
+    } }, 'Volver a activarla') : null;
     form.addEventListener('submit', async (e) => {
       e.preventDefault();
       msg.textContent = '';
@@ -265,13 +349,16 @@ export async function vistaNube() {
       }
     });
     vista('Tus aparatos y la nube', migas(), h('h1', {}, 'Tus aparatos y la nube'),
-      N.copiaPerdida() ? h('div', { class: 'aviso' }, h('span', { class: 'aviso-ico' }, icono('nubeNo')),
-        h('p', {}, 'La copia en la nube se ha borrado desde otro aparato y ya no reconoce este panel. Tus presupuestos siguen aquí. Si quieres volver a tenerla, actívala otra vez.')) : null,
-      seccion('n-activar', 'Activa la copia en la nube',
+      volver ? h('div', { class: 'aviso' }, h('span', { class: 'aviso-ico' }, icono('nubeNo')),
+        h('p', {}, N.copiaBorrada()
+          ? 'Borraste la copia de la nube. Tus presupuestos siguen en este aparato. Si quieres volver a tenerla, pulsa «Volver a activarla»: no hace falta el código.'
+          : 'La copia en la nube se ha borrado desde otro aparato y ya no reconoce este panel. Tus presupuestos siguen aquí. Si quieres volver a tenerla, pulsa «Volver a activarla»: no hace falta el código.')) : null,
+      seccion('n-activar', volver ? 'Vuelve a activar la copia en la nube' : 'Activa la copia en la nube',
         h('p', {}, 'Con ella tienes los mismos presupuestos en el móvil y en el ordenador, y no se pierden aunque pierdas el móvil.'),
         h('p', {}, N.conRescate()
           ? 'Se suben cifrados con tu llave: Cloudflare, donde se guardan, no puede leerlos. También se guarda una copia de tu llave cerrada con la llave maestra de quien te preparó el panel: si un día olvidas el PIN y pierdes la llave, con ella te devuelve el acceso (y por eso también podría abrir tus presupuestos).'
           : 'Se suben cifrados con tu llave: en la nube nadie puede leerlos, solo tus aparatos.'),
+        volver ? [h('div', { class: 'botones' }, btnVolver), msgVolver] : null,
         form));
     return;
   }
@@ -330,6 +417,8 @@ function pedirOtraLlave() {
 export async function recuperarCopia(archivo) {
   let datos;
   try { datos = JSON.parse(await archivo.text()); } catch (e) { throw new Error('Este archivo no es una copia de seguridad de los presupuestos de Aquareforma.'); }
+  // Con la nube al día se sabe qué presupuestos se han borrado después de la copia: esos vuelven a ponerse.
+  if (N.activada()) await N.sincronizar();
   let r;
   if (datos?.formato === D.FORMATO_CIFRADO) {
     try {

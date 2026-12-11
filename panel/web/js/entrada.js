@@ -241,7 +241,8 @@ export function imprimirLlave(codigo) {
     h('p', { class: 'hoja-codigo' }, codigo.split('-').map((g) => h('span', {}, g))),
     h('p', {}, `Impresa el ${fechaCorta(hoyISO())}.`),
     h('ul', {},
-      h('li', {}, 'Sirve para abrir el panel si olvidas el PIN, si cambias de móvil o si lo pierdes: en la pantalla del PIN, pulsa «¿Has olvidado el PIN?» y escríbela.'),
+      h('li', {}, 'Si olvidas el PIN: en la pantalla del PIN, pulsa «¿Has olvidado el PIN?» y escríbela.'),
+      h('li', {}, `Si cambias de móvil o lo pierdes: en el aparato nuevo, abre ${location.host}${location.pathname.replace(/\/$/, '')}, pulsa «Ya lo uso en otro aparato» y luego «Usa tu llave de emergencia».`),
       CONSEJOS_LLAVE.map((c) => h('li', {}, c)),
       h('li', {}, 'Guarda esta hoja en casa, en un sitio seguro y lejos del móvil.')));
   document.body.append(hoja);
@@ -257,6 +258,8 @@ export function imprimirLlave(codigo) {
 }
 
 /* ───────────── La entrada de cada día ───────────── */
+const quedanIntentos = (n) => (n === 1 ? 'Te queda 1 intento.' : `Te quedan ${n} intentos.`);
+
 async function pantallaPin({ motivo = '', aviso = '' } = {}) {
   const inf = await B.info();
   if (!inf) return pantallaBienvenida();
@@ -268,7 +271,7 @@ async function pantallaPin({ motivo = '', aviso = '' } = {}) {
     pad.bloquear(true);
     const segundos = Math.ceil((hasta - Date.now()) / 1000);
     const cuanto = segundos > 90 ? `${Math.ceil(segundos / 60)} minutos` : segundos >= 60 ? '1 minuto' : `${segundos} segundos`;
-    pad.decir(`${antes}Tienes que esperar ${cuanto} para volver a probar.${quedan !== null ? ` Te quedan ${quedan} intentos.` : ''}`);
+    pad.decir(`${antes}Tienes que esperar ${cuanto} para volver a probar.${quedan !== null ? ` ${quedanIntentos(quedan)}` : ''}`);
     const tic = () => {
       if (!pad.isConnected) return;
       const s = Math.ceil((hasta - Date.now()) / 1000);
@@ -276,7 +279,7 @@ async function pantallaPin({ motivo = '', aviso = '' } = {}) {
         enEspera = false;
         pad.bloquear(false);
         pad.marcar('');
-        pad.decir(quedan !== null ? `Ya puedes volver a probar. Te quedan ${quedan} intentos.` : 'Ya puedes volver a probar.');
+        pad.decir(quedan !== null ? `Ya puedes volver a probar. ${quedanIntentos(quedan)}` : 'Ya puedes volver a probar.');
         return;
       }
       pad.marcar(s >= 60 ? `${Math.floor(s / 60)}:${String(s % 60).padStart(2, '0')}` : `${s} s`);
@@ -290,7 +293,7 @@ async function pantallaPin({ motivo = '', aviso = '' } = {}) {
     } catch (e) {
       if (e.codigo === 'pin-mal') {
         if (e.segundos) setTimeout(() => esperar(Date.now() + e.segundos * 1000, e.quedan, 'PIN incorrecto. '));
-        throw new Error(e.quedan <= 5 ? `PIN incorrecto. Te quedan ${e.quedan} intentos.` : 'PIN incorrecto.');
+        throw new Error(e.quedan <= 5 ? `PIN incorrecto. ${quedanIntentos(e.quedan)}` : 'PIN incorrecto.');
       }
       if (e.codigo === 'espera') { setTimeout(() => esperar(Date.now() + e.segundos * 1000)); throw new Error(''); }
       if (e.codigo === 'pin-bloqueado') { setTimeout(() => pantallaBloqueado()); throw new Error(''); }
@@ -309,7 +312,8 @@ async function pantallaPin({ motivo = '', aviso = '' } = {}) {
     }
   } }, icono('huella'), 'Entrar con la huella o la cara') : null;
   const avisos = [
-    motivo === 'tiempo' ? 'Se ha cerrado solo tras un rato sin usarlo, para proteger tus presupuestos.' : '',
+    motivo === 'tiempo' ? 'Se ha cerrado solo tras un rato sin usarlo, para proteger tus presupuestos.'
+      : motivo === 'pin' ? 'Se ha cerrado porque el PIN se escribió mal 5 veces seguidas dentro del panel. Para entrar, tu PIN o tu huella.' : '',
     aviso
   ].filter(Boolean);
   puerta('Entrar', h('h1', {}, 'Tu panel de presupuestos'),

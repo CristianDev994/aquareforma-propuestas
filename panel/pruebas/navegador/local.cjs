@@ -12,6 +12,8 @@ const comprobar = (c, txt) => { if (c) { ok++; console.log('OK  ', txt); } else 
 (async () => {
   const browser = await chromium.launch();
   const ctx = await browser.newContext({ viewport: { width: ANCHO, height: ANCHO < 600 ? 844 : 900 }, acceptDownloads: true, locale: 'es-ES', timezoneId: 'Europe/Madrid' });
+  // Sin la huella del propio ordenador (Windows Hello, Touch ID): si no, el panel la ofrece al empezar
+  await ctx.addInitScript(() => { if (window.PublicKeyCredential) PublicKeyCredential.isUserVerifyingPlatformAuthenticatorAvailable = async () => false; });
   const page = await ctx.newPage();
   const errores = [];
   page.on('console', (m) => { if (m.type() === 'error' || m.type() === 'warning') errores.push(`${m.type()}: ${m.text()}`); });

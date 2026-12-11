@@ -9,7 +9,7 @@ import { PLANTILLAS, pagosPiscina } from './plantillas.js';
 import { totales, pagos as calcPagos, importe, IVA, piscina } from './calculos.js';
 import { euros, numero, leerNumero, fechaCorta, hoyISO, telefonoWhatsApp, nombreArchivo, resumen } from './formato.js';
 import { $, principal, h, uid, anunciar, vista, descargar, icono, avisar, cerrarDialogos, confirmar, textoError, repintarSinMover } from './ui.js';
-import { ESTADOS, S, fechaDe, enviadoEl, caducaEl, diasDesde, haceDias, firma, nombrePila } from './comun.js';
+import { ESTADOS, S, fechaDe, enviadoEl, caducaEl, diasDesde, haceDias, firma, nombrePila, nombreDoc, duplicarPresupuesto } from './comun.js';
 import { vistaInicio, vistaClientes } from './inicio.js';
 import { vistaSeguridad, vistaNube, vistaCopias, activarNube } from './seguridad.js';
 import { vistaPreciosWeb } from './precios.js';
@@ -18,6 +18,9 @@ const UNIDADES = ['ud', 'm²', 'm³', 'm', 'kg', 'l', 'sacos', 'kits', 'barras',
 
 let ajustes = null;
 let actual = null;          // presupuesto abierto en el editor
+// Presupuesto recién hecho con una plantilla que aún no se ha guardado: { p, numero }. Se guarda (y se aparta su
+// número) con el primer cambio; si se sale sin tocar nada, no queda nada guardado ni se gasta ningún número.
+let sinGuardar = null;
 let temporizador = 0;       // guardado diferido
 let pendiente = false;
 let pdf = null;             // { blob, url, nombre, version } del último PDF preparado
@@ -104,17 +107,47 @@ function cambiado() {
   actualizarTotales();
 }
 
-async function guardarPendiente() {
+// Los guardados van de uno en uno: así quien espera uno (salir del editor, cerrar el panel) espera también al que
+// estuviera a medias.
+let colaGuardado = Promise.resolve();
+function guardarPendiente() {
   clearTimeout(temporizador);
+  const t = colaGuardado.then(guardarAhora);
+  colaGuardado = t.catch(() => {});
+  return t;
+}
+
+async function guardarAhora() {
   if (!pendiente || !actual) return;
   pendiente = false;
+  const p = actual;
   try {
-    await D.guardar(actual);
+    const nuevo = sinGuardar?.p === p ? sinGuardar : null;
+    if (nuevo && !nuevo.apartado) {
+      // Primera vez que se guarda: ahora se aparta el número (salvo que lo haya cambiado a mano).
+      if (p.numero === nuevo.numero) {
+        p.numero = await D.siguienteNumero(ajustes, p.fecha);
+        if (p.numero !== nuevo.numero) mostrarNumero(p);
+      }
+      nuevo.apartado = true;
+    }
+    await D.guardar(p);
+    if (nuevo && sinGuardar === nuevo) sinGuardar = null;
     estadoGuardado('Guardado');
   } catch (e) {
     pendiente = true;
     estadoGuardado('No se ha podido guardar: ' + (e?.message || e) + '. Haz una copia de seguridad.', true);
   }
+}
+
+/** El número en el título y en su campo, si ha cambiado sin escribirlo (al apartarlo al guardar por primera vez). */
+function mostrarNumero(p) {
+  if (actual !== p) return;
+  const t = principal.querySelector('h1');
+  if (t) t.textContent = `${ajustes.tituloDoc || 'Presupuesto'} nº ${p.numero || '—'}`;
+  const c = principal.querySelector('input[name="numero"]');
+  if (c) c.value = p.numero;
+  document.title = `Nº ${p.numero} · Presupuestos · Aquareforma`;
 }
 /** Antes de cerrar el panel o de salir: lo que se esté escribiendo (presupuesto y ajustes). */
 async function guardarTodo() {
@@ -135,6 +168,8 @@ async function ir() {
   if (enlace === 'vincular') { E.tomarVinculo(); avisar('Este aparato ya está conectado a tu panel.'); }
   await guardarTodo();
   const ruta = location.hash.replace(/^#\/?/, '').replace(/\/$/, '');
+  // Un presupuesto nuevo sin tocar se queda sin guardar al salir de él: ni sale en la lista ni gasta número.
+  if (sinGuardar && !(ruta.startsWith('p/') && decodeURIComponent(ruta.slice(2)) === sinGuardar.p.id)) sinGuardar = null;
   rutaActual = ruta;
   marcarNav(ruta);
   document.body.classList.toggle('en-editor', ruta.startsWith('p/'));
@@ -264,26 +299,32 @@ function vistaLista(estadoInicial = '') {
   if (lista.length) pintar();
 }
 
-async function duplicar(r) {
+/** Guarda ya el presupuesto abierto, aunque sea uno nuevo sin tocar (antes de duplicarlo o de hacer su PDF). */
+async function guardarYa() {
+  if (actual && sinGuardar?.p === actual) pendiente = true;
   await guardarPendiente();
-  const p = await D.leer(r.id);
-  if (!p) { avisar('No encuentro ese presupuesto.', { error: true }); return; }
-  const copia = JSON.parse(JSON.stringify(p));
-  copia.id = D.nuevoId();
-  copia.fecha = hoyISO();
-  copia.estado = 'borrador';
-  copia.historial = [];
-  copia.enviado = '';
-  copia.respuesta = '';
-  copia.creado = new Date().toISOString();
-  copia.numero = await D.siguienteNumero(ajustes, copia.fecha);
-  for (const k of ['trabajos', 'materiales', 'opcionales', 'pagos', 'imagenes']) (copia[k] || []).forEach((x) => { x.id = D.nuevoId('i'); });
-  await D.guardar(copia);
-  avisar(`Copia creada: nº ${copia.numero}, con la fecha de hoy.`);
-  location.hash = '#/p/' + encodeURIComponent(copia.id);
+}
+
+async function duplicar(r) {
+  if (actual?.id === r.id) await guardarYa(); else await guardarPendiente();
+  try {
+    const copia = await duplicarPresupuesto(r.id);
+    avisar(`Copia creada: nº ${copia.numero}, con la fecha de hoy.`);
+    location.hash = '#/p/' + encodeURIComponent(copia.id);
+  } catch (e) { avisar(textoError(e), { error: true }); }
 }
 
 async function borrarPresupuesto(r) {
+  if (sinGuardar && sinGuardar.p.id === r.id) {
+    // Todavía no se ha guardado: no hay nada que borrar, se deja y ya está.
+    sinGuardar = null;
+    actual = null;
+    pendiente = false;
+    clearTimeout(temporizador);
+    avisar('Presupuesto descartado: no se había guardado.');
+    location.hash = '#/presupuestos';
+    return;
+  }
   const ok = await confirmar({
     titulo: `¿Borrar el presupuesto nº ${r.numero}?`,
     texto: `${r.cliente?.nombre ? `Es el de ${r.cliente.nombre}. ` : ''}Se borra de este aparato${N.activada() ? ', de la nube y de tus otros aparatos' : ''}.`,
@@ -333,8 +374,9 @@ async function crear(pl) {
     if (otro?.cliente) for (const k of Object.keys(p.cliente)) p.cliente[k] = otro.cliente[k] || '';
     S.clienteNuevo = null;
   }
-  p.numero = await D.siguienteNumero(ajustes, p.fecha);
-  await D.guardar(p);
+  // Se enseña el número que le tocará, pero no se aparta ni se guarda nada hasta el primer cambio.
+  p.numero = D.numeroPrevisto(ajustes, p.fecha);
+  sinGuardar = { p, numero: p.numero };
   D.pedirPersistencia();
   location.hash = '#/p/' + encodeURIComponent(p.id);
 }
@@ -386,7 +428,7 @@ function seccion(id, titulo, ...contenido) {
 }
 
 async function vistaEditor(id) {
-  const p = await D.leer(id);
+  const p = sinGuardar?.p.id === id ? sinGuardar.p : await D.leer(id);
   if (!p) {
     vista('No encontrado', h('h1', {}, 'No encuentro ese presupuesto'), h('p', {}, h('a', { href: '#/presupuestos' }, 'Volver a la lista')));
     return;
@@ -423,10 +465,11 @@ function pintarEditor({ foco = null } = {}) {
     h('p', { class: 'migas' }, h('a', { href: '#/presupuestos' }, 'Presupuestos')),
     h('div', { class: 'cabeza-vista' },
       h('h1', {}, `${ajustes.tituloDoc || 'Presupuesto'} nº ${p.numero || '—'}`),
-      h('p', { id: 'guardado', class: 'guardado', role: 'status' }, 'Guardado')),
+      // Uno nuevo sin tocar todavía no está guardado: no se dice «Guardado» hasta que lo esté.
+      h('p', { id: 'guardado', class: 'guardado', role: 'status' }, sinGuardar?.p === p ? '' : 'Guardado')),
     h('p', { id: 'seguimiento', class: 'seguimiento' }),
     h('div', { class: 'rejilla rejilla-4 datos-doc' },
-      campo(p, 'numero', 'Número', { alCambiar: () => { cambiado(); const t = principal.querySelector('h1'); if (t) t.textContent = `${ajustes.tituloDoc || 'Presupuesto'} nº ${p.numero || '—'}`; } }),
+      campo(p, 'numero', 'Número', { name: 'numero', alCambiar: () => { cambiado(); const t = principal.querySelector('h1'); if (t) t.textContent = `${ajustes.tituloDoc || 'Presupuesto'} nº ${p.numero || '—'}`; } }),
       h('div', { class: 'campo' }, h('label', { for: 'estado' }, 'Estado'), estado),
       campo(p, 'fecha', 'Fecha', { tipo: 'date' }),
       campoNum(p, 'validez', 'Válido (días)', { dec: 0, min: 0 })),
@@ -444,7 +487,7 @@ function pintarEditor({ foco = null } = {}) {
       h('div', { class: 'rejilla' },
         campo(p, 'titulo', 'Título', { ancho: 'entero', ayuda: 'Una línea: «Construcción de piscina de 6 × 3 m», «Reforma de baño».' }),
         campo(p, 'obra.descripcion', 'Descripción', { filas: 3, ancho: 'entero' }),
-        campo(p, 'obra.comienzo', 'Comienzo previsto', { placeholder: '11/01/2027 o enero de 2027' }),
+        campo(p, 'obra.comienzo', 'Comienzo previsto', { placeholder: '11/01/2027', ayuda: 'Con el día exacto, el inicio te avisa cuando falten dos semanas. Con solo el mes («enero de 2027») sale en el PDF, pero sin aviso.' }),
         campo(p, 'obra.plazo', 'Tiempo estimado', { placeholder: 'Un mes, 6 semanas…' }),
         campo(p, 'obra.entrega', 'Entrega estimada', { placeholder: '15/02/2027' })),
       h('button', { type: 'button', class: 'btn btn-sec', id: 'btn-calc', onclick: abrirCalculadora }, 'Calculadora de medidas de piscina')),
@@ -454,15 +497,15 @@ function pintarEditor({ foco = null } = {}) {
         radioModo('cerrado', 'Un precio para toda la obra', 'Los trabajos y materiales salen como incluidos, sin precio cada uno.'),
         radioModo('partidas', 'Precio por partidas', 'Cantidad × precio de cada trabajo o material; el total es la suma.')),
       cerrado ? campoNum(p, 'precioCerrado', 'Precio de la obra, sin IVA', { sufijo: '€', ancho: 'medio' }) : null,
-      listaPartidas('trabajos', { nombre: 'Trabajo', anadir: 'Añadir trabajo', conPrecio: !cerrado, cantPlegable: cerrado })),
+      listaPartidas('trabajos', { nombre: 'Trabajo', plural: 'trabajos', anadir: 'Añadir trabajo', conPrecio: !cerrado, cantPlegable: cerrado })),
 
     seccion('s-materiales', 'Materiales y metraje',
       h('p', { class: 'ayuda' }, 'Con su cantidad y unidad. Si das un precio para toda la obra, van incluidos.'),
-      listaPartidas('materiales', { nombre: 'Material', anadir: 'Añadir material', conPrecio: !cerrado })),
+      listaPartidas('materiales', { nombre: 'Material', plural: 'materiales', anadir: 'Añadir material', conPrecio: !cerrado })),
 
     seccion('s-opcionales', 'Mejoras opcionales que propones',
       h('p', { class: 'ayuda' }, 'Sugerencias para el cliente con su precio, aparte del total: una bomba de calor, una cascada, focos LED… Si las acepta, pásalas al presupuesto.'),
-      listaPartidas('opcionales', { nombre: 'Mejora', anadir: 'Añadir mejora', conPrecio: true, sinCantidad: true, pasar: true })),
+      listaPartidas('opcionales', { nombre: 'Mejora', plural: 'mejoras', fem: true, anadir: 'Añadir mejora', conPrecio: true, sinCantidad: true, pasar: true })),
 
     seccion('s-total', 'IVA y total',
       h('div', { class: 'campo campo-entero' }, h('label', { for: 'iva' }, 'IVA'), ivaSel,
@@ -545,8 +588,42 @@ function actualizarTotales() {
   });
 }
 
+/* Quitar con «Deshacer» */
+/**
+ * Deshace un cambio del presupuesto p: en el editor si sigue abierto, o en lo guardado si ya se ha salido de él.
+ * `cambio(obj)` lo aplica; `repintar()` vuelve a pintar lo que toque (false si ya no está en pantalla).
+ */
+async function deshacerEn(p, cambio, repintar) {
+  if (actual === p) {
+    cambio(p);
+    cambiado();
+    if (repintar() === false) pintarEditor();
+    anunciar('Deshecho.');
+    return;
+  }
+  await guardarTodo();
+  const q = await D.leer(p.id);
+  if (!q) { avisar('Ya no se puede deshacer: ese presupuesto no está.', { error: true }); return; }
+  cambio(q);
+  await D.guardar(q);
+  if (actual?.id === q.id) await vistaEditor(q.id);
+  avisar(`Deshecho en el nº ${q.numero || '—'}.`);
+}
+
+/** Quita el elemento i de una lista del presupuesto abierto y ofrece deshacerlo unos segundos. */
+function quitarConDeshacer(clave, i, texto, repintar) {
+  const p = actual;
+  const [quitado] = p[clave].splice(i, 1);
+  cambiado();
+  if (repintar(null) === false) pintarEditor();
+  avisar(texto, { accion: { texto: 'Deshacer', fn: () => deshacerEn(p, (o) => {
+    if (!Array.isArray(o[clave])) o[clave] = [];
+    o[clave].splice(Math.min(i, o[clave].length), 0, quitado);
+  }, () => repintar(Math.min(i, p[clave].length - 1))) } });
+}
+
 /* Lista de trabajos, materiales u opcionales */
-function listaPartidas(clave, { nombre, anadir, conPrecio, sinCantidad = false, pasar = false, cantPlegable = false }) {
+function listaPartidas(clave, { nombre, plural, fem = false, anadir, conPrecio, sinCantidad = false, pasar = false, cantPlegable = false }) {
   const caja = h('div', { class: 'partidas' });
   /* Con precio cerrado, los trabajos casi nunca llevan cantidad: sus campos se
      esconden mientras estén vacíos y se abren con «Añadir cantidad». */
@@ -554,8 +631,17 @@ function listaPartidas(clave, { nombre, anadir, conPrecio, sinCantidad = false, 
   const pintar = (focoId = null) => {
     const lista = actual[clave];
     caja.replaceChildren(...lista.map((it, i) => fila(it, i, lista.length)));
-    if (!lista.length) caja.append(h('p', { class: 'ayuda vacia' }, `Sin ${nombre.toLowerCase()}s todavía.`));
+    if (!lista.length) caja.append(h('p', { class: 'ayuda vacia' }, `Sin ${plural} todavía.`));
     if (focoId) document.getElementById(focoId)?.focus();
+  };
+  /** Tras quitar (foco null) o tras deshacerlo (foco: la línea que vuelve). false si la lista ya no está en pantalla. */
+  const repintar = (i, foco) => {
+    if (!caja.isConnected) return false;
+    pintar();
+    const filas = caja.querySelectorAll('.partida');
+    if (foco === null) (filas[Math.min(i, filas.length - 1)]?.querySelector('textarea') || caja.parentElement.querySelector('.btn-anadir'))?.focus();
+    else filas[foco]?.querySelector('textarea')?.focus();
+    return true;
   };
   const fila = (it, i, n) => {
     const idD = uid('d');
@@ -601,12 +687,8 @@ function listaPartidas(clave, { nombre, anadir, conPrecio, sinCantidad = false, 
         h('button', { type: 'button', class: 'btn-icono subir', disabled: i === 0, 'aria-label': `Subir ${etiqueta.toLowerCase()}`, title: 'Subir', onclick: () => mover(-1) }, '↑'),
         h('button', { type: 'button', class: 'btn-icono bajar', disabled: i === n - 1, 'aria-label': `Bajar ${etiqueta.toLowerCase()}`, title: 'Bajar', onclick: () => mover(1) }, '↓'),
         h('button', { type: 'button', class: 'btn-icono quitar', 'aria-label': `Quitar ${etiqueta.toLowerCase()}`, title: 'Quitar', onclick: () => {
-          actual[clave].splice(i, 1);
-          cambiado();
-          pintar();
-          anunciar(`${etiqueta} quitado.`);
-          const filas = caja.querySelectorAll('.partida');
-          (filas[Math.min(i, filas.length - 1)]?.querySelector('textarea') || caja.parentElement.querySelector('.btn-anadir'))?.focus();
+          const que = String(it.desc || '').trim() ? `«${resumen(it.desc, 40)}»` : `${fem ? 'la' : 'el'} ${etiqueta.toLowerCase()}`;
+          quitarConDeshacer(clave, i, `Has quitado ${que}.`, (foco) => repintar(i, foco));
         } }, '✕'))),
       desc,
       nums.length ? h('div', { class: 'partida-nums' }, nums) : null,
@@ -615,7 +697,7 @@ function listaPartidas(clave, { nombre, anadir, conPrecio, sinCantidad = false, 
         pintar();
         caja.querySelectorAll('.partida')[i]?.querySelector('.partida-nums input')?.focus();
       } }, 'Añadir cantidad') : null,
-      pasar ? h('button', { type: 'button', class: 'btn btn-ter btn-pasar', onclick: () => pasarAlPresupuesto(it, pintar) }, 'Pasar al presupuesto') : null);
+      pasar ? h('button', { type: 'button', class: 'btn btn-ter btn-pasar', onclick: () => pasarAlPresupuesto(it) }, 'Pasar al presupuesto') : null);
   };
   pintar();
   const boton = h('button', { type: 'button', class: 'btn btn-sec btn-anadir', onclick: () => {
@@ -628,19 +710,36 @@ function listaPartidas(clave, { nombre, anadir, conPrecio, sinCantidad = false, 
   return h('div', {}, caja, boton);
 }
 
-function pasarAlPresupuesto(it, repintarOpcionales) {
+function pasarAlPresupuesto(it) {
   const p = actual;
+  const i = p.opcionales.indexOf(it);
   p.opcionales = p.opcionales.filter((x) => x !== it);
   const nuevo = { id: D.nuevoId('i'), desc: it.desc, cant: null, ud: '', precio: it.precio ?? null };
   p.trabajos.push(nuevo);
-  let msg = `«${resumen(it.desc, 40)}» pasa a los trabajos incluidos.`;
-  if (p.modoPrecio === 'cerrado' && it.precio) {
-    p.precioCerrado = Math.round(((Number(p.precioCerrado) || 0) + Number(it.precio)) * 100) / 100;
-    msg += ` Su precio se suma al de la obra: ${euros(p.precioCerrado)} sin IVA.`;
+  const nombre = String(it.desc || '').trim() ? `«${resumen(it.desc, 40)}»` : 'La mejora';
+  let msg = `${nombre} pasa a los trabajos incluidos.`;
+  const sumado = p.modoPrecio === 'cerrado' && Number(it.precio) ? Number(it.precio) : 0;
+  if (sumado) {
+    p.precioCerrado = Math.round(((Number(p.precioCerrado) || 0) + sumado) * 100) / 100;
+    msg += ` Su precio se suma al de la obra: ahora es de ${euros(p.precioCerrado)} sin IVA.`;
   }
   cambiado();
   pintarEditor();
-  anunciar(msg);
+  avisar(msg, { accion: { texto: 'Deshacer', fn: () => deshacerEn(p, (o) => {
+    o.trabajos = (o.trabajos || []).filter((x) => x.id !== nuevo.id);
+    if (!Array.isArray(o.opcionales)) o.opcionales = [];
+    o.opcionales.splice(Math.max(0, Math.min(i, o.opcionales.length)), 0, it);
+    if (sumado) {
+      const v = Math.round(((Number(o.precioCerrado) || 0) - sumado) * 100) / 100;
+      o.precioCerrado = v > 0 ? v : null;
+    }
+  }, () => {
+    pintarEditor();
+    const f = document.querySelectorAll('#s-opcionales .partida')[Math.max(0, i)];
+    f?.scrollIntoView({ block: 'center' });
+    f?.querySelector('textarea')?.focus({ preventScroll: true });
+    return true;
+  }) } });
   document.getElementById('s-opcionales')?.scrollIntoView({ block: 'start' });
 }
 
@@ -665,7 +764,14 @@ function listaPagos() {
           h('span', { class: 'etq', id: idL }, etiqueta),
           h('div', { class: 'partida-acciones' },
             h('button', { type: 'button', class: 'btn-icono quitar', 'aria-label': `Quitar ${etiqueta.toLowerCase()}`, title: 'Quitar', onclick: () => {
-              actual.pagos.splice(i, 1); cambiado(); pintar();
+              quitarConDeshacer('pagos', i, `Has quitado el pago ${i + 1}${x.pct ? ` (${numero(x.pct)} %)` : ''}.`, (foco) => {
+                if (!caja.isConnected) return false;
+                pintar();
+                const pagos = caja.querySelectorAll('.pago');
+                const destino = foco === null ? pagos[Math.min(i, pagos.length - 1)] : pagos[foco];
+                (destino?.querySelector('input') || caja.parentElement.querySelector('.botones .btn'))?.focus();
+                return true;
+              });
             } }, '✕'))),
         h('div', { class: 'pago-cuerpo' },
           h('div', { class: 'partida-nums' },
@@ -695,7 +801,16 @@ function listaImagenes() {
       h('img', { src: im.src, alt: im.pie ? im.pie : `Imagen ${i + 1} del anexo`, loading: 'lazy' }),
       h('figcaption', {},
         campo(im, 'pie', `Pie de la imagen ${i + 1}`, { placeholder: 'Plano de la instalación…' }),
-        h('button', { type: 'button', class: 'btn btn-ter btn-peligro', onclick: () => { actual.imagenes.splice(i, 1); cambiado(); pintar(); } }, 'Quitar imagen')))));
+        h('button', { type: 'button', class: 'btn btn-ter btn-peligro', onclick: () => {
+          quitarConDeshacer('imagenes', i, `Has quitado ${String(im.pie || '').trim() ? `la imagen «${resumen(im.pie, 40)}»` : `la imagen ${i + 1}`}.`, (foco) => {
+            if (!caja.isConnected) return false;
+            pintar();
+            const figs = caja.querySelectorAll('.imagen');
+            const destino = foco === null ? figs[Math.min(i, figs.length - 1)] : figs[foco];
+            (destino?.querySelector('input') || caja.parentElement.querySelector(':scope > .btn'))?.focus();
+            return true;
+          });
+        } }, 'Quitar imagen')))));
   };
   entrada.addEventListener('change', async () => {
     const archivos = [...(entrada.files || [])];
@@ -739,10 +854,12 @@ const cerrarDialogo = (e) => e.currentTarget.closest('dialog')?.close();
 function abrirCalculadora() {
   const m = { largo: null, ancho: null, pmin: null, pmax: null, playa: null, pieza: 1, margen: 10, sobreLado: null, sobreFondo: null };
   const salida = h('div', { class: 'calc-resultado', 'aria-live': 'polite' });
+  const falta = h('p', { class: 'campo-error', role: 'alert' });
   const r2 = (x, d = 1) => numero(Math.round(x * 10 ** d) / 10 ** d, d);
   const pintar = () => {
     const r = piscina(m);
     if (!r) { salida.replaceChildren(h('p', { class: 'ayuda' }, 'Pon el largo, el ancho y la profundidad.')); return; }
+    falta.textContent = '';
     salida.replaceChildren(h('dl', { class: 'totales' }, [
       ['Lámina de agua', `${r2(r.lamina, 2)} m²`],
       ['Perímetro', `${r2(r.perimetro, 2)} m`],
@@ -756,23 +873,32 @@ function abrirCalculadora() {
     ].map(([k, v]) => h('div', { class: 'fila' }, h('dt', {}, k), h('dd', {}, v)))));
   };
   const c = (ruta, etq, o = {}) => campoNum(m, ruta, etq, { ...o, alCambiar: pintar });
+  const cLargo = c('largo', 'Largo', { sufijo: 'm' });
+  const cAncho = c('ancho', 'Ancho', { sufijo: 'm' });
+  const cPmin = c('pmin', 'Profundidad mínima', { sufijo: 'm' });
   const dlg = h('dialog', { class: 'dialogo', 'aria-labelledby': 'calc-t' },
     h('form', { method: 'dialog', class: 'dialogo-caja' },
       h('h2', { id: 'calc-t' }, 'Medidas de la piscina'),
       h('p', { class: 'ayuda' }, 'Solo geometría: superficies, perímetro y volumen de un vaso rectangular con el fondo en pendiente. Las cantidades de material las pones tú.'),
       h('div', { class: 'rejilla rejilla-calc' },
-        c('largo', 'Largo', { sufijo: 'm' }), c('ancho', 'Ancho', { sufijo: 'm' }),
-        c('pmin', 'Profundidad mínima', { sufijo: 'm' }), c('pmax', 'Profundidad máxima', { sufijo: 'm' }),
+        cLargo, cAncho,
+        cPmin, c('pmax', 'Profundidad máxima', { sufijo: 'm' }),
         c('playa', 'Ancho de la playa alrededor', { sufijo: 'm', ayuda: 'Con la coronación. Vacío si no lleva.' }),
         c('pieza', 'Largo de la pieza de coronación', { sufijo: 'm' }),
         c('margen', 'Margen de material', { sufijo: '%', dec: 0, ayuda: 'Para cortes y roturas.' }),
         c('sobreLado', 'Excavación de más por cada lado', { sufijo: 'm' }),
         c('sobreFondo', 'Excavación de más en el fondo', { sufijo: 'm' })),
       salida,
+      falta,
       h('div', { class: 'botones' },
         h('button', { type: 'button', class: 'btn btn-pri', onclick: () => {
           const r = piscina(m);
-          if (!r) { anunciar('Faltan medidas: largo, ancho y profundidad.'); return; }
+          if (!r) {
+            falta.textContent = 'Faltan medidas: pon el largo, el ancho y al menos una profundidad.';
+            const vacio = [[cLargo, m.largo], [cAncho, m.ancho], [cPmin, m.pmin || m.pmax]].find(([, v]) => !(Number(v) > 0));
+            vacio?.[0].querySelector('input')?.focus();
+            return;
+          }
           aplicarCalculo(r);
           aplicado = true;
           dlg.close();
@@ -784,6 +910,7 @@ function abrirCalculadora() {
     dlg.remove();
     const t = aplicado ? document.querySelector('#s-materiales h2') : document.getElementById('btn-calc');
     if (t) { if (aplicado) t.setAttribute('tabindex', '-1'); t.focus({ preventScroll: aplicado }); }
+    if (aplicado) avisar('Medidas añadidas a la descripción y a los materiales.');
   });
   soloCerrarConBoton(dlg);
   document.body.append(dlg);
@@ -811,7 +938,6 @@ function aplicarCalculo(r) {
   if (!p.titulo || /^Construcción de piscina/i.test(p.titulo)) p.titulo = `Construcción de piscina de ${numero(r.L)} × ${numero(r.A)} m`;
   cambiado();
   pintarEditor();
-  anunciar('Medidas añadidas a la descripción y a los materiales.');
   document.getElementById('s-materiales')?.scrollIntoView({ block: 'start' });
 }
 
@@ -835,12 +961,13 @@ function mensajeCliente(p) {
   const saludo = p.cliente?.nombre ? `Hola, ${nombrePila(p.cliente.nombre)}:` : 'Hola:';
   const que = p.titulo ? ` para ${p.titulo.charAt(0).toLowerCase() + p.titulo.slice(1)}` : '';
   const iva = t.modo === 'aparte' ? 'IVA no incluido' : t.modo === 'isp' ? 'inversión del sujeto pasivo' : 'IVA incluido';
-  return `${saludo}\n\nTe envío el ${(ajustes.tituloDoc || 'presupuesto').toLowerCase()} nº ${p.numero}${que}. Importe total: ${euros(t.total).replace(' ', ' ')} (${iva}).\n\nCualquier duda, llámame${ajustes.telefono ? ' al ' + ajustes.telefono : ''}.\n\nUn saludo,\n${firma(ajustes)}`;
+  const d = nombreDoc(ajustes);
+  return `${saludo}\n\nTe envío ${d.el} ${d.nombre} nº ${p.numero}${que}. Importe total: ${euros(t.total).replace(' ', ' ')} (${iva}).\n\nCualquier duda, llámame${ajustes.telefono ? ' al ' + ajustes.telefono : ''}.\n\nUn saludo,\n${firma(ajustes)}`;
 }
 
 async function prepararPDF() {
   const btn = $('#btn-pdf');
-  await guardarPendiente();
+  await guardarYa();   // un presupuesto nuevo se guarda ya, para que el número del PDF quede apartado
   const p = actual;
   if (!p) return;
   btn.disabled = true;
@@ -942,10 +1069,21 @@ function vistaAjustes() {
       opcionAjustes('#/ajustes/seguridad', 'escudo', 'Seguridad', 'PIN, huella, llave de emergencia y cierre automático.'),
       opcionAjustes('#/ajustes/nube', 'nube', 'Tus aparatos y la nube', nube),
       opcionAjustes('#/ajustes/copias', 'descargar', 'Copias de seguridad', 'Guardar o recuperar un archivo con todos tus presupuestos.')),
-    h('section', { class: 'bloque', 'aria-labelledby': 'a-app-t' },
-      h('h2', { id: 'a-app-t' }, 'En el móvil'),
-      h('p', {}, 'Añade esta página a la pantalla de inicio (en el menú del navegador: «Añadir a pantalla de inicio»). Se abre como una aplicación, funciona sin cobertura y el móvil no borra lo guardado.')),
+    seccionInstalar(),
     h('div', { class: 'botones' }, h('button', { type: 'button', class: 'btn btn-sec', onclick: () => B.cerrar('manual') }, icono('candado'), 'Cerrar el panel')));
+}
+
+/** Cómo tenerlo como una aplicación, según el aparato. Si ya se abre como aplicación, no sale. */
+function seccionInstalar() {
+  if (matchMedia('(display-mode: standalone)').matches || navigator.standalone === true) return null;
+  const ios = /iP(hone|ad|od)/.test(navigator.userAgent) || (navigator.platform === 'MacIntel' && navigator.maxTouchPoints > 1);
+  const tactil = matchMedia('(pointer: coarse)').matches;
+  const [titulo, texto] = ios
+    ? ['En el móvil', 'Añade esta página a la pantalla de inicio: en Safari, pulsa Compartir (el cuadrado con la flecha hacia arriba) y luego «Añadir a pantalla de inicio». Se abre como una aplicación, funciona sin cobertura y el móvil no borra lo guardado.']
+    : tactil
+      ? ['En el móvil', 'Añade esta página a la pantalla de inicio (en el menú del navegador: «Añadir a pantalla de inicio» o «Instalar aplicación»). Se abre como una aplicación, funciona sin cobertura y el móvil no borra lo guardado.']
+      : ['En el ordenador', 'Puedes tenerlo como una aplicación: en Chrome o en Edge, pulsa el botón de instalar que sale a la derecha de la barra de direcciones (o, en el menú, «Instalar»). Se abre en su propia ventana y funciona sin conexión.'];
+  return h('section', { class: 'bloque', 'aria-labelledby': 'a-app-t' }, h('h2', { id: 'a-app-t' }, titulo), h('p', {}, texto));
 }
 
 function vistaEmpresa() {
@@ -955,6 +1093,20 @@ function vistaEmpresa() {
   // Logo
   const vistaLogo = h('img', { class: 'logo-vista', alt: 'Logo que sale en el PDF', src: A.logo || 'img/logo-aquareforma.svg' });
   const entradaLogo = h('input', { type: 'file', accept: 'image/png,image/jpeg,image/webp,image/svg+xml', class: 'vh', tabindex: '-1' });
+  const btnProvisional = h('button', { type: 'button', class: 'btn btn-ter', hidden: !A.logo, onclick: () => {
+    const antes = A.logo;
+    A.logo = null;
+    vistaLogo.src = 'img/logo-aquareforma.svg';
+    btnProvisional.hidden = true;
+    guardarAjustesPronto();
+    avisar('Vuelve el logo provisional: es el que sale ahora en tus PDF.', { accion: { texto: 'Deshacer', fn: () => {
+      if (!ajustes) return;
+      ajustes.logo = antes;
+      guardarAjustesPronto();
+      if (vistaLogo.isConnected) { vistaLogo.src = antes; btnProvisional.hidden = false; }
+      avisar('Vuelve tu logo.');
+    } } });
+  } }, 'Volver al provisional');
   entradaLogo.addEventListener('change', async () => {
     const f = entradaLogo.files?.[0];
     entradaLogo.value = '';
@@ -962,14 +1114,31 @@ function vistaEmpresa() {
     try {
       A.logo = await leerImagen(f, { max: 800, formato: 'image/png' });
       vistaLogo.src = A.logo;
+      btnProvisional.hidden = false;
       guardarAjustesPronto();
-      anunciar('Logo cambiado.');
+      avisar('Logo cambiado: así sale en tus PDF.');
     } catch (e) { avisar('No he podido leer ese logo. Prueba con un PNG o un JPG.', { error: true }); }
   });
 
   // Firma
   const firma = padFirma();
   const vistaFirma = h('img', { class: 'firma-vista', alt: 'Tu firma guardada', src: A.firma || null, hidden: !A.firma });
+  const btnQuitarFirma = h('button', { type: 'button', class: 'btn btn-ter btn-peligro', hidden: !A.firma, onclick: () => {
+    const antes = A.firma;
+    if (!antes) return;
+    A.firma = null;
+    vistaFirma.hidden = true;
+    vistaFirma.removeAttribute('src');
+    btnQuitarFirma.hidden = true;
+    guardarAjustesPronto();
+    avisar('Firma quitada: tus PDF salen sin ella.', { accion: { texto: 'Deshacer', fn: () => {
+      if (!ajustes) return;
+      ajustes.firma = antes;
+      guardarAjustesPronto();
+      if (vistaFirma.isConnected) { vistaFirma.src = antes; vistaFirma.hidden = false; btnQuitarFirma.hidden = false; }
+      avisar('Vuelve tu firma.');
+    } } });
+  } }, 'Quitar la firma guardada');
 
   const tituloSel = h('select', { id: 'titulo-doc' }, ['Presupuesto', 'Cotización'].map((t) => h('option', { value: t }, t)));
   tituloSel.value = A.tituloDoc || 'Presupuesto';
@@ -998,7 +1167,7 @@ function vistaEmpresa() {
       h('div', { class: 'logo-fila' }, vistaLogo,
         h('div', { class: 'botones' },
           h('button', { type: 'button', class: 'btn btn-sec', onclick: () => entradaLogo.click() }, 'Cambiar el logo'),
-          h('button', { type: 'button', class: 'btn btn-ter', hidden: !A.logo, onclick: (e) => { A.logo = null; vistaLogo.src = 'img/logo-aquareforma.svg'; e.currentTarget.hidden = true; guardarAjustesPronto(); anunciar('Vuelve el logo provisional.'); } }, 'Volver al provisional'),
+          btnProvisional,
           entradaLogo)),
       h('p', { class: 'ayuda' }, 'Hasta que tengamos el archivo original, sale el provisional de la web. Sirve un PNG con fondo transparente, un JPG o un SVG.')),
     seccion('a-firma', 'Tu firma',
@@ -1007,11 +1176,12 @@ function vistaEmpresa() {
       h('div', { class: 'botones' },
         h('button', { type: 'button', class: 'btn btn-pri', onclick: () => {
           const png = firma.exportar();
-          if (!png) { anunciar('El recuadro está vacío: firma primero.'); return; }
-          A.firma = png; vistaFirma.src = png; vistaFirma.hidden = false; firma.borrar(); guardarAjustesPronto(); anunciar('Firma guardada.');
+          if (!png) { avisar('El recuadro está vacío: firma primero con el dedo o con el ratón.', { error: true }); return; }
+          A.firma = png; vistaFirma.src = png; vistaFirma.hidden = false; btnQuitarFirma.hidden = false; firma.borrar(); guardarAjustesPronto();
+          avisar('Firma guardada: sale en tus PDF, encima de tu nombre.');
         } }, 'Guardar la firma'),
         h('button', { type: 'button', class: 'btn btn-sec', onclick: () => firma.borrar() }, 'Borrar el recuadro'),
-        h('button', { type: 'button', class: 'btn btn-ter btn-peligro', onclick: () => { A.firma = null; vistaFirma.hidden = true; vistaFirma.removeAttribute('src'); guardarAjustesPronto(); anunciar('Firma quitada.'); } }, 'Quitar la firma guardada')),
+        btnQuitarFirma),
       vistaFirma),
     seccion('a-doc', 'Presupuestos',
       h('div', { class: 'rejilla' },
@@ -1103,6 +1273,7 @@ function alCerrarPanel(motivo) {
   if (pdf?.url) URL.revokeObjectURL(pdf.url);
   pdf = null;
   actual = null;
+  sinGuardar = null;
   pendiente = false;
   clearTimeout(temporizador);
   ajustesPendientes = false;
@@ -1139,7 +1310,7 @@ async function arrancar() {
   }
   pintarCabecera();
   B.antesDeCerrarHacer(guardarTodo);
-  B.alCambiar((e) => { if (e === 'cerrada' || e === 'cerrada-tiempo') alCerrarPanel(e === 'cerrada-tiempo' ? 'tiempo' : ''); });
+  B.alCambiar((e) => { if (e === 'cerrada' || e === 'cerrada-tiempo' || e === 'cerrada-pin') alCerrarPanel(e === 'cerrada-tiempo' ? 'tiempo' : e === 'cerrada-pin' ? 'pin' : ''); });
   D.alCambiar(alCambiarDatos);
   N.alCambiar(pintarPill);
   // Al activarse o perderse la copia en la nube, el inicio cambia (su aviso): se repinta sin mover nada.

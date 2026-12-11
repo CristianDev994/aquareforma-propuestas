@@ -80,7 +80,7 @@ export function codigoDeLlave(llave) {
 /** El código escrito → los 16 bytes. Si está mal, el error lo dice con palabras de andar por casa. */
 export function llaveDeCodigo(texto) {
   const s = normalizarCodigo(texto);
-  if (s.length < 28) throw new Error(`Faltan ${28 - s.length} ${28 - s.length === 1 ? 'letra' : 'letras'}: la llave tiene 28.`);
+  if (s.length < 28) throw new Error(`${28 - s.length === 1 ? 'Falta 1 letra' : `Faltan ${28 - s.length} letras`}: la llave tiene 28.`);
   if (s.length > 28) throw new Error('Sobran letras: la llave tiene 28.');
   let llave;
   try { llave = deBase32(s.slice(0, 26), 16); } catch (e) { throw new Error('Hay una letra que no existe en la llave (la U no se usa). Revísala.'); }

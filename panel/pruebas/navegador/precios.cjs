@@ -144,7 +144,8 @@ const errores = [];
     // Volver a los de partida: solo rellena, no publica
     await A.page.click('button:has-text("Volver a los de partida")');
     await A.page.click('dialog[open] button:has-text("Sí, ponerlos")');
-    await A.page.waitForTimeout(400);
+    await A.page.waitForSelector('.tostada.visible:has-text("Puestos los precios de partida")');
+    comprobar(true, 'los de partida: lo dice a la vista (no solo al lector de pantalla)');
     comprobar(await cifra(A, 'Piscina de hormigón proyectado').inputValue() === String(DE_PARTIDA.piscina.porM2Lamina[0]), 'los de partida: puestos en el formulario');
     comprobar(/Tienes cambios sin publicar/.test(await A.page.textContent('.estado-precios')), 'los de partida: sin publicar todavía');
     comprobar((await publicos()).piscina.porM2Lamina[0] === 850, 'los de partida: la web sigue con los publicados');

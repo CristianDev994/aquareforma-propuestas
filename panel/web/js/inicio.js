@@ -7,7 +7,7 @@ import { h, vista, icono, avisar, textoError, uid } from './ui.js';
 import {
   ESTADOS, ESTADOS_PLURAL, S, DIA, diaLocal, fechaDe, diasDesde, diasHasta, haceDias, dentroDe, plural, eurosRedondo,
   leerFechaObra, caducaEl, enviadoEl, enlaceTel, enlaceWhatsApp, enlaceCorreo, mensajeSeguimiento, cambiarEstado,
-  claveCliente, nombrePila
+  claveCliente, nombrePila, duplicarPresupuesto
 } from './comun.js';
 import { euros, fechaCorta, hoyISO } from './formato.js';
 
@@ -66,7 +66,10 @@ function tarjetaTarea(t, refrescar) {
       ico = 'reloj';
       titulo = `Caducó ${haceDias(-t.quedan)} sin respuesta`;
       detalle = `Valía hasta el ${fechaCorta(caducaEl(r))}. Si sigue interesado, haz una copia con la fecha de hoy.`;
-      acciones.push(llamar(), whatsapp(), respuesta());
+      acciones.push(llamar(), whatsapp(),
+        h('button', { type: 'button', class: 'btn btn-sec btn-peq', onclick: (e) => copiarConFechaDeHoy(r, e.currentTarget) }, icono('documento'), 'Hacer la copia',
+          h('span', { class: 'vh' }, ` del nº ${r.numero}, con la fecha de hoy`)),
+        respuesta());
       break;
     case 'sin-respuesta':
       ico = 'mensaje';
@@ -97,6 +100,19 @@ function tarjetaTarea(t, refrescar) {
         h('strong', {}, clienteDe(r)), ` · nº ${r.numero || '—'} · ${totalTexto(r)}`),
       h('p', { class: 'tarea-detalle' }, detalle),
       h('div', { class: 'tarea-acciones' }, acciones)));
+}
+
+/** Desde la tarea «Caducó…»: copia con la fecha de hoy y un número nuevo, y se abre para revisarla y enviarla. */
+async function copiarConFechaDeHoy(r, boton) {
+  boton.disabled = true;
+  try {
+    const copia = await duplicarPresupuesto(r.id);
+    avisar(`Copia creada: nº ${copia.numero}, con la fecha de hoy. Revísala y envíasela.`);
+    location.hash = '#/p/' + encodeURIComponent(copia.id);
+  } catch (e) {
+    boton.disabled = false;
+    avisar(textoError(e), { error: true });
+  }
 }
 
 async function marcar(r, estado, refrescar) {
@@ -303,7 +319,7 @@ function agrupar(lista) {
     const k = claveCliente(r.cliente);
     if (!k) continue;
     let g = grupos.get(k);
-    if (!g) { g = { clave: k, nombre: '', telefono: '', email: '', poblacion: '', presupuestos: [], aceptado: 0, ultimo: '' }; grupos.set(k, g); }
+    if (!g) { g = { clave: k, nombre: '', telefono: '', email: '', poblacion: '', direccion: '', presupuestos: [], aceptado: 0, ultimo: '' }; grupos.set(k, g); }
     g.presupuestos.push(r);
     if (r.estado === 'aceptado') g.aceptado += Number(r.base) || 0;
     if (String(r.actualizado) > g.ultimo) g.ultimo = String(r.actualizado);
@@ -311,7 +327,7 @@ function agrupar(lista) {
   for (const g of grupos.values()) {
     // Los datos más recientes que haya de cada cosa (la lista ya viene de más nuevo a más viejo).
     for (const r of g.presupuestos) {
-      for (const c of ['nombre', 'telefono', 'email', 'poblacion']) if (!g[c] && r.cliente?.[c]) g[c] = r.cliente[c];
+      for (const c of ['nombre', 'telefono', 'email', 'poblacion', 'direccion']) if (!g[c] && r.cliente?.[c]) g[c] = r.cliente[c];
     }
     g.presupuestos.sort((x, y) => String(y.fecha || '').localeCompare(String(x.fecha || '')));
   }
@@ -324,12 +340,15 @@ function tarjetaCliente(g) {
   const correo = enlaceCorreo(g.email);
   const idT = uid('cli');
   const ultimo = g.presupuestos[0];
+  // Sin nombre, el título es su teléfono, su correo, la dirección o la población: debajo no se repite.
+  const titulo = g.nombre || g.telefono || g.email || g.direccion || g.poblacion || 'Sin nombre';
+  const datos = [g.poblacion, g.telefono, g.email].filter((x) => x && x !== titulo).join(' · ');
   return h('li', { class: 'cliente', 'aria-labelledby': idT },
     h('div', { class: 'cliente-cab' },
       h('span', { class: 'cliente-inicial', 'aria-hidden': 'true' }, (g.nombre || '#').trim().charAt(0).toUpperCase()),
       h('div', {},
-        h('h2', { id: idT, class: 'cliente-nombre' }, g.nombre || g.telefono || 'Sin nombre'),
-        h('p', { class: 'cliente-datos' }, [g.poblacion, g.telefono, g.email].filter(Boolean).join(' · ') || 'Sin datos de contacto'))),
+        h('h2', { id: idT, class: 'cliente-nombre' }, titulo),
+        datos || !(g.telefono || g.email) ? h('p', { class: 'cliente-datos' }, datos || 'Sin datos de contacto') : null)),
     h('p', { class: 'cliente-resumen' },
       `${plural(g.presupuestos.length, 'presupuesto', 'presupuestos')}`,
       ultimo?.fecha ? ` · el último del ${fechaCorta(ultimo.fecha)}` : '',
@@ -352,7 +371,7 @@ export function vistaClientes() {
   const cuenta = h('p', { class: 'cuenta', role: 'status' });
   const pintar = () => {
     const q = buscar.value.trim().toLowerCase();
-    const vistos = grupos.filter((g) => !q || [g.nombre, g.telefono, g.poblacion, g.email].join(' ').toLowerCase().includes(q));
+    const vistos = grupos.filter((g) => !q || [g.nombre, g.telefono, g.poblacion, g.email, g.direccion].join(' ').toLowerCase().includes(q));
     ul.replaceChildren(...vistos.map(tarjetaCliente));
     cuenta.textContent = vistos.length === grupos.length ? plural(grupos.length, 'cliente', 'clientes') : `${vistos.length} de ${grupos.length}`;
   };

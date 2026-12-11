@@ -14,6 +14,8 @@ const comprobar = (c, txt) => { if (c) { ok++; console.log('OK  ', txt); } else 
 (async () => {
   const browser = await chromium.launch();
   const ctx = await browser.newContext({ viewport: { width: 390, height: 844 }, locale: 'es-ES', timezoneId: 'Europe/Madrid' });
+  // Sin la huella del propio ordenador (Windows Hello, Touch ID): si no, el panel la ofrece al empezar
+  await ctx.addInitScript(() => { if (window.PublicKeyCredential) PublicKeyCredential.isUserVerifyingPlatformAuthenticatorAvailable = async () => false; });
   const page = await ctx.newPage();
   const errores = [];
   let sinRed = false;
