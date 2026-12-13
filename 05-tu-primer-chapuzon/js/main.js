@@ -154,7 +154,7 @@
   /* Precarga en paralelo de todo el grafo de módulos de la escena: sin ella el navegador lo descubre por niveles
      (escena.js, después sus módulos, después three y el núcleo) y cada nivel es un viaje de ida y vuelta.
      Las direcciones de three, del núcleo y de postprocessing salen del propio mapa de importación. */
-  const MODULOS = ['escena', 'contexto', 'base', 'render', 'cielo', 'materiales', 'pbr', 'optica', 'cesped', 'paisaje', 'follaje',
+  const MODULOS = ['escena', 'contexto', 'base', 'ambiente', 'render', 'cielo', 'materiales', 'pbr', 'optica', 'cesped', 'paisaje', 'vivienda', 'tejado', 'salon', 'litoral', 'follaje',
     'vegetacion', 'jardin', 'atrezo', 'finca', 'vaso', 'obra', 'faenas', 'agua', 'chapuzon', 'olas', 'causticas', 'reflejo', 'luces',
     'camara', 'config', 'bucle', 'maquina', 'acopio', 'accesorios'];   // ronda 5: los tres últimos se descubrían por niveles
   const ADDONS = ['utils/BufferGeometryUtils.js', 'loaders/GLTFLoader.js', 'lines/LineSegmentsGeometry.js', 'lines/LineSegments2.js',
@@ -455,6 +455,14 @@
     const vistas = $$('[data-vista]');
     function elegirVista(nombre) {
       vistas.forEach((x) => x.setAttribute('aria-pressed', String(x.dataset.vista === nombre)));
+      // En vertical «Desde el mar» queda al final de la tira. Al abrir la
+      // vista de la casa por enlace también debe leerse el botón seleccionado.
+      const activa = vistas.find((x) => x.dataset.vista === nombre);
+      const tira = activa?.closest('.config-vistas');
+      if (tira && tira.scrollWidth > tira.clientWidth) {
+        const boton = activa.getBoundingClientRect(), marco = tira.getBoundingClientRect();
+        tira.scrollLeft += Math.min(0, boton.left - marco.left - 14) + Math.max(0, boton.right - marco.right + 14);
+      }
       doc.dispatchEvent(new CustomEvent('aqf:vista', { detail: nombre }));
     }
     vistas.forEach((b) => b.addEventListener('click', () => elegirVista(b.dataset.vista)));

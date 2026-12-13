@@ -193,6 +193,17 @@
       </picture>
     </div>
 
+    <div class="ambiente" data-ambiente hidden>
+      <button type="button" aria-pressed="false" aria-label="Sonido ambiental" title="Activar sonido ambiental">
+        <svg width="20" height="20" focusable="false" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.9" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true">
+          <path d="M3 9h4l5-4v14l-5-4H3z"/>
+          <path class="silencio" d="m16 10 5 5m0-5-5 5"/>
+          <path class="ondas" d="M16 8.5a5 5 0 0 1 0 7M19 5a10 10 0 0 1 0 14"/>
+        </svg>
+        <span>Sonido</span>
+      </button>
+      <input type="range" min="0" max="100" step="1" value="36" aria-label="Volumen del ambiente" hidden>
+    </div>
     <section id="inicio" class="portada" aria-labelledby="t-portada">
       <div class="portada-in envoltura">
         <h1 id="t-portada" class="portada-titulo" data-titulo>Tu primer chapuzón</h1>

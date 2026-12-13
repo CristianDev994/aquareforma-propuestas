@@ -16,7 +16,8 @@ import * as N from 'aqf3d';
 import { LineSegments2 } from 'three/addons/lines/LineSegments2.js';
 import { LineSegmentsGeometry } from 'three/addons/lines/LineSegmentsGeometry.js';
 import { LineMaterial } from 'three/addons/lines/LineMaterial.js';
-import { C, GLSL_COMUN, clamp, lerp, suave } from './base.js';
+import { C, GLSL_COMUN, clamp, lerp, profundidad, suave } from './base.js';
+import { unirPiezas } from './acopio.js';
 
 const K = N.curvas;
 /* n golpes de maza: cada uno baja rápido al principio de su tramo y luego descansa */
@@ -44,7 +45,7 @@ export function crearFaenas(S) {
   // cordel: cada lado se tiende de estaca a estaca; luego el trazo de pintura da la vuelta al vaso
   for (let k = 0; k < 4; k++) lin.tramo('cordel' + k, 0.42 + k * 0.07, 0.5 + k * 0.07, K.entradaSalidaCuad);
   lin.tramo('trazo', 0.72, 0.98, K.lineal);
-  lin.tramo('quitar', 1.0, 1.22, K.suave);
+  lin.tramo('quitar', 0.96, 1.0, K.suave);
   // polvo: arranca con la excavación y se posa al terminarla; la gunita levanta su propia nube
   lin.tramo('polvo', 1.0, 1.1, K.suave).tramo('polvo', 1.86, 2.0, K.suave, 1, 0);
   lin.tramo('gunita', 3.04, 3.12, K.suave).tramo('gunita', 3.86, 3.95, K.suave, 1, 0);
@@ -178,8 +179,7 @@ export function crearFaenas(S) {
     scene.add(malla);
     return { malla, u };
   }
-  // sin polvo en la excavación: sin máquina a la vista, salía de la nada (revisión de la ronda 2)
-  const polvo = null;
+  const polvo = nPolvo ? crearPolvo(Math.ceil(nPolvo * 0.6), '#BA9F82', { vida: 2.45, tam: 0.45, sube: 0.86, alfa: 0.119 }) : null;
   const niebla = nPolvo ? crearPolvo(Math.ceil(nPolvo * 0.6), '#A3A099', { vida: 3.2, tam: 0.34, sube: 0.7, alfa: 0.18 }) : null;
 
   /* ---------------------------------------------- cuerdas: mangueras de gunita y de jardín */
@@ -192,44 +192,44 @@ export function crearFaenas(S) {
     const q = new THREE.Quaternion(), s = new THREE.Vector3(), c = new THREE.Vector3(), d = new THREE.Vector3(), M = new THREE.Matrix4(), Y = new THREE.Vector3(0, 1, 0);
     return {
       malla,
-      poner(pts) {
-        const k = Math.min(pts.length - 1, n);
+      poner(pts, pares = false) {
+        const k = Math.min(pares ? Math.floor(pts.length / 2) : pts.length - 1, n);
         for (let i = 0; i < k; i++) {
-          d.subVectors(pts[i + 1], pts[i]); const l = d.length();
+          const j = pares ? i * 2 : i;
+          d.subVectors(pts[j + 1], pts[j]); const l = d.length();
           if (l < 1e-5) { M.makeScale(0, 0, 0); malla.setMatrixAt(i, M); continue; }
-          q.setFromUnitVectors(Y, d.divideScalar(l)); c.addVectors(pts[i], pts[i + 1]).multiplyScalar(0.5);
+          q.setFromUnitVectors(Y, d.divideScalar(l)); c.addVectors(pts[j], pts[j + 1]).multiplyScalar(0.5);
           malla.setMatrixAt(i, M.compose(c, q, s.set(radio, l + radio * 1.2, radio)));
         }
         malla.count = k; malla.instanceMatrix.needsUpdate = true;
       }
     };
   }
-  /* Curva de una manguera: de a a b con la catenaria aproximada por una parábola de flecha f */
-  function curvaManguera(pts, a, b, f, n) {
-    for (let i = 0; i <= n; i++) {
-      const u = i / n, p = pts[pts.length] = new THREE.Vector3().lerpVectors(a, b, u);
-      p.y -= 4 * f * u * (1 - u);
-    }
-    return pts;
-  }
 
   /* ------------------------------------------------------------------- gunitado */
   const matGoma = std({ color: '#1E2326', roughness: 0.55 });
-  const mangueraG = crearCuerda(40, 0.032, matGoma);
+  const mangueraG = crearCuerda(48, 0.032, matGoma);
   const boquilla = new THREE.Group();
   (function () {
     const tubo = new THREE.Mesh(new THREE.CylinderGeometry(0.026, 0.034, 0.55, 12), mat.acero);
     tubo.rotation.x = Math.PI / 2; tubo.position.z = 0.27;   // a lo largo de +z: lookAt la apunta
-    const anillo = new THREE.Mesh(new THREE.TorusGeometry(0.04, 0.012, 8, 16), matGoma); anillo.position.z = 0.42;
+    const anillo = new THREE.Mesh(new THREE.TorusGeometry(0.032, 0.009, 8, 16), matGoma); anillo.position.z = 0.42;
     const llave = new THREE.Mesh(new THREE.BoxGeometry(0.03, 0.09, 0.03), S.mat.oscuro || matGoma); llave.position.set(0, 0.05, 0.12);
+    const laton = std({ color: '#BD8A4A', roughness: 0.39, metalness: 0.64 });
+    for (const [radio, largo, z, material] of [[0.044, 0.11, 0.015, matGoma], [0.049, 0.022, -0.024, laton],
+      [0.05, 0.022, 0.06, laton], [0.055, 0.07, 0.2, matGoma], [0.038, 0.09, 0.495, matGoma]]) {
+      const casquillo = new THREE.Mesh(new THREE.CylinderGeometry(radio, radio, largo, 12).rotateX(Math.PI / 2), material);
+      casquillo.position.z = z; casquillo.castShadow = true; boquilla.add(casquillo);
+    }
     [tubo, anillo, llave].forEach((m) => { m.castShadow = true; boquilla.add(m); });
+    unirPiezas(boquilla);
   })();
   boquilla.visible = false; scene.add(boquilla);
   // soporte de la lanza (no hay personas en la escena: la boquilla no puede ir flotando): trípode de acero en el
   // fondo del vaso, a la altura a la que se gunita a mano
-  const pluma = crearCuerda(5, 0.016, mat.acero);
+  const pluma = crearCuerda(3, 0.016, mat.acero);
   // chorro de hormigón: granos que vuelan de la boquilla a la pared (estelas cortas, como en una foto a 1/60 s)
-  const nGunita = [0, 90, 180, 280][nivel] || 0;
+  const nGunita = [0, 114, 226, 352][nivel] || 0;
   const uChorroG = { uTime: U.uTime, uEntorno: U.uEntorno, uSol: U.uSol, uSolCol: U.uSolCol, uFuerza: { value: 0 }, uDe: { value: new THREE.Vector3() }, uA: { value: new THREE.Vector3() } };
   let chorroG = null;
   if (nGunita) {
@@ -240,30 +240,41 @@ export function crearFaenas(S) {
     chorroG = new THREE.Mesh(geo, new THREE.ShaderMaterial({
       uniforms: uChorroG, transparent: true, depthWrite: false,
       vertexShader: /* glsl */`
-        attribute float aSem; uniform float uTime, uFuerza; uniform vec3 uDe, uA; varying vec2 vQ; varying float vA;
+        attribute float aSem; uniform float uTime, uFuerza; uniform vec3 uDe, uA; varying vec2 vQ; varying float vA, vTono;
         ${GLSL_COMUN}
         void main() {
           float h1 = azar(aSem * 1.31 + 0.7), h2 = azar(aSem * 2.17 + 0.3), h3 = azar(aSem * 3.73 + 0.9), h4 = azar(aSem * 4.91 + 0.1);
-          float s = fract(uTime * 2.4 + h1);
+          bool rebote = mod(aSem, 5.0) < 1.0;
+          float s = fract(uTime * (rebote ? 1.85 : 3.65) + h1);
           vec3 d = uA - uDe; float L = length(d); vec3 f = d / L;
           vec3 r = normalize(cross(f, vec3(0.0, 1.0, 0.0))), u = cross(r, f);
-          vec2 abre = (vec2(h2, h3) - 0.5) * (0.06 + 0.5 * s);   // cono que se abre
-          vec3 c = uDe + f * (L * s) + (r * abre.x + u * abre.y) * L * 0.45 - vec3(0.0, 0.25 * s * s, 0.0);
+          // Cono circular, más denso cerca del eje. El árido que rebota sale hacia el interior
+          // del vaso y describe una parábola. La estela sigue la tangente de la trayectoria.
+          float ang = h2 * 6.283185;
+          vec3 abanico = (r * cos(ang) + u * sin(ang)) * pow(h3, 0.76);
+          vec3 c = uDe + d * s + abanico * (0.019 + 0.137 * s * L) + vec3(0.0, 0.09 * s * (1.0 - s), 0.0);
+          if (rebote) {
+            vec3 salida = vec3(cos(ang) * 0.42, 0.13 + sin(ang) * 0.35, -0.07 - h4 * 0.36);
+            c = uA + vec3(abanico.xy * 0.10, -0.025) + s * (salida - vec3(0.0, 0.8 * s, 0.0));
+            f = normalize(salida - vec3(0.0, 1.6 * s, 0.0));
+          }
           vec4 mv = viewMatrix * vec4(c, 1.0);
           vec3 fv = normalize((viewMatrix * vec4(f, 0.0)).xyz);
-          vec2 eje = normalize(fv.xy + 1e-4), lado = vec2(-eje.y, eje.x);
-          float tam = 0.012 + 0.016 * h4;
-          mv.xy += lado * position.x * tam + eje * position.y * (tam + 0.07 * (1.0 - s * 0.6));
+          // El par (lado, eje) debe mantener de frente los triángulos de cada partícula.
+          vec2 eje = normalize(fv.xy + 1e-4), lado = vec2(eje.y, -eje.x);
+          float tam = 0.003 + 0.008 * h4;
+          mv.xy += lado * position.x * tam + eje * position.y * (tam + (rebote ? 0.006 : 0.024 * (1.0 - s * 0.6)));
+          vTono = mix(0.42, 1.28, h1);
           vQ = position.xy; vA = uFuerza * smoothstep(0.0, 0.08, s) * (1.0 - smoothstep(0.9, 1.0, s));
           gl_Position = vA > 0.002 ? projectionMatrix * mv : vec4(2.0, 2.0, 2.0, 1.0);
         }`,
       fragmentShader: /* glsl */`
-        varying vec2 vQ; varying float vA;
+        varying vec2 vQ; varying float vA, vTono;
         ${GLSL_LUZ_PART}
         void main() {
           float a = (1.0 - smoothstep(0.5, 1.0, length(vQ))) * vA;
           if (a < 0.01) discard;
-          gl_FragColor = vec4(vec3(0.42, 0.41, 0.39) * luzParticula(1.0), a * 0.9);
+          gl_FragColor = vec4(vec3(0.29, 0.275, 0.25) * vTono * luzParticula(0.86), a * 0.78);
           #include <tonemapping_fragment>
           #include <colorspace_fragment>
         }`
@@ -274,7 +285,15 @@ export function crearFaenas(S) {
 
   /* -------------------------------------------------------------------- llenado */
   const matJardin = std({ color: '#3E7F45', roughness: 0.42 });
-  const mangueraJ = crearCuerda(36, 0.014, matJardin);
+  const mangueraJ = crearCuerda(52, 0.014, matJardin);
+  const racor = new THREE.Group();
+  const laton = std({ color: '#CC9D5E', roughness: 0.4, metalness: 0.62 });
+  for (const [radio, longitud, z, material] of [[0.017, 0.115, -0.058, laton], [0.022, 0.022, -0.031, matGoma],
+    [0.019, 0.016, -0.086, matGoma], [0.020, 0.011, -0.009, laton]]) {
+    const aro = new THREE.Mesh(new THREE.CylinderGeometry(radio, radio, longitud, 16).rotateX(Math.PI / 2), material);
+    aro.position.z = z; aro.castShadow = aro.receiveShadow = true; racor.add(aro);
+  }
+  racor.visible = false; scene.add(racor);
   // chorro de la manguera: tubo cuyo eje (una parábola hasta la lámina) se calcula en el vértice
   const uChorro = {
     uTime: U.uTime, uEntorno: U.uEntorno, uSol: U.uSol, uSolCol: U.uSolCol,
@@ -294,7 +313,8 @@ export function crearFaenas(S) {
         vec3 c = uP0 + uV0 * t - vec3(0.0, 0.5 * g * t * t, 0.0);
         vec3 tg = normalize(uV0 - vec3(0.0, g * t, 0.0));
         vec3 r = normalize(cross(tg, vec3(0.0, 0.0, 1.0) + vec3(0.01, 0.0, 0.0))), b = cross(tg, r);
-        float rad = 0.008 + 0.006 * s;
+        // Conservación del caudal: el chorro se afina según acelera en la caída.
+        float rad = 0.012 * sqrt(length(uV0) / max(0.01, length(uV0 - vec3(0.0, g * t, 0.0))));
         vec3 n = r * position.x + b * position.z;
         vec3 w = c + n * rad;
         vS = s; vN = n; vPos = w;
@@ -306,7 +326,7 @@ export function crearFaenas(S) {
       ${GLSL_LUZ_PART}
       void main() {
         vec3 V = normalize(cameraPosition - vPos);
-        float fr = pow(1.0 - abs(dot(normalize(vN), V)), 2.0);
+        float fr = pow(max(0.0, 1.0 - abs(dot(normalize(vN), V))), 2.0);
         float hilo = ruido(vec2(vS * 40.0 - uTime * 9.0, atan(vN.z, vN.x) * 2.0));
         vec3 col = mix(vec3(0.62, 0.86, 0.9), vec3(1.0), 0.35 + 0.5 * hilo) * luzParticula(0.9) * (0.7 + 0.6 * fr);
         float a = (0.45 + 0.45 * fr + 0.2 * hilo) * uFuerza * smoothstep(0.0, 0.03, vS);
@@ -325,14 +345,17 @@ export function crearFaenas(S) {
     const v = lin.valores(P, valores);
     const { x0, x1, z0, z1, cz, L, W, D } = m;
     /* replanteo */
-    const fuera = 0.25, esq = [[x0 - fuera, z0 - fuera], [0, z0 - fuera], [x1 + fuera, z0 - fuera], [x1 + fuera, cz], [x1 + fuera, z1 + fuera], [0, z1 + fuera], [x0 - fuera, z1 + fuera], [x0 - fuera, cz]];
+    // Las estacas del lado del mar van en la tierra, delante del pretil del desbordante.
+    const fuera = 0.25, fondo = Math.min(z1 + fuera, S.Z_BORDE - 0.12), medio = (z0 - fuera + fondo) / 2;
+    const esq = [[x0 - fuera, z0 - fuera], [0, z0 - fuera], [x1 + fuera, z0 - fuera], [x1 + fuera, medio],
+      [x1 + fuera, fondo], [0, fondo], [x0 - fuera, fondo], [x0 - fuera, medio]];
     const quitar = v.quitar, enReplanteo = P < 1.25;
     estacas.forEach((g, i) => {
       const cae = v['estaca' + i], clavo = v['clavo' + i];
       g.visible = enReplanteo && cae > 0.001 && quitar < 0.999;
       if (!g.visible) return;
       // la punta toca el suelo al caer (cima a 0,52 m) y tres golpes la clavan 10 cm
-      const y = 0.52 - 0.31 + (1 - cae) * 0.7 - clavo * 0.1 + quitar * 0.9;
+      const y = 0.52 - 0.31 + (1 - cae) * 0.7 - clavo * 0.1 - quitar * 0.5;
       g.position.set(esq[i][0], y, esq[i][1]);
       g.rotation.set((1 - cae) * 0.25 + quitar * 0.4, i * 0.7, (1 - cae) * -0.15);
     });
@@ -358,17 +381,18 @@ export function crearFaenas(S) {
     }
     const claveT = [x0, z0, x1, z1].map((x) => x.toFixed(3)).join();
     if (claveT !== claveTrazo) { claveTrazo = claveT; construirTrazo(x0, z0, x1, z1); }
-    trazo.visible = P < 1.35 && v.trazo > 0.001;
+    trazo.visible = P < 1 && v.trazo > 0.001;
     uTrazo.value = v.trazo;
 
     /* excavación: polvo en el frente (el mismo de materiales.js: kE = 0,5) y en el montón */
     const exc = S.matVaso.uniforms.uExc.value;
     if (polvo) {
       polvo.malla.visible = v.polvo > 0.003 && P > 1 && P < 2.05;
-      polvo.u.uFuerza.value = v.polvo;
+      const ciclo = ((P - 1.05) * 7 / 0.8) % 1;
+      polvo.u.uFuerza.value = v.polvo * (0.25 + 0.75 * suave(0.13, 0.32, ciclo) * (1 - suave(0.45, 0.95, ciclo)));
       const xf = clamp(x0 + L * (exc * 1.35 - 0.175), x0 + 0.4, x1 - 0.4);
-      polvo.u.uEmisor.value.set(xf, -Math.min(D, 1.2) * 0.6, cz);
-      polvo.u.uAncho.value.set(1.6, W * 0.9);
+      polvo.u.uEmisor.value.set(xf, -0.16, cz - 0.52);
+      polvo.u.uAncho.value.set(0.75, W * 0.34);
       polvo.u.uMonton.value.copy(m.monton);
     }
 
@@ -379,32 +403,51 @@ export function crearFaenas(S) {
     if (niebla) niebla.malla.visible = hayG;
     if (hayG) {
       const frente = S.matVaso.uniforms.uHorm.value * 1.2 - 0.1;
-      const xf = clamp(x0 + L * (frente - 0.04), x0 + 0.3, x1 - 0.3);
+      const xf = clamp(x0 + L * frente - 0.085, x0 + 0.3, x1 - 0.3);
       const t = U.uTime.value, barrido = 0.5 + 0.5 * Math.sin(t * 1.7);
-      const prof = Math.min(D, 2.2);
-      tmpA.set(xf + 0.15 * Math.sin(t * 0.9), -0.15 - (prof - 0.3) * barrido, z1 - 0.02);   // a la pared del fondo
-      tmpB.set(xf - 0.45, -prof + 1.3 - 0.25 * barrido, z1 - 1.45);                         // la boquilla, a 1,4 m y en el vaso
+      const playa = S.actual.playa;
+      const prof = profundidad(xf, L, D, playa);
+      const xPie = clamp(xf - 0.55, x0 + 0.57, x1 - 0.58);
+      const zPie = z1 - Math.min(1.45, W * 0.62);
+      tmpA.set(xf + 0.12 * Math.sin(t * 0.9), Math.max(-prof, -0.12 - Math.max(0, prof - 0.38) * barrido), z1 - 0.02);
+      tmpB.set(xPie, -profundidad(xPie, L, D, playa) + 1.24 - 0.25 * barrido, zPie);
       boquilla.position.copy(tmpB); boquilla.lookAt(tmpA);
-      const punta = tmpB.clone().add(tmpA.clone().sub(tmpB).normalize().multiplyScalar(0.55));
+      const direccion = tmpA.clone().sub(tmpB).normalize();
+      const punta = tmpB.clone().addScaledVector(direccion, 0.55);
       uChorroG.uDe.value.copy(punta); uChorroG.uA.value.copy(tmpA); uChorroG.uFuerza.value = v.gunita;
       // trípode: tres patas desde una abrazadera bajo la lanza hasta el fondo
-      const culata = tmpB.clone().add(tmpA.clone().sub(tmpB).normalize().multiplyScalar(-0.02));
-      const abraz = tmpB.clone().add(tmpA.clone().sub(tmpB).normalize().multiplyScalar(0.2)).add(new THREE.Vector3(0, -0.05, 0));
-      const suelo = -prof + 0.01;
+      const culata = tmpB.clone().addScaledVector(direccion, -0.02);
+      const abraz = tmpB.clone().addScaledVector(direccion, 0.2);
+      abraz.y -= 0.043;
+      const suelo = (x) => -profundidad(x, L, D, playa);
+      const pie = (dx, dz) => new THREE.Vector3(abraz.x + dx, suelo(abraz.x + dx), abraz.z + dz);
       pts.length = 0;
-      pts.push(new THREE.Vector3(abraz.x - 0.42, suelo, abraz.z - 0.3), abraz, new THREE.Vector3(abraz.x + 0.42, suelo, abraz.z - 0.3), abraz,
-        new THREE.Vector3(abraz.x, suelo, abraz.z + 0.45), abraz);
-      pluma.poner(pts);
+      pts.push(pie(-0.4, -0.28), abraz, pie(0.4, -0.28), abraz, pie(0, 0.36), abraz);
+      pluma.poner(pts, true);
       // manguera: de la culata por el fondo del vaso, sube por el talud cercano y por el suelo hasta la bomba
       pts.length = 0;
-      curvaManguera(pts, culata, tmpA.set(xf - 0.9, suelo + 0.04, z0 + 0.6), 0.0, 8);
-      pts.pop(); curvaManguera(pts, tmpA.clone(), tmpB.set(xf - 1.1, 0.12, z0 - 0.05), -0.08, 8);
-      pts.pop(); curvaManguera(pts, tmpB.clone(), tmpA.set(xf - 2.6, 0.035, z0 - 1.6), 0.08, 8);
-      pts.pop(); curvaManguera(pts, tmpA.clone(), tmpB.set(x1 + 4.5, 0.035, z0 - 2.6), 0.0, 10);
+      const xm = xPie - 0.3, fondo = suelo(xm);
+      const curva = new THREE.CatmullRomCurve3([
+        culata, culata.clone().addScaledVector(direccion, -0.09),
+        new THREE.Vector3(xPie - 0.14, culata.y - 0.13, culata.z - 0.27),
+        new THREE.Vector3(xm, fondo + 0.14, Math.max(zPie - 0.48, z0 + 0.52)),
+        new THREE.Vector3(xm, fondo + 0.034, Math.max(zPie - 0.72, z0 + 0.42)),
+        new THREE.Vector3(xm, fondo + 0.06, z0 + 0.27),
+        new THREE.Vector3(xm, Math.min(fondo + 0.33, fondo * 0.4 + 0.034), z0 + 0.12),
+        new THREE.Vector3(xm, -0.07, z0 + 0.138), new THREE.Vector3(xm, 0.095, z0 + 0.023),
+        new THREE.Vector3(xm - 0.04, 0.065, z0 - 0.21), new THREE.Vector3(xm - 0.44, 0.03, z0 - 1.6),
+        new THREE.Vector3(xm - 0.24, 0.03, z0 - 2.3), new THREE.Vector3(x1 + 4.5, 0.03, z0 - 2.68)
+      ]);
+      // La interpolación entre los dos codos puede atravesar el fondo o el borde de la obra.
+      for (let j = 0; j <= 44; j++) {
+        const p = curva.getPoint(j / 44);
+        p.y = Math.max(p.y, p.z < z0 + 0.035 ? 0.03 : suelo(p.x) + 0.033);
+        pts.push(p);
+      }
       mangueraG.poner(pts);
       if (niebla) {
         niebla.u.uFuerza.value = v.gunita;
-        niebla.u.uEmisor.value.set(xf, -0.4 - (prof - 0.3) * barrido, z1 - 0.35);
+        niebla.u.uEmisor.value.set(xf, Math.max(-prof + 0.04, tmpA.y - 0.05), z1 - 0.35);
         niebla.u.uAncho.value.set(0.7, 0.4);
         niebla.u.uMonton.value.set(xf - 0.6, -prof + 0.2, cz);
       }
@@ -412,25 +455,38 @@ export function crearFaenas(S) {
 
     /* llenado: la manguera llega por el lado del solárium, cruza la coronación y echa el agua */
     const hayM = v.manguera > 0.003 && P > 5.9 && P < 7.05;
-    mangueraJ.malla.visible = hayM;
+    mangueraJ.malla.visible = racor.visible = hayM;
     chorro.visible = hayM && v.chorro > 0.003;
     uChorro.uFuerza.value = v.chorro;
     S.chorroLlenado.fuerza = chorro.visible ? v.chorro : 0;
     if (hayM) {
-      const xb = x0 + Math.min(1.4, L * 0.2);
-      const boca = tmpA.set(xb, 0.06, z0 + 0.06);
+      // En la playa, llevar la boca más allá de la rampa para que el chorro caiga en el vaso.
+      const xb = x0 + Math.max(Math.min(1.4, L * 0.2), Math.min(2.4, L * 0.3) * S.actual.playa + 0.65);
+      const boca = tmpA.set(xb, 0.052, z0 + 0.072);
+      const velocidad = uChorro.uV0.value.set(0.05, -0.14, 1.58);
+      racor.position.copy(boca);
+      racor.lookAt(tmpB.copy(boca).add(velocidad));
       pts.length = 0;
-      curvaManguera(pts, new THREE.Vector3(x0 - 4.8, 0.016, z0 - 2.4), new THREE.Vector3(x0 - 1.2, 0.016, z0 - 0.9), 0, 10);
-      pts.pop(); curvaManguera(pts, new THREE.Vector3(x0 - 1.2, 0.016, z0 - 0.9), new THREE.Vector3(xb - 0.3, 0.02, z0 - 0.45), 0, 8);
-      pts.pop(); curvaManguera(pts, new THREE.Vector3(xb - 0.3, 0.02, z0 - 0.45), new THREE.Vector3(xb - 0.05, 0.07, z0 - 0.12), -0.02, 6);
-      pts.pop(); curvaManguera(pts, new THREE.Vector3(xb - 0.05, 0.07, z0 - 0.12), boca.clone(), 0, 3);
+      // Holgura sobre las losas y ascenso suave por la albardilla de 37 mm.
+      const curva = new THREE.CatmullRomCurve3([
+        new THREE.Vector3(x0 - 4.8, 0.008, z0 - 2.4), new THREE.Vector3(x0 - 3.32, 0.014, z0 - 1.37),
+        new THREE.Vector3(x0 - 2.4, 0.014, z0 - 1.12),
+        new THREE.Vector3(x0 - 1.34, 0.014, z0 - 0.67), new THREE.Vector3(x0 - 0.38, 0.014, z0 - 0.65),
+        new THREE.Vector3(xb - 0.72, 0.014, z0 - 0.95), new THREE.Vector3(xb - 0.25, 0.014, z0 - 0.83),
+        new THREE.Vector3(xb - 0.068, 0.025, z0 - 0.52), new THREE.Vector3(xb - 0.026, 0.058, z0 - 0.3),
+        new THREE.Vector3(xb - 0.008, 0.054, z0 - 0.14), boca.clone().addScaledVector(velocidad, -0.063)
+      ]);
+      for (let j = 0; j <= 48; j++) pts.push(curva.getPoint(j / 48));
       mangueraJ.poner(pts);
       uChorro.uP0.value.copy(boca);
-      uChorro.uV0.value.set(0.05, 0.35, 1.25);
-      uChorro.uYfin.value = m.nivelAgua;
+      // El agua empieza en la zona honda. Hasta que cubre el punto de impacto, el chorro
+      // termina en el gresite y aún no genera espuma ni ondas en la lámina.
+      const yFondo = -profundidad(xb, L, D, S.actual.playa);
+      const yFin = uChorro.uYfin.value = Math.max(m.nivelAgua, yFondo);
+      S.chorroLlenado.fuerza *= suave(0, 0.035, m.nivelAgua - yFondo);
       // dónde cae: el mismo tiro parabólico
-      const g = 9.81, vy = 0.35, tf = (vy + Math.sqrt(vy * vy + 2 * g * Math.max(boca.y - m.nivelAgua, 0))) / g;
-      S.chorroLlenado.x = boca.x + 0.05 * tf; S.chorroLlenado.z = boca.z + 1.25 * tf;
+      const g = 9.81, vy = velocidad.y, tf = (vy + Math.sqrt(vy * vy + 2 * g * Math.max(boca.y - yFin, 0))) / g;
+      S.chorroLlenado.x = boca.x + velocidad.x * tf; S.chorroLlenado.z = boca.z + velocidad.z * tf;
     }
     S.turbidez = v.turbio;
   }

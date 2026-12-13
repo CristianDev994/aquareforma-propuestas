@@ -9,7 +9,8 @@
    ========================================================================== */
 import * as THREE from 'three';
 import { RoundedBoxGeometry } from 'three/addons/geometries/RoundedBoxGeometry.js';
-import { GLSL_COMUN, clamp, lerp, suave } from './base.js';
+import { GLSL_COMUN, abollar, aleatorio, clamp, lerp, suave } from './base.js';
+import { unirPiezas } from './acopio.js';
 
 export function crearMaquina(S) {
   const { scene } = S;
@@ -41,7 +42,7 @@ export function crearMaquina(S) {
   }
   // (ronda 5: roces y barro más finos y escasos en la pintura: de cerca, las manchas grandes parecían camuflaje)
   ensuciar(pintura, 0.08, 0.45, 0.5);
-  ensuciar(negro, 0.75, 0, 0.5);
+  ensuciar(negro, 0.14, 0, 0.42);
   ensuciar(gastado, 0.55, 0.4, 0.4);
   function pieza(geo, mat, x, y, z, padre) {
     const m = new THREE.Mesh(geo, mat); m.position.set(x, y, z); m.castShadow = true; m.receiveShadow = true; padre.add(m); return m;
@@ -78,12 +79,22 @@ export function crearMaquina(S) {
     s -= tramo;
     const a = -Math.PI / 2 + s / R_C; out.set(X_C + Math.cos(a) * R_C, Y_C + Math.sin(a) * R_C, 0); return a;
   }
-  [-0.52, 0.52].forEach(function (z, lado) {
+  zapatas.instanceMatrix.setUsage(THREE.DynamicDrawUsage);
+  function rodar(x) {
+    // Las zapatas del tramo inferior tienen velocidad nula respecto al terreno.
     for (let i = 0; i < N_Z; i++) {
-      const ang = puntoCadena((i + 0.5) / N_Z * LARGO_C, pZ);
-      pZ.z = z; eZ.set(0, 0, ang - Math.PI / 2); qZ.setFromEuler(eZ);
-      zapatas.setMatrixAt(lado * N_Z + i, mZ.compose(pZ, qZ, uno));
+      const s = ((i + 0.5) / N_Z * LARGO_C + x) % LARGO_C;
+      const ang = puntoCadena(s < 0 ? s + LARGO_C : s, pZ);
+      eZ.set(0, 0, ang - Math.PI / 2); qZ.setFromEuler(eZ);
+      pZ.z = -0.52;
+      zapatas.setMatrixAt(i, mZ.compose(pZ, qZ, uno));
+      pZ.z = 0.52;
+      zapatas.setMatrixAt(N_Z + i, mZ.compose(pZ, qZ, uno));
     }
+    zapatas.instanceMatrix.needsUpdate = true;
+  }
+  rodar(0);
+  [-0.52, 0.52].forEach(function (z) {
     pieza(caja(1.3, 0.2, 0.16, 0.04), negro, 0, Y_C, z, maquina);                                   // bastidor
     const motriz = pieza(new THREE.CylinderGeometry(R_C - 0.02, R_C - 0.02, 0.2, 12).rotateX(Math.PI / 2), gastado, -X_C, Y_C, z, maquina);
     for (let k = 0; k < 10; k++) {   // dientes de la rueda motriz, entre las zapatas
@@ -132,27 +143,48 @@ export function crearMaquina(S) {
   pieza(new THREE.CylinderGeometry(0.012, 0.012, 0.5, 6), acero, 0.2, 0.55, -0.44, cab);
   pieza(new THREE.CylinderGeometry(0.03, 0.03, 0.26, 8), negro, -0.5, 0.86, 0.38, casa);   // escape
   for (let i = 0; i < 5; i++) pieza(caja(0.32, 0.012, 0.03), negro, -0.32, 0.725, 0.1 + i * 0.075, casa);   // rejilla
+  // Cárter, rejillas laterales y bandas negras que siguen la chapa del contrapeso.
+  pieza(caja(1.33, 0.085, 1.15, 0.035), negro, -0.12, 0.105, 0, casa);
+  pieza(caja(0.075, 0.5, 0.47, 0.03), negro, -0.27, 0.4, 0, cab).rotation.z = 0.13;
+  // Base de goma y tulipa de la baliza en la esquina del techo.
+  pieza(new THREE.CylinderGeometry(0.062, 0.071, 0.04, 12), negro, -0.315, 1.11, 0.32, cab);
+  const ambar = new THREE.MeshStandardMaterial({ color: '#EB710B', roughness: 0.21, emissive: '#7E3600' });
+  pieza(new THREE.CylinderGeometry(0.044, 0.054, 0.081, 12), ambar, -0.315, 1.17, 0.32, cab);
+  for (const signo of [-1, 1]) {
+    pieza(caja(0.27, 0.25, 0.09, 0.02), negro, -0.1, 0.2, signo * 0.29, cab);
+    pieza(new THREE.CylinderGeometry(0.011, 0.015, 0.16, 8), acero, 0.025, 0.39, signo * 0.29, cab).rotation.z = -0.26;
+    pieza(caja(0.047, 0.078, 0.044, 0.02), negro, 0.046, 0.47, signo * 0.29, cab);
+    for (let i = 0; i < 6; i++) pieza(caja(0.027, 0.19, 0.016), negro, -0.32 + i * 0.063, 0.32, signo * 0.55, casa).rotation.z = -0.2;
+    for (let i = 0; i < 3; i++) pieza(caja(0.042, 0.19, 0.012), negro, -0.65 + i * 0.071, 0.32, signo * 0.562, casa).rotation.z = signo * 0.39;
+  }
 
   // pluma, balancín y cazo, cada uno en su articulación (rotation.z: hacia arriba positivo)
   const pie = new THREE.Group(); pie.position.set(0.55, 0.42, 0.18); casa.add(pie);
   pieza(caja(0.24, 0.3, 0.22, 0.04), pintura, 0.02, 0, 0, pie);
   const j1 = new THREE.Group(); j1.position.set(0.1, 0.05, 0); pie.add(j1);
   const L1 = 1.75, L2 = 1.2;
-  pieza(caja(L1, 0.18, 0.15, 0.04), pintura, L1 / 2, 0, 0, j1);
-  pieza(new THREE.CylinderGeometry(0.035, 0.035, L1 * 0.7, 8).rotateZ(Math.PI / 2), acero, L1 * 0.4, -0.15, 0, j1);
+  // Pluma acodada con sección variable y pistón en dos tramos entre las orejetas inferiores.
+  const perfil = new THREE.Shape();
+  perfil.moveTo(-0.02, -0.08); perfil.lineTo(0.57, 0.105); perfil.lineTo(L1, -0.063);
+  perfil.lineTo(L1, 0.063); perfil.lineTo(0.56, 0.36); perfil.lineTo(-0.02, 0.085); perfil.closePath();
+  pieza(new THREE.ExtrudeGeometry(perfil, { depth: 0.128, bevelSegments: 1, bevelSize: 0.012, bevelThickness: 0.012 }), pintura, 0, 0, -0.064, j1);
+  pieza(caja(0.085, 0.23, 0.13, 0.01), pintura, 1.32, -0.045, 0, j1);
+  pieza(caja(0.11, 0.18, 0.12, 0.02), pintura, 0.56, 0.36, 0, j1);
   // latiguillos: dos mangueras hidráulicas por encima de la pluma y del balancín
   [-0.045, 0.045].forEach(function (zL) {
-    pieza(new THREE.CylinderGeometry(0.016, 0.016, L1 * 0.92, 6).rotateZ(Math.PI / 2), negro, L1 * 0.5, 0.105, zL, j1);
+    const linea = new THREE.CatmullRomCurve3([[0.18, 0.195], [0.56, 0.395], [0.88, 0.326], [1.52, 0.183], [1.71, 0.12], [1.77, 0.035]].map(([x, y]) => new THREE.Vector3(x, y, zL)));
+    pieza(new THREE.TubeGeometry(linea, 18, 0.016, 6, false), negro, 0, 0, 0, j1);
   });
   // los latiguillos salen del chasis en curva hasta la pluma (ronda 5: antes, solo los tramos rectos)
   [-0.05, 0.05].forEach(function (zL) {
     const curva = new THREE.CatmullRomCurve3([new THREE.Vector3(-0.32, -0.12, zL * 1.6), new THREE.Vector3(-0.12, 0.2, zL * 1.3),
-      new THREE.Vector3(0.12, 0.2, zL), new THREE.Vector3(0.3, 0.11, zL)]);
+      new THREE.Vector3(0.12, 0.2, zL), new THREE.Vector3(0.24, 0.22, zL)]);
     pieza(new THREE.TubeGeometry(curva, 14, 0.017, 6, false), negro, 0, 0, 0, j1);
   });
   const j2 = new THREE.Group(); j2.position.set(L1, 0, 0); j1.add(j2);
   pieza(caja(L2, 0.14, 0.12, 0.03), pintura, L2 / 2, 0, 0, j2);
-  pieza(new THREE.CylinderGeometry(0.03, 0.03, L2 * 0.7, 8).rotateZ(Math.PI / 2), acero, L2 * 0.45, 0.12, 0, j2);
+  pieza(caja(0.29, 0.14, 0.12, 0.03), pintura, -0.115, 0, 0, j2);
+  pieza(caja(0.11, 0.18, 0.105, 0.02), pintura, 0.14, 0.083, 0, j2);
   [-0.04, 0.04].forEach(function (zL) {
     pieza(new THREE.CylinderGeometry(0.014, 0.014, L2 * 0.85, 6).rotateZ(Math.PI / 2), negro, L2 * 0.45, -0.085, zL, j2);
   });
@@ -175,46 +207,134 @@ export function crearMaquina(S) {
     const d = pieza(new THREE.ConeGeometry(0.028, 0.1, 4).rotateZ(-Math.PI / 2), acero, 0.41, -0.305, -0.16 + i * 0.08, j3);
     d.rotation.z = -0.2; d.scale.set(1, 1, 0.7);
   }
-  // un poco de tierra en el cazo mientras carga
-  const carga = pieza(new THREE.SphereGeometry(0.17, 10, 8).scale(1, 0.55, 1.2), S.mat.tierra, 0.12, -0.02, 0, j3);
+  // La carga se amolda a la concha. Al volcar sale entre los dientes en terrones de distinto calibre.
+  const sueloCazo = abollar(new THREE.IcosahedronGeometry(1, 3), 0.35, 310);
+  const tierra = sueloCazo.attributes.position;
+  for (let i = 0; i < tierra.count; i++) {
+    const x = tierra.getX(i), y = tierra.getY(i), z = tierra.getZ(i);
+    tierra.setXYZ(i, 0.175 * x, Math.max(-0.15, y * 0.177 - x * 0.065), clamp(z * 0.243, -0.188, 0.188));
+  }
+  sueloCazo.computeVertexNormals();
+  const carga = pieza(sueloCazo, S.mat.tierra, 0.16, -0.111, 0, j3);
+  for (const articulacion of [j1, j2, j3]) {
+    pieza(new THREE.CylinderGeometry(0.082, 0.082, 0.175, 12).rotateX(Math.PI / 2), pintura, 0, 0, 0, articulacion);
+    pieza(new THREE.CylinderGeometry(0.044, 0.044, 0.2, 12).rotateX(Math.PI / 2), acero, 0, 0, 0, articulacion);
+  }
+  // Cada cilindro pivota en los dos bulones. El cuerpo mantiene su longitud y solo se extiende el vástago.
+  const vertical = new THREE.Vector3(0, 1, 0);
+  function hidraulico(base, junta, x0, y0, x1, y1, largo, radio) {
+    const a = new THREE.Vector3(x0, y0, 0), b = new THREE.Vector3(x1, y1, 0), eje = new THREE.Vector3();
+    const bulon = new THREE.CylinderGeometry(0.032, 0.032, 0.166, 10).rotateX(Math.PI / 2);
+    pieza(bulon, acero, x0, y0, 0, base);
+    pieza(bulon, acero, x1, y1, 0, junta);
+    const g = new THREE.Group(); g.position.copy(a); base.add(g);
+    pieza(new THREE.CylinderGeometry(radio, radio, largo, 10), negro, 0, largo / 2, 0, g);
+    const vastago = pieza(new THREE.CylinderGeometry(radio * 0.59, radio * 0.59, 1, 10), acero, 0, 0, 0, g);
+    return () => {
+      eje.copy(b).applyQuaternion(junta.quaternion).add(junta.position).sub(a);
+      vastago.scale.y = Math.max(0.001, eje.length() - largo + 0.01);
+      vastago.position.y = largo - 0.01 + vastago.scale.y / 2;
+      g.quaternion.setFromUnitVectors(vertical, eje.normalize());
+    };
+  }
+  const pluma = hidraulico(pie, j1, 0.08, -0.127, 1.32, -0.122, 0.81, 0.052);
+  const brazo = hidraulico(j1, j2, 0.56, 0.414, -0.218, 0, 0.76, 0.047);
+  const pala = hidraulico(j2, j3, 0.14, 0.14, 0.06, 0.082, 0.62, 0.038);
+  [maquina, casa, cab, pie, j1, j2, j3].forEach(unirPiezas);
 
-  const POSE = {   // [pluma, balancín, cazo]
-    reposo: [0.35, -2.25, -1.3], cava: [-0.38, -1.05, -0.4], sube: [0.5, -1.65, -1.75], vacia: [0.42, -1.0, 0.25]
+  // La tercera componente es el ángulo ABSOLUTO del cazo. Al alzar la pluma, el balancín
+  // compensa el giro para mantener la carga en la concha hasta llegar a la descarga.
+  const POSE = {
+    reposo: [0.58, -2.22, 0.22], cava: [-0.055, -1.05, -0.58], recoge: [0.05, -1.62, 0.52],
+    sube: [0.7, -1.93, 0.48], vacia: [0.75, -1.30, -0.99]
   };
   const pose = [0, 0, 0];
   function mezclarPose(a, b, t) { for (let i = 0; i < 3; i++) pose[i] = lerp(a[i], b[i], t); }
   const pM = new THREE.Vector3();
+  function posicionX(m, exc) {
+    const frente = clamp(m.x0 + m.L * (exc * 1.35 - 0.175), m.x0, m.x1);
+    return Math.max(frente + 2.5, Math.min(m.x1, m.x0 + m.L * exc * 1.35) + 1.08);
+  }
+  // La caída queda ligada al scroll, incluso al retroceder. Se reconstruye la posición de salida
+  // de cada terrón, para que el retorno del brazo no arrastre los que ya están en el aire.
+  const azar = aleatorio(624), cantidad = S.nivel >= 3 ? 68 : 34;
+  const vertido = new THREE.InstancedMesh(abollar(new THREE.IcosahedronGeometry(1, 0), 0.65, 17), S.mat.tierra, cantidad);
+  vertido.visible = false; vertido.frustumCulled = false; vertido.castShadow = vertido.receiveShadow = true;
+  vertido.instanceMatrix.setUsage(THREE.DynamicDrawUsage);
+  scene.add(vertido);
+  const terrones = Array.from({ length: cantidad }, () => {
+    const sale = 0.745 + azar() * 0.065, k = suave(0.68, 0.81, sale);
+    const a = lerp(POSE.sube[0], POSE.vacia[0], k), b = a + lerp(POSE.sube[1], POSE.vacia[1], k);
+    const d = lerp(POSE.sube[2], POSE.vacia[2], k);
+    const radio = pie.position.x + j1.position.x + L1 * Math.cos(a) + L2 * Math.cos(b) + 0.38 * Math.cos(d) + 0.27 * Math.sin(d);
+    const alto = casa.position.y + pie.position.y + j1.position.y + L1 * Math.sin(a) + L2 * Math.sin(b) + 0.38 * Math.sin(d) - 0.27 * Math.cos(d);
+    return { sale, radio, alto, lado: pie.position.z + 0.32 * (azar() - 0.5), deriva: azar() - 0.5,
+      velocidad: 0.08 + 0.42 * azar(), tam: 0.014 + 0.049 * azar() ** 2, giro: azar() * 6.28 };
+  });
+  const trozo = new THREE.Object3D();
+  function descargar(m, monton, vuelta, c) {
+    let n = 0;
+    for (const p of terrones) {
+      const t = (c - p.sale) / 0.17;
+      if (t <= 0 || t >= 1) continue;
+      const x = posicionX(m, suave(0, 7, vuelta + p.sale));
+      const ang = Math.atan2(monton.z - pM.z, x - monton.x);
+      const alcance = p.radio + t * p.velocidad, lado = p.lado + 0.64 * t * p.deriva;
+      const y = p.alto + pM.y - 0.26 * t - (p.alto - 0.18) * t * t;
+      trozo.position.set(x - alcance * Math.cos(ang) - lado * Math.sin(ang), y, pM.z + alcance * Math.sin(ang) - lado * Math.cos(ang));
+      trozo.rotation.set(p.giro + 4 * t, 3 * t, p.giro * 2);
+      const tam = p.tam * suave(0, 0.06, t);
+      trozo.scale.set(tam, tam * 0.77, tam * 1.13);
+      trozo.updateMatrix(); vertido.setMatrixAt(n++, trozo.matrix);
+    }
+    vertido.visible = n > 0;
+    vertido.count = n;
+    if (n) vertido.instanceMatrix.needsUpdate = true;
+  }
 
   /* fase (0..8) y el marco de la obra (obra.js): llega con la excavación (fase 0,9-1,05), siete ciclos hasta
      fase 1,85 y se va (1,92-2,12) por el lado del montón */
   function disponer(fase, m, monton) {
     const llega = suave(0.88, 1.06, fase), sevA = suave(1.9, 2.12, fase);
     maquina.visible = fase > 0.88 && fase < 2.12;
+    vertido.visible = false;
     if (!maquina.visible) return;
-    const fuera = 7.5 * (1 - llega) + 7.5 * sevA;
-    pM.set(m.x1 + 2.3 + fuera, 0, m.cz + 0.25);
+    const fuera = (m.L + 7.5) * (1 - llega) + 7.5 * sevA;
+    // La zona sin excavar sostiene las orugas. Retrocede al ritmo de la rampa (misma
+    // función que en el vértice de la excavación) y deja sitio para el talud de la cabecera.
+    const exc = S.matVaso.uniforms.uExc.value;
+    const avance = posicionX(m, exc);
+    pM.set(avance + fuera, -0.013, m.cz - 0.51);
+    rodar(pM.x);
     maquina.position.copy(pM);
     maquina.rotation.y = Math.PI;   // mira a −x, hacia el vaso
     // hacia el montón, en coordenadas de la máquina (girada 180°): yaw = atan2(−lz, lx)
     const lx = -(monton.x - pM.x), lz = -(monton.z - pM.z), yawM = Math.atan2(-lz, lx);
     const trabajo = fase >= 1.05 && fase <= 1.9;
-    let yaw = 0, conCarga = 0;
+    let yaw = 0, conCarga = 0, vuelco = 0;
     if (!trabajo) { for (let i = 0; i < 3; i++) pose[i] = POSE.reposo[i]; }
     else {
       const k = clamp((fase - 1.05) / 0.8, 0, 1) * 7, c = k - Math.floor(k);
-      if (c < 0.3) { mezclarPose(POSE.sube, POSE.cava, suave(0, 0.12, c)); conCarga = suave(0.18, 0.3, c); }
-      else if (c < 0.45) { mezclarPose(POSE.cava, POSE.sube, suave(0.3, 0.45, c)); conCarga = 1; }
-      else if (c < 0.65) { mezclarPose(POSE.sube, POSE.sube, 0); yaw = yawM * suave(0.45, 0.65, c); conCarga = 1; }
-      else if (c < 0.8) { mezclarPose(POSE.sube, POSE.vacia, suave(0.65, 0.78, c)); yaw = yawM; conCarga = 1 - suave(0.7, 0.8, c); }
-      else { mezclarPose(POSE.vacia, POSE.sube, suave(0.8, 1, c)); yaw = yawM * (1 - suave(0.8, 1, c)); }
+      vuelco = suave(0.71, 0.815, c);
+      if (c > 0.745 && c < 0.98) descargar(m, monton, Math.floor(k), c);
+      if (c < 0.2) { mezclarPose(POSE.sube, POSE.cava, suave(0, 0.2, c)); }
+      else if (c < 0.32) { mezclarPose(POSE.cava, POSE.recoge, suave(0.2, 0.32, c)); conCarga = suave(0.2, 0.32, c); }
+      else if (c < 0.49) { mezclarPose(POSE.recoge, POSE.sube, suave(0.32, 0.49, c)); conCarga = 1; }
+      else if (c < 0.68) { mezclarPose(POSE.sube, POSE.sube, 0); yaw = yawM * suave(0.49, 0.68, c); conCarga = 1; }
+      else if (c < 0.81) { mezclarPose(POSE.sube, POSE.vacia, suave(0.68, 0.81, c)); yaw = yawM; conCarga = 1 - suave(0.74, 0.81, c); }
+      else { mezclarPose(POSE.vacia, POSE.sube, suave(0.81, 0.96, c)); yaw = yawM * (1 - suave(0.81, 1, c)); }
       // al principio y al final del trabajo, desde y hacia la postura de reposo
       const borde = suave(1.05, 1.12, fase) * (1 - suave(1.84, 1.9, fase));
       for (let i = 0; i < 3; i++) pose[i] = lerp(POSE.reposo[i], pose[i], borde);
       yaw *= borde; conCarga *= borde;
     }
     casa.rotation.y = yaw;
-    j1.rotation.z = pose[0]; j2.rotation.z = pose[1]; j3.rotation.z = pose[2];
-    carga.visible = conCarga > 0.05; carga.scale.setScalar(Math.max(conCarga, 0.001));
+    j1.rotation.z = pose[0]; j2.rotation.z = pose[1]; j3.rotation.z = pose[2] - pose[0] - pose[1];
+    pluma(); brazo(); pala();
+    carga.visible = conCarga > 0.02;
+    carga.position.set(0.16 + vuelco * 0.21, -0.238 + conCarga * 0.127, 0);
+    const ancho = Math.max(0.01, Math.sqrt(conCarga));
+    carga.scale.set(ancho, Math.max(0.01, conCarga), ancho);
   }
   S.maquina = { grupo: maquina, disponer };
   return S.maquina;

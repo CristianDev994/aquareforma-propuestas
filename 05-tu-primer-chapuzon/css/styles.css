@@ -180,6 +180,31 @@ button { cursor: pointer; }
 
 /* ------------------------------------------------- el viaje 3D (escena) */
 .viaje { position: relative; overflow: clip; }
+.ambiente {
+  position: fixed; z-index: 3; left: max(16px, env(safe-area-inset-left)); bottom: 12px;
+  display: flex; align-items: center; gap: 1px; color: #fff; background: rgba(5, 48, 74, .88);
+  border: 1px solid rgba(255,255,255,.52); border-radius: var(--r-pastilla);
+  box-shadow: 0 3px 14px rgba(5,48,74,.14); pointer-events: auto;
+}
+.ambiente[hidden], .ambiente [hidden], .sin-3d .ambiente, .ambiente button[aria-pressed=false] .ondas,
+.ambiente button[aria-pressed=true] :is(.silencio,span) { display: none; }
+.ambiente button {
+  min-width: 44px; height: 44px; display: inline-flex; align-items: center; justify-content: center;
+  gap: 7px; color: inherit; font: 650 14px/1 var(--f-texto); padding: 0 15px;
+  background: none; border: 0; cursor: pointer; border-radius: inherit;
+}
+.ambiente button[aria-pressed=true] { color: #92f1e7; padding: 0; }
+.ambiente :focus-visible { outline: 3px solid var(--sol,#ffcf46); outline-offset: 2px; }
+.ambiente input[type=range] { width: 82px; height: 38px; margin: 0 15px 0 0; accent-color: #92f1e7; cursor: pointer; }
+.ambiente button:hover { background: rgba(255,255,255,.11); }
+@media (max-width: 899px) {
+  .ambiente { left: max(12px,env(safe-area-inset-left)); bottom: calc(68px + env(safe-area-inset-bottom)); }
+  .ambiente input[type=range] { width: min(80px,calc(100vw - 264px)); margin-right: 11px; }
+}
+@media (max-height: 580px), (max-width: 345px) {
+  .ambiente button span { display: none; }
+  .ambiente button { padding: 0; }
+}
 .escenario {
   position: sticky; top: 0; z-index: 0;
   height: 100vh; margin-bottom: -100vh;
@@ -493,6 +518,9 @@ input[type="range"]:focus-visible::-moz-range-thumb { box-shadow: 0 0 0 3px var(
 
 /* Móvil: mientras configuras, la cabecera y la barra de contacto se apartan */
 @media (max-width: 899px) {
+  /* Mantener las dos barras en sus capas evita volver a rasterizarlas
+     cuando termina la transición, justo durante el giro de la cámara. */
+  .con-3d:not(.rm):not(.sin-3d) :is(.cabecera, .barra-movil) { will-change: transform; }
   .cabecera { transition: transform .3s var(--curva), background-color .25s, box-shadow .25s; }
   .cfg-activa:not(.sin-3d) .cabecera { transform: translateY(-110%); }
   /* …salvo si el foco de teclado entra en ella: nunca un foco invisible */
@@ -600,8 +628,9 @@ input[type="range"]:focus-visible::-moz-range-thumb { box-shadow: 0 0 0 3px var(
 .con-3d:not(.rm) .historia-intro::before {
   content: ""; grid-area: 1 / 1 / 3 / 2; z-index: -1; margin: -34px -44px; pointer-events: none;
   border-radius: 30px; border: 1px solid rgba(255, 255, 255, .7);
-  background: rgba(246, 251, 252, .76); box-shadow: 0 24px 60px -28px rgba(5, 48, 74, .45);
-  -webkit-backdrop-filter: blur(12px) saturate(1.15); backdrop-filter: blur(12px) saturate(1.15);
+  /* El jardín se sigue moviendo detrás. Un velo más opaco conserva la
+     legibilidad sin recalcular el desenfoque de la escena al entrar. */
+  background: rgba(246, 251, 252, .92); box-shadow: 0 24px 60px -28px rgba(5, 48, 74, .45);
 }
 @media (max-width: 699px) { .con-3d:not(.rm) .historia-intro::before { margin: -24px -14px; border-radius: 24px; } }
 .fases { list-style: none; }
@@ -630,6 +659,12 @@ input[type="range"]:focus-visible::-moz-range-thumb { box-shadow: 0 0 0 3px var(
 .con-3d:not(.rm) .fase-tarjeta { opacity: 0; transform: translateY(14px); }
 .con-3d:not(.rm) .fase.activa .fase-tarjeta,
 .con-3d:not(.rm) .fase-tarjeta:focus-within { opacity: 1; transform: none; }
+@media (max-width: 899px) {
+  /* Mantener la ficha al pie durante el fundido. Sin este margen la ficha
+     anterior cruzaba el vaso antes del relevo. La última sale con la sección. */
+  .con-3d:not(.rm):not(.sin-3d) .fase:not(:last-child) .fase-tarjeta { margin-bottom: -360px; }
+  .con-3d:not(.rm):not(.sin-3d) .fase:not(.activa):not(:focus-within) .fase-tarjeta { pointer-events: none; }
+}
 .historia-fin { min-height: 80vh; display: grid; align-items: center; padding-block: 60px; }
 .historia-fin-caja { pointer-events: auto; max-width: 520px; padding: 26px; border-radius: var(--r-hoja); background: var(--blanco); box-shadow: var(--sombra-flotante); }
 .historia-fin-caja h3 { font-size: clamp(28px, 3vw, 38px); letter-spacing: -.02em; }

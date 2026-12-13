@@ -4,11 +4,11 @@
    assets/3d/CREDITOS.md), para que el jardín y la obra parezcan vividos y no una maqueta:
    - Jardín terminado: macetones de barro (Planter Pot Clay, ×2,2: 58 cm) con gitanillas (geranios de
      geometría propia, follaje.js) en tres esquinas del pavimento; una fila de gazanias en flor junto al
-     solárium; mesa y sillas plegables de madera bajo la pérgola de la casa (se ven desde el mar).
+     solárium. El comedor de la casa se construye en salon.js.
    - Obra: la pala clavada y el pico tumbado en la tierra junto al hoyo mientras se excava, y una escalera
      de aluminio apoyada en el borde del hoyo desde la excavación hasta la coronación (se baja y se saca).
-   Nada aparece de golpe: lo del jardín entra con el mobiliario (misma escala con rebote), las herramientas
-   salen de la tierra y la escalera se desliza por su eje. Todo depende solo de la fase (se rebobina).
+   Lo del jardín entra con el mobiliario y la escalera sube desde el fondo apoyada sobre el muro.
+   Todo depende solo de la fase (se rebobina).
    Peso por nivel: macetones (199 KB) en todos; gazanias, mesa y herramientas (1,7 MB) solo en escritorio
    con nivel ≥ 2. Lo de la obra se carga con sus texturas, al acercarse a la sección. Con file:// o si un
    modelo no llega, la escena sigue igual sin él (sin errores).
@@ -114,19 +114,14 @@ export function crearAtrezo(S) {
     })];
     return Promise.all(pedidos).then(function () { S.geoSucia = true; S.sombraSucia = true; S.despertar && S.despertar(); });
   };
-  /* Escritorio: las gazanias y la mesa de la terraza, después del primer fotograma completo (materiales.js,
-     S.cargarDiferidas): apenas se ven al entrar y eran 1,4 MB antes de él */
+  /* Escritorio: las gazanias, después del primer fotograma completo (materiales.js,
+     S.cargarDiferidas): apenas se ven al entrar y se pueden aplazar */
   S.cargarAtrezoExtra = function () {
     if (!S.conTexturas || !completo) return Promise.resolve();
     return Promise.all([
       cargar('gazanias', null, true).then(function (m) {
         if (!m) return;
         m.scale.setScalar(1.15); gazanias.add(m); hayGazanias = true;
-      }),
-      cargar('mesa-sillas-terraza', null, true).then(function (m) {
-        if (!m || !S.casa) return;
-        // bajo la pérgola, delante del ventanal (coordenadas locales de la casa, paisaje.js)
-        m.position.set(8.25, 0, -11.6); m.rotation.y = 0.12; S.casa.add(m);
       })
     ]).then(function () { S.geoSucia = true; S.sombraSucia = true; S.sucio = true; S.despertar && S.despertar(); });
   };
@@ -144,7 +139,6 @@ export function crearAtrezo(S) {
     }));
   };
 
-  const eje = new THREE.Vector3();
   /* disposición: fase (0..8), marco del vaso, pavimento final [x0, z0, x1, z1] y escala del mobiliario */
   function disponer(fase, M, pav, vm) {
     // macetones en tres esquinas del pavimento (fuera de faroles, tumbonas, sombrilla y cascada)
@@ -161,15 +155,16 @@ export function crearAtrezo(S) {
 
     // herramientas, en la tierra del lado de la casa (donde mira la cámara de la obra): la pala clavada y el
     // pico tumbado; salen de la tierra al empezar a excavar y se van cuando llega la ferralla
-    acopio.disponer(fase, M, hayObra);
+    // Los objetos de acopio son procedurales y también están disponibles sin descargar los GLB.
+    acopio.disponer(fase, M, true);
     const kH = hayObra ? suave(1.1, 1.4, fase) * (1 - suave(2.55, 2.85, fase)) : 0;
     pala.visible = pico.visible = kH > 0.001;
     if (kH > 0.001) {
-      pala.position.set(M.x0 + M.L * 0.56, -0.16 - (1 - kH) * 1.15, M.z0 - 0.8);
+      pala.position.set(M.x0 + M.L * 0.46, -0.16 - (1 - kH) * 1.15, M.z0 - 1.85);
       pala.rotation.set(0.16, 0.7, -0.2);
       pico.rotation.order = 'YXZ';
       pico.rotation.set(-Math.PI / 2 + 0.05, 2.2, 0);
-      pico.position.set(M.x0 + M.L * 0.63, -0.012 - (1 - kH) * 0.12, M.z0 - 1.25);
+      pico.position.set(M.x0 + M.L * 0.54, 0.01 - (1 - kH) * 0.12, M.z0 - 2.45);
     }
     // escalera: se baja al vaso cuando la gunita ya ha hecho la pared en la que se apoya (antes, con el talud,
     // se apoyaba en una pared que aún no existía) y se saca antes de la coronación; apoyada en el borde del lado
@@ -178,11 +173,12 @@ export function crearAtrezo(S) {
     escalera.visible = kE > 0.001;
     if (kE > 0.001) {
       const lejos = !(S.actual && S.actual.inf > 0.5), sg = lejos ? 1 : -1;
-      const x = M.x0 + M.L * 0.3, d = Math.max(0.5, profundidad(x, M.L, M.D, S.actual ? S.actual.playa : 0)), a = 0.45;
+      const playa = S.actual ? S.actual.playa : 0;
+      const x = M.x0 + M.L * (playa > 0.01 ? 0.46 : 0.3), d = profundidad(x, M.L, M.D, playa), a = 0.45;
       const ang = Math.atan2(a, d);
-      eje.set(0, Math.cos(ang), sg * Math.sin(ang));
       escalera.rotation.set(sg * ang, 0, 0);
-      escalera.position.set(x, -d, (lejos ? M.z1 : M.z0) - sg * a).addScaledVector(eje, (1 - kE) * 2.6);
+      escalera.position.set(x, -d, (lejos ? M.z1 : M.z0) - sg * a);
+      escalera.scale.y = kE;
     }
   }
   Object.assign(S, { atrezo: { disponer: disponer, macetas: macetas, gazanias: gazanias, pala: pala, pico: pico, escalera: escalera } });

@@ -9,12 +9,14 @@ import * as THREE from 'three';
 import * as N from 'aqf3d';
 import { U_FAROLES, clamp, easeInOut, lerp, suave } from './base.js';
 import { HORAS } from './cielo.js';
+import { crearAmbiente } from './ambiente.js';
 
 export function crearBucle(S) {
   const { U, actual, objetivo, colGres, colGresObj, camera, disponer, doc, esMovil, escenario, html, hueco, lanzarFlotador,
     listaFases, matAgua, matVaso, mqRM, panelCfg, portada, renderer, secConfig, secObra, tarjetas, textoPortada, velo, viaje,
     vistasCfg, luzPiscina, lucesJardin, mat, halo, matHalo } = S;
   const reloj = S.reloj = new N.Reloj({ tFijo: 5 });
+  crearAmbiente(S);
 
   /* --------------------------------------------------------- colores y luces de noche */
   /* Colores del gresite. Al cambiarlo en el configurador, las teselas cambian una a una en una ola que
@@ -71,8 +73,6 @@ export function crearBucle(S) {
     matHalo.uniforms.uFuerza.value = led * (S.post ? 0.16 : 0.3);   // con posproceso, el bloom ya hace el halo
     halo.visible = led > 0.002 && S.faseObra >= 6;
     const farol = suave(0.25, 0.9, n);
-    mat.cristal.emissiveIntensity = farol * 1.4;
-    if (S.uDiaV) S.uDiaV.value = 1 - 0.85 * farol;   // la habitación tras el vidrio, con luz de día
     mat.faroLuz.emissiveIntensity = farol * 3.0;
     // ronda 3: por debajo del vaso (la piscina manda), charcos pequeños
     lucesJardin.forEach(function (l) { l.intensity = farol * 2.3; });
@@ -223,7 +223,7 @@ export function crearBucle(S) {
     });
   }
   let aoMitad = null, aoLejos = false, aoNivel = 1, reflNivel = 1, ondasNivel = 1;
-  const AO_INTENSIDAD = 2.2;   // la de crearPost (render.js)
+  const AO_INTENSIDAD = S.post?.n8ao?.configuration.intensity ?? 0;
   function ponerAOMitad(w, h) {
     const n8 = S.post && S.post.n8ao;
     if (!n8) return;
@@ -304,6 +304,8 @@ export function crearBucle(S) {
     lento += reloj.dt - dt;
     if (!S.RM || reloj.congelado) tiempo = reloj.t - lento;
     U.uTime.value = tiempo;
+    S.brisaCasa.value = S.RM ? 0 : 1;
+    S.animarLitoral(tiempo);
     const am = (lambda) => (inst ? 1 : 1 - Math.exp(-dt * lambda));   // amortiguación exponencial
 
     const s = leerScroll();
@@ -367,21 +369,21 @@ export function crearBucle(S) {
     const { vista, vistaObj, rA, rB, rM } = S;
     const vv = S.viajeVista;
     if (vv && !inst) {
-      // viaje entre vistas (botones): por tiempo real, smootherstep
-      const u = clamp((performance.now() - vv.t0) / vv.dur, 0, 1), e = u * u * u * (u * (u * 6 - 15) + 10);
+      // La cámara interpola el encuadre. Los controles conservan la misma
+      // fracción por si se inicia un arrastre antes de llegar al destino.
+      const u = clamp((performance.now() - vv.t0) / vv.dur, 0, 1), e = u * u * (3 - 2 * u);
+      vv.fraccion = e;
       for (const c in vv.desde) vista[c] = lerp(vv.desde[c], vv.hasta[c], e);
-      // en los giros largos la cámara sube antes de rodear la piscina y baja al llegar (sobre las macetas, las
-      // tumbonas y la coronación, en vez de atravesarlas a media altura); nada si el viaje entra o sale del agua
-      // (ronda 5: más alto, hasta medio radián en la media vuelta del jardín al mar: la cámara pasaba entre las
-      // palmeras, la buganvilla y el muro)
+      // En los giros largos sube sobre las palmeras. Al salir del agua
+      // hacia el mar necesita salvar tanto la lavanda como el pretil.
       const giroAz = Math.abs(vv.hasta.az - vv.desde.az), alAgua = Math.max(vv.desde.agua, vv.hasta.agua);
-      vista.el += Math.min(0.5, giroAz * 0.17) * (1 - alAgua) * Math.sin(Math.PI * Math.pow(u, 0.8));
-      // ronda 6: entre «A ras de agua» y «Desde el mar» la cámara salía del vaso a ras del solárium y atravesaba
-      // la lavanda y el pretil; ahora sube en arco por encima (camara.js lo suma a la elevación del plano ya mezclado)
-      S.saltoVista = 0.42 * Math.min(alAgua, Math.max(vv.desde.mar, vv.hasta.mar)) * Math.sin(Math.PI * u);
-      if (u >= 1) { S.viajeVista = null; S.saltoVista = 0; }
+      // La altura arranca y termina con velocidad nula igual que el giro.
+      // Alcanzar la cota de seguridad un poco antes de la media vuelta.
+      const arco = 16 * u * u * (1 - u) * (1 - u);
+      const cota = Math.min(0.46, giroAz * 0.16) * (1.16 - 0.32*u);
+      vv.arco = arco * lerp(cota, 0.16 + 0.26 * Math.max(vv.desde.mar, vv.hasta.mar), alAgua);
+      if (u >= 1) S.viajeVista = null;
     } else {
-      S.saltoVista = 0;
       if (vv) S.viajeVista = null;
       const kv = am(6);
       vista.az = lerp(vista.az, vistaObj.az, kv);
@@ -395,7 +397,7 @@ export function crearBucle(S) {
       vista.mar = lerp(vista.mar, vistaObj.mar, am(4));
       if (Math.abs(vista.mar - vistaObj.mar) < 0.002) vista.mar = vistaObj.mar;
     }
-    // entrada (ronda 5): la grúa de 3 s desde la altura de las copas hasta casi la lámina y de vuelta al encuadre
+    // Entrada de 3 s desde la terraza hasta el agua y de vuelta al encuadre
     // de lectura (camara.js, grua); en tiempo real, dura lo mismo en cualquier equipo y empieza al revelarse el
     // lienzo (el póster es su primer fotograma). S.entradaFija: capturas (póster, ?poster). Con movimiento
     // reducido, el último fotograma (el lienzo se funde sobre el póster sin moverse)
@@ -471,6 +473,7 @@ export function crearBucle(S) {
       // costaba 1,2 ms en 1440 y 3,5 en el móvil: fuera, con histéresis
       if (S.reflejo) { const f = S.reflejo.fraccion; aoLejos = aoLejos ? f < 0.12 : f < 0.07; }
     }
+    if (S.espejoCasa) S.espejoCasa.render();
     // texturas que llegan con la escena ya a la vista: se funden desde el color liso (pbr.js)
     if (S.fundidosPBR && S.fundidosPBR.length) {
       for (let i = S.fundidosPBR.length - 1; i >= 0; i--) {
@@ -504,7 +507,11 @@ export function crearBucle(S) {
       }
     }
     if (S.finca) S.finca.mirar(camera);
-    if (S.post) S.post.render(dt); else renderer.render(S.scene, camera);
+    if (S.post) {
+      S.medirObjetivo?.(S.distanciaFoco);
+      S.post.render(dt);
+      S.U.uEVFoco.value = 0; // El reflejo planar siguiente usa el fondo con su tono propio.
+    } else renderer.render(S.scene, camera);
     S.scene.matrixWorldAutoUpdate = true;   // fuera del fotograma (compilar, capturas), como siempre
     const nProg = renderer.info.programs ? renderer.info.programs.length : 0;
     if (nProg !== programasVistos) { if (programasVistos >= 0 && S.gobernador) S.gobernador.ignorar(1500); programasVistos = nProg; }

@@ -209,7 +209,8 @@ vec3 luzFocos(vec3 p, vec3 n) {
     float cono = smoothstep(uFocosDir[i].w, K.x, cosA);
     float r = d / K.z, at = (1.0 / max(pow(d, K.y), 0.01)) * pow(clamp(1.0 - r * r * r * r, 0.0, 1.0), 2.0);
     vec4 c = uFocosMat[i] * vec4(p, 1.0); vec3 cc = c.xyz / c.w;
-    vec3 galleta = all(lessThan(abs(cc * 2.0 - 1.0), vec3(1.0))) ? texture(uFocosMapa, cc.xy).rgb : vec3(1.0);
+    // Los focos se descartan por píxel. Evitar derivadas implícitas en iteraciones divergentes.
+    vec3 galleta = all(lessThan(abs(cc * 2.0 - 1.0), vec3(1.0))) ? textureLod(uFocosMapa, cc.xy, 0.0).rgb : vec3(1.0);
     E += uFocosCol * F.w * cono * at * cosT * galleta;
   }
   return E;
@@ -252,6 +253,15 @@ uniform vec3 uTA, uTB, uTC, uJunta;
 uniform vec3 uTA0, uTB0, uTC0, uJunta0;
 uniform vec4 uOlaG;
 struct Gresite { vec3 color; float junta; float ao; float rug; vec3 nor; float lejos; vec2 uv; };
+vec3 tonoTesela(ivec2 cel, float k) {
+  float r = azarCelda(cel);
+  vec3 tes = r < 0.55 ? uTA : (r < 0.86 ? uTB : uTC);
+  if (uOlaG.w > 0.5) {
+    vec3 anterior = r < 0.55 ? uTA0 : (r < 0.86 ? uTB0 : uTC0);
+    tes = mix(anterior, tes, k) * (1.0 + 0.4 * sin(3.14159265 * k));
+  }
+  return tes * (0.93 + 0.14 * azarCelda(cel + ivec2(7, 13)));
+}
 Gresite gresite(vec3 p, vec3 n) {
   Gresite g;
   vec3 t, b; marcoPlanar(n, t, b);
@@ -259,35 +269,42 @@ Gresite gresite(vec3 p, vec3 n) {
   vec2 q = vec2(dot(p, t), dot(p, b)) / TES;
   g.uv = q / 12.0;
   vec2 cel = floor(q), f = fract(q);
-  float r = azarCelda(ivec2(cel));
-  vec3 tes = r < 0.55 ? uTA : (r < 0.86 ? uTB : uTC);
+  float kO = 1.0;
   vec3 jun = uJunta, med = uTA * 0.55 + uTB * 0.31 + uTC * 0.14;
   if (uOlaG.w > 0.5) {
     // cada tesela cambia entera: su centro (en el mundo) fija su turno, con algo de azar
     vec3 cen = p + (t * (cel.x + 0.5 - q.x) + b * (cel.y + 0.5 - q.y)) * TES;
     float turno = uOlaG.x + clamp((cen.x - uOlaG.y) / max(uOlaG.z, 0.1), 0.0, 1.0) * 0.85 + 0.25 * azarCelda(ivec2(cel) + ivec2(3, 5));
-    float kO = smoothstep(turno, turno + 0.14, uTime);
-    vec3 tesV = r < 0.55 ? uTA0 : (r < 0.86 ? uTB0 : uTC0);
-    tes = mix(tesV, tes, kO) * (1.0 + 0.4 * sin(3.14159265 * kO));
+    kO = smoothstep(turno, turno + 0.14, uTime);
     jun = mix(uJunta0, uJunta, kO);
     med = mix(uTA0 * 0.55 + uTB0 * 0.31 + uTC0 * 0.14, med, smoothstep(uOlaG.x, uOlaG.x + 1.1, uTime));
   }
-  tes *= 0.93 + 0.14 * azarCelda(ivec2(cel) + ivec2(7, 13));
-  vec2 fw = fwidth(q);
-  g.lejos = clamp(max(fw.x, fw.y) * 2.2 - 0.35, 0.0, 1.0);
+  vec2 fw = max(fwidth(q), vec2(0.0001));
+  g.lejos = smoothstep(0.15, 0.64, max(fw.x, fw.y));
+  // La refracción hace que un píxel cruce una junta de un fotograma al
+  // siguiente. Integramos el trozo de cada tesela vecina que cubre ese píxel.
+  ivec2 id = ivec2(cel), lado = ivec2(sign(f - 0.5));
+  vec2 peso = max(vec2(0.0), 0.5 - min(f, 1.0 - f) / fw);
+  vec3 tes = tonoTesela(id, kO);
+  if (g.lejos < 1.0 && max(peso.x, peso.y) > 0.0) {
+    ivec2 dx = ivec2(lado.x, 0), dy = ivec2(0, lado.y);
+    vec3 fila = mix(tes, tonoTesela(id + dx, kO), peso.x);
+    vec3 otra = mix(tonoTesela(id + dy, kO), tonoTesela(id + lado, kO), peso.x);
+    tes = mix(fila, otra, peso.y);
+  }
   // junta dibujada (sin texturas) y la de la textura (rugosidad alta = junta de cemento)
   vec2 sj = smoothstep(vec2(0.075) - fw, vec2(0.075) + fw, f) * smoothstep(vec2(0.075) - fw, vec2(0.075) + fw, 1.0 - f);
   float juntaProc = 1.0 - sj.x * sj.y;
   vec3 tc = texture(uGresCol, g.uv).rgb;
   vec3 ta = texture(uGresArm, g.uv).rgb;
-  vec3 tn = texture(uGresNor, g.uv).xyz * 2.0 - 1.0;
+  vec3 tn = texture(uGresNor, g.uv, 0.3).xyz * 2.0 - 1.0;
   float juntaTex = smoothstep(0.42, 0.72, ta.g);
-  g.junta = mix(juntaProc, juntaTex, uGresUsa);
+  g.junta = mix(mix(juntaProc, juntaTex, uGresUsa), 0.13, g.lejos);
   float matiz = mix(1.0, clamp(dot(tc, vec3(0.2126, 0.7152, 0.0722)) / uGresMedia, 0.78, 1.22), uGresUsa * (1.0 - g.junta));
   g.color = mix(mix(tes * matiz, jun, g.junta * 0.9), mix(med, jun, 0.12), g.lejos);
   g.ao = mix(1.0, ta.r, uGresUsa);
   g.rug = mix(mix(0.16, 0.85, g.junta * (1.0 - g.lejos)), ta.g, uGresUsa);
-  g.nor = normalize(mix(n, t * tn.x + b * tn.y + n * tn.z, uGresUsa));
+  g.nor = normalize(mix(n, t * tn.x + b * tn.y + n * tn.z, uGresUsa * (1.0 - g.lejos)));
   return g;
 }
 `;

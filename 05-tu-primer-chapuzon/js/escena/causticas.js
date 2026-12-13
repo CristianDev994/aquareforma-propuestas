@@ -18,21 +18,24 @@
    ========================================================================== */
 import * as THREE from 'three';
 import { GLSL_COMUN, GLSL_PERFIL } from './base.js';
+import { GLSL_BRISA } from './olas.js';
 
 export function crearCausticas(S) {
   const { renderer, nivel, U } = S;
   if (nivel < 2 || !S.olas) return null;   // sin texturas flotantes tampoco hay dónde acumular
-  const [RX, RZ, GX, GZ] = nivel >= 3 && !S.calidad.movil ? [1024, 512, 192, 96] : [512, 256, 128, 64];
+  const [RX, RZ, GX, GZ] = nivel >= 3 && !S.calidad.movil ? [1024, 512, 256, 128] : [512, 256, 128, 64];
+  // La refracción hace que un píxel vea varias líneas del fondo. Al promediar
+  // juntos intensidad y desvío, el centro del haz sigue la misma onda que la luz.
   const rt = new THREE.WebGLRenderTarget(RX, RZ, {
-    type: THREE.HalfFloatType, format: THREE.RGBAFormat, depthBuffer: false, generateMipmaps: false,
-    minFilter: THREE.LinearFilter, magFilter: THREE.LinearFilter
+    type: THREE.HalfFloatType, format: THREE.RGBAFormat, depthBuffer: false, generateMipmaps: true,
+    minFilter: THREE.LinearMipmapLinearFilter, magFilter: THREE.LinearFilter
   });
   rt.texture.name = 'causticasAQF';
-  // cookie de los focos LED (de noche): cuadrado, sin mipmaps, con tope más bajo para que no deslumbre
+  // cookie de los focos LED (de noche): cuadrado, con tope más bajo para que no deslumbre
   const LADO = nivel >= 3 && !S.calidad.movil ? 512 : 256;
   const rtFocos = new THREE.WebGLRenderTarget(LADO, LADO, {
-    type: THREE.HalfFloatType, format: THREE.RGBAFormat, depthBuffer: false, generateMipmaps: false,
-    minFilter: THREE.LinearFilter, magFilter: THREE.LinearFilter
+    type: THREE.HalfFloatType, format: THREE.RGBAFormat, depthBuffer: false, generateMipmaps: true,
+    minFilter: THREE.LinearMipmapLinearFilter, magFilter: THREE.LinearFilter
   });
   rtFocos.texture.name = 'causticasFocosAQF';
   // que exista desde el principio: los focos la llevan siempre puesta, también de día
@@ -50,7 +53,7 @@ export function crearCausticas(S) {
   const u = {
     uOlas: { value: null }, uHayOlas: { value: 0 }, uPisc: { value: new THREE.Vector4() }, uProf: { value: new THREE.Vector4() },
     uLuz: { value: new THREE.Vector3(0, 1, 0) }, uTime: U.uTime, uBrisa: { value: 2.6 }, uDom: { value: new THREE.Vector4() },
-    uTope: { value: 40 }
+    uTope: { value: 40 }, uDesvio: { value: 1 }
   };
   const material = new THREE.ShaderMaterial({
     name: 'causticasAQF', uniforms: u, side: THREE.DoubleSide, depthTest: false, depthWrite: false,
@@ -60,6 +63,7 @@ export function crearCausticas(S) {
       uniform vec4 uPisc, uProf, uDom; uniform vec3 uLuz;
       varying vec3 vViejo, vNuevo;
       ${GLSL_COMUN}
+      ${GLSL_BRISA}
       ${GLSL_PERFIL}
       // punto del suelo (más allá de las paredes, el suelo virtual con la profundidad del borde)
       vec3 alSuelo(vec3 P, vec3 d) {
@@ -86,25 +90,34 @@ export function crearCausticas(S) {
       void main() {
         vec2 uv = position.xy;
         vec2 p = vec2(mix(uPisc.x, uPisc.y, uv.x), mix(uPisc.z, uPisc.w, uv.y));
-        vec2 g = oleajePiscina(p, uTime, 1.0).yz * uBrisa;
-        if (uHayOlas > 0.5) g += textureLod(uOlas, uv, 0.0).ba;
+        vec3 ola = brisa(p, uTime, uBrisa);
+        vec2 g = ola.yz;
+        if (uHayOlas > 0.5) {
+          vec4 dinamica = textureLod(uOlas, uv, 0.0);
+          g += dinamica.ba;
+          ola.x += dinamica.r;
+        }
         if (uProf.z > 0.001) {
           float dP = profundidadG(clamp(p.x, uPisc.x, uPisc.y), uProf.xyz);
           g += rizoCorto(p, uTime) * (1.0 - smoothstep(0.3, 0.8, dP)) * (0.5 + 0.5 * uBrisa / 2.6);
         }
         vec3 n = normalize(vec3(-g.x, 1.0, -g.y));
-        vec3 P = vec3(p.x, uProf.w, p.y);
+        vec3 P = vec3(p.x, uProf.w + ola.x, p.y);
         vNuevo = alSuelo(P, refract(-uLuz, n, 0.75));
         vViejo = alSuelo(P, refract(-uLuz, vec3(0.0, 1.0, 0.0), 0.75));
         gl_Position = vec4((vNuevo.xz - uDom.xy) * uDom.zw * 2.0 - 1.0, 0.0, 1.0);
       }`,
     fragmentShader: /* glsl */`
-      uniform float uTope;
+      uniform float uTope, uDesvio;
       varying vec3 vViejo, vNuevo;
       void main() {
         float a0 = length(cross(dFdx(vViejo), dFdy(vViejo)));
         float a1 = length(cross(dFdx(vNuevo), dFdy(vNuevo)));
-        gl_FragColor = vec4(vec3(min(a0 / max(a1, 1e-12), uTope)), 1.0);   // gris: el cookie de un foco tiñe con .rgb
+        // El mapa diurno acumula también cuánto ha desviado la ola cada
+        // haz, ponderado por su luz. El de los focos sigue en gris RGB.
+        float intensidad = min(a0 / max(a1, 1e-12), uTope);
+        vec2 desvio = mix(vec2(1.0), vViejo.xz - vNuevo.xz, uDesvio);
+        gl_FragColor = vec4(vec3(1.0, desvio) * intensidad, 1.0);
       }`
   });
   const malla = new THREE.Mesh(geo, material);
@@ -117,11 +130,12 @@ export function crearCausticas(S) {
 
   function pintar(destino) {
     const m = S.marco;
+    u.uDesvio.value = destino === rt ? 1 : 0;
     u.uPisc.value.set(m.x0, m.x1, m.z0, m.z1);
     u.uProf.value.set(m.L, m.D, S.actual.playa, m.nivelAgua);
     u.uOlas.value = S.olas ? S.olas.textura() : null;
     u.uHayOlas.value = S.olas ? 1 : 0;
-    u.uBrisa.value = 2.6 * (0.35 + 0.65 * U.uDetalle.value);
+    u.uBrisa.value = 2.35 * (0.35 + 0.65 * U.uDetalle.value);
     const rtPrevio = renderer.getRenderTarget(), alfaPrevio = renderer.getClearAlpha();
     renderer.getClearColor(colorPrevio);
     renderer.setRenderTarget(destino);

@@ -20,6 +20,46 @@ const MAX_IMP = 24;
 const C_ONDA = 0.62;            // m/s: velocidad de las ondas (ondas de gravedad de unos 20-40 cm)
 const AMORT = 0.42;             // 1/s: se apagan en unos segundos
 
+// El vaivén largo afecta a todo el diámetro del flotador. Compartimos el espectro
+// entre CPU y GPU para hacerlo seguir las pendientes sin leer píxeles de la GPU.
+const VAIVEN = [
+  // kx, kz (rad/m), amplitud (m), fase inicial
+  [2.26, 1.31, 0.0058, 0.74], [-1.22, 3.34, 0.0039, 3.42]
+].map(([kx, kz, a, fase]) => ({ kx, kz, a, fase, w: Math.sqrt(9.81 * Math.hypot(kx, kz)) }));
+const CRESTAS = VAIVEN.map(({ kx, kz, a, fase, w }) =>
+  `k = vec2(${kx}, ${kz}); f = dot(k, p) - ${w} * t + ${fase}; ola += ${a} * vec3(sin(f), k * cos(f));`
+).join('\n    ');
+
+export function apoyoAro(v, x, z, t, detalle) {
+  v.set(0, 0, 0);
+  for (const o of VAIVEN) {
+    // La inercia retarda el movimiento y el apoyo lo reparte entre los dos extremos.
+    const f = o.kx * x + o.kz * z - o.w * (t - 0.068) + o.fase;
+    const a = o.a * (0.35 + 0.65 * detalle);
+    v.y += a * Math.sin(f) * 0.78;
+    v.x += a * Math.cos(f) * o.kx;
+    v.z += a * Math.cos(f) * o.kz;
+  }
+}
+
+// Las ocho ondas de base.js atraviesan zonas de agua más o menos abrigadas del viento. La fase
+// cambia despacio en dos direcciones y la racha se desplaza por el vaso. El relieve, las normales
+// y la malla de cáusticas comparten estas coordenadas para que los reflejos sigan a las crestas.
+export const GLSL_BRISA = /* glsl */`
+  vec2 faseBrisa(vec2 p, float t) {
+    return p + 0.155 * sin(vec2(1.43 * p.x + 1.75 * p.y, 1.98 * p.x - 1.12 * p.y) + vec2(-0.74, 0.51) * t)
+             + 0.044 * sin(vec2(3.2 * p.x - 4.1 * p.y, 3.8 * p.x + 2.5 * p.y) + vec2(0.65, 1.26) * t);
+  }
+  vec3 brisa(vec2 p, float t, float fuerza) {
+    float racha = 0.85 + 0.32 * sin(1.76 * p.x - 1.08 * p.y - t * 1.02)
+                         * cos(0.48 * p.x + 2.34 * p.y + t * 0.55);
+    vec3 ola = oleajePiscina(faseBrisa(p, t), t, 1.7 * racha);
+    vec2 k; float f;
+    ${CRESTAS}
+    return ola * (fuerza / 1.7);
+  }
+`;
+
 export function crearOlas(S) {
   const { renderer, nivel } = S;
   const ext = renderer.extensions;
@@ -56,13 +96,22 @@ export function crearOlas(S) {
         float lap = (hl + hr - 2.0 * e.r) / (dc.x * dc.x) + (hd + hu - 2.0 * e.r) / (dc.y * dc.y);
         float v = (e.g + uC2 * lap * uDt) * uAmort;
         float h = e.r + v * uDt;
-        // impulsos: campana de altura (negativa = hoyo, el agua se aparta)
+        // Impulso de volumen neto nulo: lo que baja en el centro levanta un rodete alrededor.
+        // Así la cascada encendida no va vaciando la lámina con cada fotograma.
         for (int i = 0; i < ${MAX_IMP}; i++) {
           if (i >= uNImp) break;
           vec4 im = uImp[i];
           vec2 d = (vUv - im.xy) * uTam;
-          float r2 = dot(d, d) / (im.z * im.z);
-          if (r2 < 9.0) h += im.w * exp(-r2);
+          if (im.z < 0.0) {
+            // La sección del aro desplaza agua tanto hacia el hueco como hacia fuera.
+            // Perfil de integral nula a ambos lados de la circunferencia de contacto.
+            float r = (length(d) - 0.36) / im.z;
+            if (abs(r) < 3.0) h += im.w * (1.0 - 2.0 * r * r) * exp(-r * r)
+              * (1.0 + dot(d, vec2(0.35, -0.23)));
+          } else {
+            float r2 = dot(d, d) / (im.z * im.z);
+            if (r2 < 9.0) h += im.w * (1.0 - r2) * exp(-r2);
+          }
         }
         h -= h * 0.02 * uDt;                            // sin deriva del nivel medio
         gl_FragColor = vec4(h, v, (hr - hl) / (2.0 * dc.x), (hu - hd) / (2.0 * dc.y));
@@ -80,6 +129,11 @@ export function crearOlas(S) {
   function impulso(x, z, radio, altura) {
     const m = marco();
     pendientes.push([(x - m.x0) / (m.x1 - m.x0), (z - m.z0) / (m.z1 - m.z0), radio, altura]);
+  }
+  function impactoAro(x, z, fuerza) {
+    // Radio negativo para la sección anular. En la rejilla gruesa hay que cubrir al menos una celda.
+    const m = marco(), ancho = Math.max(0.12, m.L / NX, m.W / NZ);
+    impulso(x, z, -ancho, -0.03 * fuerza);
   }
   function paso(dt, borrar) {
     const m = marco();
@@ -171,11 +225,12 @@ export function crearOlas(S) {
     const h = dtFijo(), R = aleatorio(53), n = Math.round(2.4 / h), previo = renderer.getRenderTarget();
     pendientes = [];
     let primero = true;
+    const centro = chapuzonHace > 0 && S.flotador?.visible ? S.puntoChapuzon(t, new THREE.Vector3()) : null;
+    const impacto = Math.max(1, Math.round(chapuzonHace / h)), rebote = Math.round((chapuzonHace - 0.68) / h);
     for (let i = 0; i < n; i++) {
       const ti = t - (n - i) * h;
-      if (chapuzonHace > 0 && Math.abs(ti - (t - chapuzonHace)) < h / 2 && S.flotador) {
-        const p = S.flotador.position; impulso(p.x, p.z, 0.3, -0.045);
-      }
+      if (centro && n - i === impacto) impactoAro(centro.x, centro.z, 1);
+      if (centro && n - i === rebote) impactoAro(centro.x, centro.z, 0.3);
       fuentes(ti, h, R);
       paso(h, primero); primero = false;
     }
@@ -184,6 +239,6 @@ export function crearOlas(S) {
   }
   function textura() { return rtA.texture; }
   function liberar() { rtA.dispose(); rtB.dispose(); material.dispose(); quad.geometry.dispose(); }
-  S.olas = { impulso, actualizar, preparar, textura, liberar, NX, NZ, flotante, get pasos() { return pasos; } };
+  S.olas = { impulso, impactoAro, actualizar, preparar, textura, liberar, NX, NZ, flotante, get pasos() { return pasos; } };
   return S.olas;
 }

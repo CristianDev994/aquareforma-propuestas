@@ -3,10 +3,10 @@
    Cielo, luz e iluminación por imagen (IBL) por horas: mediodía, tarde, hora dorada, hora azul y noche.
    - Las horas de sol (mediodía, tarde y dorada) son un cielo despejado de verano calculado aquí mismo: el
      modelo analítico de Preetham, Shirley y Smits (1999) en la forma de Sky.js de three.js (MIT). No
-     descarga nada, el sol puede ir a cualquier altura (el time-lapse de la obra lo mueve de verdad y acaba
+     depende de ninguna descarga. El sol puede ir a cualquier altura (el time-lapse de la obra lo mueve y acaba
      en la hora dorada del primer baño) y la luz del sol (color e intensidad), el entorno, el fondo, la
-     niebla y la exposición salen del mismo modelo. Es el cielo propio de esta propuesta: las otras dos usan
-     cielos HDR con nubes.
+     niebla y la exposición salen del mismo modelo. Las nubes del panorama de Kloofendal se proyectan
+     sobre el cielo y su reflejo, sin cambiar la posición del sol ni detener la carga de la escena.
    - La hora azul es un cielo HDR CC0 de Poly Haven (assets/3d/hdri, ver CREDITOS.md) cargado con
      cargarCielo() del núcleo: entorno prefiltrado (PMREM), fondo JPG y sol medido en el propio HDR. Solo
      se ve un momento, al encender los LED, de camino a la noche.
@@ -39,14 +39,9 @@ export const HORAS = {
     fisico: { elev: 58 }, azimut: 150, noche: 0,
     proc: { cenit: '#3F7CC4', horizonte: '#CFE3EF', suelo: '#8FA3B3', brillo: '#FFF6E2', dir: null, ancho: 24, fuerza: 0.5 }
   },
-  // tarde de verano: la luz de la portada y del configurador. Sol a 30° y de lado (rumbo 160°: a la derecha de la
-  // cámara de la portada, que mira hacia 64°, y rasante en el muro de «Desde el mar», que mira al mar): el fondo
-  // del vaso al sol (agua turquesa luminosa), sombras largas que se leen y cielo azul de verano. Con el sol
-  // delante (rumbo 90°, ronda 1) el vaso quedaba a contraluz y el agua salía azul petróleo. En la obra el
-  // time-lapse mueve este mismo sol hasta el final de la tarde del primer baño
+  // El reflejo del sol cae a la derecha del flotador. El time-lapse de la obra desplaza esta misma luz.
   tarde: {
-    // clave: un 15 % más de luz que la curva del día (ronda 4: la portada salía más gris que la de la v1)
-    fisico: { elev: 30, clave: 1.15 }, azimut: 160, noche: 0,
+    fisico: { elev: 32, clave: 1.03 }, azimut: 159, noche: 0,
     proc: { cenit: '#3F79C0', horizonte: '#DCE3E4', suelo: '#7F8C88', brillo: '#FFE2B8', dir: null, ancho: 18, fuerza: 0.8 }
   },
   // hora dorada (?hora=dorada): el sol a 7° sobre el mar, algo a la derecha de la portada, con su camino de oro
@@ -83,7 +78,7 @@ function parametrosDia(el) {
   const s2 = clamp((el - 35) / 23, 0, 1), k2 = s2 * s2 * (3 - 2 * s2);
   return {
     turb: lerp(2.9, 2.2, k) - 0.45 * k2, ray: lerp(1.45, 1.25, k), mie: lerp(0.0052, 0.0045, k) - 0.0008 * k2, g: lerp(0.82, 0.8, k),
-    clave: lerp(0.66, 0.95, k), exposicion: lerp(0.9, 0.42, k), entorno: lerp(0.8, 1, k), radio: lerp(3, 2, k),
+    clave: lerp(0.66, 0.95, k), exposicion: lerp(0.9, 0.42, k), entorno: lerp(0.92, 1.19, k), radio: lerp(2.4, 1.65, k),
     sierra: new THREE.Color('#F2D3BA').lerp(new THREE.Color('#FFFFFF'), Math.sqrt(k))
   };
 }
@@ -153,6 +148,43 @@ vec3 cieloProc(int i, vec3 d, float rug) {
 const GLSL_FISICO = /* glsl */`
 uniform vec3 fSol[2], fSuelo[2];
 uniform float fTurb[2], fRay[2], fMie[2], fG[2], fEsc[2];
+uniform sampler2D uNubes;
+uniform float uHayNubes, uEV[2], uBrisaAlta;
+// Calima costera. Comprimir la radiancia cerca del horizonte antes de mezclar la niebla
+// evita que la sierra y el mar se recorten contra una franja saturada. Igual que en horizonteFisico().
+vec3 calima(vec3 c, float altura, float ct, float el, float ev) {
+  float dia = smoothstep(0.08, 0.42, el);
+  float cielo = 1.0 - smoothstep(0.0, 0.36, altura);
+  float k = cielo * (1.0 - smoothstep(0.90, 1.0, ct));
+  float lum = dot(c, vec3(0.2126, 0.7152, 0.0722)) * ev;
+  return c * mix(vec3(1.0), vec3(0.66, 0.86, 1.02), k * dia) / (1.0 + k * lum * 0.58);
+}
+// La panorámica mira al sol a 34,3°. La deriva depende del reloj del mundo,
+// independiente de la fase de obra y del azimut de la cámara.
+// La fotografía aporta las formas de los cúmulos. El color de la luz sigue al sol calculado.
+vec3 direccionNubes(vec3 d) {
+  float viento = 0.00058 * uBrisaAlta;
+  vec3 q = normalize(d * vec3(1.0, 1.7, 1.0));
+  q.xz = mat2(cos(viento),-sin(viento),sin(viento),cos(viento)) * q.xz;
+  return q;
+}
+vec2 uvNubes(vec3 q) {
+  return vec2(atan(q.z,q.x)*0.15915494+0.17,asin(clamp(q.y,0.0,1.0))*0.31830989+0.5);
+}
+vec3 nubosidad(int i, vec3 d, vec3 base, float rug) {
+  if (uHayNubes < 0.5 || d.y <= 0.0 || rug >= 0.48) return base;
+  vec3 q = direccionNubes(d);
+  vec3 foto = textureLod(uNubes, uvNubes(q), 12.0 * rug).rgb;
+  float dia = smoothstep(0.06, 0.48, fSol[i].y);
+  float cercaSol = smoothstep(0.89, 0.999, dot(d,fSol[i]));
+  float mezcla = smoothstep(0.008, 0.075, d.y) * (1.0 - smoothstep(0.08, 0.48, rug));
+  // Suprimir el disco solar de la fotografía. Solo el analítico emite luz.
+  float focoFoto = smoothstep(0.98, 0.999, dot(q, vec3(-0.595, 0.742, 0.321)));
+  vec3 tinte = mix(vec3(1.24, 0.76, 0.50), vec3(0.78, 1.04, 1.34), dia);
+  foto *= mix(0.81,1.08,smoothstep(0.22,0.68,foto.r));
+  vec3 capa = (foto * tinte + vec3(0.012,0.034,0.062) * dia) / uEV[i];
+  return mix(base, capa, mezcla * (0.58 + 0.24 * dia) * (1.0 - cercaSol) * (1.0 - focoFoto));
+}
 const vec3 F_RAY = vec3(5.804542996261093E-6, 1.3562911419845635E-5, 3.0265902468824876E-5);
 const vec3 F_MIE = vec3(1.8399918514433978E14, 2.7798023919660528E14, 4.0790479543861094E14);
 float fSolE(float c) { return 1000.0 * max(0.0, 1.0 - exp(-((1.6110731556870734 - acos(clamp(c, -1.0, 1.0))) / 1.5))); }
@@ -170,7 +202,8 @@ vec3 fCielo(int i, vec3 d) {
   vec3 razon = (bR * rPh + bM * mPh) / (bR + bM);
   vec3 lin = pow(max(sunE * razon * (1.0 - fex), 0.0), vec3(1.5));
   lin *= mix(vec3(1.0), pow(max(sunE * razon * fex, 0.0), vec3(0.5)), clamp(pow(1.0 - sd.y, 5.0), 0.0, 1.0));
-  return ((lin + 0.1 * fex) * 0.04 + vec3(0.0, 0.0003, 0.00075)) * fEsc[i];
+  vec3 rad = ((lin + 0.1 * fex) * 0.04 + vec3(0.0, 0.0003, 0.00075)) * fEsc[i];
+  return calima(rad, d.y, ct, sd.y, uEV[i]);
 }
 vec3 fCieloSuelo(int i, vec3 d) { return mix(fCielo(i, d), fSuelo[i], smoothstep(0.0, -0.12, d.y)); }
 vec3 fCieloRug(int i, vec3 d, float rug) {
@@ -185,7 +218,7 @@ vec3 fCieloRug(int i, vec3 d, float rug) {
     float ww = cos(r * 0.8);
     suma += fCieloSuelo(i, s) * ww; w += ww;
   }
-  return suma / max(w, 1e-4);
+  return nubosidad(i, d, suma / max(w, 1e-4), rug);
 }
 `;
 /* Tono neutro de Khronos en GLSL (el mismo que neutro() de abajo): el fondo físico se pinta ya revelado,
@@ -227,6 +260,14 @@ function radianciaFisica(F, sd, d, fex) {
   return out;
 }
 const lumi = (c) => 0.2126 * c[0] + 0.7152 * c[1] + 0.0722 * c[2];
+function horizonteFisico(F, sol, dir, esc) {
+  const c = radianciaFisica(F, sol, dir);
+  const dia = THREE.MathUtils.smoothstep(sol.y, 0.08, 0.42);
+  const k = (1 - THREE.MathUtils.smoothstep(dir.y, 0, 0.36)) * (1 - THREE.MathUtils.smoothstep(dir.dot(sol), 0.90, 1));
+  const factor = esc / (1 + k * lumi(c) * esc * F.exposicion * 0.58);
+  return new THREE.Color(c[0] * (1 - 0.34 * k * dia), c[1] * (1 - 0.14 * k * dia),
+    c[2] * (1 + 0.02 * k * dia)).multiplyScalar(factor);
+}
 /* Medida del cielo físico con el sol en sd (escala del modelo, sin fEsc) */
 function medirFisico(F, sd) {
   const d = new THREE.Vector3(), NE = 10, NA = 20, de = Math.PI / 2 / NE, da = 2 * Math.PI / NA;
@@ -243,8 +284,7 @@ function medirFisico(F, sd) {
   const m = Math.max(fex[0], fex[1], fex[2], 1e-6);
   // color del sol: la transmitancia del modelo, algo templada (el modelo de Sky.js enrojece de más a media altura)
   const solCol = new THREE.Color(Math.pow(fex[0] / m, 0.7), Math.pow(fex[1] / m, 0.7), Math.pow(fex[2] / m, 0.7));
-  const hor = radianciaFisica(F, sd, d.set(0, 0.026, 1).normalize());   // hacia el mar, 1,5° sobre el horizonte
-  return { eCielo: e, solInt: K_SOL * solE(sd.y) * lumi(fex), solCol, horizonte: hor };
+  return { eCielo: e, solInt: K_SOL * solE(sd.y) * lumi(fex), solCol };
 }
 
 /* Mezclador de entorno: cubo con los mismos niveles que un PMREM de three, rellenado nivel a nivel. */
@@ -299,7 +339,8 @@ function crearFondoMezcla(U) {
   const u = {
     fondoA: { value: null }, fondoB: { value: null }, usaA: { value: 0 }, usaB: { value: 0 }, giroA: { value: 0 }, giroB: { value: 0 },
     intA: { value: 1 }, intB: { value: 1 }, t: { value: 0 }, nocheA: { value: 0 }, nocheB: { value: 0 },
-    uLuna: U.uLuna, uTime: U.uTime, fDisco: { value: [new THREE.Color(), new THREE.Color()] }, fExp: { value: [1, 1] }
+    uLuna: U.uLuna, uTime: U.uTime, fDisco: { value: [new THREE.Color(), new THREE.Color()] },
+    uEVFoco: U.uEVFoco
   };
   const geo = new THREE.BufferGeometry();
   geo.setAttribute('position', new THREE.Float32BufferAttribute([-1, -1, 0, 3, -1, 0, -1, 3, 0], 3));
@@ -314,7 +355,7 @@ function crearFondoMezcla(U) {
       }`,
     fragmentShader: /* glsl */`
       uniform sampler2D fondoA, fondoB; uniform float usaA, usaB, giroA, giroB, intA, intB, t, nocheA, nocheB, uTime;
-      uniform vec3 uLuna; uniform vec3 fDisco[2]; uniform float fExp[2];
+      uniform vec3 uLuna; uniform vec3 fDisco[2]; uniform float uEVFoco;
       varying vec3 vDir;
       ${GLSL_PROC}
       ${GLSL_FISICO}
@@ -354,21 +395,52 @@ function crearFondoMezcla(U) {
       // cielo físico tal como se ve: revelado con el tono de la escena y con el disco del sol (0,53°), que el
       // bloom convierte en resplandor
       vec3 fisico(int i, vec3 d) {
-        vec3 c = tonoNeutro(fCielo(i, d) * fExp[i]);
+        vec3 c = tonoNeutro(nubosidad(i, d, fCielo(i, d), 0.0) * uEV[i]);
         float ct = dot(d, fSol[i]);
         c += fDisco[i] * smoothstep(0.999952, 0.999968, ct);
         return c;
       }
       vec3 cielo(int i, float usa, sampler2D m, float giro, float inten, float noche, vec3 d) {
         vec3 c = usa > 1.5 ? fisico(i, d) : usa > 0.5 ? equirect(m, giro, d) * inten : cieloProc(i, d, 0.0);
-        if (noche > 0.0) c += (vec3(0.85, 0.9, 1.0) * estrellas(d) + luna(d)) * noche;
+        if (noche > 0.0) {
+          float velo = 0.0;
+          if (uHayNubes > 0.5 && d.y>0.0) {
+            vec3 q = direccionNubes(d);
+            float luz = textureLod(uNubes,uvNubes(q),0.7).r;
+            velo = smoothstep(0.19,0.69,luz)*smoothstep(0.008,0.075,d.y);
+            velo *= 1.0-smoothstep(0.94,0.999,dot(q,vec3(-0.595,0.742,0.321)));
+          }
+          float reflejo = pow(max(0.0,dot(d,uLuna)),9.0);
+          c += (vec3(0.85,0.9,1.0)*estrellas(d) + luna(d)) * noche * (1.0-0.69*velo);
+          c += vec3(0.012,0.019,0.031) * velo * noche * (0.54+2.9*reflejo);
+        }
         return c;
+      }
+      // Durante el desenfoque, el cielo y las hojas deben mezclarse en las
+      // mismas unidades de radiancia. Inversa del pico y pie de tonoNeutro.
+      vec3 cieloEnEscena(vec3 c, float noche) {
+        float pico = max(max(c.x,c.y),c.z);
+        if (pico > 0.76) {
+          float p = 0.52 + 0.0576 / max(0.055, 1.0-pico);
+          c = max(vec3(0.0), p+(c-pico)*(1.0+0.15*(p-pico))*p/pico);
+        }
+        float pie = min(c.x,min(c.y,c.z));
+        c += pie < 0.04 ? 0.4*sqrt(pie)-pie : 0.04;
+        // Deshacer la curva diurna de la cámara antes de mezclar con el paisaje.
+        const vec3 luma = vec3(0.2126,0.7152,0.0722);
+        float y = dot(c,luma);
+        vec3 dia = c / mix(vec3(1.058,1.016,0.973),vec3(1.023,1.0,0.977),smoothstep(0.05,0.6,y));
+        y = dot(dia,luma);
+        dia = max(vec3(0.0), (dia-0.065*y)/0.935) / max(0.66,1.07-0.26*y);
+        return mix(dia,c,noche) / uEVFoco;
       }
       void main() {
         vec3 d = normalize(vDir);
         vec3 a = t < 0.999 ? cielo(0, usaA, fondoA, giroA, intA, nocheA, d) : vec3(0.0);
         vec3 b = t > 0.001 ? cielo(1, usaB, fondoB, giroB, intB, nocheB, d) : vec3(0.0);
-        gl_FragColor = vec4(mix(a, b, t), 1.0);
+        vec3 col = mix(a,b,t);
+        if (uEVFoco > 0.0) col = cieloEnEscena(col,mix(nocheA,nocheB,t));
+        gl_FragColor = vec4(col, 1.0);
         #include <colorspace_fragment>
       }`
   }));
@@ -416,7 +488,7 @@ export function crearCielo(S) {
     uTime: { value: 0 }, uNight: { value: 0 }, uLed: { value: 0 }, uLedOn: { value: new THREE.Vector4() }, uLedCol: { value: LED_COL.clone() },
     uSol: { value: new THREE.Vector3(0, 1, 0) }, uSolCol: { value: new THREE.Color(1, 1, 1) },
     uLuna: { value: dirDe(HORAS.noche.azimut, HORAS.noche.elevacion) },
-    uEntorno: { value: null }, uExposicion: { value: 1 }, uDetalle: { value: 1 }, uCausticas: { value: 1 },
+    uEntorno: { value: null }, uExposicion: { value: 1 }, uEVFoco: { value: 0 }, uDetalle: { value: 1 }, uCausticas: { value: 1 },
     // calima por dirección: el horizonte del cielo físico en 32 rumbos (la niebla de sierras y mar toma el color
     // del cielo que tienen detrás, no el de mirar al sol); uAnilloOn = 0 con otros cielos o sin posproceso
     uNieblaAnillo: { value: Array.from({ length: N_ANILLO }, () => new THREE.Color()) }, uAnilloOn: { value: 0 }
@@ -426,10 +498,32 @@ export function crearCielo(S) {
   /* Luz direccional: el sol o la luna, con sombras */
   const luz = new THREE.DirectionalLight(0xffffff, 3);
   luz.castShadow = true;
-  const tamSombra = nivel >= 3 && !S.calidad.movil ? 2048 : nivel >= 2 ? 1536 : 1024;
+  const tamSombra = nivel >= 3 && !S.calidad.movil ? Math.min(3072, renderer.capabilities.maxTextureSize) : nivel >= 2 ? 1536 : 1024;
   luz.shadow.mapSize.set(tamSombra, tamSombra);
   Object.assign(luz.shadow.camera, { left: -24, right: 24, top: 24, bottom: -24, near: 4, far: 120 });
-  luz.shadow.bias = -0.0004; luz.shadow.normalBias = 0.03; luz.shadow.radius = 2;
+  // El sol de tarde dejaba la fachada y la pérgola fuera del mapa. Proyectar
+  // su envolvente en los ejes de la luz conserva el detalle en el vaso y evita
+  // otra pasada de sombras. Se mantiene la resolución original en cada eje
+  // donde quepan la casa y el solárium desplazando solo el centro.
+  const horizontal = new THREE.Vector3(), vertical = new THREE.Vector3();
+  function encuadrarSombras(dir) {
+    const cam = luz.shadow.camera;
+    horizontal.set(dir.z, 0, -dir.x).normalize();
+    vertical.crossVectors(dir, horizontal);
+    function limites(eje, inicio, fin) {
+      const { x, y, z } = eje;
+      const centro = -4 * x + 4 * y - 39 * z;
+      const radio = 9.5 * Math.abs(x) + 4.7 * Math.abs(y) + 7.5 * Math.abs(z);
+      const a = Math.min(-14, centro - radio), b = Math.max(14, centro + radio);
+      const ancho = Math.max(48, Math.ceil(b - a)), paso = ancho / tamSombra;
+      cam[inicio] = Math.floor(Math.min(a, Math.max(-24, b - ancho)) / paso) * paso;
+      cam[fin] = cam[inicio] + ancho;
+    }
+    limites(horizontal, 'left', 'right');
+    limites(vertical, 'bottom', 'top');
+    cam.updateProjectionMatrix();
+  }
+  luz.shadow.bias = -0.00018; luz.shadow.normalBias = 0.018; luz.shadow.radius = 2;
   scene.add(luz, luz.target);
   const luzPiscina = new THREE.PointLight(LED_COL, 0, 16, 1.6);
   // balizas: charco de luz de 3,8 m alrededor de cada una (con 7 m, el pavimento entero quedaba ámbar)
@@ -454,18 +548,18 @@ export function crearCielo(S) {
     const m = medirFisico(F, dir), escE = F.entorno;
     const eTotal = m.eCielo * escE + m.solInt * Math.max(dir.y, 0);
     const esc = F.clave * (H.fisico.clave || 1) * Math.PI / Math.max(eTotal * F.exposicion, 1e-6);
-    const hor = new THREE.Color(m.horizonte[0] * esc, m.horizonte[1] * esc, m.horizonte[2] * esc);
+    const hor = horizonteFisico(F, dir, new THREE.Vector3(0, 0.026, 1).normalize(), esc);
     const visto = neutro([hor.r, hor.g, hor.b], F.exposicion);
     const anillo = [], dA = new THREE.Vector3();
     for (let j = 0; j < N_ANILLO; j++) {
-      const a = j / N_ANILLO * 2 * Math.PI, r = radianciaFisica(F, dir, dA.set(Math.cos(a) * 0.99966, 0.026, Math.sin(a) * 0.99966));
-      anillo.push(new THREE.Color(r[0] * esc, r[1] * esc, r[2] * esc));
+      const a = j / N_ANILLO * 2 * Math.PI;
+      anillo.push(horizonteFisico(F, dir, dA.set(Math.cos(a) * 0.99966, 0.026, Math.sin(a) * 0.99966), esc));
     }
     return {
       nombre, completa: true, fisico: F, entorno: null, fondo: null, giro: 0, fondoInt: 1, az, el,
       dir, solCol: m.solCol, solInt: m.solInt * esc, exposicion: F.exposicion, noche: H.noche, radio: F.radio,
       sierra: F.sierra, niebla: hor, nieblaDirecta: new THREE.Color(visto[0], visto[1], visto[2]).convertLinearToSRGB(), anillo,
-      suelo: new THREE.Color(0.1, 0.115, 0.1).multiplyScalar(eTotal * esc / Math.PI), esc,
+      suelo: new THREE.Color(0.19, 0.184, 0.158).multiplyScalar(eTotal * esc / Math.PI), esc,
       disco: m.solCol.clone().multiplyScalar(5 * clamp(el / 8, 0.25, 1)),
       proc: H.proc, procDir: dir.clone(), escEntorno: escE,
       medida: { eCielo: +(m.eCielo * esc).toFixed(4), solInt: +(m.solInt * esc).toFixed(3), exp: +F.exposicion.toFixed(3), esc: +esc.toFixed(5), az: +az.toFixed(1), el: +el.toFixed(1) }
@@ -539,9 +633,13 @@ export function crearCielo(S) {
     (uniformes.fSuelo.value[i] ||= new THREE.Color()).copy(f.suelo);
     uniformes.fTurb.value[i] = F.turb; uniformes.fRay.value[i] = F.ray; uniformes.fMie.value[i] = F.mie; uniformes.fG.value[i] = F.g;
     uniformes.fEsc.value[i] = f.esc;
-    if (uniformes === pu) { pu.fDisco.value[i].copy(f.disco); pu.fExp.value[i] = f.exposicion; }
+    uniformes.uEV.value[i] = f.exposicion;
+    if (uniformes === pu) pu.fDisco.value[i].copy(f.disco);
   }
+  const nubes = { value: null }, hayNubes = { value: 0 };
   for (const u of [mu, pu]) Object.assign(u, {
+    uBrisaAlta: U.uTime,
+    uNubes: nubes, uHayNubes: hayNubes, uEV: { value: [1, 1] },
     pCenit: { value: [] }, pHorizonte: { value: [] }, pSuelo: { value: [] }, pBrillo: { value: [] }, pDir: { value: [] },
     pCosta: { value: [] }, pAncho: { value: [0, 0] }, pEsc: { value: [1, 1] },
     fSol: { value: [new THREE.Vector3(0, 1, 0), new THREE.Vector3(0, 1, 0)] }, fSuelo: { value: [new THREE.Color(), new THREE.Color()] },
@@ -601,6 +699,7 @@ export function crearCielo(S) {
     if (!A.fisico && !B.fisico) int *= lapso.luz;
     pu.giroA.value = A.giro - giroHdr; pu.giroB.value = B.giro - giroHdr;   // (girar el fondo así deja el sol en az + giro)
     luz.position.copy(tmpV).multiplyScalar(60); luz.target.position.set(0, 0, 0); luz.target.updateMatrixWorld();
+    encuadrarSombras(tmpV);
     tmpC.copy(A.solCol).lerp(B.solCol, k);
     luz.color.copy(tmpC); luz.intensity = int;
     luz.shadow.radius = lerp(A.radio, B.radio, k);
@@ -671,5 +770,18 @@ export function crearCielo(S) {
     get hora() { return objetivo; }, get fuente() { return B; }, get transicion() { return t; }, estado,
     medidas: () => Object.fromEntries(Object.entries(fuentes).filter(([, f]) => f.medida).map(([n, f]) => [n, f.medida]))
   };
+  // Una sola textura para el fondo, el reflejo plano y los niveles de brillo del entorno.
+  if (nivel >= 2 && window.AQF3D_RECURSOS) {
+    const res = nivel >= 3 && !S.calidad.movil ? '4k' : '2k';
+    const url = N.rutaRecurso('hdri/kloofendal_48d_partly_cloudy_puresky_fondo_' + res + '.jpg');
+    S.nubesListas = new THREE.TextureLoader().loadAsync(url).then((tex) => {
+      tex.colorSpace = THREE.SRGBColorSpace;
+      tex.wrapS = THREE.RepeatWrapping;
+      nubes.value = tex;
+      hayNubes.value = 1;
+      sucio = true;
+      S.despertar();
+    }, () => { /* Sin la foto se mantiene el cielo atmosférico. */ });
+  }
   aplicar();
 }

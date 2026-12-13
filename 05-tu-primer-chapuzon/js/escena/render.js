@@ -112,8 +112,8 @@ export async function crearPost(S) {
     S.post = await N.crearPosproceso(renderer, scene, camera, {
       nivel, tonemapping: S.tono, exposicion: renderer.toneMappingExposure,
       // ronda 3: sin AO en el móvil (el 26-52 % de su fotograma de GPU, casi invisible a 390)
-      ao: S.calidad.movil ? false : { radio: 0.9, caida: 0.6, intensidad: 2.2, mitad: nivel < 3, calidad: nivel >= 3 ? 'Medium' : 'Performance' },
-      bloom: { intensidad: 0.42, umbral: 1.15, radio: 0.62 }
+      ao: S.calidad.movil ? false : { radio: 0.62, caida: 0.52, intensidad: 2.7, mitad: nivel < 3, calidad: nivel >= 3 ? 'High' : 'Performance' },
+      bloom: { intensidad: 0.28, umbral: 1.42, radio: 0.5 }
     });
   } catch (err) {
     console.warn('[P5] posproceso no disponible:', err);
@@ -123,6 +123,7 @@ export async function crearPost(S) {
   // los transparentes (halo, lámina, salpicadura) en el AO costaban 0,3 ms de GPU y otro tanto de CPU sin diferencia
   if (S.post && S.post.n8ao) S.post.n8ao.configuration.transparencyAware = false;
   if (S.post) {
+    crearObjetivo(S);
     // la profundidad de campo y, después, la corona del chapuzón (que se pinta ya enfocada), justo antes del tono
     await crearDof(S);
     try {
@@ -136,6 +137,68 @@ export async function crearPost(S) {
   return S.post;
 }
 
+/* La cámara virtual comparte el paso de tono. El previo de bloom permanece en HDR y la
+   interfaz HTML no pasa por la óptica. Al reconstruir el paso (p. ej. al quitar SMAA)
+   se conservan las variantes de salida y la conversión de color del núcleo. */
+function crearObjetivo(S) {
+  const { tono } = S.post, src = tono.getFragmentShader?.();
+  if (!src?.includes('#ifdef FONDO_DIRECTO') || !src.includes('#ifdef SALIDA_SRGB')) return;
+  const alta = S.nivel >= 3 && !S.calidad.movil;
+  const lente = new THREE.Vector4(), foco = new THREE.Vector2();
+  tono.uniforms.set('lente', new THREE.Uniform(lente));
+  tono.uniforms.set('nocheFoto', S.U.uNight);
+  tono.uniforms.set('evFoco', S.U.uEVFoco);
+  if (alta) tono.uniforms.set('focoFoto', new THREE.Uniform(foco));
+  S.medirObjetivo = (distancia) => {
+    const m = S.camera.projectionMatrix.elements;
+    lente.set(1 / m[0], 1 / m[5], m[8], m[9]);
+    S.U.uEVFoco.value = S.dof?.paso.enabled && S.tono === 'neutral' ? S.renderer.toneMappingExposure : 0;
+    if (!alta) return;
+    // Radio en píxeles para una lente delgada a f/4.5, con sensor de 36 mm en su
+    // lado largo. El factor restante, |1 - distancia / z|, depende de cada píxel.
+    const sensor = 36 / Math.max(1, S.camera.aspect), f = sensor * m[5] / 2;
+    const radio = S.lienzo.height / sensor * f * f / (9 * Math.max(100, distancia * 1000 - f));
+    foco.set(distancia, S.dof?.paso.enabled ? 0 : radio);
+  };
+  const optica = alta ? `
+    float zFoto = cameraNear * cameraFar / (cameraNear + (1.0-depth)*(cameraFar-cameraNear));
+    float coc = min(1.6, focoFoto.y * abs(1.0-focoFoto.x / zFoto));
+    // Filtro óptico de paso bajo y disco de desenfoque. Muestreamos el HDR
+    // antes del bloom y sumamos solo la diferencia para conservar los destellos.
+    vec2 a = vec2(0.91,0.41) * sqrt(0.19 + coc*coc);
+    vec2 b = vec2(-a.y,a.x) * texelSize;
+    a *= texelSize;
+    vec3 nucleo = texture2D(inputBuffer,uv).rgb;
+    vec3 borde = texture2D(inputBuffer,uv+a).rgb + texture2D(inputBuffer,uv-a).rgb
+               + texture2D(inputBuffer,uv+b).rgb + texture2D(inputBuffer,uv-b).rgb;
+    c += (borde*0.25 - nucleo) * mix(0.53,0.78,smoothstep(0.2,1.35,coc));` : '';
+  tono.setFragmentShader(src
+    .replace('void mainImage', `uniform vec4 lente;
+      uniform float nocheFoto;
+      uniform float evFoco;
+      ${alta ? 'uniform vec2 focoFoto;' : ''}
+      void mainImage`)
+    .replace('vec3 c = inputColor.rgb;', 'vec3 c = inputColor.rgb;' + optica)
+    .replace('#ifdef FONDO_DIRECTO', `
+    // Conservar detalle en la cal y la piedra iluminadas. El cielo lleva
+    // su propia curva y las luces de noche conservan su color e intensidad.
+    if (depth < 1.0 || evFoco > 0.0) {
+      float y = dot(c,vec3(0.2126,0.7152,0.0722));
+      float l = y * toneMappingExposure;
+      vec3 dia = mix(c,vec3(y),0.065);
+      dia *= mix(vec3(1.058,1.016,0.973),vec3(1.023,1.0,0.977),smoothstep(0.05,0.6,l));
+      dia *= 1.07 / (1.0 + 0.26 * min(l,2.4));
+      c = mix(dia,c,nocheFoto);
+    }
+#ifdef FONDO_DIRECTO`)
+    .replace('if (depth < 1.0) c = TONO(c);', 'if (depth < 1.0 || evFoco > 0.0) c = TONO(c);')
+    .replace('#ifdef SALIDA_SRGB', `
+    // Caída radial suave alrededor del eje de la lente descentrada.
+    vec2 r = (uv*2.0 - 1.0 + lente.zw)*lente.xy;
+    c *= mix(0.78,1.0,1.0 / pow(1.0 + dot(r,r),2.0));
+#ifdef SALIDA_SRGB`));
+}
+
 /* Profundidad de campo del chapuzón (pmndrs postprocessing, Zlib): un EffectPass propio justo antes del
    tono (en HDR) que solo se enciende con la cámara a ras de agua; el resto del tiempo no cuesta nada.
    Foco y bokeh en metros (bucle.js los pone cada fotograma). */
@@ -144,11 +207,10 @@ async function crearDof(S) {
     const PP = await import('postprocessing');
     const { composer, tono } = S.post;
     const efecto = new PP.DepthOfFieldEffect(S.camera, { focusDistance: 2.5, focusRange: 1.6, bokehScale: S.nivel >= 3 ? 2.6 : 2.0, resolutionScale: S.nivel >= 3 ? 1 : 0.5 });
-    // el cielo (sin profundidad: 1,0) fuera del desenfoque de fondo: con él dentro, el borde de las sierras contra el
-    // cielo salía con una raya blanca (las dos zonas a desenfoque máximo, mezcladas en HDR). El cielo es un
-    // degradado liso: desenfocado o no se ve igual; las sierras siguen desenfocadas y se funden con él.
+    // Con el tono neutro, cielo.js devuelve el fondo a radiancia de escena
+    // para incluirlo en el desenfoque. Los demás tonos mantienen su fondo directo.
     const cm = efecto.cocMaterial, MAG = 'float magnitude=smoothstep(0.0,focusRange,abs(signedDistance));';
-    if (cm.fragmentShader.includes(MAG)) {
+    if ((S.tono !== 'neutral' || !S.medirObjetivo) && cm.fragmentShader.includes(MAG)) {
       cm.fragmentShader = cm.fragmentShader.replace(MAG, MAG + 'magnitude*=step(depth,0.9999995);');
       cm.needsUpdate = true;
     }

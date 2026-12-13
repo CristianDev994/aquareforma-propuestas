@@ -35,6 +35,7 @@ import { crearVaso } from './vaso.js';
 import { crearAgua } from './agua.js';
 import { crearJardin } from './jardin.js';
 import { crearPaisaje } from './paisaje.js';
+import { crearLitoral } from './litoral.js';
 import { crearFinca } from './finca.js';
 import { crearAtrezo } from './atrezo.js';
 import { crearConfig } from './config.js';
@@ -144,6 +145,9 @@ export async function iniciar() {
   crearPaisaje(S);
   S.marca('c-paisaje');
   await ceder();
+  crearLitoral(S);
+  S.marca('c-litoral');
+  await ceder();
   crearFinca(S);
   S.marca('c-finca');
   await ceder();
@@ -179,7 +183,10 @@ export async function iniciar() {
   S.camera.layers.enable(1);
   // texturas PBR de lo que se ve al entrar (la obra, al acercarse a su sección o si la URL la pide)
   S.texturasListas = false;
-  const promesaTexturas = Promise.race([S.cargarTexturas(), esperar(9000)]).then(() => { S.texturasListas = true; S.despertar && S.despertar(); });
+  const promesaTexturas = Promise.all([
+    Promise.race([S.cargarTexturas(), esperar(9000)]),
+    S.nubesListas && Promise.race([S.nubesListas, esperar(4000)])
+  ]).then(() => { S.texturasListas = true; S.despertar && S.despertar(); });
   if (S.fijo.seccion === 'obra') S.cargarObra();
   crearCamara(S);
   S.cielo.fijarHora(S.fijo.hora || 'tarde', { instantaneo: true });
@@ -220,7 +227,8 @@ export async function iniciar() {
   let obraLista = S.fijo.seccion !== 'obra';
   if (!obraLista) Promise.race([S.cargarObra(), esperar(9000)]).then(() => { obraLista = true; S.despertar(); });
   void promesaTexturas;
-  S.listoFinal = () => cieloListo && S.texturasListas && obraLista && S.entrada >= 1 && S.cielo.transicion >= 1;
+  // Una captura de la entrada puede fijar cualquier punto del recorrido, incluido el impacto.
+  S.listoFinal = () => cieloListo && S.texturasListas && obraLista && (S.entrada >= 1 || Number.isFinite(S.entradaFija)) && S.cielo.transicion >= 1;
   // Con el póster a la vista, el lienzo no se funde encima hasta tener el cielo HDR y las texturas: el primer
   // fotograma (cielo provisional, colores planos) se vería distinto del póster. Tope de 8 s.
   let tPrimero = 0;

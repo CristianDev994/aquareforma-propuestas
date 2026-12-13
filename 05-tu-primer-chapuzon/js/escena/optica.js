@@ -5,7 +5,7 @@
    - Normal: brisa analítica (oleajePiscina, base.js) + simulación de ondas (olas.js) o, sin ella, los
      anillos analíticos de la v1.
    - Reflejo: el reflejo plano (reflejo.js; coronación, sombrilla, palmeras, casa) sobre el entorno HDR del
-     cielo (el mismo cubo que ilumina la escena), con el Fresnel de Schlick para el IOR 1,333 (F0 = 0,02).
+     cielo (el mismo cubo que ilumina la escena), con el Fresnel dieléctrico para el IOR 1,333 (F0 = 0,02).
      Sin reflejo plano (nivel 1, gobernador), solo el entorno.
    - Sol: destello GGX con la sombra del mapa de sombras de la luz en ese punto de la lámina.
    - Refracción: el rayo refractado (Snell, 1/1,333) se traza contra el vaso de verdad (paredes, perfil del
@@ -24,6 +24,7 @@
    ========================================================================== */
 import * as THREE from 'three';
 import { C, GLSL_COMUN, GLSL_GRESITE, GLSL_PERFIL } from './base.js';
+import { GLSL_BRISA } from './olas.js';
 
 /* Absorción (1/m) en el camino de la luz y en el de la vista (algo más fuerte: incluye lo que el agua esparce
    fuera del rayo). Rojo mucho más que azul: de ahí el turquesa. Agua de piscina limpia: casi la del agua pura
@@ -56,6 +57,9 @@ export function crearMatAgua(S, uV) {
     // eventos (como en la v1)
     uOndas: { value: [new THREE.Vector4(0, 0, -99, 0), new THREE.Vector4(0, 0, -99, 0), new THREE.Vector4(0, 0, -99, 0)] },
     uFlot: { value: new THREE.Vector3(0, 0, 0) }, uFlotP: { value: new THREE.Vector4(0, 0, 0, 0) }, uCaida: { value: new THREE.Vector4(0, 0, 0, 0.6) },
+    uAro: { value: new THREE.Vector4(0, 1, 0, 1) }, // eje y expansión radial del flotador
+    uAroX: { value: new THREE.Vector3(1, 0, 0) },
+    uAroSol: { value: C('#FFC83D') }, uAroBlanco: { value: C('#FAFAF6') },
     uOrilla: { value: new THREE.Vector4(0, 0, 0, 0) }, uBorde: { value: new THREE.Vector4(0, 0, 0, 0) },
     // agua turbia al llenar (polvo y restos de obra) que la depuración aclara (obra.js, fase 6)
     uTurbio: { value: 0 },
@@ -65,7 +69,24 @@ export function crearMatAgua(S, uV) {
   const material = new THREE.ShaderMaterial({
     name: 'aguaAQF', uniforms: u,
     defines: { PASOS: pasos },
-    vertexShader: 'varying vec3 vPos; void main(){ vec4 w = modelMatrix * vec4(position, 1.0); vPos = w.xyz; gl_Position = projectionMatrix * viewMatrix * w; }',
+    vertexShader: /* glsl */`
+      uniform float uTime, uDetalle, uHayOlas;
+      uniform vec4 uPisc, uBordes;
+      uniform sampler2D uOlas;
+      varying vec3 vPos;
+      ${GLSL_COMUN}
+      ${GLSL_BRISA}
+      void main(){
+        vec4 w = modelMatrix * vec4(position, 1.0);
+        vec2 st = (w.xz - uPisc.xz) / (uPisc.yw - uPisc.xz);
+        float h = brisa(w.xz, uTime, 1.7 * (0.35 + 0.65 * uDetalle)).x;
+        if (uHayOlas > 0.5) h += textureLod(uOlas, st, 0.0).r;
+        // El desborde ha de acoplarse al labio de la cascada, a solo 5 mm de la lámina.
+        float salida = 1.0 - uBordes.z * smoothstep(uPisc.w - 0.26, uPisc.w + 0.12, w.z);
+        w.y += clamp(h, -0.035, 0.035) * salida;
+        vPos = w.xyz;
+        gl_Position = projectionMatrix * viewMatrix * w;
+      }`,
     fragmentShader: /* glsl */`
       uniform float uTime, uNight, uLed, uOpac, uDetalle, uCausticas, uSoloAlfa, uTurbio;
       uniform vec3 uSol, uSolCol, uTinte, uLedCol, uFlot, uFondo;
@@ -77,9 +98,11 @@ export function crearMatAgua(S, uV) {
       uniform sampler2D uCaus; uniform vec4 uCausDom; uniform float uHayCaus;
       uniform sampler2D uReflejo; uniform mat4 uReflejoMat; uniform float uHayReflejo;
       uniform sampler2DShadow uSombra; uniform mat4 uSombraMat; uniform vec4 uSombraP;
-      uniform vec4 uOndas[3]; uniform vec4 uCaida, uOrilla, uBorde, uFlotP, uChap;
+      uniform vec4 uOndas[3]; uniform vec4 uCaida, uOrilla, uBorde, uFlotP, uChap, uAro;
+      uniform vec3 uAroX, uAroSol, uAroBlanco;
       varying vec3 vPos;
       ${GLSL_COMUN}
+      ${GLSL_BRISA}
       ${GLSL_PERFIL}
       ${GLSL_GRESITE}
       const float PI_A = 3.14159265, INV_PI = 0.31830989;
@@ -110,11 +133,40 @@ export function crearMatAgua(S, uV) {
       }
 
       // sombra del flotador (toro de 0,36 m de radio y 0,12 de grueso): el rayo hacia el sol cruza su plano
-      float sombraFlot(vec3 w) {
+      float sombraFlot(vec3 w, float camino) {
         if (uFlotP.w < 0.5 || uSol.y < 0.05) return 1.0;
-        vec3 c = w + uSol * ((uFlotP.y - w.y) / uSol.y);
-        float d = abs(length(c.xz - uFlotP.xz) - 0.36);
-        return mix(0.1, 1.0, smoothstep(0.085, 0.145, d));
+        float s = dot(uFlotP.xyz - w, uAro.xyz) / max(0.08, dot(uSol, uAro.xyz));
+        vec3 c = w + uSol * s - uFlotP.xyz;
+        float d = abs(length(c) / uAro.w - 0.36);
+        // El haz deja de ser paralelo al atravesar la lámina ondulada. La
+        // penumbra se ensancha en el fondo, pero el destello se corta en seco.
+        float penumbra = 0.012 + 0.009 * abs(s) + 0.039 * camino;
+        return mix(0.07 + 0.13 * min(camino, 1.6), 1.0, smoothstep(0.12 - penumbra, 0.12 + penumbra, d));
+      }
+
+      // Intersección local del rayo refractado con la sección sumergida del tubo.
+      // La proyección radial es suficiente en los pocos cm que se ven bajo el agua.
+      // El eje y las costuras siguen la rotación y la compresión de la malla de PVC.
+      vec3 aroSumergido(vec3 fondo, vec3 T, vec3 rf, float radio, float alto, float huella, vec3 luz) {
+        vec3 eje = uAro.xyz;
+        float sy = uAro.w * uAro.w;
+        float dy = dot(T, eje);
+        vec3 dr = T - eje * dy;
+        vec2 o = vec2(radio / uAro.w - 0.36, alto * sy);
+        vec2 v = vec2(dot(dr, rf) / max(0.001, radio * uAro.w), dy * sy);
+        float a = max(dot(v, v), 0.001), b = dot(o, v);
+        float s = max(-b / a, 0.0);
+        float cerca = length(o + s * v);
+        float aa = clamp(0.45 * huella, 0.001, 0.006);
+        float peso = 1.0 - smoothstep(0.119 - aa, 0.119 + aa, cerca);
+        float d = max(0.0, s - sqrt(max(0.0144 - cerca * cerca, 0.0) / a));
+        vec3 radial = normalize(rf + d * dr);
+        vec3 N = normalize(radial * (o.x + d * v.x) / uAro.w + eje * (o.y + d * v.y) * sy);
+        float x = dot(radial, uAroX), z = dot(radial, cross(uAroX, eje));
+        float costura = x * z * (x * x - z * z);
+        vec3 lona = mix(uAroSol, uAroBlanco, smoothstep(-aa, aa, costura));
+        vec3 PVC = lona * luz * (0.32 + 0.34 * max(dot(N, uSol), 0.0));
+        return mix(fondo, PVC * exp(-${ABS_VISTA} * d), peso);
       }
 
       // trazado del rayo refractado contra el vaso. tipo: 0 suelo, 1 pared, 2 peldaño, 3 rebosadero
@@ -135,9 +187,12 @@ export function crearMatAgua(S, uV) {
         float tW = max(min(tx, tz), 0.0);
         vec3 nW = tx < tz ? vec3(-sign(ds.x), 0.0, 0.0) : vec3(0.0, 0.0, -sign(ds.z));
         // suelo: avance por tramos y bisección (el perfil tiene la rampa de la playa, no es un plano)
+        // Con la cámara casi cenital la pared puede quedar a kilómetros a lo largo del
+        // rayo. Acotar la búsqueda al fondo más profundo mantiene la precisión milimétrica.
+        float tMax = min(tW, max(P.y + pr.y + 0.01, 0.0) / -d.y);
         float tA = 0.0, tB = -1.0;
         for (int i = 1; i <= PASOS; i++) {
-          float t = tW * float(i) / float(PASOS);
+          float t = tMax * float(i) / float(PASOS);
           vec3 X = P + d * t;
           if (X.y < -profundidadG(clamp(X.x, x0, x1), pr)) { tB = t; break; }
           tA = t;
@@ -148,7 +203,11 @@ export function crearMatAgua(S, uV) {
             float tm = 0.5 * (tA + tB); vec3 X = P + d * tm;
             if (X.y < -profundidadG(clamp(X.x, x0, x1), pr)) tB = tm; else tA = tm;
           }
-          tH = 0.5 * (tA + tB);
+          // Interpolar entre los dos últimos puntos evita que las juntas bailen al cambiar
+          // de intervalo por una variación pequeña del ángulo de entrada.
+          float a = P.y + d.y * tA + profundidadG(P.x + d.x * tA, pr);
+          float b = P.y + d.y * tB + profundidadG(P.x + d.x * tB, pr);
+          tH = mix(tA, tB, clamp(a / max(a - b, 1e-6), 0.0, 1.0));
           float xh = P.x + d.x * tH;
           float dp = (profundidadG(clamp(xh + 0.01, x0, x1), pr) - profundidadG(clamp(xh - 0.01, x0, x1), pr)) * 50.0;
           nH = normalize(vec3(dp, 1.0, 0.0)); tipo = 0.0;
@@ -167,7 +226,71 @@ export function crearMatAgua(S, uV) {
       }
 
       // oclusión de las esquinas del vaso (las superficies cercanas tapan cielo y rebotes)
-      float aoEsquina(float d) { return d < 0.012 ? 1.0 : 1.0 - 0.32 * exp(-d / 0.22); }
+      float aoEsquina(float d) { return 1.0 - 0.42 * exp(-max(d, 0.0) / 0.24); }
+
+      // Fracción reflejada de luz no polarizada, media de las dos polarizaciones.
+      float fresnelAgua(float c) {
+        float t = sqrt(1.0 - 0.5625 * (1.0 - c * c));
+        float s = (0.75 * c - t) / (0.75 * c + t);
+        float p = (c - 0.75 * t) / (c + 0.75 * t);
+        return 0.5 * (s * s + p * p);
+      }
+
+      // La lámina es opaca y su rayo no ve las piezas de accesorios.js. Reproducir su huella
+      // en las mismas coordenadas conserva el sumidero, las boquillas y los skimmers al llenar.
+      vec3 accesorios(Impacto im, vec3 alb, float aa) {
+        vec3 q = im.q;
+        if (im.tipo == 0.0) {
+          vec2 d = abs(q.xz - vec2(uPisc.x + 0.84 * uProf.x, 0.5 * (uPisc.z + uPisc.w)));
+          float borde = max(d.x, d.y);
+          if (borde < 0.22) {
+            float ranura = 0.02 - abs(mod(d.y, 0.04) - 0.02);
+            float hueco = (1.0 - smoothstep(0.006 - aa, 0.006 + aa, ranura))
+                          * (1.0 - smoothstep(0.11 - aa, 0.11 + aa, borde));
+            hueco = mix(hueco, 0.30 * (1.0 - smoothstep(0.09, 0.13, borde)), smoothstep(0.005, 0.017, aa));
+            vec3 rejilla = vec3(0.58, 0.61, 0.6) * (1.0 - 0.94 * hueco);
+            alb *= 1.0 - 0.36 * (1.0 - smoothstep(0.15, 0.16 + aa, borde));
+            alb = mix(alb, rejilla, 1.0 - smoothstep(0.15 - aa, 0.15 + aa, borde));
+          }
+        } else if (im.tipo == 1.0) {
+          float y = q.y - (-0.14 + 0.105 * uBordes.z);
+          float x = q.x - uPisc.x;
+          if (im.n.z < -0.5 && uBordes.z < 0.5) {
+            vec2 d = vec2(abs(abs(q.x) - uProf.x * 0.18), abs(y + 0.02));
+            float marco = max(d.x - 0.13, d.y - 0.085);
+            float boca = max(d.x - 0.10, abs(y + 0.03) - 0.05);
+            alb = mix(alb, vec3(mix(0.013, 0.78, smoothstep(-aa, aa, boca))), 1.0 - smoothstep(-aa, aa, marco));
+          } else {
+            float dx = 1.0;
+            if (im.n.z > 0.5) {
+              dx = abs(abs(q.x) - uProf.x * 0.20);
+              if (uProf.z > 0.3) dx = min(dx, abs(x - uProf.x * 0.88));
+            } else if (im.n.x > 0.5 && uProf.z <= 0.3) dx = q.z - mix(uPisc.z, uPisc.w, 0.68);
+            float r = length(vec2(dx, y + 0.35));
+            float ojo = smoothstep(0.024 - aa, 0.024 + aa, r);
+            alb = mix(alb, vec3(mix(0.016, 0.78, ojo)), 1.0 - smoothstep(0.05 - aa, 0.05 + aa, r));
+          }
+        }
+        return alb;
+      }
+
+      // Lente difusora de cada LED. Proyecta un haz ancho hacia dentro del vaso,
+      // ligeramente inclinado al fondo. Integrar 1/r² a lo largo de la vista da el halo.
+      void iluminar(vec3 centro, vec3 foco, float brillo, vec3 q, vec3 nq, vec3 Dv, float dv,
+                    inout float ledQ, inout float ledV, inout float disco, inout float discoOn) {
+        vec3 L = centro - q;
+        float d2 = dot(L, L), d = max(sqrt(d2), 0.001);
+        float eje = sign(centro.z - foco.z);
+        float cono = dot(vec2(L.y, -L.z * eje), vec2(0.32, 0.947)) / d;
+        float haz = 0.48 + 1.85 * smoothstep(0.12, 0.96, cono);
+        ledQ += brillo * haz * max(dot(nq, L / d), 0.0) * exp(-0.28 * d) / (0.06 + d2);
+        vec3 OP = centro - vPos;
+        float tc = dot(OP, Dv), h = max(length(OP - Dv * tc), 0.04);
+        ledV += brillo * (atan((dv - tc) / h) + atan(tc / h)) / h * exp(-0.3 * length(OP));
+        float di = 1.0 - smoothstep(0.075, 0.095, distance(q, foco));
+        disco = max(disco, di);
+        discoOn = max(discoOn, di * brillo);
+      }
 
       void main() {
         if (uSoloAlfa > 0.5) { gl_FragColor = vec4(0.0, 0.0, 0.0, 1.0); return; }
@@ -175,7 +298,17 @@ export function crearMatAgua(S, uV) {
         float fBrisa = 0.35 + 0.65 * uDetalle;
 
         // ---- normal de la lámina
-        vec2 g = oleajePiscina(p, uTime, 1.0).yz * fBrisa;
+        vec2 g = brisa(p, uTime, 1.7 * fBrisa).yz;
+        // Rizos de 6 a 9 cm sobre las crestas. Desaparecen antes de medir menos de
+        // cuatro píxeles para que el sol no deje una salpicadura de puntos al moverse.
+        float huella = length(fwidth(p));
+        float detalle = (1.0 - smoothstep(0.007, 0.021, huella)) * fBrisa;
+        vec2 fase = vec2(74.0 * p.x + 37.0 * p.y, 37.0 * p.x - 93.0 * p.y);
+        fase += vec2(27.5, -31.4) * uTime + 22.0 * g;
+        // También se comprimen sobre la pendiente de otra ola. Filtrar cada
+        // dirección antes de Nyquist mantiene los rizos que aún se distinguen.
+        vec2 onda = cos(fase) * (1.0 - smoothstep(vec2(1.0), vec2(3.14), fwidth(fase)));
+        g += vec2(onda.x + 0.4 * onda.y, 0.5 * onda.x - onda.y) * (0.007 * detalle);
         vec2 uvO = (p - uPisc.xz) / (uPisc.yw - uPisc.xz);
         vec4 ol = texture(uOlas, uvO);
         g += ol.ba * uHayOlas;
@@ -202,25 +335,52 @@ export function crearMatAgua(S, uV) {
           if (tr2 > 0.0) { float xr = dR - 0.45 - 0.6 * tr2; gR += 0.004 * 24.0 * cos(24.0 * xr) * exp(-xr * xr / (0.015 + 0.04 * tr2)) * exp(-tr2 * 1.4); }
           g += gR * exp(-tauR * 0.85) * smoothstep(0.0, 0.06, tauR) * (1.0 - smoothstep(2.6, 3.3, tauR)) * dpv / dR;
         }
+        // Menisco donde el agua moja el perímetro y el tubo del flotador. La pendiente
+        // rompe la continuidad del reflejo y sitúa los objetos en la superficie.
+        vec2 d0 = p - uPisc.xz, d1 = uPisc.yw - p;
+        d0.x += uProf.z;
+        d1.y += uBordes.z;
+        float ancho = max(0.009, huella * 0.52);
+        g += 0.19 * (exp(-max(d1, vec2(0.0)) / ancho) - exp(-max(d0, vec2(0.0)) / ancho));
+        // El menisco sigue la intersección del vinilo con cada cresta, incluso al cabecear.
+        vec3 deltaAro = vPos - uFlotP.xyz;
+        float altoAro = dot(deltaAro, uAro.xyz);
+        vec3 rf = deltaAro - altoAro * uAro.xyz;
+        float radio = length(rf), aro = radio - 0.36 * uAro.w;
+        float hAro = abs(altoAro) * uAro.w * uAro.w;
+        float contacto = uFlotP.w * (1.0 - smoothstep(0.103, 0.125, hAro));
+        float mojado = uAro.w * sqrt(max(0.0144 - hAro * hAro, 0.0));
+        float dAro = max(abs(aro) - mojado, 0.0);
+        g -= 0.19 * contacto * sign(aro) * exp(-dAro / clamp(ancho, 0.011, 0.025)) * rf.xz / max(radio, 0.001);
         vec3 n = normalize(vec3(-g.x, 1.0, -g.y));
         vec3 V = normalize(cameraPosition - vPos);
-        float nv = max(dot(n, V), 1e-3);
-        float F = 0.02 + 0.98 * pow(1.0 - nv, 5.0);
+        float nv = clamp(dot(n, V), 0.001, 1.0);
+        float F = fresnelAgua(nv);
 
         // ---- reflejo: plano (si lo hay) sobre el entorno
         vec3 R = reflect(-V, n); R.y = abs(R.y);
         vec3 env = textureLod(uEntorno, R, 0.35 + 1.2 * (1.0 - uDetalle)).rgb;
-        vec4 cr = uReflejoMat * vec4(vPos + R * 4.0, 1.0);
-        vec4 pr = texture(uReflejo, clamp(cr.xy / cr.w, vec2(0.001), vec2(0.999)));
-        vec3 refl = mix(env, pr.rgb + env * (1.0 - pr.a), uHayReflejo);
+        // El aro, pegado al agua, necesita mucho menos desplazamiento que el jardín.
+        // La textura plana se desvanece fuera de cuadro en vez de estirar su último píxel.
+        float brazo = mix(4.0, 0.18 + dAro, contacto * (1.0 - smoothstep(0.04, 0.4, dAro)));
+        vec4 cr = uReflejoMat * vec4(vPos + R * brazo, 1.0);
+        vec2 uvR = cr.xy / max(cr.w, 0.001);
+        vec2 margen = min(uvR, 1.0 - uvR);
+        float visibleR = smoothstep(0.0, 0.014, min(margen.x, margen.y));
+        vec4 pr = texture(uReflejo, clamp(uvR, vec2(0.001), vec2(0.999)));
+        vec3 refl = mix(env, pr.rgb + env * (1.0 - pr.a), uHayReflejo * visibleR);
 
         // ---- destello del sol (GGX) con su sombra
-        float somP = sombraSol(vPos + vec3(0.0, 0.03, 0.0)) * sombraFlot(vPos);
+        float somP = sombraSol(vPos + vec3(0.0, 0.03, 0.0)) * sombraFlot(vPos, 0.0);
         vec3 H = normalize(V + uSol);
         float nl = max(dot(n, uSol), 0.0);
         float Fh = 0.02 + 0.98 * pow(1.0 - max(dot(H, V), 0.0), 5.0);
-        vec3 esp = uSolCol * ggxD(max(dot(n, H), 0.0), 0.055) * Fh * nl * 0.25 / max(nv, 0.15) * somP;
-        esp = min(esp, vec3(48.0));
+        // Integramos el destello sobre la variación de normales de cada píxel.
+        float alpha = mix(0.023, 0.013, detalle) + min(0.024, 0.20 * length(fwidth(g)));
+        vec3 esp = uSolCol * ggxD(clamp(dot(n, H), 0.0, 1.0), alpha) * Fh * nl * 0.25 / max(nv, 0.15) * somP;
+        // Dejar margen para el resplandor del posproceso, sin que una cresta
+        // sature también las teselas de alrededor al mirar al sol.
+        esp = esp / (1.0 + esp * 0.10);
 
         // ---- refracción: lo que se ve del vaso a través del agua
         vec3 T = refract(-V, n, 0.75);
@@ -234,7 +394,6 @@ export function crearMatAgua(S, uV) {
         float sy = max(-rs.y, 0.05);
         float sS = max(uProf.w - q.y, 0.0) / sy;
         vec3 ps = q - rs * sS;
-        float somQ = sombraSol(ps + vec3(0.0, 0.03, 0.0)) * sombraFlot(ps);
         // cáusticas: mapa por malla (el punto de pared se lleva por el rayo de sol hasta el suelo virtual)
         vec3 X = q;
         if (nq.y < 0.5) {
@@ -242,23 +401,38 @@ export function crearMatAgua(S, uV) {
           for (int i = 0; i < 3; i++) { vec3 Y = q + rs * t; t = (q.y + profundidadG(clamp(Y.x, x0, x1), uProf.xyz)) / sy; }
           X = q + rs * max(t, 0.0);
         }
-        float cauMalla = min(texture(uCaus, (X.xz - uCausDom.xy) * uCausDom.zw).r, 14.0);
+        vec3 haz = texture(uCaus, (X.xz - uCausDom.xy) * uCausDom.zw, 0.25).rgb;
+        float cauMalla = min(haz.r, 14.0);
+        // La misma onda que concentra el sol desplaza la sombra de las hojas
+        // y del aro. En una pared solo cuenta el trayecto hasta el impacto.
+        vec2 desvio = clamp(haz.gb / max(haz.r, 0.05), vec2(-0.15), vec2(0.15));
+        float recorrido = sS / max(sS + distance(q, X), 0.01);
+        vec3 entrada = ps;
+        entrada.xz += desvio * (uHayCaus * recorrido);
+        float somQ = sombraSol(entrada + vec3(0.0, 0.03, 0.0)) * sombraFlot(entrada, sS);
         float dentro = smoothstep(-0.03, 0.03, min(min(ps.x - x0, x1 - ps.x), min(ps.z - z0, max(z1, uBordes.w) - ps.z)));
         // ronda 6: las analíticas solo si hacen falta (antes se calculaban también con las de la malla, que las
         // tapaban) y las dos con su peso, para fundirlas cuando el gobernador las recorta o las repone
         float cau = dentro;
         if (uHayCaus < 0.999 && uCausticas > 0.001) {
-          float cauAna = mix(1.0, causticaPiscina(ps.xz, uTime, sS, 2.6 * fBrisa), uCausticas);
+          float cauAna = mix(1.0, causticaPiscina(faseBrisa(ps.xz, uTime), uTime, sS, 2.35 * fBrisa), uCausticas);
           cauAna = mix(1.0, cauAna, clamp(1.0 - length(fwidth(ps.xz)) * 5.0, 0.0, 1.0));   // sin centelleo a lo lejos
           cau *= cauAna;
         }
         cau = mix(cau, cauMalla, uHayCaus);
+        // El disco solar tiene anchura. En los pliegues más finos y a distancia
+        // la energía se reparte entre las teselas, incluso en los valles de la red.
+        float difusion = 0.25 + 0.47 * smoothstep(0.025, 0.13, length(fwidth(X.xz)));
+        // Las crestas con pliegues subpíxel concentran menos luz que el rayo puntual.
+        float pico = max(cau - 1.25, 0.0);
+        cau -= pico * (1.0 - 1.0 / (1.0 + 0.28 * pico));
+        cau = mix(cau, dentro, difusion);
         cau = mix(cau, 1.0, uTurbio * 0.85);   // en agua turbia la luz se difumina antes de enfocarse
         // pulso de cáusticas del chapuzón: un anillo de luz que corre por el fondo y se apaga
         float tauP = uTime - uChap.w;
         if (tauP > 0.0 && tauP < 3.0) {
           float dP = distance(ps.xz, uChap.xz), rP = 0.45 + 1.5 * tauP, aP = 0.16 + 0.12 * tauP;
-          cau *= 1.0 + 1.8 * exp(-(dP - rP) * (dP - rP) / (aP * aP)) * exp(-tauP * 1.3);
+          cau *= 1.0 + 0.85 * exp(-(dP - rP) * (dP - rP) / (aP * aP)) * exp(-tauP * 1.3);
         }
         vec3 trS = exp(-(${ABS_LUZ} + uTurbio * 1.4) * sS);
         vec3 Esol = uSolCol * max(dot(nq, -rs), 0.0) * somQ * cau * trS * 0.97 * step(0.0, uSol.y);
@@ -266,7 +440,10 @@ export function crearMatAgua(S, uV) {
         vec3 irr = textureLod(uEntorno, vec3(0.0, 1.0, 0.0), 5.0).rgb * PI_A;
         float profQ = max(uProf.w - q.y, 0.0);
         float hF = q.y + profundidadG(clamp(q.x, x0, x1), uProf.xyz);
-        float ao = aoEsquina(q.x - x0) * aoEsquina(x1 - q.x) * aoEsquina(q.z - z0) * aoEsquina(z1 - q.z) * aoEsquina(hF);
+        vec2 esq = min(q.xz - uPisc.xz, uPisc.yw - q.xz);
+        // No contar la cara que se está sombreando como obstáculo.
+        float ao = im.tipo == 1.0 ? aoEsquina(abs(nq.x) > 0.5 ? esq.y : esq.x) * aoEsquina(hF)
+                                  : aoEsquina(esq.x) * aoEsquina(esq.y);
         ao = im.tipo > 2.5 ? 1.0 : ao;
         vec3 Ecielo = irr * (0.5 + 0.5 * nq.y) * exp(-${ABS_LUZ} * profQ * 1.25) * gr.ao * ao * 0.93;
         // ---- focos LED (de noche), cada uno con su brillo (uLedOn: se encienden uno tras otro). La luz cae de verdad
@@ -277,15 +454,22 @@ export function crearMatAgua(S, uV) {
         // Desenrollado y solo con los focos puestos (rama uniforme): de día y sin LED no cuesta nada, y sin
         // indexar uLedOn en un bucle (ANGLE lo emulaba en D3D).
         float dv = distance(q, vPos);
-        vec3 ledQ = vec3(0.0); float ledV = 0.0, disco = 0.0, discoOn = 0.0;
+        float ledQ = 0.0, ledV = 0.0, disco = 0.0, discoOn = 0.0;
         if (uFocosOn > 0.5 || uLed > 0.0005) {
           vec3 Dv = (q - vPos) / max(dv, 1e-4);
-          #define FOCO_AQF(I, ON) { vec3 L = uLeds[I] - q; float d2 = dot(L, L), d = sqrt(d2);             ledQ += ON * max(dot(nq, L / max(d, 1e-3)), 0.0) * exp(-0.28 * d) / (0.06 + d2);             vec3 OP = uLeds[I] - vPos; float tc = dot(OP, Dv), h = max(length(OP - Dv * tc), 0.04);             ledV += ON * (atan((dv - tc) / h) + atan(tc / h)) / h * exp(-0.3 * length(OP));             float di = 1.0 - smoothstep(0.075, 0.095, distance(q, uFocos[I])); disco = max(disco, di); discoOn = max(discoOn, di * ON); }
-          FOCO_AQF(0, uLedOn.x) FOCO_AQF(1, uLedOn.y) FOCO_AQF(2, uLedOn.z) FOCO_AQF(3, uLedOn.w)
-          #undef FOCO_AQF
+          iluminar(uLeds[0], uFocos[0], uLedOn.x, q, nq, Dv, dv, ledQ, ledV, disco, discoOn);
+          iluminar(uLeds[1], uFocos[1], uLedOn.y, q, nq, Dv, dv, ledQ, ledV, disco, discoOn);
+          iluminar(uLeds[2], uFocos[2], uLedOn.z, q, nq, Dv, dv, ledQ, ledV, disco, discoOn);
+          iluminar(uLeds[3], uFocos[3], uLedOn.w, q, nq, Dv, dv, ledQ, ledV, disco, discoOn);
           disco *= uFocosOn; discoOn *= uFocosOn;
         }
-        vec3 alb = mix(gr.color, vec3(0.82), disco);
+        float aa = clamp(0.40 * length(fwidth(q)), 0.001, 0.045);
+        // Al perderse las juntas por distancia permanece la variación de tono entre paños.
+        float anchoUV = length(fwidth(gr.uv));
+        float matiz = (ruido(gr.uv * 4.65 + 0.62) - 0.5) * (1.0 - smoothstep(0.06, 0.25, anchoUV))
+                    + (ruido(gr.uv * 1.17 + 3.14) - 0.5) * 0.6 * (1.0 - smoothstep(0.25, 1.0, anchoUV));
+        vec3 porcelana = gr.color * (1.0 + 0.17 * matiz * gr.lejos);
+        vec3 alb = mix(accesorios(im, porcelana, aa), vec3(0.82), disco);
         // interreflexión fondo-superficie: de la luz que sube del gresite, la cara de abajo de la lámina devuelve
         // casi la mitad hacia el fondo (reflexión total interna por encima de 48,6°: 1 - 1/n² = 0,43, más el
         // Fresnel del resto), que vuelve a subir: serie geométrica k / (1 - k), con k = albedo · 0,47 · ida y
@@ -296,27 +480,49 @@ export function crearMatAgua(S, uV) {
         float Dm = max(uProf.w + profundidadG(0.5 * (x0 + x1), uProf.xyz), 0.3);
         float fSol = clamp(1.0 - Dm * abs(rs.x) / (sy * max(x1 - x0, 0.5)), 0.0, 1.0) * clamp(1.0 - Dm * abs(rs.z) / (sy * max(z1 - z0, 0.5)), 0.0, 1.0);
         vec3 Emedia = uSolCol * sy * fSol * exp(-${ABS_LUZ} * Dm / sy) * step(0.0, uSol.y) + irr * exp(-${ABS_LUZ} * Dm * 1.25) * 0.85;
-        vec3 kI = alb * 0.47 * exp(-${ABS_LUZ} * 3.0 * Dm);
+        vec3 kI = mix(alb, uJunta, 0.065) * 0.40 * exp(-${ABS_LUZ} * 3.0 * Dm) * (0.45 + 0.55 * ao);
         // ronda 6: lo que rebota de los focos por todo el vaso (gresite y reflexión total bajo la lámina): parte de
         // su luz llega repartida a todas partes y los rebotes la multiplican, como a la del sol. Sin ella, de noche
         // el vaso quedaba en penumbra salvo un charco junto a cada foco
         vec3 Eled = uLedCol * (uLed * 1.3 / max((x1 - x0) * (z1 - z0), 4.0));
+        if (uLed > 0.001) {
+          // Cáustica secundaria de la luz reflejada en el envés del agua. Bajo los
+          // focos solo se mueve este rebote, no el haz directo que sale de cada lámpara.
+          float ondasLed = causticaPiscina(faseBrisa(q.xz, uTime), uTime, profQ, 1.7 * fBrisa);
+          Eled *= 1.0 + (min(ondasLed, 3.4) - 1.0) * 0.34 * uCausticas;
+        }
         vec3 Lq = alb * (Esol + Ecielo + Emedia * kI / (1.0 - kI)) * INV_PI + alb * (uLedCol * ledQ * 0.28 + Eled / (1.0 - kI)) + uLedCol * discoOn * 3.2;
 
         // ---- camino por el agua: absorción y luz esparcida
         vec3 Tv = exp(-(${ABS_VISTA} + uTurbio * vec3(5.2, 4.9, 4.6)) * dv);
         vec3 Ebaja = uSolCol * max(uSol.y, 0.0) * mix(1.0, somP, 0.7) + irr;
-        vec3 Ls = uFondo * (Ebaja * INV_PI * 0.7 + Eled * 0.5);
+        // Las partículas devuelven también luz de cielo, sin el tinte de las
+        // teselas. El efecto se acumula en los recorridos oblicuos y profundos.
+        vec3 Ls = mix(uFondo, vec3(0.34, 0.45, 0.48), 0.33) * (Ebaja * INV_PI * 0.68 + Eled * 0.5);
         Ls = mix(Ls, vec3(0.66, 0.74, 0.66) * Ebaja * INV_PI * 0.75, uTurbio);   // lo que flota esparce casi gris (agua lechosa)
         vec3 Lrefr = (Lq * Tv + Ls * (1.0 - Tv) + uLedCol * ledV * 0.012) * 0.84;   // al salir al aire la radiancia baja (ley n²) y algo se refleja
 
+        if (uFlotP.w > 0.5 && hAro < 0.14 && abs(aro) < 0.265) {
+          Lrefr = aroSumergido(Lrefr, T, rf, radio, altoAro, huella, (irr + Emedia * 0.42) * INV_PI + Eled);
+        }
         vec3 col = refl * F + Lrefr * (1.0 - F) + esp;
+        col *= 1.0 - 0.29 * contacto * exp(-dAro / 0.046);
 
         // ---- espuma
         float es = 0.0;
         if (uCaida.z > 0.0) {
           vec2 dc = vec2(p.x - uCaida.x, max(abs(p.y - uCaida.y) - uCaida.w, 0.0));
-          es += (1.0 - smoothstep(0.0, 0.42, length(dc))) * (0.55 + 0.6 * ruido(p * 18.0 + uTime * 3.0)) * uCaida.z;
+          float dist = length(dc);
+          if (dist < 0.58) {
+            // La caída arrastra el agua hacia el centro del vaso. Los remolinos
+            // salen a ambos lados de la línea de impacto y arrastran burbujas.
+            vec2 flujo = vec2(dist - uTime * 0.46, p.y + dc.x * 0.28);
+            float remolino = ruido(flujo * vec2(5.2, 7.4));
+            float burbuja = ruido(flujo * 32.0 + remolino * 3.4);
+            float penacho = 1.0 - smoothstep(0.03, 0.23 + 0.24 * remolino - 0.16 * dc.x, dist);
+            float aire = smoothstep(0.16, 0.77, remolino * 0.46 + burbuja * 0.54);
+            es += penacho * (0.42 + 0.84 * aire) * uCaida.z;
+          }
         }
         if (uOrilla.y > 0.0) { float dx = abs(p.x - uOrilla.x); es += (1.0 - smoothstep(0.0, 0.14, dx)) * 0.7 * (0.45 + 0.55 * ruido(vec2(p.y * 9.0, uTime * 1.5))) * uOrilla.y; }
         // desbordante: espuma en el borde que rebosa; al elegirla (uBorde.z, unos segundos) el agua se va con
@@ -341,9 +547,25 @@ export function crearMatAgua(S, uV) {
           float anillo = exp(-(dC - rC) * (dC - rC) / (aC * aC)) * exp(-tauC * 0.45);
           float mancha = (1.0 - smoothstep(0.2, 0.72 + 0.16 * tauC, dC)) * (0.95 - 0.12 * tauC) * (1.0 - smoothstep(1.8, 3.0, tauC));
           float tr2 = tauC - 0.68;
-          float anillo2 = tr2 > 0.0 ? exp(-pow((dC - 0.44 - 0.45 * sqrt(tr2)) / (0.04 + 0.04 * tr2), 2.0)) * exp(-tr2 * 0.9) : 0.0;
-          es += aireado * (0.75 + 0.25 * jir) * 1.2
-            + (anillo * 1.1 + mancha * 0.9 + anillo2 * 0.7) * smoothstep(0.3, 0.72, jir + 0.2 - 0.05 * tauC);
+          // La distancia firmada es negativa por dentro del anillo y pow con
+          // base negativa no está definido en todas las GPU móviles.
+          float anillo2 = 0.0;
+          if (tr2 > 0.0) {
+            float frente = (dC - 0.44 - 0.45 * sqrt(tr2)) / (0.04 + 0.04 * tr2);
+            anillo2 = exp(-frente * frente - tr2 * 0.9);
+          }
+          // La espuma viaja con la cresta, se abre en bolsas y se disuelve en
+          // burbujas sueltas. Filtramos la estructura fina al alejar la cámara.
+          float aire = 0.83 * aireado + 0.89 * anillo + 0.56 * mancha + 0.54 * anillo2;
+          if (aire > 0.008) {
+            vec2 frente = dpC - dirC * min(dC0 * 0.46, 0.32 * tauC / (1.0 + tauC));
+            float fina = 1.0 - smoothstep(0.003, 0.019, huella);
+            float moteado = ruido(frente * 59.0 + jir * 1.25) - 0.5;
+            float poro = ruido(frente * 157.0 + vec2(0.0, moteado * 1.45)) - 0.5;
+            float densidad = jir + moteado * (0.54 + 0.26 * fina) + poro * 0.70 * fina;
+            float flecos = smoothstep(0.26, 0.71, densidad + 0.07 * aire - 0.05 * tauC);
+            es += aire * (0.13 + 0.82 * flecos);
+          }
         }
         es = clamp(es, 0.0, 1.0);
         vec3 espuma = (uSolCol * max(uSol.y, 0.0) * somP + irr) * INV_PI * 0.82 + uLedCol * uLed * 0.3;

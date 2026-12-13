@@ -49,13 +49,15 @@ export function crearReflejo(S) {
     return r.x1 > r.x0 && r.y1 > r.y0 ? r : { x0: 0, x1: 0, y0: 0, y1: 0 };
   }
   const rP = { x0: 0, x1: 0, y0: 0, y1: 0 }, rR = { x0: 0, x1: 0, y0: 0, y1: 0 };
+  const ultimoAro = new THREE.Vector3();
+  let reflejoAro = false;
   let fraccion = 1, pintando = true, saltar = false, valido = false;
 
   function render() {
     const m = S.marco;
-    if (!activo || !m) return false;
+    if (!activo || !m) { valido = false; return false; }
     const h = m.nivelAgua;
-    if (camera.position.y <= h + 0.01) return false;
+    if (camera.position.y <= h + 0.01) { valido = false; return false; }
     // ¿cuánto de la pantalla es lámina? (rectángulo envolvente de sus cuatro esquinas, en la cámara principal)
     camera.updateMatrixWorld();
     const rp = rectLamina(camera, m, h, rP);
@@ -67,14 +69,20 @@ export function crearReflejo(S) {
     if (rt.width !== w || rt.height !== hh) { rt.setSize(w, hh); valido = false; }
     // ronda 3 (CPU del móvil: el reflejo son 60-100 llamadas de dibujo): en el móvil se repinta un fotograma sí y
     // otro no; entre medias el agua usa el anterior con su matriz (van juntos, así que no se descuadra: solo llega
-    // un fotograma tarde, y las ondas lo deforman igual). Con el reloj congelado (capturas), siempre
-    if (S.calidad.movil && !(S.reloj && S.reloj.congelado)) {
+    // un fotograma tarde, y las ondas lo deforman igual). Con movimiento reducido o reloj
+    // congelado puede no haber un siguiente fotograma tras girar o cambiar de vista.
+    if (S.calidad.movil && !S.RM && !(S.reloj && S.reloj.congelado)) {
       saltar = !saltar;
-      if (saltar && valido) return true;
+      // Durante la caída el aro puede recorrer más de 10 cm en un fotograma. Evita
+      // que su reflejo llegue tarde a la lámina o quede en el aire al desaparecer.
+      const aro = !!S.flotador?.visible;
+      const cambiaAro = aro !== reflejoAro || (aro && ultimoAro.distanceToSquared(S.flotador.position) > 0.000225);
+      if (saltar && valido && !cambiaAro) return true;
+      reflejoAro = aro;
+      if (aro) ultimoAro.copy(S.flotador.position);
     }
 
     // cámara reflejada: posición, dirección y eje vertical, reflejados en el plano y = h
-    camera.updateMatrixWorld();
     cam.position.copy(camera.position); cam.position.y = 2 * h - camera.position.y;
     camera.getWorldDirection(dir); dir.y = -dir.y;
     arriba.setFromMatrixColumn(camera.matrixWorld, 1); arriba.y = -arriba.y;
@@ -83,14 +91,19 @@ export function crearReflejo(S) {
     cam.lookAt(objetivo);
     cam.updateMatrixWorld();
     cam.projectionMatrix.copy(camera.projectionMatrix);
-    cam.projectionMatrix.elements[8] = -cam.projectionMatrix.elements[8];
+    // Un pequeño margen fuera de cuadro mantiene palmeras y cielo reflejados
+    // en las ondas del primer plano, también al girar en una pantalla vertical.
+    // Se conserva el tamaño del búfer y se escala también el descentramiento.
+    const e = cam.projectionMatrix.elements;
+    const escalaX = camera.aspect < 1 ? 0.84 : 0.91;
+    e[0] *= escalaX; e[8] *= -escalaX;
+    e[5] *= 0.89; e[9] *= 0.89;
     matriz.copy(BIAS).multiply(cam.projectionMatrix).multiply(cam.matrixWorldInverse);
 
     // plano cercano oblicuo: nada de lo que queda bajo el agua entra en el reflejo
     P0.set(0, h, 0);
     plano.setFromNormalAndCoplanarPoint(N, P0).applyMatrix4(cam.matrixWorldInverse);
     clip.set(plano.normal.x, plano.normal.y, plano.normal.z, plano.constant);
-    const e = cam.projectionMatrix.elements;
     q.set((Math.sign(clip.x) + e[8]) / e[0], (Math.sign(clip.y) + e[9]) / e[5], -1, (1 + e[10]) / e[14]);
     clip.multiplyScalar(2 / clip.dot(q));
     e[2] = clip.x; e[6] = clip.y; e[10] = clip.z + 1 - 0.003; e[14] = clip.w;
@@ -125,7 +138,55 @@ export function crearReflejo(S) {
     get activo() { return activo; }, set activo(v) { activo = !!v; },
     get fraccion() { return fraccion; },
     set escala(v) { escala = v; },
-    liberar() { rt.dispose(); }
+    liberar() { rt.dispose(); S.espejoCasa?.liberar(); }
   };
+  if (nivel >= 3 && !S.calidad.movil) S.espejoCasa = crearEspejoCasa(S);
   return S.reflejo;
+}
+
+// Las correderas del porche reflejan el propio jardín. Proyección asimétrica
+// desde el ojo virtual, recortada al paño de vidrio (6 × 2,46 m) para no
+// renderizar toda la imagen por segunda vez. El plano cercano queda delante
+// del revoco e incluye las sillas, los postes y la buganvilla.
+function crearEspejoCasa(S) {
+  const { camera, renderer, scene, mat, vidrioCasa } = S;
+  const plano = -36.68, centro = new THREE.Vector3(-3.7,1.39,plano);
+  const panel = new THREE.Box3(new THREE.Vector3(-6.75,0.12,-36.8),new THREE.Vector3(-0.65,2.67,-36.58));
+  const vista = new THREE.Frustum(), vp = new THREE.Matrix4(), cam = new THREE.PerspectiveCamera();
+  const claro = new THREE.Color();
+  const rt = new THREE.WebGLRenderTarget(640,272,{ type:THREE.HalfFloatType, depthBuffer:true });
+  rt.texture.name = 'jardinEnCorredera';
+  cam.rotation.y = Math.PI;
+  function render() {
+    vidrioCasa.intensidad.value = 0;
+    const ojo = camera.position, d = ojo.z-plano;
+    if (d<0.7 || d>=34 || S.reflejoGob===false || S.U.uNight.value>0.97) return;
+    camera.updateMatrixWorld();
+    vp.multiplyMatrices(camera.projectionMatrix,camera.matrixWorldInverse);
+    if (!vista.setFromProjectionMatrix(vp).intersectsBox(panel)) return;
+    const paso = Math.min(1,(34-d)/8,(d-0.7)/0.8,(0.97-S.U.uNight.value)*5);
+    cam.position.set(ojo.x,ojo.y,plano-d);
+    cam.updateMatrixWorld();
+    cam.near=d+0.29; cam.far=d+185;
+    const k=cam.near/d, x=ojo.x-centro.x, y=centro.y-ojo.y;
+    cam.projectionMatrix.makePerspective((x-3.32)*k,(x+3.32)*k,(y+1.41)*k,(y-1.41)*k,cam.near,cam.far);
+    cam.projectionMatrixInverse.copy(cam.projectionMatrix).invert();
+    vidrioCasa.matriz.value.multiplyMatrices(cam.projectionMatrix,cam.matrixWorldInverse);
+    const antes=renderer.getRenderTarget(), alfa=renderer.getClearAlpha(), visible=mat.cristal.visible;
+    renderer.getClearColor(claro);
+    try {
+      mat.cristal.visible=false;
+      renderer.setRenderTarget(rt);
+      renderer.setClearColor(0,0);
+      renderer.clear(true,true,false);
+      renderer.render(scene,cam);
+    } finally {
+      renderer.setRenderTarget(antes);
+      renderer.setClearColor(claro,alfa);
+      mat.cristal.visible=visible;
+    }
+    vidrioCasa.imagen.value=rt.texture;
+    vidrioCasa.intensidad.value=paso*paso*(3-2*paso);
+  }
+  return { render, liberar() { rt.dispose(); } };
 }
