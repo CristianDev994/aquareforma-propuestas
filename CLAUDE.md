@@ -6,6 +6,8 @@ Instrucciones para Claude. Léelas antes de tocar nada.
 
 Cinco propuestas de web estáticas (HTML, CSS y JavaScript sin compilar) para Aquareforma, la empresa de reformas de viviendas y piscinas de Diego en la provincia de Málaga. Las prepara un diseñador web (el usuario de este repositorio) para que Diego elija una o una mezcla. Están publicadas con GitHub Pages desde la rama `main`: https://cristiandev994.github.io/aquareforma-propuestas/ (con `noindex`). La etiqueta `v1-entregada` marca la versión que se le envió a Diego.
 
+**Desde el 13 de diciembre de 2026 la oficial es la propuesta 5**, la que se publica en https://aquareformaw.com: las otras cuatro quedan como archivo y no se tocan.
+
 ## Tarea actual
 
 **[docs/traspaso-3d.md](docs/traspaso-3d.md): llevar el 3D y las animaciones de las propuestas 1, 3 y 5 al máximo realismo posible.** Empieza por ahí: tiene el encargo del usuario con sus palabras, el estado del código, el plan por propuesta y cómo entregar.
@@ -15,7 +17,7 @@ Cinco propuestas de web estáticas (HTML, CSS y JavaScript sin compilar) para Aq
 | Ruta | Qué es |
 |---|---|
 | `index.html` | Índice para Diego: capturas, comparativa y lo que falta por decidir |
-| `01-bajo-el-agua/` … `05-tu-primer-chapuzon/` | Una propuesta por carpeta (`index.html`, `css/`, `js/`) |
+| `01-bajo-el-agua/` … `05-tu-primer-chapuzon/` | Una propuesta por carpeta (`index.html`, `css/`, `js/`). La 5 tiene además `obras.html`, la página con todas las fotos y vídeos de Diego (`/obras` en la web definitiva) |
 | `assets/` | Logo provisional, capturas del índice (`capturas/`), imagen para compartir (`compartir.jpg`), catálogo de fotos de ejemplo con créditos (`imagenes.json`) y `propuesta-nav.js` (selector entre propuestas) |
 | `docs/contexto.md` | Datos reales, tono, reglas de honestidad, precios y requisitos técnicos. **Única fuente de verdad del contenido** |
 | `docs/conceptos/` | La idea y el elemento firma de cada propuesta |
@@ -27,7 +29,7 @@ En local puede existir `_brief/` (ignorada por git) con los briefs internos comp
 
 ## Reglas
 
-- **Contenido:** solo los datos de `docs/contexto.md`. No inventes opiniones, cifras, premios, certificaciones ni clientes. Las fotos son de ejemplo y los renders 3D son ilustrativos: nunca se presentan como obras de Diego.
+- **Contenido:** solo los datos de `docs/contexto.md`. No inventes opiniones, cifras, premios, certificaciones ni clientes. En las propuestas 1 a 4 las fotos son de ejemplo, y los renders 3D son siempre ilustrativos: nunca se presentan como obras de Diego. La propuesta 5 solo lleva fotos y vídeos reales de obras de Diego (`05-tu-primer-chapuzon/img/obras/`): no les pongas la etiqueta de ejemplo ni le vuelvas a meter fotos de banco de imágenes (ver `docs/contexto.md`, reglas de honestidad).
 - **Textos** en español de España, con el tono de Diego (cercano y técnico).
 - **Cada propuesta conserva su identidad** (tipografía, paleta, elemento firma). No las hagas parecidas entre sí.
 - **Accesibilidad y movimiento:** teclado, foco visible, contraste AA, `prefers-reduced-motion` (fotograma estático, sin movimiento automático) y alternativa digna sin WebGL.

@@ -1,0 +1,68 @@
+/* ==========================================================================
+   Aquareforma · Propuesta 5 — página «Obras reales» (obras.html)
+   Va encima de styles.css, que pone colores, letras, cabecera, pie, botones, chips, tarjetas de foto (.obra-*),
+   vídeos (.reel) y visor: aquí solo lo propio de esta página. Sin escena 3D.
+   ========================================================================== */
+
+/* ------------------------------------------------------------ portada */
+.obras-portada {
+  padding: calc(var(--cab-alto) + clamp(24px, 5vw, 72px)) 0 clamp(44px, 6vw, 80px);
+  background: linear-gradient(180deg, var(--espuma) 0%, var(--gresite) 100%);
+}
+.miga { list-style: none; display: flex; flex-wrap: wrap; align-items: center; gap: 0 8px; margin: 0 0 10px; padding: 0; font-size: 15px; color: var(--tinta); }
+.miga li + li::before { content: "/"; margin-right: 8px; }
+.miga a { display: inline-flex; align-items: center; min-height: 44px; }
+.obras-portada h1 { font-size: clamp(46px, 7.4vw, 92px); line-height: .96; letter-spacing: -.03em; }
+.obras-cifras { list-style: none; display: flex; flex-wrap: wrap; gap: 6px 28px; margin: 26px 0 0; padding: 0; color: var(--tinta); font-size: 16px; }
+.obras-cifras b { margin-right: 6px; font: 700 clamp(26px, 2.6vw, 34px)/1 var(--f-titulo); color: var(--abismo); }
+.obras-indice ul { list-style: none; display: flex; flex-wrap: wrap; gap: 8px; margin: 28px 0 0; padding: 0; }
+.obras-indice .chip { text-decoration: none; }
+.obras-indice .chip:hover { color: var(--abismo); }
+
+/* --------------------------------------------- una piscina, fase a fase */
+.obras-fases { background: var(--blanco); }
+.etapas { list-style: none; display: grid; gap: clamp(48px, 6vw, 84px); margin: 0; padding: 0; }
+.etapa { display: grid; gap: 18px; }
+.etapa-num { margin: 0 0 8px; font: 700 14px/1 var(--f-titulo); letter-spacing: .08em; text-transform: uppercase; color: var(--piscina); }
+.etapa-texto h3 { font-size: clamp(24px, 2.4vw, 32px); }
+.etapa-texto p:not(.etapa-num) { margin: 10px 0 0; max-width: 42ch; color: var(--tinta); }
+.etapa-texto .etapa-fotos-n { margin-top: 6px; font-size: 15px; }
+.etapa-fotos { list-style: none; display: grid; grid-template-columns: repeat(2, minmax(0, 1fr)); gap: 10px; margin: 0; padding: 0; }
+/* Miniaturas iguales (4:3): la foto entera, en el visor. Su título lo lee el visor, no hace falta encima */
+.etapa-fotos .obra-item { position: relative; width: auto; height: auto; aspect-ratio: 4 / 3; }
+.etapa-fotos .obra-boton { position: absolute; inset: 0; border-radius: 14px; }
+.etapa-fotos .obra-pie { display: none; }
+@media (min-width: 600px) { .etapa-fotos { grid-template-columns: repeat(3, minmax(0, 1fr)); } }
+@media (min-width: 900px) {
+  .etapa { grid-template-columns: minmax(250px, 1fr) minmax(0, 2.1fr); gap: 36px; align-items: start; }
+  .etapa-texto { position: sticky; top: calc(var(--cab-alto) + 28px); }
+}
+
+/* ------------------------------------------- piscinas y reformas: mosaico */
+.grupo + .grupo { margin-top: clamp(48px, 6vw, 76px); }
+.grupo h3 { display: flex; flex-wrap: wrap; align-items: baseline; gap: 4px 12px; margin-bottom: 18px; font-size: clamp(22px, 2vw, 28px); }
+.grupo-n { font: 400 15px/1.2 var(--f-texto); letter-spacing: 0; color: var(--tinta); }
+.obras .grupo-n { color: #BFDDE4; }
+/* Cada foto con su forma (apaisada o vertical), en columnas */
+.mosaico { list-style: none; margin: 0; padding: 0; columns: 2; column-gap: 10px; }
+.mosaico .obra-item { break-inside: avoid; width: auto; height: auto; aspect-ratio: auto; margin-bottom: 10px; }
+.mosaico .obra-boton, .mosaico .obra-boton img { height: auto; }
+.mosaico .obra-boton { border-radius: 14px; }
+.mosaico .obra-pie { padding: 32px 12px 10px; }
+.mosaico .obra-titulo { font-size: 15px; }
+.mosaico .obra-meta { display: none; }
+@media (min-width: 900px) {
+  .mosaico { columns: 3; column-gap: 14px; }
+  .mosaico .obra-item { margin-bottom: 14px; }
+  .mosaico .obra-boton { border-radius: var(--r-tarjeta); }
+  .mosaico .obra-pie { padding: 44px 16px 14px; }
+  .mosaico .obra-titulo { font-size: 18px; }
+  .mosaico .obra-meta { display: block; }
+}
+
+/* ------------------------------------------------------------- final */
+.obras-final { padding-block: clamp(56px, 8vw, 104px); }
+.obras-llamada { display: grid; justify-items: start; gap: 14px; padding: clamp(28px, 5vw, 56px); border-radius: var(--r-hoja); background: var(--espuma); }
+.obras-llamada h2 { font-size: clamp(30px, 3.6vw, 48px); }
+.obras-llamada p { margin: 0; max-width: 56ch; font-size: clamp(17px, 1.4vw, 20px); color: var(--tinta); }
+.obras-llamada .fila-botones { margin-top: 8px; }

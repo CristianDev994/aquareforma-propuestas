@@ -6,8 +6,9 @@ La web definitiva es la **propuesta 5** («Tu primer chapuzón»), publicada en 
 
 Deja en `dist/` (ignorada por git) lo que se publica:
 
-- La propuesta 5 (`index.html`, `css/`, `js/`, `img/`) y lo compartido que usa: `assets/3d/` (núcleo 3D, cielos, texturas y modelos CC0 con sus créditos), `vendor/` (three.js, postprocessing y N8AO con sus licencias) y el logo.
+- La propuesta 5 (`index.html`, `obras.html`, `css/`, `js/`, `img/`) y lo compartido que usa: `assets/3d/` (núcleo 3D, cielos, texturas y modelos CC0 con sus créditos), `vendor/` (three.js, postprocessing y N8AO con sus licencias) y el logo.
 - En `index.html`: quita el `noindex` y el selector entre propuestas, pone `https://aquareformaw.com/` en la canónica, en Open Graph y en los datos estructurados, enlaza las páginas legales del pie, quita «Propuesta de diseño» de la nota de las fotos y añade `<meta name="aqf-precios">`, la dirección de la que la web lee los precios que Diego cambia en su panel. Cada cambio busca el texto exacto: si la propuesta cambia y ya no está, se para con un error en vez de publicar algo a medias.
+- En `obras.html`, la página con todas las fotos y vídeos de Diego, lo mismo: sin `noindex`, con `https://aquareformaw.com/obras` en la canónica y en Open Graph, y con los enlaces legales. Se sirve en `/obras` (`/obras.html` y `/obras/` llevan ahí), y los enlaces de las dos páginas a ella pasan a `/obras`.
 - Las páginas de `paginas/` sobre `paginas/plantilla.html`: aviso legal, privacidad, cookies y la de error (404), con los datos del titular de `titular.json`. Llevan `noindex` (no aportan nada en Google, y así tampoco sale en él el nombre completo del titular). Además, `robots.txt`, `sitemap.xml` y `_headers` (las cabeceras de seguridad, y una semana de caché para fotos, cielos, texturas y modelos).
 - Antes de nada comprueba que los precios de partida de la web (`PRECIOS` en `js/main.js`) son los del panel (`../panel/web/js/precios-web.js`). Si se cambia uno, hay que cambiar los dos.
 
@@ -44,5 +45,5 @@ cd sitio && npm run dev          # la web en http://127.0.0.1:8788/, leyendo los
 
 ## Pendiente
 
-- El logo original de Diego, sus fotos de obras (las de ahora son de ejemplo y lo dicen) y sus opiniones de clientes.
+- El logo original de Diego y sus opiniones de clientes. Las fotos y los vídeos ya son de sus obras (`docs/contexto.md`, reglas de honestidad).
 - El NIF y el domicilio del aviso legal.

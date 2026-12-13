@@ -185,6 +185,7 @@
     urls.filter(Boolean).forEach((u) => { const l = doc.createElement('link'); l.rel = 'modulepreload'; l.href = u; doc.head.appendChild(l); });
   }
   function preparar3D() {
+    if (!$('[data-viaje]')) return;   // página sin escena 3D (obras.html): ni la escena ni su respaldo
     const A3 = window.AQF3D;
     const respaldo = (motivo) => {
       html.classList.add('sin-3d');
@@ -871,9 +872,13 @@
   }
 
   /* ---------------------------------------------- galería y visor de fotos */
+  // El carrusel y sus filtros son de la portada; el visor, de cualquier página con fotos [data-ampliar] (también obras.html)
   function galeria() {
     const pista = $('[data-carrusel-pista]');
-    if (!pista) return;
+    if (pista) carrusel(pista);
+    visorFotos();
+  }
+  function carrusel(pista) {
     const btns = $$('[data-carrusel]');
     const estado = () => {
       const max = pista.scrollWidth - pista.clientWidth - 4;
@@ -890,20 +895,35 @@
     window.addEventListener('resize', estado);
     estado();
 
+    // Filtros (Todo / Piscinas / Reformas): ocultan las fotos de otro tipo y vuelven al principio
+    const filtros = $$('[data-filtro]');
+    filtros.forEach((f) => f.addEventListener('click', () => {
+      const tipo = f.dataset.filtro;
+      filtros.forEach((x) => x.setAttribute('aria-pressed', String(x === f)));
+      $$('.obra-item', pista).forEach((li) => { li.hidden = tipo !== 'todo' && li.dataset.tipo !== tipo; });
+      pista.scrollLeft = 0;
+      estado();
+    }));
+  }
+  function visorFotos() {
     const visor = $('[data-visor]');
     if (!visor || typeof visor.showModal !== 'function') return;
     const vImg = $('[data-visor-img]', visor), vPie = $('[data-visor-pie]', visor);
     const items = $$('[data-ampliar]');
-    let idx = 0;
+    // El visor recorre solo las fotos que deja ver el filtro
+    const visibles = () => items.filter((b) => !b.closest('[hidden]'));
+    let lista = items, idx = 0;
     function mostrar(i) {
-      idx = (i + items.length) % items.length;
-      const b = items[idx], img = $('img', b);
-      const titulo = $('.obra-titulo', b);
-      vImg.src = img.currentSrc ? img.currentSrc.replace(/w=\d+/, 'w=1600') : img.src.replace(/w=\d+/, 'w=1600');
+      idx = (i + lista.length) % lista.length;
+      const b = lista[idx], img = $('img', b);
+      const textos = $$('.obra-titulo, .obra-meta', b).map((s) => s.textContent);
+      vImg.setAttribute('width', img.getAttribute('width'));
+      vImg.setAttribute('height', img.getAttribute('height'));
+      vImg.src = img.dataset.grande || img.currentSrc || img.src;
       vImg.alt = img.alt;
-      vPie.textContent = (titulo ? titulo.textContent + '. ' : '') + 'Obra de ejemplo: foto de catálogo, no es una obra de Aquareforma.';
+      vPie.textContent = textos.join('. ') + '. Foto real de una obra de Aquareforma.';
     }
-    items.forEach((b, i) => b.addEventListener('click', () => { mostrar(i); visor.showModal(); }));
+    items.forEach((b) => b.addEventListener('click', () => { lista = visibles(); mostrar(lista.indexOf(b)); visor.showModal(); }));
     $$('[data-visor-mover]', visor).forEach((b) => b.addEventListener('click', () => mostrar(idx + (+b.dataset.visorMover))));
     $('[data-visor-cerrar]', visor).addEventListener('click', () => visor.close());
     visor.addEventListener('click', (e) => { if (e.target === visor) visor.close(); });
@@ -912,19 +932,84 @@
       if (e.key === 'ArrowLeft') { e.preventDefault(); mostrar(idx - 1); }
     });
     visor.addEventListener('close', () => {
-      const b = items[idx];
+      const b = lista[idx];
       if (b) { b.focus({ preventScroll: true }); b.scrollIntoView({ block: 'nearest', inline: 'nearest', behavior: comoDesplazar() }); }
     });
   }
 
+  /* ------------------------------------------------- vídeos de obra (reels) */
+  /* Solo se descargan al pulsar (preload="none" y póster). Se bajan enteros y se reproducen desde memoria: el
+     servidor de la web definitiva no sirve trozos de archivo (Range), y Safari en el iPhone los necesita para
+     reproducir un vídeo directamente desde su dirección. Si la descarga falla, se intenta con la dirección. */
+  function videosObra() {
+    const reels = $$('[data-reel]');
+    if (!reels.length) return;
+    const videos = reels.map((r) => $('video', r));
+    let pedido = null;   // el último vídeo que se ha pedido: si mientras carga se pide otro, el primero ya no arranca
+    reels.forEach((reel, i) => {
+      const video = videos[i], boton = $('[data-reel-boton]', reel), uso = $('use', boton);
+      const nombre = reel.dataset.reelNombre || '';
+      let carga = null;
+      const rotular = (texto) => boton.setAttribute('aria-label', texto + ' el vídeo: ' + nombre);
+      const pintar = () => {
+        const sonando = !video.paused && !video.ended;
+        reel.classList.toggle('sonando', sonando);
+        uso.setAttribute('href', sonando ? '#i-pausa' : '#i-play');
+        rotular(sonando ? 'Pausar' : 'Reproducir');
+      };
+      const cargar = () => {
+        if (carga) return carga;
+        const src = video.dataset.reelSrc;
+        reel.classList.add('cargando');
+        boton.setAttribute('aria-busy', 'true');
+        rotular('Cargando');
+        carga = fetch(src)
+          .then((r) => { if (!r.ok) throw new Error('HTTP ' + r.status); return r.blob(); })
+          .then((b) => { video.src = URL.createObjectURL(b.type ? b : new Blob([b], { type: 'video/mp4' })); })
+          .catch(() => { video.src = src; })
+          .then(() => { reel.classList.remove('cargando'); boton.removeAttribute('aria-busy'); pintar(); });
+        return carga;
+      };
+      boton.addEventListener('click', () => {
+        if (!video.paused) { pedido = null; video.pause(); return; }
+        pedido = video;
+        video.loop = !sinMovimiento();   // con movimiento reducido, una sola pasada
+        cargar().then(() => {
+          if (pedido !== video) return;
+          const p = video.play();
+          if (p && p.catch) p.catch(pintar);
+        });
+      });
+      video.addEventListener('play', () => { videos.forEach((v) => { if (v !== video) v.pause(); }); pintar(); });
+      video.addEventListener('pause', pintar);
+      video.addEventListener('ended', pintar);
+    });
+    // Fuera de la pantalla, en pausa: no gasta batería ni distrae mientras lees otra cosa
+    if ('IntersectionObserver' in window) {
+      const io = new IntersectionObserver((entradas) => entradas.forEach((e) => {
+        if (!e.isIntersecting || e.intersectionRatio < 0.2) { const v = $('video', e.target); if (pedido === v) pedido = null; v.pause(); }
+      }), { threshold: 0.2 });
+      reels.forEach((r) => io.observe(r));
+    }
+  }
+
+  /* ------------------------------------------- lo que luego queda tapado */
+  function tapado() {
+    const chips = $$('[data-tapado]');
+    if (!chips.length) return;
+    const pares = $$('[data-tapado-par]');
+    chips.forEach((c) => c.addEventListener('click', () => {
+      chips.forEach((x) => x.setAttribute('aria-pressed', String(x === c)));
+      pares.forEach((p) => { p.hidden = p.dataset.tapadoPar !== c.dataset.tapado; });
+    }));
+  }
+
   /* ---------------------------------------------- comparador antes/después */
-  // PAREJAS DE EJEMPLO: sustituir por fotos reales de Diego (misma estancia y encuadre)
-  const PARES = [
-    { antes: ['photo-1630840450974-7c7ddad8bdfe', 'Antes: baño antiguo con azulejos azules'], despues: ['photo-1771372012124-f7696f374a5a', 'Después: baño reformado con bañera exenta, doble lavabo y ducha'] },
-    { antes: ['photo-1699615823047-700ca5e2bab4', 'Antes: cocina antigua con muebles de madera'], despues: ['photo-1628745277866-0c4468030a81', 'Después: cocina blanca sin tiradores con encimera clara'] },
-    { antes: ['photo-1634586648651-f1fb9ec10d90', 'Antes: habitación desmantelada con puntales y escombros'], despues: ['photo-1630699144867-37acec97df5a', 'Después: estancia vacía recién reformada con suelo nuevo'] }
-  ];
-  const foto = (id, w) => 'https://images.unsplash.com/' + id + '?w=' + w + '&q=80&auto=format&fit=crop';
+  // Sin parejas todavía: el comparador vuelve a la página cuando Diego mande fotos del mismo sitio antes y
+  // después (misma estancia y encuadre). Cada pareja, con sus fotos en img/obras/<nombre>-640/-1100/-1600.webp:
+  // { antes: ['img/obras/bano-antes', 'Antes: …'], despues: ['img/obras/bano-despues', 'Después: …'] }
+  const PARES = [];
+  const foto = (ruta, w) => ruta + '-' + w + '.webp';
   function comparador() {
     const comp = $('[data-comparador]');
     if (!comp) return;
@@ -962,9 +1047,9 @@
       const p = PARES[+c.dataset.par];
       chips.forEach((x) => x.setAttribute('aria-pressed', String(x === c)));
       [[imgA, p.antes], [imgD, p.despues]].forEach((par) => {
-        const img = par[0], id = par[1][0];
-        img.srcset = foto(id, 800) + ' 800w, ' + foto(id, 1400) + ' 1400w, ' + foto(id, 2000) + ' 2000w';
-        img.src = foto(id, 1400);
+        const img = par[0], ruta = par[1][0];
+        img.srcset = foto(ruta, 640) + ' 640w, ' + foto(ruta, 1100) + ' 1100w, ' + foto(ruta, 1600) + ' 1600w';
+        img.src = foto(ruta, 1100);
         img.alt = par[1][1];
       });
       poner(50);
@@ -1212,6 +1297,8 @@
   configurador();
   asistente();
   galeria();
+  videosObra();
+  tapado();
   comparador();
   zonas();
   formularios();
