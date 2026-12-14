@@ -156,7 +156,7 @@
      Las direcciones de three, del núcleo y de postprocessing salen del propio mapa de importación. */
   const MODULOS = ['escena', 'contexto', 'base', 'ambiente', 'render', 'cielo', 'materiales', 'pbr', 'optica', 'cesped', 'paisaje', 'vivienda', 'tejado', 'salon', 'litoral', 'follaje',
     'vegetacion', 'jardin', 'atrezo', 'finca', 'vaso', 'obra', 'faenas', 'agua', 'chapuzon', 'olas', 'causticas', 'reflejo', 'luces',
-    'camara', 'config', 'bucle', 'maquina', 'acopio', 'accesorios'];   // ronda 5: los tres últimos se descubrían por niveles
+    'camara', 'config', 'bucle', 'maquina', 'acopio', 'accesorios', 'rendimiento'];   // ronda 5: los tres últimos se descubrían por niveles
   const ADDONS = ['utils/BufferGeometryUtils.js', 'loaders/GLTFLoader.js', 'lines/LineSegmentsGeometry.js', 'lines/LineSegments2.js',
     'lines/LineMaterial.js', 'libs/meshopt_decoder.module.js', 'geometries/RoundedBoxGeometry.js'];
   function precargarModulos() {
@@ -168,16 +168,14 @@
       if (/three\.module(\.min)?\.js$/.test(mapa.three || '')) urls.push(mapa.three.replace(/three\.module(\.min)?\.js$/, 'three.core$1.js'));
       // el posproceso (postprocessing, ~115 KB) solo en los niveles 2 y 3: ni con WebGL por software ni con
       // ?calidad=baja / ?nivel=1, que pintan directo (ronda 3: el nivel 1 se lo bajaba sin usarlo). Ronda 4: N8AO
-      // (~105 KB, y su Pass.js de three) solo fuera del móvil, que no lleva AO; y los móviles justos (nivel 1), nada.
-      // Las mismas cuentas que detectarCalidad en el núcleo: ?calidad=baja|media|alta|ultra, ?nivel=número, el
-      // móvil por puntero grueso y pantalla < 900 px, y núcleos o memoria justos (salvo en iPhone y iPad)
+      // (~105 KB, y su Pass.js de three) solo fuera del móvil, que no lleva AO.
+      // Las mismas cuentas que detectarCalidad en el núcleo (con sinHuellas, como la pide render.js):
+      // ?calidad=baja|media|alta|ultra, ?nivel=número y el móvil por puntero grueso y pantalla < 900 px. Los núcleos
+      // y la memoria ya no cuentan (Brave los falsea): lo que el equipo aguanta lo mide la escena (rendimiento.js)
       const q = new URLSearchParams(location.search), pc = (q.get('calidad') || '').toLowerCase(), pn = Math.round(parseFloat(q.get('nivel')));
       const nivelUrl = Number.isFinite(pn) ? pn : ({ baja: 1, media: 2, alta: 3, ultra: 3 })[pc];
-      const nav = navigator, ua = nav.userAgent || '', ios = /iP(hone|ad|od)/.test(ua) || (/Macintosh/.test(ua) && nav.maxTouchPoints > 1);
       const movil = !!(window.matchMedia && matchMedia('(pointer: coarse)').matches) && Math.min(screen.width, screen.height) < 900;
-      const nucleos = ios ? 0 : nav.hardwareConcurrency || 0, memoria = ios ? 0 : nav.deviceMemory || 0;
-      const justo = (nucleos && nucleos <= (movil ? 4 : 2)) || (memoria && memoria <= (movil ? 3 : 2));
-      const nivel = nivelUrl !== undefined ? nivelUrl : webglSoftware ? 1 : (movil ? 2 : 3) - (justo ? 1 : 0);
+      const nivel = nivelUrl !== undefined ? nivelUrl : webglSoftware ? 1 : movil ? 2 : 3;
       if (nivel >= 2) urls.push(mapa.postprocessing);
       if (nivel >= 2 && !movil) urls.push(mapa.n8ao, mapa['three/addons/'] + 'postprocessing/Pass.js');
       ADDONS.forEach((a) => urls.push(mapa['three/addons/'] + a));

@@ -159,13 +159,19 @@ export function crearBucle(S) {
   let esperaGrua = 0;      // s que la grúa espera quieta tras el revelado (el fundido del póster)
   /* ------------------------------------------------------- bucle */
   let lento = 0;   // segundos de escena que se ha comido la cámara lenta del chapuzón
+  let veloVisto = null;
   let activo = true, raf = 0, tiempo = reloj.t, primerFrame = true, revelado = false, listoSenalado = false, olasPreparadas = false;
-  // respaldo de los 9 s antes del primer fotograma: fuera el lienzo y el contexto WebGL, la página sigue sin 3D
-  function apagar() {
+  // respaldo de los 9 s antes del primer fotograma (motivo «tiempo»: main.js ya puso sin-3d) o de la calibración
+  // («lento», rendimiento.js: ni con todo recortado llega): fuera el lienzo y el contexto WebGL, la página sigue
+  // sin 3D (el póster) como si no hubiera WebGL
+  function apagar(motivo = 'tiempo') {
     activo = false; if (raf) cancelAnimationFrame(raf); raf = 0;
-    try { S.renderer.dispose(); S.renderer.forceContextLoss(); } catch (e) { /* ya perdido */ }
+    window.removeEventListener('resize', redimensionar);
+    const resumen = S.rend ? S.rend.resumen() : undefined;
+    try { if (S.rend) S.rend.liberar(); S.renderer.dispose(); S.renderer.forceContextLoss(); } catch (e) { /* ya perdido */ }
     const l = S.renderer && S.renderer.domElement; if (l && l.parentNode) l.parentNode.removeChild(l);
-    N.senalarListo('p5', { respaldo: true, motivo: 'tiempo' });
+    if (motivo !== 'tiempo') { html.classList.add('sin-3d'); doc.dispatchEvent(new Event('aqf:3d-respaldo')); }
+    N.senalarListo('p5', { respaldo: true, motivo, rendimiento: resumen });
   }
   // ?poster (capturas del póster): el encuadre de arranque de la entrada y sin flotador, que entra lanzado
   if (new URLSearchParams(location.search).has('poster')) { S.conPoster = true; S.entradaFija = 0; }
@@ -234,8 +240,10 @@ export function crearBucle(S) {
   function redimensionar() {
     const w = escenario.clientWidth || window.innerWidth, h = escenario.clientHeight || window.innerHeight;
     const tope = !S.calidad.movil && w >= 1440 ? Math.min(S.dprMax, 1.5) : S.dprMax;
-    const base = Math.min(window.devicePixelRatio || 1, tope);
-    if (Math.abs(base - S.dprBase) > 1e-3) { const k = S.dpr / S.dprBase; S.dprBase = base; S.dpr = Math.max(1, Math.min(base, base * k)); }
+    // la escala de los escalones de resolución (rendimiento.js) se aplica siempre sobre el DPR de la pantalla: antes,
+    // al cambiar de pantalla, el recorte se perdía si quedaba por debajo de 1
+    S.dprBase = Math.min(window.devicePixelRatio || 1, tope);
+    S.dpr = S.dprBase * (S.escalaDpr || 1);
     renderer.setPixelRatio(S.dpr);
     renderer.setSize(w, h, false);
     if (S.post) S.post.setSize(w, h, false);
@@ -279,6 +287,9 @@ export function crearBucle(S) {
   // los fotogramas que compilan programas nuevos (la primera vez que se ve algo) no cuentan para el gobernador:
   // un parón de compilación no dice nada de lo que cuesta pintar (ronda 4: tras encender los LED recortaba el AO)
   let programasVistos = -1;
+  // un solo fotograma pedido a la vez: si algo pidió otro durante este (redimensionar() desde un escalón de resolución
+  // llama a despertar()), no se abre una segunda cadena que pintaría dos veces por refresco
+  function seguir() { if (!raf) raf = requestAnimationFrame(bucle); }
   function bucle(ahora) {
     raf = 0;
     if (!activo) return;
@@ -286,9 +297,11 @@ export function crearBucle(S) {
       const fps = topeReposo(ahora);
       aTreinta = fps < 60;
       if (fps === 0) { if (!pedido) return; }   // dormida: quieta en su último fotograma hasta la siguiente actividad
-      else if (ahora - ultimoPintado < 1000 / fps - 4) { raf = requestAnimationFrame(bucle); return; }
+      else if (ahora - ultimoPintado < 1000 / fps - 4) { seguir(); return; }
     }
     ultimoPintado = ahora; pedido = false;
+    // calibración (antes del primer fotograma visible) o sondeo del gobernador: este fotograma se mide (rendimiento.js)
+    const midiendo = S.rend ? S.rend.empezar() : false;
     reloj.tick(ahora);
     const inst = S.RM || reloj.congelado || primerFrame;
     // cámara lenta del chapuzón final (en tiempo real): el reloj de la escena va a la mitad desde un poco antes
@@ -309,9 +322,11 @@ export function crearBucle(S) {
     const am = (lambda) => (inst ? 1 : 1 - Math.exp(-dt * lambda));   // amortiguación exponencial
 
     const s = leerScroll();
-    S.enConfig = s.tCfg > 0.55 && !s.obra;
-    escenario.classList.toggle('interactivo', S.enConfig);
-    if (velo) velo.style.opacity = s.velo.toFixed(3);
+    const enConfig = s.tCfg > 0.55 && !s.obra;
+    if (enConfig !== S.enConfig) { S.enConfig = enConfig; escenario.classList.toggle('interactivo', enConfig); }
+    // (el velo de la v1 ya no se usa: s.velo es 0; antes se escribía su estilo en cada fotograma)
+    const opVelo = s.velo.toFixed(3);
+    if (velo && opVelo !== veloVisto) { veloVisto = opVelo; velo.style.opacity = opVelo; }
 
     // parámetros de la piscina hacia su objetivo
     const k = am(6);
@@ -514,8 +529,21 @@ export function crearBucle(S) {
     } else renderer.render(S.scene, camera);
     S.scene.matrixWorldAutoUpdate = true;   // fuera del fotograma (compilar, capturas), como siempre
     const nProg = renderer.info.programs ? renderer.info.programs.length : 0;
-    if (nProg !== programasVistos) { if (programasVistos >= 0 && S.gobernador) S.gobernador.ignorar(1500); programasVistos = nProg; }
-    if (S.gobernador && !primerFrame && !aTreinta) S.gobernador.registrar(reloj.dtMs, ahora);
+    const programasNuevos = nProg !== programasVistos;
+    if (programasNuevos) { if (programasVistos >= 0 && S.gobernador) S.gobernador.ignorar(1500); programasVistos = nProg; }
+    if (midiendo) {
+      // calibración: hasta dar con el escalón, otro fotograma (el lienzo sigue sin verse, con el póster encima); y si
+      // ni el último llega, sin 3D. Si entretanto saltó el respaldo de los 9 s, se apaga como siempre (abajo)
+      const r = S.rend.terminar(programasNuevos);
+      if (r === 'respaldo' && !html.classList.contains('sin-3d')) { apagar('lento'); return; }
+      if (r === 'sigue' && !html.classList.contains('sin-3d')) { seguir(); return; }
+    }
+    // con movimiento reducido solo se pinta cuando algo cambia: el intervalo entre fotogramas no dice nada del coste
+    // (antes, con scroll lento, el gobernador lo tomaba por fotogramas lentos y recortaba)
+    if (!primerFrame && !S.RM) {
+      if (S.rend) S.rend.fotograma(reloj.dtMs, aTreinta ? topeReposo(ahora) : 60);
+      if (S.gobernador && !aTreinta) S.gobernador.registrar(reloj.dtMs, ahora);
+    }
 
     // primer fotograma compilado: la página pasa a su versión 3D y se avisa (aqf:3d-listo) aunque el póster siga
     // encima hasta revelar(); si entretanto saltó el respaldo de los 9 s, la escena se apaga y no cambia nada
@@ -541,8 +569,8 @@ export function crearBucle(S) {
     if (!listoSenalado && S.listoFinal && S.listoFinal()) { listoSenalado = true; S.senalar(); }
 
     // con movimiento normal se pinta sin parar mientras se ve; si no, solo mientras algo cambie
-    if (!S.RM && !reloj.congelado) raf = requestAnimationFrame(bucle);
-    else if (cielo || cambia || S.geoSucia || !listoSenalado) raf = requestAnimationFrame(bucle);
+    if (!S.RM && !reloj.congelado) seguir();
+    else if (cielo || cambia || S.geoSucia || !listoSenalado) seguir();
   }
 
   /* Pausa fuera de pantalla y con la pestaña oculta: hacen falta las dos condiciones para pintar */

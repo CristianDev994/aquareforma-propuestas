@@ -3,7 +3,8 @@
    Piscina configurable + obra paso a paso, con three.js 0.187 (vendor/, por assets/3d/importmap.js) y
    el núcleo común aqf3d. js/main.js la carga con import() cuando la página ya está pintada.
    Módulos (todos comparten el contexto S):
-     contexto  página y preferencias          render    renderer, niveles, posproceso, gobernador
+     contexto  página y preferencias          render    renderer, nivel de partida, posproceso
+     rendimiento  calibración medida (tras el póster), escalera de recortes y gobernador
      cielo     horas, IBL, sol, niebla        materiales texturas y materiales
      vaso      vaso, suelos, coronación       agua      lámina, desborde, cascada, halo, flotador
      chapuzon  corona, gotas y chorro del chapuzón (GPU, función del instante del impacto)
@@ -28,7 +29,8 @@
    ========================================================================== */
 import * as N from 'aqf3d';
 import { crearContexto } from './contexto.js';
-import { crearRender, crearPost, crearGobernador, crearPrecalentar, compilarPorPartes, subirPorPartes, vigilarContexto } from './render.js';
+import { crearRender, crearPost, crearPrecalentar, compilarPorPartes, subirPorPartes, vigilarContexto } from './render.js';
+import { crearRendimiento } from './rendimiento.js';
 import { crearCielo, HORAS } from './cielo.js';
 import { crearMateriales } from './materiales.js';
 import { crearVaso } from './vaso.js';
@@ -195,7 +197,7 @@ export async function iniciar() {
   await crearPost(S);
   S.marca('posproceso');
   const bucle = crearBucle(S);
-  crearGobernador(S);
+  crearRendimiento(S);   // escalera de recortes, calibración en los primeros fotogramas (con el póster encima) y gobernador
   crearPrecalentar(S);
   vigilarContexto(S);   // contexto WebGL perdido y recuperado: póster mientras falta, y se recompone al volver
 
@@ -243,7 +245,7 @@ export async function iniciar() {
     N.senalarListo('p5', {
       nivel: S.nivel, calidad: S.calidad.motivos, software: S.calidad.software, dpr: S.dpr, post: !!S.post,
       hora: S.cielo.hora, hdri: !!f.entorno, exposicion: +S.renderer.toneMappingExposure.toFixed(3), fase: S.faseObra,
-      tiempos: S.marcas, medidas: S.cielo.medidas()
+      tiempos: S.marcas, medidas: S.cielo.medidas(), rendimiento: S.rend ? S.rend.resumen() : null
     });
     // después, sin prisa, solo las horas a las que se llega sin tocar la URL (hoy mediodía y noche, que es
     // procedural); la coreografía de horas de la etapa 3 ampliará esta lista
