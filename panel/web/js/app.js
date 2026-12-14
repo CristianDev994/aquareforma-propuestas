@@ -11,7 +11,7 @@ import { euros, numero, leerNumero, fechaCorta, hoyISO, telefonoWhatsApp, nombre
 import { $, principal, h, uid, anunciar, vista, descargar, icono, avisar, cerrarDialogos, confirmar, textoError, repintarSinMover } from './ui.js';
 import { ESTADOS, S, fechaDe, enviadoEl, caducaEl, diasDesde, haceDias, firma, nombrePila, nombreDoc, duplicarPresupuesto } from './comun.js';
 import { vistaInicio, vistaClientes } from './inicio.js';
-import { vistaSeguridad, vistaNube, vistaCopias, activarNube } from './seguridad.js';
+import { vistaSeguridad, vistaNube, vistaCopias, activarNube, avisarOtroPanel } from './seguridad.js';
 import { vistaPreciosWeb } from './precios.js';
 
 const UNIDADES = ['ud', 'm²', 'm³', 'm', 'kg', 'l', 'sacos', 'kits', 'barras', 'tubos', 'rollos', 'h', 'días', 'partida'];
@@ -165,7 +165,7 @@ async function ir() {
   const enlace = E.recogerEnlace();
   if (!B.abierta() || !dentro) return;
   if (enlace === 'activar') { const c = E.tomarActivacion(); if (c) activarConCodigo(c); }
-  if (enlace === 'vincular') { E.tomarVinculo(); avisar('Este aparato ya está conectado a tu panel.'); }
+  if (enlace === 'vincular') enlaceVincular(E.tomarVinculo());
   await guardarTodo();
   const ruta = location.hash.replace(/^#\/?/, '').replace(/\/$/, '');
   // Un presupuesto nuevo sin tocar se queda sin guardar al salir de él: ni sale en la lista ni gasta número.
@@ -195,7 +195,25 @@ async function ir() {
 async function activarConCodigo(codigo) {
   if (!N.configurada()) { avisar('La copia en la nube todavía no está activada en esta web.', { error: true }); return; }
   if (N.activada()) return;
-  try { await activarNube(codigo); } catch (e) { avisar(`No se ha podido activar la copia en la nube: ${textoError(e)}`, { error: true }); }
+  try { await activarNube(codigo); } catch (e) {
+    if (e.codigo === 'sin-sitio' || e.codigo === 'cuenta-ocupada') {
+      // La nube ya la usa otro panel: este aparato tiene uno distinto. «Tus aparatos y la nube» explica qué hacer.
+      avisarOtroPanel({ motivo: 'activacion' });
+      if (rutaActual === 'ajustes/nube') ir(); else location.hash = '#/ajustes/nube';
+      return;
+    }
+    avisar(`No se ha podido activar la copia en la nube: ${textoError(e)}`, { error: true });
+  }
+}
+
+/** Un enlace para conectar («#vincular/…», el del QR) abierto en un aparato que ya tiene panel. */
+function enlaceVincular(codigo) {
+  if (!codigo) return;
+  // Si este aparato ya usa la nube, es el mismo panel (en la nube solo cabe uno): ya está conectado.
+  if (!N.configurada() || N.activada()) { avisar('Este aparato ya está conectado a tu panel.'); return; }
+  // Si no, tiene otro panel: «Tus aparatos y la nube» explica qué hacer, con el código del enlace ya puesto.
+  avisarOtroPanel({ codigo, motivo: 'enlace' });
+  history.replaceState(null, '', location.pathname + location.search + '#/ajustes/nube');
 }
 
 /* ───────────── Cambios que llegan de fuera (la nube o una copia recuperada) ───────────── */
@@ -1252,6 +1270,7 @@ async function entrar({ mensaje = '', destino = '' } = {}) {
   try {
     await N.alAbrir();
     if (destino) history.replaceState(null, '', destino);
+    enlaceVincular(E.tomarVinculo());   // el enlace del QR, si llegó con el panel cerrado
     await ir();
   } finally {
     // Se quita la puerta cuando la pantalla del panel ya está pintada: así no asoma la cabecera sobre la puerta.

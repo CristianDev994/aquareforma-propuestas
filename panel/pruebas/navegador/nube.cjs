@@ -333,19 +333,95 @@ const errores = [];
     await A.page.waitForSelector('.tarjeta:has-text("Cliente Nube Dos")', { timeout: 15000 });
     comprobar(true, 'A: con sus presupuestos de siempre');
 
-    // ── Otro panel (otra llave) no puede usar la nube ocupada ──
+    // ── Otro panel (otra llave) no puede usar la nube ocupada, y el panel explica cómo conectar ese aparato ──
     const D4 = await aparato('ajeno', 390);
     actual = D4;
     esperados.push((r) => r.status() === 409 || r.status() === 403); codigosEsperados.add(409); codigosEsperados.add(403);
+    const textoDe = async (a, sel) => ((await a.page.textContent(sel)) || '').replace(/\s+/g, ' ');
+    const casillaActivar = async (a, texto) => {
+      await a.page.goto(BASE + '#/');
+      await a.page.goto(BASE + '#/ajustes/nube');
+      await a.campo('Código de activación').fill(texto);
+      await a.page.click('button:text-is("Activar")');
+    };
     await D4.page.goto(BASE + '#activar/PRUEBA-LOCAL');
     await D4.page.click('text=Empezar');
     await elegirPin(D4, '159260');
     await D4.page.waitForSelector('h1:text("Tu llave de emergencia")', { timeout: 20000 });
     await D4.page.click('text=Lo haré más tarde');
     await hastaDentro(D4);
-    await D4.page.waitForSelector('.tostada.visible:has-text("ya la usa otro panel")', { timeout: 15000 });
-    comprobar(true, 'otro panel: «La copia en la nube ya la usa otro panel»');
+    // Con el enlace de activación: lleva a «Tus aparatos y la nube», que explica qué hacer
+    await D4.page.waitForSelector('.aviso-otro-panel h2:text-is("La nube ya la usa tu otro aparato")', { timeout: 15000 });
+    let otro = await textoDe(D4, '.aviso-otro-panel');
+    comprobar(/#\/ajustes\/nube$/.test(D4.page.url()) && /Conectar otro aparato/.test(otro) && /no hay ningún presupuesto/.test(otro)
+      && !(await D4.page.isVisible('label:text("Código de activación")')), 'otro panel, con el enlace de activación: explica los pasos, sin la casilla del código');
+    await D4.foto('10-otro-panel');
+    // El código de activación escrito en la casilla: lo mismo, con el foco en la explicación
+    await casillaActivar(D4, 'PRUEBA-LOCAL');
+    await D4.page.waitForSelector('.aviso-otro-panel h2:text-is("La nube ya la usa tu otro aparato")', { timeout: 15000 });
+    comprobar(await D4.page.evaluate(() => !!document.activeElement?.matches('.aviso-otro-panel h2')), 'otro panel, con el código de activación en la casilla: lo explica y lleva allí el foco');
+    // La llave de emergencia escrita en la casilla: lo dice
+    await casillaActivar(D4, cripto.codigoDeLlave(new Uint8Array(16).fill(7)));
+    await D4.page.waitForSelector('.campo-error:has-text("Esa es la llave de emergencia")', { timeout: 15000 });
+    comprobar(true, 'la llave de emergencia en la casilla del código de activación: lo dice');
+    // Un presupuesto en este aparato, para ver que avisa de que se pierde
+    await D4.page.goto(BASE + '#/nuevo');
+    await D4.page.click('.plantilla >> nth=2');
+    await D4.page.waitForSelector('#s-cliente');
+    await D4.campo('Nombre y apellidos (o empresa)').fill('Cliente Ajeno');
+    await D4.page.waitForTimeout(900);
+    // El código para conectar (el de 16) escrito en la casilla del de activación
+    actual = A;
+    const codigo4 = await codigoVinculo(A, '135792');
+    await A.page.click('.dialogo-vinculo button:text("Cerrar")');
+    actual = D4;
+    await casillaActivar(D4, codigo4);
+    await D4.page.waitForSelector('.aviso-otro-panel h2:text-is("Ese es el código para conectar otro aparato")', { timeout: 15000 });
+    otro = await textoDe(D4, '.aviso-otro-panel');
+    comprobar(/No va en esta casilla/.test(otro) && /el presupuesto que hay en este aparato se borra/.test(otro), 'otro panel, con el código para conectar en la casilla: lo reconoce y avisa del presupuesto de aquí');
+    await D4.foto('11-otro-panel-codigo');
+    // El enlace del QR, con el panel cerrado (como al escanearlo): pide el PIN y luego explica qué hacer, con el código puesto
+    await D4.page.goto('about:blank');
+    await D4.page.goto(`${BASE}#vincular/${codigo4.replace(/-/g, '')}`);
+    await D4.page.waitForSelector('.puerta-aviso:has-text("Este aparato ya tiene un panel")', { timeout: 15000 });
+    comprobar(!/vincular/.test(D4.page.url()), 'otro panel, con el enlace del QR: pide el PIN y quita el código de la dirección');
+    await D4.pin('159260');
+    await D4.page.waitForSelector('.aviso-otro-panel h2:text-is("Este aparato tiene otro panel")', { timeout: 20000 });
+    comprobar(/el código del enlace/.test(await textoDe(D4, '.aviso-otro-panel')), 'otro panel, con el enlace del QR: al entrar explica qué hacer');
+    // «Quitar este panel y conectar»: el PIN, lo que se pierde y qué llave vale, y se conecta con el código del enlace
+    await D4.page.click('button:text-is("Quitar este panel y conectar")');
+    await D4.page.waitForSelector('.dialogo-pin');
+    await D4.pin('159260');
+    await D4.page.waitForSelector('dialog[open] .btn-peligro-lleno', { timeout: 15000 });
+    const confirmacion = await textoDe(D4, 'dialog[open]');
+    comprobar(/Se borra el presupuesto que hay en este aparato/.test(confirmacion) && /La llave de emergencia de este panel dejará de servir/.test(confirmacion),
+      'otro panel: antes de quitarlo dice lo que se pierde y qué llave vale');
+    await D4.foto('12-otro-panel-confirmar');
+    D4.saliendo = true;
+    await D4.page.click('dialog[open] .btn-peligro-lleno');
+    await elegirPin(D4, '246813');
+    await hastaDentro(D4, 30000);
+    D4.saliendo = false;
+    await D4.alDia(25000);
+    await D4.page.goto(BASE + '#/presupuestos');
+    await D4.page.waitForSelector('.tarjeta:has-text("Cliente Nube Dos")', { timeout: 25000 });
+    comprobar(!(await D4.page.isVisible('.tarjeta:has-text("Cliente Ajeno")')), 'otro panel: quitado y conectado, con los presupuestos del panel de siempre (sin el suyo)');
+    await D4.foto('13-otro-panel-conectado');
     await D4.ctx.close();
+    // Sin código, el panel vuelve a abrirse derecho en «Conectar con tu otro aparato» (sin pasar por «Empezar»)
+    const E5 = await aparato('nuevo', 390);
+    actual = E5;
+    await E5.page.goto(BASE + '#conectar');
+    await E5.page.waitForSelector('h1:text("Conectar con tu otro aparato")', { timeout: 15000 });
+    comprobar(!/conectar/.test(E5.page.url()), '«#conectar»: derecho a conectar el aparato, y sale de la dirección');
+    await E5.ctx.close();
+    // Un aparato ya conectado que abre el enlace del QR: ya está conectado
+    actual = A;
+    const codigo5 = await codigoVinculo(A, '135792');
+    await A.page.click('.dialogo-vinculo button:text("Cerrar")');
+    await A.page.goto(`${BASE}#vincular/${codigo5.replace(/-/g, '')}`);
+    await A.page.waitForSelector('.tostada.visible:has-text("Este aparato ya está conectado a tu panel")', { timeout: 15000 });
+    comprobar(true, 'un aparato ya conectado que abre el enlace del QR: «ya está conectado»');
     await C3.ctx.close();
 
     // ── Quitar el panel de un aparato con cambios sin subir: avisa antes de perderlos ──

@@ -296,6 +296,70 @@ export async function activarNube(codigo) {
   avisar('Copia en la nube activada. Tus presupuestos se están subiendo.');
 }
 
+/* ───────────── Este aparato tiene otro panel ───────────── */
+// En la nube solo cabe un panel. Si este aparato tiene uno distinto (se preparó con «Empezar» en vez de conectarlo),
+// aquí no sirven ni el código de activación ni el de conectar: hay que quitar este panel y conectar el aparato al otro.
+let otroPanel = null;
+/** Pide que «Tus aparatos y la nube» explique, la próxima vez que se pinte, que este aparato tiene otro panel. */
+export function avisarOtroPanel({ codigo = '', motivo = '' } = {}) { otroPanel = { codigo, motivo }; }
+
+const CROCKFORD = '[0-9A-HJKMNP-TV-Z]';
+const pareceCodigoVinculo = (texto) => new RegExp(`^${CROCKFORD}{16}$`).test(C.normalizarCodigo(texto));
+const pareceLlave = (texto) => new RegExp(`^${CROCKFORD}{28}$`).test(C.normalizarCodigo(texto));
+
+function textoPresupuestosAqui(n) {
+  if (!n) return 'En este aparato no hay ningún presupuesto: no pierdes nada.';
+  return n === 1
+    ? 'Ojo: el presupuesto que hay en este aparato se borra al quitarlo (no está en tu otro aparato). Si lo quieres conservar, guarda antes una copia de seguridad en Ajustes, en «Copias de seguridad».'
+    : `Ojo: los ${n} presupuestos que hay en este aparato se borran al quitarlo (no están en tu otro aparato). Si los quieres conservar, guarda antes una copia de seguridad en Ajustes, en «Copias de seguridad».`;
+}
+
+/** Quita el panel de este aparato y lo vuelve a abrir en «Conectar con tu otro aparato» (con el código, si lo hay). */
+async function quitarYConectar(codigo = '') {
+  if (!(await pedirPin({ titulo: 'Escribe tu PIN', texto: 'El de este aparato, para quitar su panel.' }))) return;
+  const n = D.listar().length;
+  const ok = await confirmar({
+    titulo: '¿Quitar este panel y conectar el aparato?',
+    texto: [
+      !n ? 'En este aparato no hay ningún presupuesto: no pierdes nada.'
+        : n === 1 ? 'Se borra el presupuesto que hay en este aparato, que no está en tu otro aparato. Si lo quieres conservar, cancela y guarda antes una copia de seguridad.'
+          : `Se borran los ${n} presupuestos que hay en este aparato, que no están en tu otro aparato. Si los quieres conservar, cancela y guarda antes una copia de seguridad.`,
+      'La llave de emergencia de este panel dejará de servir. La que vale es la de tu otro aparato.',
+      codigo ? 'Después se conectará con el código y elegirás un PIN para este aparato.' : 'Después escribe el código de tu otro aparato y elige un PIN para este.'
+    ],
+    si: 'Quitar este panel y conectar', peligro: true
+  });
+  if (!ok) return;
+  await B.olvidarEsteAparato();
+  // Al volver a abrirse va derecho a conectar el aparato, sin pasar por la bienvenida (donde está «Empezar»).
+  const destino = /^[A-Za-z0-9-]{4,80}$/.test(codigo) ? `#vincular/${codigo}` : '#conectar';
+  history.replaceState(null, '', location.pathname + location.search + destino);
+  location.reload();
+}
+
+/** Explica que este aparato tiene otro panel y lleva a conectarlo. `motivo`: 'activacion' (la nube ya está ocupada),
+ * 'codigo' (escribió el código para conectar en la casilla del de activación) o 'enlace' (abrió el enlace del QR). */
+function bloqueOtroPanel({ codigo = '', motivo = '' }) {
+  const titulo = motivo === 'codigo' ? 'Ese es el código para conectar otro aparato'
+    : motivo === 'enlace' ? 'Este aparato tiene otro panel'
+      : 'La nube ya la usa tu otro aparato';
+  const explica = motivo === 'codigo'
+    ? 'No va en esta casilla: la copia en la nube ya está activada desde tu otro aparato. Este aparato tiene su propio panel, distinto de aquel, y para conectarlo hay que quitar este panel primero.'
+    : motivo === 'enlace'
+      ? 'El enlace sirve para conectar este aparato a tu panel, pero aquí ya hay otro panel, distinto. Para conectarlo hay que quitar este panel primero.'
+      : 'Este aparato tiene su propio panel, distinto del de tu otro aparato, y en la nube solo cabe uno. Para tener aquí los mismos presupuestos, conecta este aparato a aquel panel:';
+  const pasos = codigo
+    ? h('p', {}, `Pulsa «Quitar este panel y conectar»: se conectará con ${motivo === 'enlace' ? 'el código del enlace' : 'ese código'} y elegirás un PIN para este aparato. El código dura 10 minutos; si ha caducado, pide otro en tu otro aparato.`)
+    : h('ol', { class: 'aviso-pasos' },
+      h('li', {}, 'En tu otro aparato, entra en ', h('strong', {}, 'Ajustes'), ', luego en ', h('strong', {}, 'Tus aparatos y la nube'), ', y pulsa ', h('strong', {}, 'Conectar otro aparato'), '. Te saldrá un código de 16 letras y números.'),
+      h('li', {}, 'Aquí, pulsa ', h('strong', {}, 'Quitar este panel y conectar'), ' y escribe ese código. Nunca pulses «Empezar».'));
+  return h('div', { class: 'aviso aviso-otro-panel' },
+    h('span', { class: 'aviso-ico' }, icono('aparato')),
+    h('div', {}, h('h2', { tabindex: '-1' }, titulo), h('p', {}, explica), pasos,
+      h('p', { class: 'ayuda' }, textoPresupuestosAqui(D.listar().length)),
+      h('div', { class: 'botones' }, h('button', { type: 'button', class: 'btn btn-pri', onclick: () => quitarYConectar(codigo) }, 'Quitar este panel y conectar'))));
+}
+
 export async function vistaNube() {
   if (!N.configurada()) {
     vista('Tus aparatos y la nube', migas(), h('h1', {}, 'Tus aparatos y la nube'),
@@ -316,6 +380,17 @@ export async function vistaNube() {
       h('div', { class: 'campo campo-medio' }, h('label', { for: id }, 'Código de activación'), entrada,
         h('p', { class: 'ayuda', id: `${id}-a` }, 'El que te dieron junto con el enlace del panel.')),
       msg, h('div', { class: 'botones' }, boton));
+    // Si la nube la usa otro panel, en su lugar se explica qué hacer (y ya no se ofrece activarla aquí).
+    const zonaOtro = h('div', {});
+    let avisoVolver = null;
+    let seccionActivar = null;
+    const ponerOtroPanel = (o) => {
+      zonaOtro.replaceChildren(bloqueOtroPanel(o));
+      if (avisoVolver) avisoVolver.hidden = true;
+      if (seccionActivar) seccionActivar.hidden = true;
+      zonaOtro.querySelector('h2').focus();
+    };
+    const esOtroPanel = (err) => err.codigo === 'sin-sitio' || err.codigo === 'cuenta-ocupada';
     const msgVolver = h('p', { class: 'campo-error', role: 'alert' });
     const btnVolver = volver ? h('button', { type: 'button', class: 'btn btn-pri', onclick: async () => {
       msgVolver.textContent = '';
@@ -328,7 +403,8 @@ export async function vistaNube() {
       } catch (err) {
         btnVolver.disabled = false;
         btnVolver.textContent = 'Volver a activarla';
-        if (err.codigo === 'codigo-no-valido') {
+        if (esOtroPanel(err)) ponerOtroPanel({ motivo: 'activacion' });
+        else if (err.codigo === 'codigo-no-valido') {
           // La nube ya no la conoce (se borró antes de poder reactivarla así): hace falta el código.
           msgVolver.textContent = 'Esta vez hace falta el código de activación: escríbelo aquí debajo.';
           form.hidden = false;
@@ -342,26 +418,36 @@ export async function vistaNube() {
       boton.disabled = true;
       boton.textContent = 'Activando…';
       try { await activarNube(entrada.value.trim()); await vistaNube(); } catch (err) {
-        msg.textContent = textoError(err);
         boton.disabled = false;
         boton.textContent = 'Activar';
+        if (esOtroPanel(err)) { ponerOtroPanel({ motivo: 'activacion' }); return; }
+        // El servidor no lo da por bueno, y tiene la forma del código para conectar: es eso lo que ha escrito.
+        if (err.codigo === 'codigo-no-valido' && pareceCodigoVinculo(entrada.value)) {
+          ponerOtroPanel({ motivo: 'codigo', codigo: C.normalizarCodigo(entrada.value) });
+          return;
+        }
+        msg.textContent = err.codigo === 'codigo-no-valido' && pareceLlave(entrada.value)
+          ? 'Esa es la llave de emergencia, no el código de activación. El código de activación es el que te dieron junto con el enlace del panel.'
+          : textoError(err);
         entrada.focus();
       }
     });
-    vista('Tus aparatos y la nube', migas(), h('h1', {}, 'Tus aparatos y la nube'),
-      volver ? h('div', { class: 'aviso' }, h('span', { class: 'aviso-ico' }, icono('nubeNo')),
-        h('p', {}, N.copiaBorrada()
-          ? 'Borraste la copia de la nube. Tus presupuestos siguen en este aparato. Si quieres volver a tenerla, pulsa «Volver a activarla»: no hace falta el código.'
-          : 'La copia en la nube se ha borrado desde otro aparato y ya no reconoce este panel. Tus presupuestos siguen aquí. Si quieres volver a tenerla, pulsa «Volver a activarla»: no hace falta el código.')) : null,
-      seccion('n-activar', volver ? 'Vuelve a activar la copia en la nube' : 'Activa la copia en la nube',
-        h('p', {}, 'Con ella tienes los mismos presupuestos en el móvil y en el ordenador, y no se pierden aunque pierdas el móvil.'),
-        h('p', {}, N.conRescate()
-          ? 'Se suben cifrados con tu llave: Cloudflare, donde se guardan, no puede leerlos. También se guarda una copia de tu llave cerrada con la llave maestra de quien te preparó el panel: si un día olvidas el PIN y pierdes la llave, con ella te devuelve el acceso (y por eso también podría abrir tus presupuestos).'
-          : 'Se suben cifrados con tu llave: en la nube nadie puede leerlos, solo tus aparatos.'),
-        volver ? [h('div', { class: 'botones' }, btnVolver), msgVolver] : null,
-        form));
+    avisoVolver = volver ? h('div', { class: 'aviso' }, h('span', { class: 'aviso-ico' }, icono('nubeNo')),
+      h('p', {}, N.copiaBorrada()
+        ? 'Borraste la copia de la nube. Tus presupuestos siguen en este aparato. Si quieres volver a tenerla, pulsa «Volver a activarla»: no hace falta el código.'
+        : 'La copia en la nube se ha borrado desde otro aparato y ya no reconoce este panel. Tus presupuestos siguen aquí. Si quieres volver a tenerla, pulsa «Volver a activarla»: no hace falta el código.')) : null;
+    seccionActivar = seccion('n-activar', volver ? 'Vuelve a activar la copia en la nube' : 'Activa la copia en la nube',
+      h('p', {}, 'Con ella tienes los mismos presupuestos en el móvil y en el ordenador, y no se pierden aunque pierdas el móvil.'),
+      h('p', {}, N.conRescate()
+        ? 'Se suben cifrados con tu llave: Cloudflare, donde se guardan, no puede leerlos. También se guarda una copia de tu llave cerrada con la llave maestra de quien te preparó el panel: si un día olvidas el PIN y pierdes la llave, con ella te devuelve el acceso (y por eso también podría abrir tus presupuestos).'
+        : 'Se suben cifrados con tu llave: en la nube nadie puede leerlos, solo tus aparatos.'),
+      volver ? [h('div', { class: 'botones' }, btnVolver), msgVolver] : null,
+      form);
+    vista('Tus aparatos y la nube', migas(), h('h1', {}, 'Tus aparatos y la nube'), zonaOtro, avisoVolver, seccionActivar);
+    if (otroPanel) { const o = otroPanel; otroPanel = null; ponerOtroPanel(o); }
     return;
   }
+  otroPanel = null;
   const situacion = h('div', { class: 'situacion', role: 'status' });
   pintarSituacion(situacion);
   const quitar = N.alCambiar(() => { if (!situacion.isConnected) { quitar(); return; } pintarSituacion(situacion); });

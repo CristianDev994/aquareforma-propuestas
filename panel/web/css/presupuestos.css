@@ -452,6 +452,8 @@ h1 + .aviso { margin-top: 14px; }
 .aviso-copia { display: block; background: #FFF6DA; border-color: #E3BC52; border-left-color: #C9971A; box-shadow: none; max-width: none; }
 .aviso-cambio { display: block; border-left-color: #C9971A; background: #FFF6DA; }
 .aviso-cambio p { margin: 0 0 6px; }
+.aviso-pasos { margin: 0 0 .5rem; padding-left: 1.3em; display: grid; gap: 6px; }
+.aviso-otro-panel { margin-top: 14px; }
 .pasos { background: #fff; border: 1px solid var(--junta); border-radius: 14px; padding: 16px; margin: 0 0 16px; box-shadow: var(--sombra); }
 .pasos-ol { list-style: none; margin: 0; padding: 0; display: grid; gap: 4px; }
 .pasos-ol li { display: grid; grid-template-columns: 30px 1fr; gap: 10px; align-items: start; padding: 6px 0; }

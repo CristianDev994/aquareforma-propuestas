@@ -8,10 +8,18 @@ import { h, vista, icono, tecladoPin, uid, textoError } from './ui.js';
 import { fechaCorta, hoyISO } from './formato.js';
 
 let alEntrar = async () => {};
-const enlace = { vincular: '', activar: '' };
+const enlace = { vincular: '', activar: '', conectar: false };
 
-/** Lee y quita de la dirección los enlaces «#vincular/…» y «#activar/…», para que no se queden en el historial. */
+/**
+ * Lee y quita de la dirección los enlaces «#vincular/…» y «#activar/…», para que no se queden en el historial, y
+ * «#conectar», que pone el propio panel al quitarse de un aparato para conectarlo a otro panel.
+ */
 export function recogerEnlace() {
+  if (/^#\/?conectar\/?$/.test(location.hash)) {
+    enlace.conectar = true;
+    history.replaceState(null, '', location.pathname + location.search + '#/');
+    return 'conectar';
+  }
   const m = /^#\/?(vincular|activar)\/([A-Za-z0-9-]{4,80})\/?$/.exec(location.hash);
   if (!m) return false;
   enlace[m[1]] = m[2];
@@ -28,11 +36,15 @@ export async function mostrarEntrada({ entrar, motivo = '' } = {}) {
   document.body.classList.add('cerrado');
   const est = await B.estado();
   if (est === 'abierta') return alEntrar({});
+  const conectar = enlace.conectar;
+  enlace.conectar = false;
   if (est === 'nueva') {
     const v = tomarVinculo();
-    return v ? pantallaConectar({ codigo: v }) : pantallaBienvenida();
+    return v || conectar ? pantallaConectar({ codigo: v }) : pantallaBienvenida();
   }
-  const aviso = tomarVinculo() ? 'Este aparato ya tiene tu panel: entra con tu PIN.' : '';
+  // El enlace del QR en un aparato que ya tiene panel: se guarda y, al entrar, el panel dice si ya está conectado o
+  // qué hacer (si es otro panel).
+  const aviso = enlace.vincular ? 'Este aparato ya tiene un panel. Entra con tu PIN y te diré qué hacer con el enlace.' : '';
   return pantallaPin({ motivo, aviso });
 }
 
