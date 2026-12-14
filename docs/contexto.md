@@ -123,12 +123,16 @@ Vídeos de obras en directo, antes y después, preguntas de clientes respondidas
 
 La propuesta 5 lleva además una segunda página, «Obras reales» (`obras.html`; en la web definitiva, `/obras`), con todas las fotos y los vídeos de Diego: la pidió el usuario el 13 de diciembre de 2026 (punto 7).
 
-El 14 de diciembre de 2026 el usuario pidió rehacerla «muchísimo más creativa», con 3D, para que fuera impresionante y satisfactoria de ver sin perder el fin de enseñar los trabajos de Diego. Lleva:
+El 14 de diciembre de 2026 por la tarde el usuario pidió quitarle el 3D: «Lo único que queremos ahí es una galería de todos los trabajos que ha hecho Diego», separando bien los tipos de obra y los procesos, con creatividad pero con todo el foco en su trabajo. Lleva:
 
-- **Portada con agua:** las fotos reales de Diego (un mosaico, `img/obras/mosaico-*.webp`) vistas bajo agua que se mueve con el ratón o el dedo (`js/obras/agua.js`, WebGL propio). Lo dice un rótulo: «Bajo el agua, fotos reales de obras de Diego».
-- **«Una piscina, fase a fase»:** las 8 fases con las fotos de Diego, y al lado una maqueta 3D que se construye al bajar (`js/obras/maqueta.js`, con three): excavación, ladrillo, ferralla, tubos, gunita, banco, gresite azul, depuradora y, al final, el agua. Rótulo fijo «Maqueta 3D ilustrativa»; el texto de la sección dice que las fotos son de obras distintas y que la maqueta es ilustrativa. El último paso («El primer chapuzón») usa la frase de la portada sobre el llenado.
-- **Piscinas y reformas:** teselas que se dan la vuelta como piezas de gresite al entrar en pantalla, con filtros por grupo.
-- **Sin WebGL, con WebGL por software o con «reducir movimiento»:** foto fija bajo un agua dibujada con CSS, las fases como tarjetas, sin maqueta o con la maqueta quieta en cada fase, y teselas sin giro.
+- **Portada:** el título, las cifras (72 fotos, 4 vídeos, 11 fases) y una tarjeta con foto por tipo de obra: piscinas, reformas de vivienda y exteriores.
+- **Índice:** a la izquierda y fijo en el ordenador; en el móvil, una barra bajo la cabecera que dice dónde estás y abre el índice. En las fases de la piscina se llena de agua según bajas, hasta «El primer chapuzón» (`js/obras/obras.js`).
+- **Piscinas, «Una piscina, fase a fase»:** 56 fotos y 2 vídeos en 11 fases, en orden de obra: replanteo y hueco, cerramiento de ladrillo, ferralla, plomería, gunitado, escaleras y bancos de obra, plomería del banco de aire, impermeabilización, revestimiento (gresite azul oscuro, gresite azul claro, revestido en verde y piezas grandes en gris, cada uno con su muestra), coronación y depuradora; al final, «El primer chapuzón». Los nombres de las fases salen de las notas de Diego. El texto dice que son obras distintas.
+- **Reformas de vivienda:** suelo laminado (6 fotos numeradas en el orden del trabajo), techos de pladur (5), baño (1) y escaleras (2 y un vídeo).
+- **Exteriores:** terraza, suelo con malla de refuerzo y el vídeo de la pared alicatada.
+- **Fotos:** enteras, sin recortar, en filas justificadas (cada una con su proporción); se abren en el visor de la portada. Cada vídeo va junto a las fotos de su trabajo. Las 8 miniaturas de «Todo lo que hacemos» de la portada no se repiten aquí: son recortes de estas mismas fotos.
+
+Antes (14 de diciembre de madrugada) llevaba una portada con agua en WebGL, una maqueta 3D de las fases y teselas que se daban la vuelta; se quitaron con sus archivos (`js/obras/agua.js`, `js/obras/maqueta.js`, `img/obras/mosaico-*.webp` y `causticas.webp`).
 
 Inicio (promesa + WhatsApp + llamada) · Servicios (los 8 + extras) · Piscinas · Obras y galería · Antes y después (al menos un comparador que funcione) · Método (12 pasos + plazos) · Por qué Aquareforma (3 razones, garantía, papeles, formas de pago) · Zonas (todas) · Sobre nosotros y equipo · Trabaja con nosotros (formulario) · Preguntas frecuentes · Contacto (formulario → WhatsApp con el mensaje escrito + email, teléfono, horario, urgencias) · Pie (Aviso legal, Privacidad y Cookies como enlaces provisionales `href="#"`, y la nota de imágenes).
 

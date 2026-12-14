@@ -1,168 +1,130 @@
-/* Propuesta 5 · Obras reales (obras.html): lo propio de esta página. Lo común (menú, visor de fotos y vídeos) lo
+/* Propuesta 5 · Obras reales: lo propio de esta página. Lo común (cabecera, menú, visor de fotos y vídeos) lo
    arranca js/main.js, igual que en la portada.
-   1. El agua de la portada (agua.js): fotos reales bajo agua que responde al ratón o al dedo.
-   2. La maqueta 3D de las fases (maqueta.js, con three): se pide al acercarse a la sección y su progreso lo marca el
-      desplazamiento por los pasos. Si no hay WebGL, o el equipo no puede, quedan los textos y las fotos.
-   3. Las galerías: las teselas se dan la vuelta al entrar en pantalla, como piezas de gresite, y se filtran por grupo.
-   Movimiento reducido: agua quieta, maqueta por fases completas y teselas sin giro. */
-import { crearAgua } from './agua.js';
-
-const doc = document, html = doc.documentElement;
-const reducido = html.classList.contains('rm') || !!(window.matchMedia && matchMedia('(prefers-reduced-motion: reduce)').matches);
+   El índice de la galería:
+   - marca dónde estás: la fase de la piscina, el tema de reforma o el tipo de obra que tienes delante;
+   - en las fases de la piscina se llena de agua según bajas (--nivel y --nivel-tubo, de 0 a 1), hasta el primer
+     chapuzón, y cada fase se marca cuando el agua llega a ella;
+   - en el móvil es una barra fija bajo la cabecera que dice dónde estás y abre el índice entero.
+   Sin JavaScript el índice queda como una lista normal al principio de la galería, y todo lo demás se ve igual. */
+const doc = document, raiz = doc.documentElement;
 const $ = (s, r = doc) => r.querySelector(s);
 const $$ = (s, r = doc) => Array.from(r.querySelectorAll(s));
-const suave = (x) => (x <= 0 ? 0 : x >= 1 ? 1 : x * x * (3 - 2 * x));
+const sinMovimiento = () => raiz.classList.contains('rm') || matchMedia('(prefers-reduced-motion: reduce)').matches;
 
-/* ---------------------------------------------------------------- 1. el agua */
-function agua() {
-  const sec = $('[data-agua]');
-  if (!sec) return;
-  const pista = $('[data-agua-pista]', sec);
-  crearAgua(sec, {
-    reducido,
-    alListo() {
-      sec.classList.add('con-agua');
-      if (pista && !reducido) {
-        pista.textContent = matchMedia('(hover: hover)').matches ? 'Pasa el ratón por el agua. ' : 'Toca el agua. ';
-        pista.hidden = false;
-      }
-    },
-    alRendirse() {
-      sec.classList.remove('con-agua');
-      if (pista) pista.hidden = true;
-    },
-  });
-}
+function indice() {
+  const nav = $('[data-indice]');
+  if (!nav) return;
+  const lista = $('[data-indice-lista]', nav), boton = $('[data-indice-boton]', nav), donde = $('[data-indice-donde]', nav);
+  const tubo = $('.indice-fases', nav);
+  const ancho = matchMedia('(min-width: 1024px)');
+  const marcas = $$('a[data-donde]', lista)
+    .map((a) => ({ a, li: a.closest('li'), destino: doc.getElementById(a.hash.slice(1)), donde: a.dataset.donde }))
+    .filter((m) => m.destino);
+  const fases = marcas.filter((m) => tubo && tubo.contains(m.a));
+  const textoInicial = donde ? donde.textContent : '';
 
-/* ---------------------------------------------------------------- 2. la maqueta de las fases */
-function fases() {
-  const sec = $('#fases'), cont = $('[data-maqueta]');
-  if (!sec || !cont || !('IntersectionObserver' in window)) return;
-  const pasos = $$('[data-fase]', sec);
-  const num = $('[data-fase-num]', cont), nombre = $('[data-fase-nombre]', cont), barra = $$('.montaje-barra li', cont);
-  const nombres = pasos.map((p) => $('h3', p).textContent);
-  let maqueta = null, pedida = false;
-
-  function quitar() {
-    maqueta = null;
-    cont.hidden = true;
-    sec.classList.remove('con-maqueta');
+  // Dónde empieza cada destino en la página y dónde cae el punto de cada fase en el tubo del índice
+  let tops = [], topsFases = [], puntos = [];
+  function medirTubo() {
+    if (!tubo || !fases.length) return;
+    const rt = tubo.getBoundingClientRect();
+    if (!rt.height) return;   // el índice del móvil, cerrado: se mide al abrirlo
+    puntos = fases.map((m) => { const r = m.a.getBoundingClientRect(); return r.top - rt.top + r.height / 2; });
+    tubo.style.setProperty('--tubo-arriba', puntos[0].toFixed(1) + 'px');
+    tubo.style.setProperty('--tubo-alto', Math.max(1, puntos[puntos.length - 1] - puntos[0]).toFixed(1) + 'px');
   }
-  function cargar() {
-    if (pedida) return;
-    pedida = true;
-    cont.hidden = false;
-    sec.classList.add('con-maqueta');
-    medir();
-    import('./maqueta.js')
-      .then((m) => m.crearMaqueta(cont, { reducido, alRendirse: quitar }))
-      .then((mq) => {
-        if (!mq) { quitar(); return; }
-        maqueta = mq;
-        ultimo = -1;
-        pedir();
-      })
-      .catch(quitar);
-  }
-  const io = new IntersectionObserver((ent) => {
-    if (ent.some((e) => e.isIntersecting)) { io.disconnect(); cargar(); }
-  }, { rootMargin: '1000px 0px' });
-  io.observe(sec);
-
-  // Cada paso es un tramo de la maqueta: empieza cuando su borde de arriba cruza la línea (62 % de la pantalla)
-  // y la fase queda completa cuando ha cruzado algo más de la mitad del paso.
-  let tops = [], altos = [];
   function medir() {
     const y = window.scrollY;
-    tops = pasos.map((p) => p.getBoundingClientRect().top + y);
-    altos = pasos.map((p) => p.offsetHeight);
+    tops = marcas.map((m) => m.destino.getBoundingClientRect().top + y);
+    topsFases = fases.map((m) => m.destino.getBoundingClientRect().top + y);
+    medirTubo();
+    actual = -2;
+    pedir();
   }
-  function progreso() {
-    const linea = window.scrollY + window.innerHeight * 0.62;
-    let p = 0;
-    for (let i = 0; i < pasos.length; i++) {
-      if (linea < tops[i]) break;
-      const f = (linea - tops[i]) / Math.max(1, altos[i]);
-      p = i + (reducido ? (f > 0.02 ? 1 : 0) : suave(f / 0.55));
-    }
-    return p;
+
+  // Que el enlace de donde estás se vea dentro de su lista, si la lista no cabe entera
+  function verDentro(caja, a) {
+    if (caja.scrollHeight <= caja.clientHeight + 1) return;
+    const rc = caja.getBoundingClientRect(), ra = a.getBoundingClientRect();
+    if (ra.top >= rc.top + 8 && ra.bottom <= rc.bottom - 8) return;
+    caja.scrollTo({ top: caja.scrollTop + (ra.top - rc.top) - (rc.height - ra.height) / 2, behavior: sinMovimiento() ? 'auto' : 'smooth' });
   }
-  let ultimo = -1, pendiente = 0;
+
+  let actual = -2, pendiente = 0;
+  function pedir() { if (!pendiente) pendiente = requestAnimationFrame(actualizar); }
   function actualizar() {
     pendiente = 0;
-    if (cont.hidden) return;
-    const p = progreso();
-    if (Math.abs(p - ultimo) < 0.0004) return;
-    ultimo = p;
-    if (maqueta) maqueta.progreso(p);
-    const i = Math.min(pasos.length - 1, Math.max(0, Math.ceil(p - 0.001) - 1));
-    num.textContent = i < 8 ? `Fase ${i + 1}` : 'Y al final';
-    nombre.textContent = nombres[i];
-    barra.forEach((b, k) => b.style.setProperty('--q', Math.max(0, Math.min(1, p - k)).toFixed(3)));
-    pasos.forEach((paso, k) => paso.classList.toggle('activa', k === i));
+    const linea = window.scrollY + window.innerHeight * 0.4;
+
+    // 1. Dónde estás: el último destino que ha pasado la línea (al 40 % de la pantalla)
+    let i = -1;
+    for (let k = 0; k < tops.length; k++) if (tops[k] <= linea) i = k;
+    if (i !== actual) {
+      actual = i;
+      marcas.forEach((m, k) => { if (k === i) m.a.setAttribute('aria-current', 'location'); else m.a.removeAttribute('aria-current'); });
+      if (donde) donde.textContent = i >= 0 ? marcas[i].donde : textoInicial;
+      if (i >= 0 && ancho.matches) verDentro(nav, marcas[i].a);
+    }
+
+    // 2. El agua: la fase en la que estás y lo que llevas de ella
+    const n = topsFases.length;
+    let p = 0;   // en fases: 0 = primera fase, n - 1 = el primer chapuzón
+    if (n > 1 && linea >= topsFases[0]) {
+      p = n - 1;
+      for (let k = 0; k < n - 1; k++) {
+        if (linea < topsFases[k + 1]) { p = k + (linea - topsFases[k]) / Math.max(1, topsFases[k + 1] - topsFases[k]); break; }
+      }
+    }
+    const nivel = n > 1 ? p / (n - 1) : 0;
+    nav.style.setProperty('--nivel', nivel.toFixed(4));
+    if (tubo) {
+      let enTubo = nivel;
+      if (puntos.length === n && n > 1) {
+        const k = Math.min(n - 2, Math.floor(p)), f = p - k;
+        enTubo = (puntos[k] + f * (puntos[k + 1] - puntos[k]) - puntos[0]) / Math.max(1, puntos[n - 1] - puntos[0]);
+      }
+      tubo.style.setProperty('--nivel-tubo', Math.min(1, Math.max(0, enTubo)).toFixed(4));
+      fases.forEach((m, k) => m.li.classList.toggle('pasada', linea >= topsFases[0] && k <= p + 1e-6));
+    }
   }
-  function pedir() { if (!pendiente) pendiente = requestAnimationFrame(actualizar); }
+
+  // En el móvil, el botón de la barra abre y cierra el índice
+  if (boton) {
+    nav.classList.add('con-boton');
+    boton.hidden = false;
+    const abierta = () => nav.classList.contains('abierta');
+    const cerrar = (devolverFoco) => {
+      if (!abierta()) return;
+      nav.classList.remove('abierta');
+      boton.setAttribute('aria-expanded', 'false');
+      if (devolverFoco) boton.focus();
+    };
+    boton.addEventListener('click', () => {
+      if (abierta()) { cerrar(false); return; }
+      nav.classList.add('abierta');
+      boton.setAttribute('aria-expanded', 'true');
+      medirTubo();
+      actual = -2;
+      actualizar();
+      const m = marcas[actual];
+      if (m) verDentro(lista, m.a);
+    });
+    lista.addEventListener('click', (e) => { if (e.target.closest('a')) cerrar(false); });
+    doc.addEventListener('keydown', (e) => { if (e.key === 'Escape' && abierta()) cerrar(true); });
+    doc.addEventListener('click', (e) => { if (abierta() && !nav.contains(e.target)) cerrar(false); });
+    const alCambiar = () => { cerrar(false); medir(); };
+    if (ancho.addEventListener) ancho.addEventListener('change', alCambiar); else if (ancho.addListener) ancho.addListener(alCambiar);
+  }
+
   window.addEventListener('scroll', pedir, { passive: true });
   let espera = 0;
-  window.addEventListener('resize', () => { clearTimeout(espera); espera = setTimeout(() => { medir(); ultimo = -1; pedir(); }, 150); });
-  // las fotos de los pasos cambian la altura al cargar
-  window.addEventListener('load', () => { medir(); ultimo = -1; pedir(); });
+  const luego = () => { clearTimeout(espera); espera = setTimeout(medir, 120); };
+  window.addEventListener('resize', luego);
+  window.addEventListener('load', medir);
+  if (doc.fonts && doc.fonts.ready) doc.fonts.ready.then(medir);
+  // Las fotos guardan su sitio desde el principio (aspect-ratio), pero los textos cambian al llegar las letras
+  if ('ResizeObserver' in window) new ResizeObserver(luego).observe($('.galeria-cuerpo') || doc.body);
+  medir();
 }
 
-/* ---------------------------------------------------------------- 3. galerías: teselas y filtros */
-function galerias() {
-  $$('[data-teselas]').forEach((lista) => {
-    const sec = lista.closest('section');
-    const items = $$('.tesela', lista);
-    items.forEach((it, i) => it.style.setProperty('--tono', String(186 + ((i * 37) % 22))));
-
-    // Una ola: se dan la vuelta por orden de posición, de arriba a la izquierda hacia abajo a la derecha
-    function ola(grupo) {
-      const pos = grupo.map((it) => { const r = it.getBoundingClientRect(); return { it, k: r.top * 0.9 + r.left * 0.55 }; });
-      const min = Math.min(...pos.map((x) => x.k));
-      pos.forEach(({ it, k }) => {
-        it.style.setProperty('--retraso', Math.min(900, Math.round((k - min) * 0.55)) + 'ms');
-        it.classList.add('vista');
-      });
-    }
-    let io = null;
-    if (!reducido && 'IntersectionObserver' in window) {
-      lista.classList.add('por-girar');
-      io = new IntersectionObserver((ent) => {
-        const nuevas = ent.filter((e) => e.isIntersecting).map((e) => e.target);
-        nuevas.forEach((it) => io.unobserve(it));
-        if (nuevas.length) ola(nuevas);
-      }, { rootMargin: '0px 0px -6% 0px', threshold: 0.15 });
-      items.forEach((it) => io.observe(it));
-      lista.addEventListener('transitionend', (e) => {
-        const it = e.target.closest && e.target.closest('.tesela');
-        if (it && e.target === it && it.classList.contains('vista')) it.classList.add('girada');
-      });
-    }
-
-    const filtros = $('[data-filtros]', sec), estado = $('[data-filtro-estado]', sec);
-    if (!filtros) return;
-    filtros.hidden = false;
-    const chips = $$('[data-filtro]', filtros);
-    chips.forEach((chip) => chip.addEventListener('click', () => {
-      const g = chip.dataset.filtro;
-      chips.forEach((c) => c.setAttribute('aria-pressed', String(c === chip)));
-      const visibles = [];
-      items.forEach((it) => {
-        const ver = g === '*' || it.dataset.grupo === g;
-        it.hidden = !ver;
-        if (ver) visibles.push(it);
-      });
-      if (estado) estado.textContent = visibles.length === 1 ? 'Se ve 1 foto' : `Se ven ${visibles.length} fotos`;
-      if (!io) return;
-      // las que quedan vuelven a girar, en ola
-      visibles.forEach((it) => { io.unobserve(it); it.classList.remove('vista', 'girada'); it.style.removeProperty('--retraso'); });
-      void lista.offsetWidth;
-      requestAnimationFrame(() => ola(visibles));
-    }));
-  });
-}
-
-agua();
-fases();
-galerias();
+indice();
