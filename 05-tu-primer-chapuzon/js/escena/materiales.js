@@ -242,15 +242,22 @@ export function crearMateriales(S) {
         vec3 dirV = inverseTransformDirection(reflect(-ojoV, normal), viewMatrix);
         vec3 cieloV = min(textureLod(uEntorno, normalize(vec3(dirV.x, abs(dirV.y)+0.04, dirV.z)), 1.5).rgb, vec3(3.));
         vec2 jardinV = vPosV.xz + dirV.xz * (vPosV.y / max(0.085, -dirV.y));
-        float copaV = ruido(jardinV * 0.47) * 0.72 + ruido(jardinV * 1.9) * 0.28;
+        float pxV = length(fwidth(jardinV));
+        float copaV = mix(ruido(jardinV * 0.47), 0.5, smoothstep(0.7,2.1,pxV)) * 0.72
+                    + mix(ruido(jardinV * 1.9), 0.5, smoothstep(0.17,0.53,pxV)) * 0.28;
         float horizonteV = smoothstep(-0.025,0.041,dirV.y+0.12*(copaV-0.58));
         vec3 reflejoV = cieloV * mix(vec3(0.085,0.145,0.052) * (0.25 + 1.3*copaV), vec3(.73,.88,.92), horizonteV);
-        if (uDetalleV>0. && abs(vPosV.z+36.68)<0.1 && vPosV.x>-6.75 && vPosV.x<-.65) {
+        if (uDetalleV>0.) {
           vec4 proy = uMatrizV*vec4(vPosV,1.);
-          vec2 uvV = proy.xy/proy.w * .5 + .5;
-          vec4 foto = textureLod(uEspejoV,uvV,0.);
-          vec3 entornoV = mix(cieloV,min(vec3(4.),foto.rgb),foto.a);
-          reflejoV = mix(reflejoV,entornoV*vec3(.77,.89,.92),uDetalleV);
+          vec2 uvV = proy.xy/max(proy.w,0.001) * .5 + .5;
+          // El jardín abarca varios texeles por píxel al alejarse del porche.
+          // Obtener la huella antes del recorte de las hojas de vidrio.
+          vec2 dxV = dFdx(uvV), dyV = dFdy(uvV);
+          if (abs(vPosV.z+36.68)<0.1 && vPosV.x>-6.75 && vPosV.x<-.65) {
+            vec4 foto = textureGrad(uEspejoV,uvV,dxV,dyV);
+            vec3 entornoV = min(vec3(4.),foto.rgb) + cieloV * (1.-foto.a);
+            reflejoV = mix(reflejoV,entornoV*vec3(.77,.89,.92),uDetalleV);
+          }
         }
         float fresnelV = 0.145 + 0.84 * pow(1.-saturate(dot(normal, ojoV)), 5.);
         diffuseColor.a = min(fresnelV + 0.12,1.);
@@ -497,7 +504,9 @@ export function crearMateriales(S) {
       }
     }
     const tex = new THREE.DataTexture(datos, w, h, THREE.RGFormat);
-    tex.magFilter = tex.minFilter = THREE.LinearFilter;
+    tex.generateMipmaps = true;
+    tex.magFilter = THREE.LinearFilter;
+    tex.minFilter = THREE.LinearMipmapLinearFilter;
     tex.needsUpdate = true;
     return tex;
   }
@@ -587,11 +596,14 @@ export function crearMateriales(S) {
         // Dispersión en agua profunda y luz que vuelve del lecho arenoso o de la posidonia.
         // Se absorben antes los rojos y a más profundidad también los verdes.
         '  diffuseColor.rgb *= vec3(0.34,0.56,0.83) * mix(0.86,1.13,vientoM);',
+        // Tomar las derivadas antes de la bifurcación de la orilla. De lejos
+        // la espuma y la arena quedaban fijadas al nivel de máximo detalle.
+        '  vec2 dxMar = dFdx(p), dyMar = dFdy(p);',
         '  if (fondo < 15.9) {',
-        '    vec3 arrecife = textureLod(uOlas, p / 410.0, 0.0).rgb;',
+        '    vec3 arrecife = textureGrad(uOlas, p / 410.0, dxMar / 410.0, dyMar / 410.0).rgb;',
         '    vec2 rompe = p + (arrecife.rg - 0.5) * 4.0;',
-        '    float grano = textureLod(uOlas, rompe / 126.0 + 0.3, 0.0).b;',
-        '    float detalle = textureLod(uOlas, rompe / 40.0 - 0.03 * arrecife.rg, 0.3).b;',
+        '    float grano = textureGrad(uOlas, rompe / 126.0 + 0.3, dxMar / 126.0, dyMar / 126.0).b;',
+        '    float detalle = textureGrad(uOlas, rompe / 40.0 - 0.03 * arrecife.rg, dxMar / 40.0, dyMar / 40.0).b;',
         '    float arena = smoothstep(0.34,0.54,arrecife.b * 0.48 + grano * 0.32 + detalle * 0.20);',
         '    float h = fondo * (1.18 - grano * 0.36);',
         '    vec3 retorno = vec3(0.43,0.56,0.37) * exp(-vec3(0.89,0.214,0.17) * h);',
@@ -599,7 +611,8 @@ export function crearMateriales(S) {
         '    retorno += vec3(0.0,0.23,0.12) * (1.0 - smoothstep(0.0,19.5,rompiente));',
         '    diffuseColor.rgb += retorno * (1.0 - smoothstep(9.0,15.9,fondo));',
         // Pequeños trenes de espuma se acercan a la playa. Las crestas se fragmentan al romper.
-        '    float rotura = textureLod(uOlas, rompe / vec2(55.0,22.0) + vec2(0.0,uTime * 0.04),0.7).b;',
+        '    vec2 tamRotura = vec2(55.0,22.0);',
+        '    float rotura = textureGrad(uOlas, rompe / tamRotura + vec2(0.0,uTime * 0.04),dxMar / tamRotura,dyMar / tamRotura).b;',
         '    float pulso = 0.5 + 0.5 * cos(rompiente * 1.16 + uTime * 1.42 + grano * 2.4 + detalle);',
         '    float frente = smoothstep(0.62,1.1,pulso + (rotura - 0.5) * 0.68);',
         '    espumaM = max((1.0 - smoothstep(0.3,2.6,rompiente)), frente * (1.0 - smoothstep(1.2,8.0,rompiente)));',
@@ -730,18 +743,30 @@ export function crearMateriales(S) {
     const planar = superficie.onBeforeCompile;
     superficie.onBeforeCompile = function (sh, r) {
       planar.call(this, sh, r);
-      Object.assign(sh.uniforms, { uMitad: uV.uMitad, uNivel: uV.uNivel, uAgua: uV.uAgua });
+      Object.assign(sh.uniforms, {
+        uMitad: uV.uMitad, uNivel: uV.uNivel, uAgua: uV.uAgua,
+        uLeds: uV.uLeds, uLedOn: U.uLedOn, uLedCol: U.uLedCol
+      });
       sh.fragmentShader = sh.fragmentShader
         .replace('#include <common>', `#include <common>
           uniform vec3 uMitad;
           uniform float uNivel, uAgua;
+          uniform vec3 uLeds[4], uLedCol;
+          uniform vec4 uLedOn;
+          // Luz que sale por la lámina junto a cada foco. Se integra en el material
+          // que la recibe, con su color, sus juntas y su oclusión ambiental.
+          float reboteLed(vec2 p, vec3 foco) {
+            vec2 d = p - foco.xz;
+            return 1.0 / (1.0 + 0.46 * dot(d, d));
+          }
           ${GLSL_COMUN}`)
         .replace('#include <roughnessmap_fragment>', `
           vec2 delta = abs(vPosP.xz - vec2(0.0, uMitad.z)) - uMitad.xy;
           float borde = length(max(delta, 0.0));
           float aguaAlta = smoothstep(-0.26, -0.13, uNivel) * uAgua;
           float pxB = max(length(fwidth(vPosP.xz)),0.0001);
-          float mancha = ruido(vPosP.xz * 4.5) * 0.62 + ruido(vPosP.xz * 24.0) * 0.28
+          float mancha = ruido(vPosP.xz * 4.5) * 0.62
+            + mix(ruido(vPosP.xz * 24.0),0.5,smoothstep(0.016,0.07,pxB))*0.28
             + mix(ruido(vPosP.xz * 90.0),0.5,smoothstep(0.004,0.028,pxB))*0.1;
           float huella = smoothstep(0.43, 0.59, mancha - borde * 0.29);
           float salpica = aguaAlta * (1.0 - smoothstep(0.035, 0.19, vPosP.y));
@@ -757,9 +782,12 @@ export function crearMateriales(S) {
             vec2 qB = (fract(celB)-centroB)*vec2(1.0+0.6*semB,1.0);
             float rB = 0.047 + 0.19*semB*semB;
             float aaB = 0.015 + 5.2*pxB;
-            gota = (1.0-smoothstep(rB-aaB,rB+aaB,length(qB))) * salpica
+            // Una gota menor que un píxel aún humedece la piedra, pero ya
+            // no produce el destello de una lente entera al mover la cámara.
+            float coberturaB = min(1.0, rB / aaB);
+            gota = (1.0-smoothstep(rB-aaB,rB+aaB,length(qB))) * salpica * coberturaB
               * (1.0-smoothstep(0.009,0.035,pxB)) * smoothstep(0.22,0.37,mancha-0.32*borde);
-            pendiente = qB * (0.36*gota/rB);
+            pendiente = qB * (0.36*gota*coberturaB/rB);
           }
           float humeda = salpica * (1.0 - smoothstep(0.06, 0.84, borde))
             * (0.14 + 0.71 * huella + 0.15*(1.0-smoothstep(0.01,0.085,borde)));
@@ -773,7 +801,30 @@ export function crearMateriales(S) {
           #include <normal_fragment_begin>`)
         .replace('#include <lights_physical_fragment>', `
           normal = normalize(normal + mat3(viewMatrix)*vec3(pendiente.x,0.0,pendiente.y));
-          #include <lights_physical_fragment>`);
+          #include <lights_physical_fragment>`)
+        .replace('#include <lights_fragment_end>', `#include <lights_fragment_end>
+          if (dot(uLedOn, vec4(1.0)) > 0.0001 && aguaAlta > 0.0) {
+            vec2 pLed = vPosP.xz;
+            vec4 rLed = vec4(reboteLed(pLed,uLeds[0]), reboteLed(pLed,uLeds[1]),
+                             reboteLed(pLed,uLeds[2]), reboteLed(pLed,uLeds[3]));
+            // La luz rebota sobre todo en la piedra mojada. Las ondas se
+            // dispersan hacia fuera y pierden contraste al alejarse del borde.
+            float cerca = exp(-1.6 * borde);
+            float ondula = 0.0;
+            if (uFocosOndas > 0.0) {
+              // El mismo oleaje que se proyecta en el pretil. Filtrar la
+              // huella de las ondas conserva las juntas al alejar la cámara.
+              vec2 escalaLed = 0.37 / (uMitad.xy + 0.55);
+              vec2 uvLed = 0.5 + (pLed - vec2(0.0, uMitad.z)) * escalaLed;
+              float lodLed = log2(max(2.0, pxB * escalaLed.y * float(textureSize(uFocosMapa, 0).y)));
+              float ondas = textureLod(uFocosMapa, uvLed, lodLed).r;
+              ondula = pesoOndasLed(uvLed) * clamp(ondas - 1.0, -0.75, 1.35);
+            }
+            float intensidad = dot(rLed, uLedOn) * (0.30 + 0.16 * humeda)
+                             * cerca * (1.0 + 0.28 * cerca * ondula);
+            reflectedLight.indirectDiffuse += uLedCol * intensidad * aguaAlta
+                                              * BRDF_Lambert(material.diffuseColor);
+          }`);
     };
   }
   matVaso.userData.u = uV;
@@ -840,7 +891,10 @@ export function crearMateriales(S) {
         // gunita: recién proyectada está húmeda (oscura y con brillo) y se seca detrás del frente
         // ronda 4: el salpicado de la proyección (motas de 1-3 cm, más claras y más oscuras): sin él, la gunita seca
         // se leía como plástico gris liso
-        '  horm *= 0.88 + 0.24 * (ruido(uvO * 37.0) * 0.6 + ruido(uvO * 89.0 + 3.1) * 0.4);',
+        '  float pxO = length(fwidth(uvO));',
+        '  float granoO = mix(ruido(uvO * 37.0), 0.5, smoothstep(0.008, 0.036, pxO));',
+        '  float motaO = mix(ruido(uvO * 89.0 + 3.1), 0.5, smoothstep(0.003, 0.015, pxO));',
+        '  horm *= 0.88 + 0.24 * (granoO * 0.6 + motaO * 0.4);',
         '  float humedo = (1.0 - smoothstep(0.0, 0.2, frH - sx)) * step(uHorm, 0.999);',
         '  horm *= mix(1.0, 0.5, humedo);',
         // ronda 5: el rechazo de la proyección (rebote) se amontona al pie de las paredes: una franja de 15-30 cm
@@ -876,7 +930,10 @@ export function crearMateriales(S) {
         'float rampaV = smoothstep(0.5, 0.9, nV.y) * step(uNivel - 0.06, vPosV.y);',
         'float vaiven = 0.012 * sin(vPosV.x * 3.1 + vPosV.z * 1.7 + uTime * 1.3) + rampaV * 0.006 * sin(uTime * 1.9 + vPosV.z * 2.3);',
         'float mojado = uAgua * (1.0 - smoothstep(uNivel + 0.004 + vaiven * rampaV, uNivel + 0.03 + 0.03 * rampaV + vaiven, vPosV.y)) * step(uNivel - 0.02, vPosV.y);',
-        'float menisco = uAgua * rampaV * exp(-pow((vPosV.y - uNivel - 0.002 - vaiven * 0.5) / 0.0022, 2.0));',
+        // Integrar la línea clara bajo el tamaño del píxel conservando su luz.
+        'float dMen = vPosV.y - uNivel - 0.002 - vaiven * 0.5;',
+        'float anchoMen = length(vec2(0.0022, 0.41 * fwidth(dMen)));',
+        'float menisco = uAgua * rampaV * (0.0022 / anchoMen) * exp(-dMen * dMen / (anchoMen * anchoMen));',
         'baseV *= (1.0 - (0.25 + 0.1 * rampaV) * mojado) * (1.0 - (1.0 - uAgua) * 0.22 * smoothstep(0.02, 1.7, -vPosV.y));',
         'baseV = mix(baseV, vec3(0.92, 0.96, 0.97), menisco * 0.55);',
         'rugV = mix(rugV, 0.12, mojado);',

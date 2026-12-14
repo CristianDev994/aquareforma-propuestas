@@ -120,7 +120,7 @@ export async function crearPost(S) {
     S.post = null;
     renderer.toneMapping = S.tono === 'agx' ? THREE.AgXToneMapping : THREE.NeutralToneMapping;
   }
-  // los transparentes (halo, lámina, salpicadura) en el AO costaban 0,3 ms de GPU y otro tanto de CPU sin diferencia
+  // los transparentes (lámina, salpicadura) en el AO costaban 0,3 ms de GPU y otro tanto de CPU sin diferencia
   if (S.post && S.post.n8ao) S.post.n8ao.configuration.transparencyAware = false;
   if (S.post) {
     crearObjetivo(S);

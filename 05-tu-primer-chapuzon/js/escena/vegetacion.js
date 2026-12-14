@@ -12,7 +12,7 @@
      recortadas por alfa: con 3 cm de ancho, una textura recortada se deshace en los mipmaps y centellea.
    - Viento suave en el sombreador: la fronda se mece más cuanto más lejos del tronco y cada folíolo tiembla
      un poco; con movimiento reducido o capturas, quieta (uTime fijo). La sombra es la de la palmera en reposo.
-   - Detalle por nivel: 26 frondas y 40 folíolos por lado en escritorio; 18 y 26 en móvil y nivel 1.
+   - Detalle por nivel: 32 frondas y 40 folíolos por lado en escritorio; 22 y 26 en móvil y nivel 1.
    Código propio.
    ========================================================================== */
 import * as THREE from 'three';
@@ -43,7 +43,7 @@ export function crearMaterialesPalmera(S) {
         }`);
   };
   tronco.customProgramCacheKey = function () { return 'aqf-palmera-tronco'; };
-  const hoja = new THREE.MeshStandardMaterial({ vertexColors: true, roughness: 0.67, side: THREE.DoubleSide });
+  const hoja = new THREE.MeshStandardMaterial({ vertexColors: true, roughness: 0.76, side: THREE.DoubleSide });
   hoja.onBeforeCompile = function (sh) {
     sh.uniforms.uTime = U.uTime; sh.uniforms.uViento = S.uViento;
     luzDeHoja(sh, S, '1.35');
@@ -60,7 +60,7 @@ export function crearMaterialesPalmera(S) {
           vec3 aire = vec3(horizontal.x, 0.039 * alzada, horizontal.y);
           transformed += (aire * mat3(modelMatrix)) * (r * t * t / max(length(modelMatrix[0].xyz), 0.001));
           float temblor = sin(uTime * 6.5 + f * 13.0 + t * 17.0);
-          transformed += objectNormal * (0.016 * temblor * r * aViento.z * aViento.z);
+          transformed += objectNormal * (0.005 * temblor * r * aViento.z * aViento.z);
         }`);
   };
   hoja.customProgramCacheKey = function () { return 'aqf-palmera-hoja'; };
@@ -78,7 +78,7 @@ export function crearMaterialesPalmera(S) {
 }
 
 /* alto: del suelo al capitel (m); curva: desplome de la cabeza (m); semilla: forma de la corona */
-export function crearPalmera(S, mats, { alto, curva, semilla, frondas = 26, foliolos = 40 }) {
+export function crearPalmera(S, mats, { alto, curva, semilla, frondas = 32, foliolos = 40 }) {
   const g = new THREE.Group(), r = aleatorio(semilla);
 
   // Las inserciones de los pecíolos en Phoenix quedan a tresbolillo. Cada losange
@@ -161,7 +161,7 @@ export function crearPalmera(S, mats, { alto, curva, semilla, frondas = 26, foli
   /* ---------- corona */
   const pos = [], col = [], vie = [], idx = [];
   const cBase = new THREE.Color(), cTmp = new THREE.Color();
-  const JOVEN = new THREE.Color('#82A944'), MEDIA = new THREE.Color('#4F8149'), VIEJA = new THREE.Color('#6A803E'), RAQUIS = new THREE.Color('#99804D'), SECA = new THREE.Color('#BA985A');
+  const JOVEN = new THREE.Color('#81A54E'), MEDIA = new THREE.Color('#47764C'), VIEJA = new THREE.Color('#607446'), RAQUIS = new THREE.Color('#8F7B48'), SECA = new THREE.Color('#AE8B50');
   const v3 = () => new THREE.Vector3();
   const P = v3(), T = v3(), L = v3(), A = v3(), D = v3(), Q = v3(), tmp = v3();
   function vert(x, y, z, c, t, f, w) { pos.push(x, y, z); col.push(c.r, c.g, c.b); vie.push(t, f, w); return pos.length / 3 - 1; }
@@ -169,12 +169,12 @@ export function crearPalmera(S, mats, { alto, curva, semilla, frondas = 26, foli
   for (let k = 0; k < frondas; k++) {
     const edad = k / (frondas - 1);                       // 0 la más joven (arriba), 1 la más vieja
     const az = k * 2.39996 + (r() - 0.5) * 0.25;
-    const elev0 = 1.23 - 1.54 * Math.pow(edad, 0.85) + (r() - 0.5) * 0.27;
-    const vence = 0.41 + 1.04 * edad + r() * 0.41;
+    const elev0 = 1.34 - 1.67 * Math.pow(edad, 0.85) + (r() - 0.5) * 0.32;
+    const vence = 0.47 + 1.15 * edad + r() * 0.39;
     const largo = (2.3 + 0.9 * Math.sin(Math.PI * (0.25 + 0.75 * edad)) + r() * 0.35) * (alto > 6 ? 1.05 : 0.95);
     const fase = r() * 6.283;
     cBase.copy(edad < 0.5 ? JOVEN : MEDIA).lerp(edad < 0.5 ? MEDIA : VIEJA, edad < 0.5 ? edad * 2 : (edad - 0.5) * 2);
-    cBase.multiplyScalar(0.98 + 0.17 * Math.cos(fase));
+    cBase.multiplyScalar(0.97 + 0.14 * Math.cos(fase) - 0.13 * edad);
     const ch = Math.cos(az), sh = Math.sin(az);
     // raquis: integra la dirección, que pasa de elev0 a elev0 − vence
     const N = 14, pts = [], tans = [];
@@ -212,17 +212,17 @@ export function crearPalmera(S, mats, { alto, curva, semilla, frondas = 26, foli
         P.copy(pts[i0]).lerp(pts[i0 + 1], fr); T.copy(tans[i0]).lerp(tans[i0 + 1], fr).normalize();
         const torsion = t * (0.29 * Math.sin(fase * 2 + 5.3 * t) + 0.14 * Math.cos(6.6 * t - fase));
         A.crossVectors(L, T).normalize().applyAxisAngle(T, torsion);
-        // en la base, espinas cortas; en el centro, folíolos de 45-55 cm; en la punta, cortos
-        const espina = s < 0.12;
-        const lg = espina ? 0.08 + 0.12 * (s / 0.12) : (0.49 + r() * 0.19) * Math.pow(Math.sin(Math.PI * (0.12 + 0.8 * s)), 0.55) * (alto > 5 ? 1 : 0.93);
-        const ancho = espina ? 0.006 : (0.021 + r() * 0.007) * (foliolos < 30 ? 1.17 : 1);
+        // Las espinas basales se ensanchan gradualmente al entrar en la parte verde de la fronda.
+        const espina = s < 0.1, desarrollo = THREE.MathUtils.smoothstep(s, 0.025, 0.18);
+        const lg = (0.1 + (0.46 + r() * 0.2) * desarrollo) * Math.pow(Math.sin(Math.PI * (0.16 + 0.79 * s)), 0.53) * (alto > 5 ? 1 : 0.93);
+        const ancho = (0.006 + (0.017 + r() * 0.008) * desarrollo) * (foliolos < 30 ? 1.17 : 1);
         // dirección: hacia delante (40-55°) y hacia arriba en V (20-40°), con desorden de Phoenix
         const adelante = 0.65 + r() * 0.39 + 0.07 * Math.cos(j * 2.2), vee = 0.2 + r() * 0.45 + (r() < 0.3 ? 0.37 : 0);
         D.copy(T).multiplyScalar(Math.cos(adelante)).addScaledVector(L, lado * Math.sin(adelante)).addScaledVector(A, Math.tan(vee) * 0.8).normalize();
         Q.crossVectors(D, A).normalize();        // a lo ancho del folíolo
         const pliegue = A.clone().multiplyScalar(0.55).addScaledVector(D, -0.15).normalize();   // el nervio sube: pliegue en V
-        const caida = lg * (0.13 + 0.28 * edad + r() * 0.24);
-        cTmp.copy(cBase).multiplyScalar(0.48 + r() * 0.65 + s * 0.53);
+        const caida = lg * (0.16 + 0.32 * edad + r() * 0.24);
+        cTmp.copy(cBase).multiplyScalar(0.54 + r() * 0.47 + s * 0.53);
         const tipo = seca && s > 0.8 + 0.17 * Math.sin(j * 4.1 + fase) ? SECA : cTmp;
         // 5 vértices: base, bordes al 35 %, nervio al 35 % (más alto) y la punta, que cae
         const b0 = vert(P.x, P.y, P.z, cTmp, t, fase, 0);

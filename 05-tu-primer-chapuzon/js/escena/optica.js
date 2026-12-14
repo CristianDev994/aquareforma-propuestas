@@ -46,7 +46,7 @@ export function crearMatAgua(S, uV) {
     uPisc: { value: new THREE.Vector4(-4, 4, -1.4, 2.6) }, uProf: { value: new THREE.Vector4(8, 1.6, 0, -0.14) },
     uBordes: { value: new THREE.Vector4(-0.02, -0.02, 0, 2.6) },
     uFocos: { value: [new THREE.Vector3(0, -99, 0), new THREE.Vector3(0, -99, 0), new THREE.Vector3(0, -99, 0), new THREE.Vector3(0, -99, 0)] },
-    uFocosOn: { value: 0 },
+    uFocosOn: { value: 0 }, uPotenciaLed: { value: 1 },
     uPeldMin: { value: [new THREE.Vector3(0, -99, 0), new THREE.Vector3(0, -99, 0), new THREE.Vector3(0, -99, 0)] },
     uPeldMax: { value: [new THREE.Vector3(0, -99, 0), new THREE.Vector3(0, -99, 0), new THREE.Vector3(0, -99, 0)] },
     // simulación, cáusticas, reflejo y sombra (los rellenan sus módulos)
@@ -92,7 +92,7 @@ export function crearMatAgua(S, uV) {
       uniform vec3 uSol, uSolCol, uTinte, uLedCol, uFlot, uFondo;
       uniform samplerCube uEntorno;
       uniform vec4 uPisc, uProf, uBordes;
-      uniform vec3 uLeds[4], uFocos[4]; uniform float uFocosOn; uniform vec4 uLedOn;
+      uniform vec3 uLeds[4], uFocos[4]; uniform float uFocosOn, uPotenciaLed; uniform vec4 uLedOn;
       uniform vec3 uPeldMin[3], uPeldMax[3];
       uniform sampler2D uOlas; uniform float uHayOlas;
       uniform sampler2D uCaus; uniform vec4 uCausDom; uniform float uHayCaus;
@@ -276,20 +276,33 @@ export function crearMatAgua(S, uV) {
 
       // Lente difusora de cada LED. Proyecta un haz ancho hacia dentro del vaso,
       // ligeramente inclinado al fondo. Integrar 1/r² a lo largo de la vista da el halo.
-      void iluminar(vec3 centro, vec3 foco, float brillo, vec3 q, vec3 nq, vec3 Dv, float dv,
+      void iluminar(vec3 centro, vec3 foco, float brillo, vec3 q, vec3 nq, vec3 Dv, float dv, float aa,
                     inout float ledQ, inout float ledV, inout float disco, inout float discoOn) {
+        float radio = distance(q, foco), filtro = max(0.004, aa);
+        float di = 1.0 - smoothstep(0.09 - filtro, 0.09 + filtro, radio);
+        float lente = 1.0 - smoothstep(0.072 - filtro, 0.072 + filtro, radio);
+        disco = max(disco, 0.42 * di + 0.58 * lente);
+        if (brillo <= 0.0) return;
+        discoOn = max(discoOn, lente * brillo);
         vec3 L = centro - q;
         float d2 = dot(L, L), d = max(sqrt(d2), 0.001);
         float eje = sign(centro.z - foco.z);
         float cono = dot(vec2(L.y, -L.z * eje), vec2(0.32, 0.947)) / d;
-        float haz = 0.48 + 1.85 * smoothstep(0.12, 0.96, cono);
+        float haz = 0.42 + 1.76 * smoothstep(0.06, 0.94, cono);
         ledQ += brillo * haz * max(dot(nq, L / d), 0.0) * exp(-0.28 * d) / (0.06 + d2);
-        vec3 OP = centro - vPos;
-        float tc = dot(OP, Dv), h = max(length(OP - Dv * tc), 0.04);
-        ledV += brillo * (atan((dv - tc) / h) + atan(tc / h)) / h * exp(-0.3 * length(OP));
-        float di = 1.0 - smoothstep(0.075, 0.095, distance(q, foco));
-        disco = max(disco, di);
-        discoOn = max(discoOn, di * brillo);
+        // El haz ilumina desde un centro virtual, pero la dispersión nace
+        // en el difusor de la pared. El radio de la lente suaviza la integral.
+        vec3 OP = mix(foco, centro, 0.1) - vPos;
+        float tc = dot(OP, Dv);
+        vec3 radial = OP - Dv * tc;
+        float h = sqrt(dot(radial, radial) + 0.0064);
+        // La lente abre un abanico hacia el centro. Estimar su apertura
+        // en el punto más cercano del tramo sumergido, sin marchar por el rayo.
+        vec3 hazVista = Dv * clamp(tc, 0.0, dv) - OP;
+        float cosVista = (eje * hazVista.z * 0.947 - 0.32 * hazVista.y)
+                       * inversesqrt(0.025 + dot(hazVista, hazVista));
+        float dispersionLed = 0.64 + 1.21 * smoothstep(0.15, 0.94, cosVista);
+        ledV += brillo * dispersionLed * (atan((dv - tc) / h) + atan(tc / h)) / h * exp(-0.3 * length(OP));
       }
 
       void main() {
@@ -359,7 +372,10 @@ export function crearMatAgua(S, uV) {
 
         // ---- reflejo: plano (si lo hay) sobre el entorno
         vec3 R = reflect(-V, n); R.y = abs(R.y);
-        vec3 env = textureLod(uEntorno, R, 0.35 + 1.2 * (1.0 - uDetalle)).rgb;
+        // El cielo está prefiltrado por rugosidad. Usar un reflejo más ancho
+        // donde los rayos divergen evita puntos duros al cruzar el horizonte.
+        float dispersion = smoothstep(0.018, 0.145, length(fwidth(R)));
+        vec3 env = textureLod(uEntorno, R, 0.35 + 1.2 * (1.0 - uDetalle) + 0.95 * dispersion).rgb;
         // El aro, pegado al agua, necesita mucho menos desplazamiento que el jardín.
         // La textura plana se desvanece fuera de cuadro en vez de estirar su último píxel.
         float brazo = mix(4.0, 0.18 + dAro, contacto * (1.0 - smoothstep(0.04, 0.4, dAro)));
@@ -401,7 +417,15 @@ export function crearMatAgua(S, uV) {
           for (int i = 0; i < 3; i++) { vec3 Y = q + rs * t; t = (q.y + profundidadG(clamp(Y.x, x0, x1), uProf.xyz)) / sy; }
           X = q + rs * max(t, 0.0);
         }
-        vec3 haz = texture(uCaus, (X.xz - uCausDom.xy) * uCausDom.zw, 0.25).rgb;
+        // A la huella de la refracción se suma el diámetro del disco solar
+        // proyectado hasta el fondo y el barrido de la ola durante la exposición.
+        vec2 uvHaz = (X.xz - uCausDom.xy) * uCausDom.zw;
+        vec2 tamHaz = vec2(textureSize(uCaus, 0));
+        vec2 dxHaz = dFdx(uvHaz) * tamHaz, dyHaz = dFdy(uvHaz) * tamHaz;
+        vec2 escalaHaz = tamHaz * uCausDom.zw;
+        float radioHaz = (0.008 + 0.007 * sS) * min(escalaHaz.x, escalaHaz.y);
+        float areaHaz = max(dot(dxHaz, dxHaz), dot(dyHaz, dyHaz)) + radioHaz * radioHaz;
+        vec3 haz = textureLod(uCaus, uvHaz, 0.5 * log2(max(1.0, areaHaz))).rgb;
         float cauMalla = min(haz.r, 14.0);
         // La misma onda que concentra el sol desplaza la sombra de las hojas
         // y del aro. En una pared solo cuenta el trayecto hasta el impacto.
@@ -453,17 +477,17 @@ export function crearMatAgua(S, uV) {
         // a lo largo del rayo (distancia mínima h del rayo al foco) da el resplandor alrededor de cada uno.
         // Desenrollado y solo con los focos puestos (rama uniforme): de día y sin LED no cuesta nada, y sin
         // indexar uLedOn en un bucle (ANGLE lo emulaba en D3D).
+        float aa = clamp(0.40 * length(fwidth(q)), 0.001, 0.045);
         float dv = distance(q, vPos);
         float ledQ = 0.0, ledV = 0.0, disco = 0.0, discoOn = 0.0;
-        if (uFocosOn > 0.5 || uLed > 0.0005) {
+        if (uFocosOn > 0.001 || uLed > 0.0005) {
           vec3 Dv = (q - vPos) / max(dv, 1e-4);
-          iluminar(uLeds[0], uFocos[0], uLedOn.x, q, nq, Dv, dv, ledQ, ledV, disco, discoOn);
-          iluminar(uLeds[1], uFocos[1], uLedOn.y, q, nq, Dv, dv, ledQ, ledV, disco, discoOn);
-          iluminar(uLeds[2], uFocos[2], uLedOn.z, q, nq, Dv, dv, ledQ, ledV, disco, discoOn);
-          iluminar(uLeds[3], uFocos[3], uLedOn.w, q, nq, Dv, dv, ledQ, ledV, disco, discoOn);
-          disco *= uFocosOn; discoOn *= uFocosOn;
+          iluminar(uLeds[0], uFocos[0], uLedOn.x, q, nq, Dv, dv, aa, ledQ, ledV, disco, discoOn);
+          iluminar(uLeds[1], uFocos[1], uLedOn.y, q, nq, Dv, dv, aa, ledQ, ledV, disco, discoOn);
+          iluminar(uLeds[2], uFocos[2], uLedOn.z, q, nq, Dv, dv, aa, ledQ, ledV, disco, discoOn);
+          iluminar(uLeds[3], uFocos[3], uLedOn.w, q, nq, Dv, dv, aa, ledQ, ledV, disco, discoOn);
+          disco *= uFocosOn;  // el brillo ya lleva el fundido de uLedOn
         }
-        float aa = clamp(0.40 * length(fwidth(q)), 0.001, 0.045);
         // Al perderse las juntas por distancia permanece la variación de tono entre paños.
         float anchoUV = length(fwidth(gr.uv));
         float matiz = (ruido(gr.uv * 4.65 + 0.62) - 0.5) * (1.0 - smoothstep(0.06, 0.25, anchoUV))
@@ -484,14 +508,20 @@ export function crearMatAgua(S, uV) {
         // ronda 6: lo que rebota de los focos por todo el vaso (gresite y reflexión total bajo la lámina): parte de
         // su luz llega repartida a todas partes y los rebotes la multiplican, como a la del sol. Sin ella, de noche
         // el vaso quedaba en penumbra salvo un charco junto a cada foco
-        vec3 Eled = uLedCol * (uLed * 1.3 / max((x1 - x0) * (z1 - z0), 4.0));
+        // Potencia repartida entre los cuatro difusores. La óptica se
+        // regula con la superficie, evitando saturar los vasos pequeños.
+        float areaLed = max((x1 - x0) * (z1 - z0), 4.0);
+        ledQ *= uPotenciaLed;
+        ledV *= uPotenciaLed;
+        vec3 Eled = uLedCol * (uLed * uPotenciaLed * 1.36 / areaLed);
         if (uLed > 0.001) {
           // Cáustica secundaria de la luz reflejada en el envés del agua. Bajo los
           // focos solo se mueve este rebote, no el haz directo que sale de cada lámpara.
           float ondasLed = causticaPiscina(faseBrisa(q.xz, uTime), uTime, profQ, 1.7 * fBrisa);
           Eled *= 1.0 + (min(ondasLed, 3.4) - 1.0) * 0.34 * uCausticas;
         }
-        vec3 Lq = alb * (Esol + Ecielo + Emedia * kI / (1.0 - kI)) * INV_PI + alb * (uLedCol * ledQ * 0.28 + Eled / (1.0 - kI)) + uLedCol * discoOn * 3.2;
+        vec3 Lq = alb * (Esol + Ecielo + Emedia * kI / (1.0 - kI)) * INV_PI + alb * (uLedCol * ledQ * 0.28 + Eled / (1.0 - kI));
+        Lq += mix(uLedCol, vec3(1.0), 0.52) * discoOn * 3.5;
 
         // ---- camino por el agua: absorción y luz esparcida
         vec3 Tv = exp(-(${ABS_VISTA} + uTurbio * vec3(5.2, 4.9, 4.6)) * dv);

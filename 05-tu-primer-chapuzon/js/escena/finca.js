@@ -62,44 +62,47 @@ export function crearFinca(S) {
     instanciar(m.geometry, m.material, filas, false);
   });
 
-  /* 2. Pinos piñoneros: tronco largo y algo inclinado que se abre en cuatro brazos y copa en parasol, plana
-     por arriba, de acículas en penachos (hojas largas y estrechas) */
+  /* 2. Pinos piñoneros. Una horquilla baja por cada brazo y brotes más
+     ascendentes al centro arman la copa, con entrantes entre las ramas. */
   const matPino = crearMatFollaje(S, { rugosidad: 0.85, clave: 'pino' });
   const pino = (function (semilla) {
     const rp = aleatorio(semilla), F = crearFollaje(semilla), geos = [];
-    const cima = V3(0.7, 6.4, 0.3);
-    geos.push(A.rama([V3(0, -0.2, 0), V3(-0.15, 1.8, 0.25), V3(0.45, 4.9, 0.2), cima], 0.35, 0.19, 16).geometry);
+    const cima = V3(0.7, 6.4, 0.3), madera = new THREE.Color('#67553B');
+    geos.push(A.rama([V3(0, -0.27, 0), V3(-0.15, 1.8, 0.25), V3(0.45, 4.9, 0.2), cima], 0.35, 0.19, 16).geometry);
     const puntas = [];
-    for (let i = 0; i < 4; i++) {
-      const a = i * 1.57 + rp() * 0.7, d = 2.3 + rp() * 0.9;
-      const med = V3(cima.x + Math.cos(a) * d * 0.45, 7.4 + rp() * 0.4, cima.z + Math.sin(a) * d * 0.45);
-      const fin = V3(cima.x + Math.cos(a) * d, 8.4 + rp() * 0.7, cima.z + Math.sin(a) * d);
-      const pie = cima.clone().lerp(V3(0.45,4.9,0.2), rp() * 0.85);
-      const codo = med.clone().lerp(pie, 0.3);
-      codo.y -= 0.66; codo.x += rp() * 0.5;
-      geos.push(A.rama([pie, codo, med, fin], 0.17, 0.055, 9).geometry);
-      const bif = fin.clone().add(V3(-Math.sin(a), -0.4, Math.cos(a)));
-      geos.push(A.rama([codo, med.clone().lerp(bif, 0.57), bif], 0.082, 0.017, 5).geometry);
-      puntas.push(fin);
+    for (let i = 0; i < 5; i++) {
+      const a = i * 1.257 + rp() * 0.5;
+      const d = 2.52 + rp() * 0.87, altura = 8.18 + rp() * 0.98;
+      const destino = (angulo, dist, h) => V3(cima.x + Math.cos(angulo) * dist, h, cima.z + Math.sin(angulo) * dist);
+      const pie = cima.clone().lerp(V3(0.45, 4.9, 0.2), (4 - i) * 0.21);
+      const codo = destino(a + 0.22, d * 0.26, pie.y + 0.45 + rp() * 0.52);
+      const med = destino(a - 0.11, d * 0.73, altura - 1.24);
+      const fin = destino(a, d, altura);
+      geos.push(A.rama([pie, codo, med, fin], 0.17, 0.043, 10).geometry);
+      const segunda = destino(a - 0.55, d * (0.78 + 0.22 * rp()), altura + rp() * 0.55 - 0.38);
+      const alta = destino(a + 0.15, d * (0.38 + 0.24 * rp()), 9.18 + rp() * 0.67);
+      geos.push(A.rama([med, destino(a - 0.36, d * 0.9, altura - 0.89), segunda], 0.082, 0.027, 5).geometry);
+      geos.push(A.rama([codo, destino(a + 0.28, d * 0.46, 8.0), alta], 0.108, 0.028, 6).geometry);
+      puntas.push(fin, segunda, alta);
     }
-    // copa en cúpula (ronda 3: ocho tortas planas de 0,7 m de alto se leían como un parasol de juguete): 17 masas
-    // de 1-1,5 m de semieje en dos coronas y la cima, separadas lo justo para que entre ellas se vea el cielo;
-    // las de fuera, más bajas y oscuras por debajo
-    const centros = puntas.map(function (p) { return V3(p.x, p.y + 0.45, p.z); });
-    for (let i = 0; i < 4; i++) { const a = i * 1.57 + 0.78 + rp() * 0.5, d = 2.6 + rp() * 0.7; centros.push(V3(cima.x + Math.cos(a) * d, 8.6 + rp() * 0.5, cima.z + Math.sin(a) * d)); }
-    for (let i = 0; i < 6; i++) { const a = i * 1.047 + 0.4 + rp() * 0.4, d = 1.35 + rp() * 0.55; centros.push(V3(cima.x + Math.cos(a) * d, 9.4 + rp() * 0.35, cima.z + Math.sin(a) * d)); }
-    for (let i = 0; i < 3; i++) { const a = i * 2.1 + rp(), d = 0.45 * rp(); centros.push(V3(cima.x + Math.cos(a) * d, 10.0 + rp() * 0.25, cima.z + Math.sin(a) * d)); }
-    centros.forEach(function (c, i) {
-      const fuera = i < 8, rh = fuera ? 1.35 + rp() * 0.35 : 1.15 + rp() * 0.3;
-      const rad = V3(rh, (fuera ? 0.95 : 1.05) + rp() * 0.45, rh * (0.9 + rp() * 0.2));
-      rad.y *= 0.75;
-      c.y += 0.6 * (rp() - 0.5);
-      F.nucleo({ centro: c, radios: rad.clone().multiplyScalar(0.52), c: new THREE.Color('#3A542C'), segs: 7, degradado: 0.65 });
-      for (let j = 0; j < 5; j++) {
-        const a = i + 2.4 * j, centro = c.clone().add(V3(Math.cos(a) * rh * 0.61, rp() * 0.62 - 0.28, Math.sin(a) * rh * 0.6));
-        const radios = rad.clone().multiplyScalar(0.47 + rp() * 0.18);
-        F.hojas({ centro, radios, n: Math.round(66 * kH), largo: 0.29, ancho: 0.081, caida: 0.04, arriba: 0.37, hondo: 0.6, bultos: 0.33, haciaFuera: 0.48,
-          color: (rr, p) => variar(fuera ? '#587341' : '#617A43', rr, 0.28, 0.08).multiplyScalar(0.92 + 0.28 * p.y) });
+    const apice = V3(0.96, 10, 0.11);
+    geos.push(A.rama([cima, V3(0.42, 8.8, 0.76), apice], 0.15, 0.036, 8).geometry);
+    puntas.push(apice);
+    puntas.forEach(function (c, i) {
+      const tono = c.y < 9 ? '#506838' : '#607440';
+      const grupos = completo ? 9 : 6, penachos = completo ? 9 : 7;
+      for (let j = 0; j < grupos; j++) {
+        const a = i + j * 2.4, d = 0.48 + 0.34 * rp();
+        const eje = V3(Math.cos(a), rp() * 0.97 - 0.26, Math.sin(a)).normalize();
+        const fin = c.clone().addScaledVector(eje, d);
+        F.hoja(c, eje, EY, d, 0.062, 0, eje, madera, null, 0, 0);
+        const verde = variar(tono, rp, 0.18, 0.05);
+        for (let k = 0; k < penachos; k++) {
+          const n = V3(1.46 * rp() - 0.73, 1.24 * rp() - 0.29, 1.46 * rp() - 0.73).addScaledVector(eje, 0.52).normalize();
+          const p = fin.clone().addScaledVector(n, 0.28 + rp() * 0.43);
+          const color = verde.clone().multiplyScalar(0.92 + 0.35 * n.y);
+          F.brote(fin, p, n, 8, 0.273, completo ? 0.056 : 0.086, -0.03, color, 1.36);
+        }
       }
     });
     return { tronco: mergeGeometries(geos), copa: F.geometria() };
@@ -171,8 +174,19 @@ export function crearFinca(S) {
     });
     const copaO = A.olivo.children.find(function (m) { return m.isMesh && m.material !== A.matCorteza; });
     const troncoO = mergeGeometries(geos), hojasO = F.geometria();
+    // Los acebuches que asoman junto a la villa se ven también a ras de suelo.
+    // Una segunda ramificación compartida conserva las raíces y las hojas finas
+    // de los árboles de jardín sin cambiar de geometría en mitad de un giro.
+    const lindero = d => Math.abs(d.x) < 27 && d.z > -40;
+    const cerca = olivar.filter(lindero).map(d => ({
+      ...d, sx:d.sx*0.81, sz:d.sx*0.84, sy:d.sy*0.92, y:-0.03
+    }));
+    for (const pieza of A.crearOlivo(47, true).children) {
+      instanciar(pieza.geometry, pieza.material, cerca, true);
+    }
+    const lejos = olivar.filter(d => !lindero(d));
     // Los sectores separados se pueden descartar cuando miramos hacia el mar.
-    for (const lista of [olivar.filter(d => d.x < -24), olivar.filter(d => d.x >= -24)]) {
+    for (const lista of [lejos.filter(d => d.x < -24), lejos.filter(d => d.x >= -24)]) {
       instanciar(troncoO, A.matCorteza, lista, false);
       instanciar(hojasO, copaO ? copaO.material : A.matCorteza, lista, false);
     }
@@ -353,7 +367,11 @@ export function crearFinca(S) {
     [[0, 0.42, 0, 0.62, 0.46, 0.55], [0.38, 0.3, 0.2, 0.42, 0.32, 0.4], [-0.32, 0.28, -0.18, 0.45, 0.34, 0.42]].forEach(function (b) {
       const centro = V3(b[0] + (rr() - 0.5) * 0.1, b[1], b[2]), rad = V3(b[3], b[4], b[5]);
       const ramos = Math.round(n * b[3] / 0.62 / 15);
-      F.nucleo({ centro, radios: rad.clone().multiplyScalar(completo ? 0.64 : 0.57), c: new THREE.Color(nucleo), segs: 7, degradado: 0.62 });
+      // La parte baja deja pasar luz hasta el suelo. Los brotes oscuros
+      // rellenan los huecos sin que asomen esferas por debajo de las ramas.
+      F.hojas({ centro, radios:rad.clone().multiplyScalar(0.58), n:Math.round((completo?58:39)*b[3]/0.62),
+        largo:largo*1.52, ancho:ancho*1.46, arriba:0.14, hondo:0.58, bultos:0.27, caida:0.023,
+        color:(r2,R)=>variar(nucleo,r2,0.28,0.05).multiplyScalar(0.78+0.38*R.y) });
       for (let j = 0; j < ramos; j++) {
         const az = 2.4 * j + rr() * 0.56, y = 1.33 * (j + rr()) / ramos - 0.38;
         const d = Math.sqrt(1 - y * y) * (0.63 + rr() * 0.32);
