@@ -1,6 +1,6 @@
 # Rendimiento en todos los navegadores (propuesta 5)
 
-Rama `rendimiento-navegadores`, 14 de diciembre de 2026. Encargo del usuario: «en Brave el renderizado va fatal. Tenemos que hacer que en absolutamente todos los navegadores vaya perfecto de rendimiento».
+Rama `rendimiento-navegadores`, 14 de diciembre de 2026. Lo medido después con GPU, la causa real en el Brave del usuario y dos arreglos: apartado 6. Encargo del usuario: «en Brave el renderizado va fatal. Tenemos que hacer que en absolutamente todos los navegadores vaya perfecto de rendimiento».
 
 ## 1. Qué pasaba en Brave
 
@@ -34,7 +34,7 @@ Con el nivel 3 en un equipo que no lo aguanta, el gobernador recortaba de uno en
 
 `window.AQF3D.rendimiento()` devuelve lo mismo que el cuadro, y el aviso de «listo» lo incluye. La calibración no se hace con `?calidad=`, `?nivel=`, `?t=`, `?congelar` ni `?poster`: así las capturas siguen siendo deterministas.
 
-**En la nube (sin GPU), la página ahora sale sin 3D.** WebGL por software no llega ni al último escalón, y eso es lo correcto para una persona con un equipo así. Para ver la escena en la QA hay que forzar la calidad: `?calidad=baja|media|alta`.
+**En la nube (sin GPU), la página ahora sale sin 3D**, y desde el principio: `main.js` ve «SwiftShader» en el nombre de la GPU y ni carga la escena (apartado 6). Para ver la escena en la QA hay que forzar la calidad: `?calidad=baja|media|alta`.
 
 ## 3. Medidas en la nube (antes y después)
 
@@ -149,3 +149,30 @@ Apunta para cada navegador:
 - Propuesta 5: `js/escena/bucle.js`, `render.js`, `escena.js`, `cielo.js` (tamaño de sombras en caliente: `S.fijarTamSombra`), `js/main.js` (precarga sin núcleos ni memoria) e `index.html` (pósters sin «@», renombrados en `img/`).
 - Núcleo común: `assets/3d/nucleo3d.js`. La opción `sinHuellas` de `detectarCalidad` y `gpuConocida()` son opcionales: las propuestas 1 y 3 siguen igual.
 - **Ninguno** de los que está tocando el otro agente (`finca.js`, `jardin.js`, `materiales.js`, `optica.js`, `pbr.js`, `vegetacion.js`), ni `obras.html`, `css/obras.css` o `js/obras/*`.
+
+## 6. Medido con GPU y dos arreglos (14 de diciembre, en el PC del usuario)
+
+Chrome 158 y Brave 1.101 sin ventana, con la RX 9060 XT y la pantalla de 240 Hz, servidos con una cola de peticiones grande (el `http.server` de Python en Windows rechaza las ráfagas).
+
+- **La causa en el Brave del usuario:** tenía la aceleración gráfica desactivada (`hardware_acceleration_mode` en el `Local State` de Brave), así que pintaba con SwiftShader. Con la aceleración activa, Brave va igual que Chrome. En este Brave, sin ventana y con un perfil nuevo, el nombre de la GPU que ve la página es el real; los núcleos sí salen al azar (de 4 a 10 de 12).
+- **Calibración:** escalón 0 (sin recortes) en 0,3-0,4 s en los dos navegadores, con 7-13 ms por fotograma medido en serie. 60 fps, el tope de la escena.
+
+**Arreglo 1: con WebGL por software, ni se carga la escena.** Con la rama de la nube, sin aceleración la página enseñaba el póster, pero se quedaba congelada unos 13 s (con un fotograma de 9 s) compilando una escena que la calibración tiraba después. Antes de la rama, más de 20 s congelada y luego 3D a 2 fps. Ahora `main.js` ve el nombre («SwiftShader», «llvmpipe»…) y no carga la escena: póster desde el primer segundo y la página a 60-75 fps. Con `?calidad=` o `?nivel=` se carga igual (QA en la nube).
+
+**Arreglo 2: el gobernador mide antes de recortar.** Recortaba por el p90 de los intervalos entre fotogramas, que no distingue lo que cuesta pintar de lo que pasa alrededor:
+
+- A 240 Hz, un refresco perdido ya da 20,8 ms, y el límite es 20.
+- Cualquier trabajo ajeno a la escena sube el p90: otra pestaña, una extensión, otro programa que use la GPU.
+- Cada recorte recompila programas o rehace destinos. Esos eran los parones de 100-300 ms al bajar al configurador o a la obra.
+
+Ahora, cuando el p90 pasa del límite, se miden tres fotogramas en serie (sin el peor, si es un parón) y solo se recorta si no caben en `OBJETIVO`. Si caben, es una falsa alarma: la calidad no se toca y se deja de mirar 2, 4, 8… hasta 30 s. Las falsas alarmas salen en `?rendimiento` y en `AQF3D.rendimiento().falsasAlarmas`.
+
+| Caso (1440 px, RX 9060 XT, Chrome y Brave) | Rama de la nube | Con el arreglo |
+|---|---|---|
+| Sin nada más en marcha | Sin recortes. En las primeras medidas de la mañana, con más fotogramas lentos, quitó de 1 a 6 escalones por visita | Sin recortes y sin fotogramas de más de 20 ms |
+| 22 ms de trabajo ajeno cada 90 ms | Los 9 escalones fuera en 27-32 s (hasta media resolución), y seguía a 56 fps | Ningún recorte: 4 falsas alarmas (el fotograma cuesta 6-13 ms), 56 fps |
+| La escena cuesta 4 veces más | — | Quita AO y reflejos de golpe a los 6 s y vuelve a 60 fps |
+
+En ninguna de las visitas con el arreglo hubo un fotograma de más de 33 ms al bajar por la página. Medido con `?debug`, que deja enganchar el gobernador (`window.AQF_P5`), y sin él con `tools/medir-p5.js`.
+
+**Lo que queda:** los fotogramas largos de la carga, con el póster encima: `main.js` (unos 600 ms en un navegador recién abierto), la construcción de la escena en trozos de 70-180 ms y el primer fotograma (unos 300 ms). No se ven, pero en los primeros 4 s la página tarda en responder si se toca.

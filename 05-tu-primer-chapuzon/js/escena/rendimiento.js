@@ -2,16 +2,18 @@
    Aquareforma · Propuesta 5 · escena 3D · rendimiento.js
    Calidad por medición, la misma en todos los navegadores.
    Antes el nivel salía del nombre de la GPU, los núcleos y la memoria del equipo, y Brave los falsea contra
-   las huellas digitales (desde la 1.93 la GPU se llama «Brave» y los núcleos son un número al azar): una
-   gráfica integrada, o WebGL por software, pasaba por una GPU de escritorio y la portada iba a tirones
-   mientras el gobernador recortaba poco a poco. Ahora:
+   las huellas digitales (los núcleos son un número al azar: de 4 a 10 en un PC de 12; y puede ocultar la GPU): una
+   gráfica integrada pasaba por una GPU de escritorio y la portada iba a tirones mientras el gobernador recortaba
+   poco a poco. (El WebGL por software, la aceleración gráfica apagada, ya ni carga la escena: main.js.) Ahora:
    1. Calibración tras el póster, antes del primer fotograma visible: se mide lo que cuesta de verdad cada
       fotograma (CPU y GPU en serie: leer 1 píxel obliga a esperar a la GPU) y se busca por bisección el primer
       escalón de la escalera de recortes que cabe en el presupuesto (60 fps en escritorio, 40 en el móvil).
       Si ni con todo recortado baja de 4 veces el presupuesto (menos de 15 fps en escritorio y de 10 en el
       móvil: WebGL por software, una GPU muy justa), la página se queda en su versión sin 3D (el póster).
-   2. Gobernador con la misma escalera: baja si el p90 de los fotogramas pasa del presupuesto y solo sube si
-      unos fotogramas medidos dejan holgura de verdad (con vsync, la duración del fotograma no la enseña).
+   2. Gobernador con la misma escalera, siempre midiendo: si el p90 de los intervalos pasa del presupuesto, se mide
+      lo que cuesta pintar y solo se recorta si no cabe (a 240 Hz un refresco perdido ya pasaba del límite, y los
+      parones ajenos también: falsas alarmas); y solo sube si unos fotogramas medidos dejan holgura de verdad (con
+      vsync, la duración del fotograma no la enseña).
    Escalera: AO → reflejos → bloom → SMAA → ondas → sombras (3072 → 1536) → resolución × 0,8 → × 0,66 → × 0,5.
    Sin calibración con la calidad forzada (?calidad=, ?nivel=), el reloj congelado (?t=, ?congelar) o ?poster
    (capturas deterministas). ?rendimiento: un cuadro con nivel, escalón, resolución, fps y la calibración;
@@ -157,8 +159,10 @@ export function crearRendimiento(S) {
     return agotado ? porTope() : ir(siguiente);
   }
 
-  /* --------------------------------------------- sondeo para reponer un escalón */
-  const sondeo = { pedido: false, tf: 0, medidas: [], historial: [] };
+  /* ------------------------------------ sondeo antes de recortar o reponer un escalón */
+  // para: 'bajar' (el p90 pasó del presupuesto) o 'subir' (15 s holgados); falsas: falsas alarmas seguidas
+  const sondeo = { pedido: false, para: null, tf: 0, medidas: [], historial: [], falsas: 0, castigoAntes: 1 };
+  const falsas = [];
 
   /* --------------------------------------------------------------- gobernador */
   const cambios = [];
@@ -171,25 +175,49 @@ export function crearRendimiento(S) {
       if (N.depurar) console.info('[P5] gobernador:', nombre, recortado ? 'recortado' : 'repuesto', 'p90', p90.toFixed(1), 'ms');
     }
   });
-  // con el p90 muy por encima del presupuesto baja dos o tres escalones de golpe (ronda 3: de uno en uno tardaba
-  // 22 s en llegar a su sitio en una integrada a 20 fps)
   const bajarUno = gob.bajar.bind(gob), subirUno = gob.subir.bind(gob);
+  // Bajar tampoco es a ciegas: antes de recortar se mide en serie lo que cuesta pintar (tres fotogramas, sin el peor
+  // si es un parón). El p90 de los intervalos no basta: con pantallas de 120-240 Hz un solo refresco perdido ya pasa
+  // del límite (a 240 Hz, tras el fotograma de 16,7 ms el siguiente posible dura 20,8 ms > 20), y un parón ajeno (una
+  // carga, otra pestaña, el recolector) sube el p90 sin que pintar cueste más. Así, el 14 de diciembre, la escena
+  // quitaba AO, reflejos y bloom en una RX 9060 XT que pinta en 7-10 ms, y cada recorte recompilaba programas: más
+  // parones. Se recorta si el coste no cabe: uno, dos o tres escalones según lo que falte (ronda 3: de uno en uno
+  // tardaba 22 s en llegar a su sitio en una integrada a 20 fps).
   gob.bajar = function (ahora) {
-    const x = this.p90 / (this.presupuestoMs * this.margen);
-    let n = x > 2 ? 3 : x > 1.4 ? 2 : 1, hecho = false;
-    while (n-- > 0 && bajarUno(ahora)) hecho = true;
-    return hecho;
+    if (sondeo.pedido && sondeo.para === 'bajar') return false;
+    sondeo.pedido = true; sondeo.para = 'bajar';   // (si había un sondeo para subir, la misma medida decide bajar)
+    // registrar() ya dobló el castigo si se acababa de subir: se deshace si resulta una falsa alarma
+    sondeo.castigoAntes = ahora - this._subio < 15000 ? Math.max(1, this._castigo / 2) : this._castigo;
+    return false;
   };
-  // subir ya no es probar a ciegas: el gobernador pide un sondeo (el bucle mide en serie sus dos próximos
-  // fotogramas) y solo se repone el escalón si dejan un 40 % de holgura; si no, se vuelve a esperar. Así no se
-  // enciende y se apaga el AO cada pocos segundos en un equipo justo.
+  // subir tampoco: el gobernador pide un sondeo y solo se repone el escalón si deja un 40 % de holgura; si no, se
+  // vuelve a esperar. Así no se enciende y se apaga el AO cada pocos segundos en un equipo justo.
   gob.subir = function () {
-    if (this.recortes > 0) sondeo.pedido = true;
+    if (this.recortes > 0 && !sondeo.pedido) { sondeo.pedido = true; sondeo.para = 'subir'; }
     return false;
   };
   function alSondear(ms, ahora) {
-    sondeo.historial.push({ s: redondo((ahora - t0) / 1000), escalon: indice, ms: redondo(ms) });
+    const para = sondeo.para; sondeo.para = null;
+    sondeo.historial.push({ s: redondo((ahora - t0) / 1000), escalon: indice, ms: redondo(ms), para });
     if (sondeo.historial.length > 10) sondeo.historial.shift();
+    if (para === 'bajar') {
+      if (ms > OBJETIVO) {
+        sondeo.falsas = 0;
+        const r = ms / OBJETIVO;
+        let n = r > 2 ? 3 : r > 1.4 ? 2 : 1;
+        while (n-- > 0 && bajarUno(ahora)) { /* uno a uno, cada uno con su aviso */ }
+      } else {
+        // falsa alarma: el fotograma cabe y lo lento era otra cosa. La calidad no se toca y se deja de mirar un rato,
+        // el doble cada vez que se repite seguida (2, 4, 8… hasta 30 s)
+        sondeo.falsas++;
+        gob._castigo = sondeo.castigoAntes;
+        gob.ignorar(Math.min(30000, 1000 * 2 ** sondeo.falsas), ahora);
+        falsas.push({ s: redondo((ahora - t0) / 1000), p90: redondo(gob.p90), ms: redondo(ms) });
+        if (falsas.length > 10) falsas.shift();
+        if (N.depurar) console.info('[P5] gobernador: falsa alarma, p90', gob.p90.toFixed(1), 'ms y el fotograma cuesta', ms.toFixed(1), 'ms');
+      }
+      return;
+    }
     if (gob.recortes > 0 && ms <= HOLGURA) { if (subirUno(ahora)) gob._subio = ahora; }
     else gob._bien = ahora;
   }
@@ -229,7 +257,7 @@ export function crearRendimiento(S) {
     const ahora = performance.now();
     if (cal.activa) return pasoCalibracion(ahora - cal.tf, programasNuevos);
     if (!programasNuevos) sondeo.medidas.push(ahora - sondeo.tf);
-    if (sondeo.medidas.length >= 2) {
+    if (sondeo.medidas.length >= (sondeo.para === 'bajar' ? 3 : 2)) {
       const m = estimar(sondeo.medidas);
       sondeo.medidas = []; sondeo.pedido = false;
       alSondear(m, ahora);
@@ -243,7 +271,7 @@ export function crearRendimiento(S) {
       presupuestoMs: redondo(presupuestoMs), escalon: indice, de: E.length, recortes: E.slice(0, indice), escalera: E,
       dpr: +(S.dpr || 1).toFixed(3), lienzo: [l.width, l.height],
       calibracion: { estado: cal.activa ? 'midiendo' : cal.motivo || 'sin hacer', ms: cal.ms ?? null, medidas: cal.medidas },
-      ...(fps() || {}), tope, sondeos: sondeo.historial, cambios
+      ...(fps() || {}), tope, sondeos: sondeo.historial, falsasAlarmas: falsas, cambios
     };
   }
   S.rend = {
@@ -277,6 +305,7 @@ function crearCuadro(S, resumen) {
       `calibración: ${estado}${r.calibracion.ms !== null ? ' en ' + r.calibracion.ms + ' ms' : ''}`,
       r.calibracion.medidas.map((m) => `${m.escalon}:${m.ms}`).join(' ') || '',
       r.sondeos.length ? 'sondeos ' + r.sondeos.slice(-3).map((m) => `${m.escalon}:${m.ms}`).join(' ') : '',
+      r.falsasAlarmas.length ? `falsas alarmas ${r.falsasAlarmas.length} (la última: p90 ${r.falsasAlarmas[r.falsasAlarmas.length - 1].p90} ms, cuesta ${r.falsasAlarmas[r.falsasAlarmas.length - 1].ms} ms)` : '',
       r.cambios.length ? 'cambios ' + r.cambios.slice(-3).map((m) => `${m.s}s→${m.escalon}`).join(' ') : ''
     ].filter(Boolean).join('\n');
   };

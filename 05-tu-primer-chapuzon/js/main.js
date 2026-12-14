@@ -131,7 +131,8 @@
   const URL_ESCENA = new URL('escena/escena.js', (document.currentScript && document.currentScript.src) || location.href.replace(/[^/]*$/, 'js/')).href;
 
   /* ------------------------------------------------- 3D: ¿se puede? */
-  // (de paso, si el WebGL va por software: entonces la escena va al nivel 1, sin posproceso, y no se precarga)
+  // (de paso, si el WebGL va por software: entonces no hay escena, salvo con ?calidad= o ?nivel=, que la cargan en el
+  // nivel 1, sin posproceso)
   let webglSoftware = false;
   function hayWebGL2() {
     try {
@@ -198,6 +199,11 @@
     // Ahorro de datos: la escena (unos 3-5 MB) ni se descarga (el núcleo la dejaría en nivel 0 tras bajarla)
     const forzado = /[?&](calidad|nivel)=/.test(location.search);
     if (!forzado && ((navigator.connection && navigator.connection.saveData) || (window.matchMedia && matchMedia('(prefers-reduced-data: reduce)').matches))) { respaldo('ahorro de datos'); return; }
+    // WebGL por software (la aceleración gráfica del navegador apagada, una máquina virtual, un controlador vetado): la
+    // escena iría a 2 fps y, hasta que la calibración lo viera (rendimiento.js), la página se quedaba congelada 10-15 s
+    // compilando para nada (Brave sin aceleración, 14 dic). La foto fija desde el principio, sin bajarse la escena. El
+    // nombre solo sirve para esto, que es seguro: si un navegador lo oculta, decide la calibración.
+    if (!forzado && webglSoftware) { respaldo('webgl por software'); return; }
     // Sin primer fotograma a los 9 s (red lenta, sin conexión), la versión sin 3D, y ya para siempre: la escena
     // que llegue tarde no arranca (o se apaga en su primer fotograma) y la página no vuelve a cambiar. Si a los
     // 9 s la escena ya ha llegado y está compilando (GPU lenta), se le dan 7 s más.
