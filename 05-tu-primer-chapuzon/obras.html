@@ -32,6 +32,10 @@
 <link rel="stylesheet" href="https://api.fontshare.com/v2/css?f%5B%5D=pally@500,700&display=swap">
 <link rel="stylesheet" href="https://fonts.googleapis.com/css2?family=Atkinson+Hyperlegible+Next:ital,wght@0,400;0,500;0,700;1,400&display=swap">
 <!-- Los estilos de la portada (colores, letras, cabecera, pie, botones, fotos, vídeos y visor) y los de esta página -->
+<!-- Mapa de módulos 3D compartido (three.js del propio sitio): lo usa la maqueta de las fases -->
+<script src="../assets/3d/importmap.js"></script>
+<link rel="preload" as="image" href="img/obras/mosaico-ancho.webp" media="(min-aspect-ratio: 1/1)" fetchpriority="high">
+<link rel="preload" as="image" href="img/obras/mosaico-alto.webp" media="(max-aspect-ratio: 1/1)" fetchpriority="high">
 <link rel="stylesheet" href="css/styles.css">
 <link rel="stylesheet" href="css/obras.css">
 <script>
@@ -118,8 +122,11 @@
 
 <main id="contenido">
 
-  <section class="obras-portada" aria-labelledby="t-obras-pagina">
-    <div class="envoltura">
+  <!-- PORTADA: debajo del agua, un mosaico de fotos reales de Diego (img/obras/mosaico-*.webp). El agua la pinta
+       js/obras/agua.js (WebGL); sin WebGL o con movimiento reducido queda la imagen fija que pinta el CSS -->
+  <section class="portada-agua" aria-labelledby="t-obras-pagina" data-agua>
+    <div class="agua-velo" aria-hidden="true"></div>
+    <div class="portada-agua-in envoltura">
       <nav aria-label="Estás en">
         <ol class="miga">
           <li><a href="./">Inicio</a></li>
@@ -142,445 +149,425 @@
         </ul>
       </nav>
     </div>
+    <p class="agua-sello"><span class="agua-pista" data-agua-pista hidden></span>Bajo el agua, fotos reales de obras de Diego</p>
+    <a class="bucear" href="#fases"><span>Bucea</span><svg class="ico" aria-hidden="true"><use href="#i-der"/></svg></a>
   </section>
 
   <!-- FOTOS REALES de obras de Aquareforma, enviadas por Diego por WhatsApp (originales fuera del repositorio, en
        material-diego/). Los textos dicen solo lo que se ve o lo que escribió él. Las piscinas son de obras distintas:
        no las presentes nunca como una sola. Sin personas: las fotos con gente, pies o matrículas se recortaron o se
-       dejaron fuera. Al pulsar una foto se abre el visor de la portada (js/main.js: galeria) -->
-  <section id="fases" class="seccion obras-fases" aria-labelledby="t-fases">
+       dejaron fuera. Al pulsar una foto se abre el visor de la portada (js/main.js: galeria).
+       La MAQUETA 3D (js/obras/maqueta.js) es ilustrativa y lo dice: se construye fase a fase al bajar por la página.
+       Sin WebGL, o si el equipo no puede con ella, no se pinta y quedan los textos y las fotos. -->
+  <section id="fases" class="montaje" aria-labelledby="t-fases">
     <div class="envoltura">
       <div class="cab-seccion">
+        <p class="antetitulo">De la primera estaca al primer baño</p>
         <h2 id="t-fases">Una piscina, fase a fase</h2>
-        <p class="entradilla">Las fases de una piscina, en el orden en que se construye, con fotos de obras de Diego. Son de obras distintas: no es la misma piscina de principio a fin.</p>
+        <p class="entradilla">Las fases de una piscina, en el orden en que se construye, con fotos de obras de Diego. Son de obras distintas: no es la misma piscina de principio a fin. La maqueta en 3D que se va montando al bajar es ilustrativa.</p>
       </div>
-      <ol class="etapas">
-        <li class="etapa">
-          <div class="etapa-texto">
-            <p class="etapa-num">Fase 1</p>
-            <h3>Replanteo y hueco</h3>
-            <p>El terreno excavado, con el cordel del replanteo tendido para marcar el vaso.</p>
-            <p class="etapa-fotos-n">2 fotos</p>
-          </div>
-          <ul class="etapa-fotos" aria-label="Fotos de la fase 1: Replanteo y hueco">
-            <li class="obra-item"><button type="button" class="obra-boton" data-ampliar>
-              <img src="img/obras/piscina-replanteo-1-1100.webp" srcset="img/obras/piscina-replanteo-1-640.webp 640w, img/obras/piscina-replanteo-1-1100.webp 1100w, img/obras/piscina-replanteo-1-1600.webp 1600w" sizes="(min-width: 1320px) 262px, (min-width: 900px) 21vw, (min-width: 600px) 30vw, 46vw" alt="Terreno excavado para una piscina, con el cordel del replanteo tendido" width="1100" height="825" loading="lazy" decoding="async" data-grande="img/obras/piscina-replanteo-1-1600.webp">
-              <span class="obra-pie"><span class="obra-titulo">Replanteo y hueco</span><span class="obra-meta">Piscina · fase 1 de 8</span></span>
-            </button></li>
-            <li class="obra-item"><button type="button" class="obra-boton" data-ampliar>
-              <img src="img/obras/piscina-replanteo-2-1100.webp" srcset="img/obras/piscina-replanteo-2-640.webp 640w, img/obras/piscina-replanteo-2-1100.webp 1100w, img/obras/piscina-replanteo-2-1600.webp 1600w" sizes="(min-width: 1320px) 262px, (min-width: 900px) 21vw, (min-width: 600px) 30vw, 46vw" alt="Hueco de una piscina recién excavado en tierra roja, con el cordel del replanteo" width="1100" height="825" loading="lazy" decoding="async" data-grande="img/obras/piscina-replanteo-2-1600.webp">
-              <span class="obra-pie"><span class="obra-titulo">Replanteo y hueco</span><span class="obra-meta">Piscina · fase 1 de 8</span></span>
-            </button></li>
-          </ul>
-        </li>
-        <li class="etapa">
-          <div class="etapa-texto">
-            <p class="etapa-num">Fase 2</p>
-            <h3>Cerramiento de la piscina</h3>
-            <p>Los muros del vaso, de ladrillo, levantados sobre el terreno.</p>
-            <p class="etapa-fotos-n">1 foto</p>
-          </div>
-          <ul class="etapa-fotos" aria-label="Fotos de la fase 2: Cerramiento de la piscina">
-            <li class="obra-item"><button type="button" class="obra-boton" data-ampliar>
-              <img src="img/obras/piscina-cerramiento-640.webp" srcset="img/obras/piscina-cerramiento-640.webp 640w, img/obras/piscina-cerramiento-1024.webp 1024w" sizes="(min-width: 1320px) 262px, (min-width: 900px) 21vw, (min-width: 600px) 30vw, 46vw" alt="Muros de ladrillo de una piscina, levantados sobre el terreno" width="640" height="480" loading="lazy" decoding="async" data-grande="img/obras/piscina-cerramiento-1024.webp">
-              <span class="obra-pie"><span class="obra-titulo">Cerramiento de la piscina</span><span class="obra-meta">Piscina · fase 2 de 8</span></span>
-            </button></li>
-          </ul>
-        </li>
-        <li class="etapa">
-          <div class="etapa-texto">
-            <p class="etapa-num">Fase 3</p>
-            <h3>Ferralla, hierro y plomería</h3>
-            <p>Dentro de los muros, el acero del fondo y de las paredes, con los primeros tubos.</p>
-            <p class="etapa-fotos-n">3 fotos</p>
-          </div>
-          <ul class="etapa-fotos" aria-label="Fotos de la fase 3: Ferralla, hierro y plomería">
-            <li class="obra-item obra-alta"><button type="button" class="obra-boton" data-ampliar>
-              <img src="img/obras/piscina-ferralla-1-700.webp" srcset="img/obras/piscina-ferralla-1-450.webp 450w, img/obras/piscina-ferralla-1-700.webp 700w, img/obras/piscina-ferralla-1-1200.webp 1200w" sizes="(min-width: 1320px) 262px, (min-width: 900px) 21vw, (min-width: 600px) 30vw, 46vw" alt="Ferralla de acero en el fondo y las paredes de una piscina, dentro de los muros de ladrillo" width="700" height="933" loading="lazy" decoding="async" data-grande="img/obras/piscina-ferralla-1-1200.webp">
-              <span class="obra-pie"><span class="obra-titulo">Ferralla, hierro y plomería</span><span class="obra-meta">Piscina · fase 3 de 8</span></span>
-            </button></li>
-            <li class="obra-item obra-alta"><button type="button" class="obra-boton" data-ampliar>
-              <img src="img/obras/piscina-ferralla-2-700.webp" srcset="img/obras/piscina-ferralla-2-450.webp 450w, img/obras/piscina-ferralla-2-700.webp 700w, img/obras/piscina-ferralla-2-1200.webp 1200w" sizes="(min-width: 1320px) 262px, (min-width: 900px) 21vw, (min-width: 600px) 30vw, 46vw" alt="Vaso de piscina con la ferralla montada, los tubos en el borde y una escalera apoyada" width="700" height="933" loading="lazy" decoding="async" data-grande="img/obras/piscina-ferralla-2-1200.webp">
-              <span class="obra-pie"><span class="obra-titulo">Ferralla, hierro y plomería</span><span class="obra-meta">Piscina · fase 3 de 8</span></span>
-            </button></li>
-            <li class="obra-item obra-alta"><button type="button" class="obra-boton" data-ampliar>
-              <img src="img/obras/piscina-ferralla-3-700.webp" srcset="img/obras/piscina-ferralla-3-450.webp 450w, img/obras/piscina-ferralla-3-700.webp 700w, img/obras/piscina-ferralla-3-1200.webp 1200w" sizes="(min-width: 1320px) 262px, (min-width: 900px) 21vw, (min-width: 600px) 30vw, 46vw" alt="Fondo de una piscina con la ferralla y sus separadores, junto a los tubos de la plomería" width="700" height="933" loading="lazy" decoding="async" data-grande="img/obras/piscina-ferralla-3-1200.webp">
-              <span class="obra-pie"><span class="obra-titulo">Ferralla, hierro y plomería</span><span class="obra-meta">Piscina · fase 3 de 8</span></span>
-            </button></li>
-          </ul>
-        </li>
-        <li class="etapa">
-          <div class="etapa-texto">
-            <p class="etapa-num">Fase 4</p>
-            <h3>Instalación de plomería</h3>
-            <p>Los tubos de PVC recorren el borde del vaso antes de proyectar el hormigón.</p>
-            <p class="etapa-fotos-n">2 fotos</p>
-          </div>
-          <ul class="etapa-fotos" aria-label="Fotos de la fase 4: Instalación de plomería">
-            <li class="obra-item obra-alta"><button type="button" class="obra-boton" data-ampliar>
-              <img src="img/obras/piscina-plomeria-1-700.webp" srcset="img/obras/piscina-plomeria-1-450.webp 450w, img/obras/piscina-plomeria-1-700.webp 700w, img/obras/piscina-plomeria-1-1200.webp 1200w" sizes="(min-width: 1320px) 262px, (min-width: 900px) 21vw, (min-width: 600px) 30vw, 46vw" alt="Tubos de PVC recorriendo el borde de ladrillo de una piscina en obra, con la ferralla en el fondo" width="700" height="933" loading="lazy" decoding="async" data-grande="img/obras/piscina-plomeria-1-1200.webp">
-              <span class="obra-pie"><span class="obra-titulo">Instalación de plomería</span><span class="obra-meta">Piscina · fase 4 de 8</span></span>
-            </button></li>
-            <li class="obra-item obra-alta"><button type="button" class="obra-boton" data-ampliar>
-              <img src="img/obras/piscina-plomeria-2-700.webp" srcset="img/obras/piscina-plomeria-2-450.webp 450w, img/obras/piscina-plomeria-2-700.webp 700w, img/obras/piscina-plomeria-2-1200.webp 1200w" sizes="(min-width: 1320px) 262px, (min-width: 900px) 21vw, (min-width: 600px) 30vw, 46vw" alt="Tubos de PVC gris sobre los muros de ladrillo de una piscina en obra" width="700" height="933" loading="lazy" decoding="async" data-grande="img/obras/piscina-plomeria-2-1200.webp">
-              <span class="obra-pie"><span class="obra-titulo">Instalación de plomería</span><span class="obra-meta">Piscina · fase 4 de 8</span></span>
-            </button></li>
-          </ul>
-        </li>
-        <li class="etapa">
-          <div class="etapa-texto">
-            <p class="etapa-num">Fase 5</p>
-            <h3>Gunitado y proyectado</h3>
-            <p>El hormigón, proyectado sobre la ferralla, forma el fondo y las paredes del vaso.</p>
-            <p class="etapa-fotos-n">7 fotos</p>
-          </div>
-          <ul class="etapa-fotos" aria-label="Fotos de la fase 5: Gunitado y proyectado">
-            <li class="obra-item"><button type="button" class="obra-boton" data-ampliar>
-              <img src="img/obras/piscina-gunitado-1-1100.webp" srcset="img/obras/piscina-gunitado-1-640.webp 640w, img/obras/piscina-gunitado-1-1100.webp 1100w, img/obras/piscina-gunitado-1-1600.webp 1600w" sizes="(min-width: 1320px) 262px, (min-width: 900px) 21vw, (min-width: 600px) 30vw, 46vw" alt="Piscina recién gunitada vista desde una esquina, con palmeras al fondo" width="1100" height="828" loading="lazy" decoding="async" data-grande="img/obras/piscina-gunitado-1-1600.webp">
-              <span class="obra-pie"><span class="obra-titulo">Gunitado y proyectado</span><span class="obra-meta">Piscina · fase 5 de 8</span></span>
-            </button></li>
-            <li class="obra-item"><button type="button" class="obra-boton" data-ampliar>
-              <img src="img/obras/piscina-gunitado-2-1100.webp" srcset="img/obras/piscina-gunitado-2-640.webp 640w, img/obras/piscina-gunitado-2-1100.webp 1100w, img/obras/piscina-gunitado-2-1600.webp 1600w" sizes="(min-width: 1320px) 262px, (min-width: 900px) 21vw, (min-width: 600px) 30vw, 46vw" alt="Vaso de piscina gunitado, con árboles y un edificio al fondo" width="1100" height="828" loading="lazy" decoding="async" data-grande="img/obras/piscina-gunitado-2-1600.webp">
-              <span class="obra-pie"><span class="obra-titulo">Gunitado y proyectado</span><span class="obra-meta">Piscina · fase 5 de 8</span></span>
-            </button></li>
-            <li class="obra-item"><button type="button" class="obra-boton" data-ampliar>
-              <img src="img/obras/piscina-gunitado-3-1100.webp" srcset="img/obras/piscina-gunitado-3-640.webp 640w, img/obras/piscina-gunitado-3-1100.webp 1100w, img/obras/piscina-gunitado-3-1600.webp 1600w" sizes="(min-width: 1320px) 262px, (min-width: 900px) 21vw, (min-width: 600px) 30vw, 46vw" alt="Vaso de piscina gunitado visto desde un extremo, rodeado de ladrillo" width="1100" height="828" loading="lazy" decoding="async" data-grande="img/obras/piscina-gunitado-3-1600.webp">
-              <span class="obra-pie"><span class="obra-titulo">Gunitado y proyectado</span><span class="obra-meta">Piscina · fase 5 de 8</span></span>
-            </button></li>
-            <li class="obra-item"><button type="button" class="obra-boton" data-ampliar>
-              <img src="img/obras/piscina-gunitado-4-1100.webp" srcset="img/obras/piscina-gunitado-4-640.webp 640w, img/obras/piscina-gunitado-4-1100.webp 1100w, img/obras/piscina-gunitado-4-1600.webp 1600w" sizes="(min-width: 1320px) 262px, (min-width: 900px) 21vw, (min-width: 600px) 30vw, 46vw" alt="Fondo y paredes de una piscina de hormigón proyectado" width="1100" height="828" loading="lazy" decoding="async" data-grande="img/obras/piscina-gunitado-4-1600.webp">
-              <span class="obra-pie"><span class="obra-titulo">Gunitado y proyectado</span><span class="obra-meta">Piscina · fase 5 de 8</span></span>
-            </button></li>
-            <li class="obra-item"><button type="button" class="obra-boton" data-ampliar>
-              <img src="img/obras/piscina-gunitado-5-1100.webp" srcset="img/obras/piscina-gunitado-5-640.webp 640w, img/obras/piscina-gunitado-5-1100.webp 1100w, img/obras/piscina-gunitado-5-1600.webp 1600w" sizes="(min-width: 1320px) 262px, (min-width: 900px) 21vw, (min-width: 600px) 30vw, 46vw" alt="Esquina de una piscina gunitada, con las marcas del acabado en el fondo" width="1100" height="828" loading="lazy" decoding="async" data-grande="img/obras/piscina-gunitado-5-1600.webp">
-              <span class="obra-pie"><span class="obra-titulo">Gunitado y proyectado</span><span class="obra-meta">Piscina · fase 5 de 8</span></span>
-            </button></li>
-            <li class="obra-item obra-alta"><button type="button" class="obra-boton" data-ampliar>
-              <img src="img/obras/piscina-gunitado-6-700.webp" srcset="img/obras/piscina-gunitado-6-450.webp 450w, img/obras/piscina-gunitado-6-700.webp 700w, img/obras/piscina-gunitado-6-1200.webp 1200w" sizes="(min-width: 1320px) 262px, (min-width: 900px) 21vw, (min-width: 600px) 30vw, 46vw" alt="Piscina gunitada vista desde una esquina, con tubos asomando junto al muro de ladrillo" width="700" height="930" loading="lazy" decoding="async" data-grande="img/obras/piscina-gunitado-6-1200.webp">
-              <span class="obra-pie"><span class="obra-titulo">Gunitado y proyectado</span><span class="obra-meta">Piscina · fase 5 de 8</span></span>
-            </button></li>
-            <li class="obra-item obra-alta"><button type="button" class="obra-boton" data-ampliar>
-              <img src="img/obras/piscina-gunitado-7-700.webp" srcset="img/obras/piscina-gunitado-7-450.webp 450w, img/obras/piscina-gunitado-7-700.webp 700w, img/obras/piscina-gunitado-7-1200.webp 1200w" sizes="(min-width: 1320px) 262px, (min-width: 900px) 21vw, (min-width: 600px) 30vw, 46vw" alt="Piscina gunitada vista a lo largo, con árboles al fondo" width="700" height="930" loading="lazy" decoding="async" data-grande="img/obras/piscina-gunitado-7-1200.webp">
-              <span class="obra-pie"><span class="obra-titulo">Gunitado y proyectado</span><span class="obra-meta">Piscina · fase 5 de 8</span></span>
-            </button></li>
-          </ul>
-        </li>
-        <li class="etapa">
-          <div class="etapa-texto">
-            <p class="etapa-num">Fase 6</p>
-            <h3>Plomería del banco de aire</h3>
-            <p>Junto a un banco curvo de ladrillo, los tubos que llevan el aire al banco.</p>
-            <p class="etapa-fotos-n">3 fotos</p>
-          </div>
-          <ul class="etapa-fotos" aria-label="Fotos de la fase 6: Plomería del banco de aire">
-            <li class="obra-item obra-alta"><button type="button" class="obra-boton" data-ampliar>
-              <img src="img/obras/piscina-aire-banco-1-700.webp" srcset="img/obras/piscina-aire-banco-1-450.webp 450w, img/obras/piscina-aire-banco-1-700.webp 700w, img/obras/piscina-aire-banco-1-1200.webp 1200w" sizes="(min-width: 1320px) 262px, (min-width: 900px) 21vw, (min-width: 600px) 30vw, 46vw" alt="Tubos subiendo junto a un banco curvo de ladrillo dentro de una piscina en obra" width="700" height="933" loading="lazy" decoding="async" data-grande="img/obras/piscina-aire-banco-1-1200.webp">
-              <span class="obra-pie"><span class="obra-titulo">Plomería del banco de aire</span><span class="obra-meta">Piscina · fase 6 de 8</span></span>
-            </button></li>
-            <li class="obra-item obra-alta"><button type="button" class="obra-boton" data-ampliar>
-              <img src="img/obras/piscina-aire-banco-2-700.webp" srcset="img/obras/piscina-aire-banco-2-450.webp 450w, img/obras/piscina-aire-banco-2-700.webp 700w, img/obras/piscina-aire-banco-2-1200.webp 1200w" sizes="(min-width: 1320px) 262px, (min-width: 900px) 21vw, (min-width: 600px) 30vw, 46vw" alt="Tubos del banco curvo de una piscina en obra, junto a una caja de cartón" width="700" height="933" loading="lazy" decoding="async" data-grande="img/obras/piscina-aire-banco-2-1200.webp">
-              <span class="obra-pie"><span class="obra-titulo">Plomería del banco de aire</span><span class="obra-meta">Piscina · fase 6 de 8</span></span>
-            </button></li>
-            <li class="obra-item obra-alta"><button type="button" class="obra-boton" data-ampliar>
-              <img src="img/obras/piscina-aire-banco-3-700.webp" srcset="img/obras/piscina-aire-banco-3-450.webp 450w, img/obras/piscina-aire-banco-3-700.webp 700w, img/obras/piscina-aire-banco-3-1200.webp 1200w" sizes="(min-width: 1320px) 262px, (min-width: 900px) 21vw, (min-width: 600px) 30vw, 46vw" alt="Banco curvo de ladrillo en una piscina en obra, con sus tubos" width="700" height="933" loading="lazy" decoding="async" data-grande="img/obras/piscina-aire-banco-3-1200.webp">
-              <span class="obra-pie"><span class="obra-titulo">Plomería del banco de aire</span><span class="obra-meta">Piscina · fase 6 de 8</span></span>
-            </button></li>
-          </ul>
-        </li>
-        <li class="etapa">
-          <div class="etapa-texto">
-            <p class="etapa-num">Fase 7</p>
-            <h3>Instalación de gresite</h3>
-            <p>El vaso ya revestido de gresite azul, todavía vacío.</p>
-            <p class="etapa-fotos-n">4 fotos</p>
-          </div>
-          <ul class="etapa-fotos" aria-label="Fotos de la fase 7: Instalación de gresite">
-            <li class="obra-item"><button type="button" class="obra-boton" data-ampliar>
-              <img src="img/obras/piscina-gresite-obra-1-640.webp" srcset="img/obras/piscina-gresite-obra-1-640.webp 640w, img/obras/piscina-gresite-obra-1-970.webp 970w" sizes="(min-width: 1320px) 262px, (min-width: 900px) 21vw, (min-width: 600px) 30vw, 46vw" alt="Piscina revestida de gresite azul, todavía vacía, vista desde un extremo" width="640" height="480" loading="lazy" decoding="async" data-grande="img/obras/piscina-gresite-obra-1-970.webp">
-              <span class="obra-pie"><span class="obra-titulo">Instalación de gresite</span><span class="obra-meta">Piscina · fase 7 de 8</span></span>
-            </button></li>
-            <li class="obra-item"><button type="button" class="obra-boton" data-ampliar>
-              <img src="img/obras/piscina-gresite-obra-2-640.webp" srcset="img/obras/piscina-gresite-obra-2-640.webp 640w, img/obras/piscina-gresite-obra-2-1024.webp 1024w" sizes="(min-width: 1320px) 262px, (min-width: 900px) 21vw, (min-width: 600px) 30vw, 46vw" alt="Interior de una piscina revestida de gresite azul, vacía" width="640" height="480" loading="lazy" decoding="async" data-grande="img/obras/piscina-gresite-obra-2-1024.webp">
-              <span class="obra-pie"><span class="obra-titulo">Instalación de gresite</span><span class="obra-meta">Piscina · fase 7 de 8</span></span>
-            </button></li>
-            <li class="obra-item"><button type="button" class="obra-boton" data-ampliar>
-              <img src="img/obras/piscina-gresite-obra-3-640.webp" srcset="img/obras/piscina-gresite-obra-3-640.webp 640w, img/obras/piscina-gresite-obra-3-1024.webp 1024w" sizes="(min-width: 1320px) 262px, (min-width: 900px) 21vw, (min-width: 600px) 30vw, 46vw" alt="Pared de una piscina revestida de gresite azul, de cerca" width="640" height="480" loading="lazy" decoding="async" data-grande="img/obras/piscina-gresite-obra-3-1024.webp">
-              <span class="obra-pie"><span class="obra-titulo">Instalación de gresite</span><span class="obra-meta">Piscina · fase 7 de 8</span></span>
-            </button></li>
-            <li class="obra-item"><button type="button" class="obra-boton" data-ampliar>
-              <img src="img/obras/piscina-gresite-obra-4-737.webp" srcset="img/obras/piscina-gresite-obra-4-737.webp 737w" sizes="(min-width: 1320px) 262px, (min-width: 900px) 21vw, (min-width: 600px) 30vw, 46vw" alt="Escalera de una piscina en gresite azul, con el banco rematado en piezas de color teja" width="737" height="492" loading="lazy" decoding="async" data-grande="img/obras/piscina-gresite-obra-4-737.webp">
-              <span class="obra-pie"><span class="obra-titulo">Instalación de gresite</span><span class="obra-meta">Piscina · fase 7 de 8</span></span>
-            </button></li>
-          </ul>
-        </li>
-        <li class="etapa">
-          <div class="etapa-texto">
-            <p class="etapa-num">Fase 8</p>
-            <h3>Instalación de la depuradora</h3>
-            <p>Filtro, bomba, tuberías con sus llaves y cuadro eléctrico.</p>
-            <p class="etapa-fotos-n">2 fotos</p>
-          </div>
-          <ul class="etapa-fotos" aria-label="Fotos de la fase 8: Instalación de la depuradora">
-            <li class="obra-item obra-alta"><button type="button" class="obra-boton" data-ampliar>
-              <img src="img/obras/piscina-depuradora-1-700.webp" srcset="img/obras/piscina-depuradora-1-450.webp 450w, img/obras/piscina-depuradora-1-700.webp 700w, img/obras/piscina-depuradora-1-1200.webp 1200w" sizes="(min-width: 1320px) 262px, (min-width: 900px) 21vw, (min-width: 600px) 30vw, 46vw" alt="Depuradora instalada: filtro azul, bomba y tuberías de PVC con sus llaves" width="700" height="930" loading="lazy" decoding="async" data-grande="img/obras/piscina-depuradora-1-1200.webp">
-              <span class="obra-pie"><span class="obra-titulo">Instalación de la depuradora</span><span class="obra-meta">Piscina · fase 8 de 8</span></span>
-            </button></li>
-            <li class="obra-item obra-alta"><button type="button" class="obra-boton" data-ampliar>
-              <img src="img/obras/piscina-depuradora-2-700.webp" srcset="img/obras/piscina-depuradora-2-450.webp 450w, img/obras/piscina-depuradora-2-700.webp 700w, img/obras/piscina-depuradora-2-1200.webp 1200w" sizes="(min-width: 1320px) 262px, (min-width: 900px) 21vw, (min-width: 600px) 30vw, 46vw" alt="La misma depuradora, vista de más lejos: filtro, bomba, cuadro eléctrico y tuberías en la pared" width="700" height="930" loading="lazy" decoding="async" data-grande="img/obras/piscina-depuradora-2-1200.webp">
-              <span class="obra-pie"><span class="obra-titulo">Instalación de la depuradora</span><span class="obra-meta">Piscina · fase 8 de 8</span></span>
-            </button></li>
-          </ul>
-        </li>
+    </div>
+    <div class="montaje-escena envoltura">
+      <div class="montaje-maqueta" data-maqueta hidden>
+        <p class="sello-3d">Maqueta 3D ilustrativa</p>
+        <div class="montaje-marcador" aria-hidden="true">
+          <p class="montaje-rotulo"><b data-fase-num>Fase 1</b> <span data-fase-nombre>Replanteo y hueco</span></p>
+          <ol class="montaje-barra"><li></li><li></li><li></li><li></li><li></li><li></li><li></li><li></li></ol>
+        </div>
+      </div>
+      <ol class="montaje-pasos">
+      <li class="montaje-paso" id="fase-1" data-fase>
+        <p class="montaje-num">Fase 1 <span>de 8</span></p>
+        <h3>Replanteo y hueco</h3>
+        <p class="montaje-texto">El terreno excavado, con el cordel del replanteo tendido para marcar el vaso.</p>
+        <ul class="montaje-fotos montaje-fotos-2" aria-label="Fotos de la fase 1: Replanteo y hueco">
+        <li><button type="button" class="obra-boton" data-ampliar>
+          <img src="img/obras/piscina-replanteo-1-640.webp" srcset="img/obras/piscina-replanteo-1-640.webp 640w, img/obras/piscina-replanteo-1-1100.webp 1100w, img/obras/piscina-replanteo-1-1600.webp 1600w" sizes="(min-width: 1320px) 150px, (min-width: 900px) 11vw, 30vw" alt="Terreno excavado para una piscina, con el cordel del replanteo tendido" width="1100" height="825" loading="lazy" decoding="async" data-grande="img/obras/piscina-replanteo-1-1600.webp">
+          <span class="obra-pie vh"><span class="obra-titulo">Replanteo y hueco</span><span class="obra-meta">Piscina · fase 1 de 8</span></span>
+        </button></li>
+        <li><button type="button" class="obra-boton" data-ampliar>
+          <img src="img/obras/piscina-replanteo-2-640.webp" srcset="img/obras/piscina-replanteo-2-640.webp 640w, img/obras/piscina-replanteo-2-1100.webp 1100w, img/obras/piscina-replanteo-2-1600.webp 1600w" sizes="(min-width: 1320px) 150px, (min-width: 900px) 11vw, 30vw" alt="Hueco de una piscina recién excavado en tierra roja, con el cordel del replanteo" width="1100" height="825" loading="lazy" decoding="async" data-grande="img/obras/piscina-replanteo-2-1600.webp">
+          <span class="obra-pie vh"><span class="obra-titulo">Replanteo y hueco</span><span class="obra-meta">Piscina · fase 1 de 8</span></span>
+        </button></li>
+        </ul>
+      </li>
+      <li class="montaje-paso" id="fase-2" data-fase>
+        <p class="montaje-num">Fase 2 <span>de 8</span></p>
+        <h3>Cerramiento de la piscina</h3>
+        <p class="montaje-texto">Los muros del vaso, de ladrillo, levantados sobre el terreno.</p>
+        <ul class="montaje-fotos montaje-fotos-1" aria-label="Fotos de la fase 2: Cerramiento de la piscina">
+        <li><button type="button" class="obra-boton" data-ampliar>
+          <img src="img/obras/piscina-cerramiento-640.webp" srcset="img/obras/piscina-cerramiento-640.webp 640w, img/obras/piscina-cerramiento-1024.webp 1024w" sizes="(min-width: 1320px) 150px, (min-width: 900px) 11vw, 30vw" alt="Muros de ladrillo de una piscina, levantados sobre el terreno" width="1024" height="768" loading="lazy" decoding="async" data-grande="img/obras/piscina-cerramiento-1024.webp">
+          <span class="obra-pie vh"><span class="obra-titulo">Cerramiento de la piscina</span><span class="obra-meta">Piscina · fase 2 de 8</span></span>
+        </button></li>
+        </ul>
+      </li>
+      <li class="montaje-paso" id="fase-3" data-fase>
+        <p class="montaje-num">Fase 3 <span>de 8</span></p>
+        <h3>Ferralla, hierro y plomería</h3>
+        <p class="montaje-texto">Dentro de los muros, el acero del fondo y de las paredes, con los primeros tubos.</p>
+        <ul class="montaje-fotos montaje-fotos-3" aria-label="Fotos de la fase 3: Ferralla, hierro y plomería">
+        <li><button type="button" class="obra-boton" data-ampliar>
+          <img src="img/obras/piscina-ferralla-1-450.webp" srcset="img/obras/piscina-ferralla-1-450.webp 450w, img/obras/piscina-ferralla-1-700.webp 700w, img/obras/piscina-ferralla-1-1200.webp 1200w" sizes="(min-width: 1320px) 150px, (min-width: 900px) 11vw, 30vw" alt="Ferralla de acero en el fondo y las paredes de una piscina, dentro de los muros de ladrillo" width="700" height="933" loading="lazy" decoding="async" data-grande="img/obras/piscina-ferralla-1-1200.webp">
+          <span class="obra-pie vh"><span class="obra-titulo">Ferralla, hierro y plomería</span><span class="obra-meta">Piscina · fase 3 de 8</span></span>
+        </button></li>
+        <li><button type="button" class="obra-boton" data-ampliar>
+          <img src="img/obras/piscina-ferralla-2-450.webp" srcset="img/obras/piscina-ferralla-2-450.webp 450w, img/obras/piscina-ferralla-2-700.webp 700w, img/obras/piscina-ferralla-2-1200.webp 1200w" sizes="(min-width: 1320px) 150px, (min-width: 900px) 11vw, 30vw" alt="Vaso de piscina con la ferralla montada, los tubos en el borde y una escalera apoyada" width="700" height="933" loading="lazy" decoding="async" data-grande="img/obras/piscina-ferralla-2-1200.webp">
+          <span class="obra-pie vh"><span class="obra-titulo">Ferralla, hierro y plomería</span><span class="obra-meta">Piscina · fase 3 de 8</span></span>
+        </button></li>
+        <li><button type="button" class="obra-boton" data-ampliar>
+          <img src="img/obras/piscina-ferralla-3-450.webp" srcset="img/obras/piscina-ferralla-3-450.webp 450w, img/obras/piscina-ferralla-3-700.webp 700w, img/obras/piscina-ferralla-3-1200.webp 1200w" sizes="(min-width: 1320px) 150px, (min-width: 900px) 11vw, 30vw" alt="Fondo de una piscina con la ferralla y sus separadores, junto a los tubos de la plomería" width="700" height="933" loading="lazy" decoding="async" data-grande="img/obras/piscina-ferralla-3-1200.webp">
+          <span class="obra-pie vh"><span class="obra-titulo">Ferralla, hierro y plomería</span><span class="obra-meta">Piscina · fase 3 de 8</span></span>
+        </button></li>
+        </ul>
+      </li>
+      <li class="montaje-paso" id="fase-4" data-fase>
+        <p class="montaje-num">Fase 4 <span>de 8</span></p>
+        <h3>Instalación de plomería</h3>
+        <p class="montaje-texto">Los tubos de PVC recorren el borde del vaso antes de proyectar el hormigón.</p>
+        <ul class="montaje-fotos montaje-fotos-2" aria-label="Fotos de la fase 4: Instalación de plomería">
+        <li><button type="button" class="obra-boton" data-ampliar>
+          <img src="img/obras/piscina-plomeria-1-450.webp" srcset="img/obras/piscina-plomeria-1-450.webp 450w, img/obras/piscina-plomeria-1-700.webp 700w, img/obras/piscina-plomeria-1-1200.webp 1200w" sizes="(min-width: 1320px) 150px, (min-width: 900px) 11vw, 30vw" alt="Tubos de PVC recorriendo el borde de ladrillo de una piscina en obra, con la ferralla en el fondo" width="700" height="933" loading="lazy" decoding="async" data-grande="img/obras/piscina-plomeria-1-1200.webp">
+          <span class="obra-pie vh"><span class="obra-titulo">Instalación de plomería</span><span class="obra-meta">Piscina · fase 4 de 8</span></span>
+        </button></li>
+        <li><button type="button" class="obra-boton" data-ampliar>
+          <img src="img/obras/piscina-plomeria-2-450.webp" srcset="img/obras/piscina-plomeria-2-450.webp 450w, img/obras/piscina-plomeria-2-700.webp 700w, img/obras/piscina-plomeria-2-1200.webp 1200w" sizes="(min-width: 1320px) 150px, (min-width: 900px) 11vw, 30vw" alt="Tubos de PVC gris sobre los muros de ladrillo de una piscina en obra" width="700" height="933" loading="lazy" decoding="async" data-grande="img/obras/piscina-plomeria-2-1200.webp">
+          <span class="obra-pie vh"><span class="obra-titulo">Instalación de plomería</span><span class="obra-meta">Piscina · fase 4 de 8</span></span>
+        </button></li>
+        </ul>
+      </li>
+      <li class="montaje-paso" id="fase-5" data-fase>
+        <p class="montaje-num">Fase 5 <span>de 8</span></p>
+        <h3>Gunitado y proyectado</h3>
+        <p class="montaje-texto">El hormigón, proyectado sobre la ferralla, forma el fondo y las paredes del vaso.</p>
+        <ul class="montaje-fotos montaje-fotos-muchas" aria-label="Fotos de la fase 5: Gunitado y proyectado">
+        <li><button type="button" class="obra-boton" data-ampliar>
+          <img src="img/obras/piscina-gunitado-1-640.webp" srcset="img/obras/piscina-gunitado-1-640.webp 640w, img/obras/piscina-gunitado-1-1100.webp 1100w, img/obras/piscina-gunitado-1-1600.webp 1600w" sizes="(min-width: 1320px) 150px, (min-width: 900px) 11vw, 30vw" alt="Piscina recién gunitada vista desde una esquina, con palmeras al fondo" width="1100" height="828" loading="lazy" decoding="async" data-grande="img/obras/piscina-gunitado-1-1600.webp">
+          <span class="obra-pie vh"><span class="obra-titulo">Gunitado y proyectado</span><span class="obra-meta">Piscina · fase 5 de 8</span></span>
+        </button></li>
+        <li><button type="button" class="obra-boton" data-ampliar>
+          <img src="img/obras/piscina-gunitado-2-640.webp" srcset="img/obras/piscina-gunitado-2-640.webp 640w, img/obras/piscina-gunitado-2-1100.webp 1100w, img/obras/piscina-gunitado-2-1600.webp 1600w" sizes="(min-width: 1320px) 150px, (min-width: 900px) 11vw, 30vw" alt="Vaso de piscina gunitado, con árboles y un edificio al fondo" width="1100" height="828" loading="lazy" decoding="async" data-grande="img/obras/piscina-gunitado-2-1600.webp">
+          <span class="obra-pie vh"><span class="obra-titulo">Gunitado y proyectado</span><span class="obra-meta">Piscina · fase 5 de 8</span></span>
+        </button></li>
+        <li><button type="button" class="obra-boton" data-ampliar>
+          <img src="img/obras/piscina-gunitado-3-640.webp" srcset="img/obras/piscina-gunitado-3-640.webp 640w, img/obras/piscina-gunitado-3-1100.webp 1100w, img/obras/piscina-gunitado-3-1600.webp 1600w" sizes="(min-width: 1320px) 150px, (min-width: 900px) 11vw, 30vw" alt="Vaso de piscina gunitado visto desde un extremo, rodeado de ladrillo" width="1100" height="828" loading="lazy" decoding="async" data-grande="img/obras/piscina-gunitado-3-1600.webp">
+          <span class="obra-pie vh"><span class="obra-titulo">Gunitado y proyectado</span><span class="obra-meta">Piscina · fase 5 de 8</span></span>
+        </button></li>
+        <li><button type="button" class="obra-boton" data-ampliar>
+          <img src="img/obras/piscina-gunitado-4-640.webp" srcset="img/obras/piscina-gunitado-4-640.webp 640w, img/obras/piscina-gunitado-4-1100.webp 1100w, img/obras/piscina-gunitado-4-1600.webp 1600w" sizes="(min-width: 1320px) 150px, (min-width: 900px) 11vw, 30vw" alt="Fondo y paredes de una piscina de hormigón proyectado" width="1100" height="828" loading="lazy" decoding="async" data-grande="img/obras/piscina-gunitado-4-1600.webp">
+          <span class="obra-pie vh"><span class="obra-titulo">Gunitado y proyectado</span><span class="obra-meta">Piscina · fase 5 de 8</span></span>
+        </button></li>
+        <li><button type="button" class="obra-boton" data-ampliar>
+          <img src="img/obras/piscina-gunitado-5-640.webp" srcset="img/obras/piscina-gunitado-5-640.webp 640w, img/obras/piscina-gunitado-5-1100.webp 1100w, img/obras/piscina-gunitado-5-1600.webp 1600w" sizes="(min-width: 1320px) 150px, (min-width: 900px) 11vw, 30vw" alt="Esquina de una piscina gunitada, con las marcas del acabado en el fondo" width="1100" height="828" loading="lazy" decoding="async" data-grande="img/obras/piscina-gunitado-5-1600.webp">
+          <span class="obra-pie vh"><span class="obra-titulo">Gunitado y proyectado</span><span class="obra-meta">Piscina · fase 5 de 8</span></span>
+        </button></li>
+        <li><button type="button" class="obra-boton" data-ampliar>
+          <img src="img/obras/piscina-gunitado-6-450.webp" srcset="img/obras/piscina-gunitado-6-450.webp 450w, img/obras/piscina-gunitado-6-700.webp 700w, img/obras/piscina-gunitado-6-1200.webp 1200w" sizes="(min-width: 1320px) 150px, (min-width: 900px) 11vw, 30vw" alt="Piscina gunitada vista desde una esquina, con tubos asomando junto al muro de ladrillo" width="700" height="930" loading="lazy" decoding="async" data-grande="img/obras/piscina-gunitado-6-1200.webp">
+          <span class="obra-pie vh"><span class="obra-titulo">Gunitado y proyectado</span><span class="obra-meta">Piscina · fase 5 de 8</span></span>
+        </button></li>
+        <li><button type="button" class="obra-boton" data-ampliar>
+          <img src="img/obras/piscina-gunitado-7-450.webp" srcset="img/obras/piscina-gunitado-7-450.webp 450w, img/obras/piscina-gunitado-7-700.webp 700w, img/obras/piscina-gunitado-7-1200.webp 1200w" sizes="(min-width: 1320px) 150px, (min-width: 900px) 11vw, 30vw" alt="Piscina gunitada vista a lo largo, con árboles al fondo" width="700" height="930" loading="lazy" decoding="async" data-grande="img/obras/piscina-gunitado-7-1200.webp">
+          <span class="obra-pie vh"><span class="obra-titulo">Gunitado y proyectado</span><span class="obra-meta">Piscina · fase 5 de 8</span></span>
+        </button></li>
+        </ul>
+      </li>
+      <li class="montaje-paso" id="fase-6" data-fase>
+        <p class="montaje-num">Fase 6 <span>de 8</span></p>
+        <h3>Plomería del banco de aire</h3>
+        <p class="montaje-texto">Junto a un banco curvo de ladrillo, los tubos que llevan el aire al banco.</p>
+        <ul class="montaje-fotos montaje-fotos-3" aria-label="Fotos de la fase 6: Plomería del banco de aire">
+        <li><button type="button" class="obra-boton" data-ampliar>
+          <img src="img/obras/piscina-aire-banco-1-450.webp" srcset="img/obras/piscina-aire-banco-1-450.webp 450w, img/obras/piscina-aire-banco-1-700.webp 700w, img/obras/piscina-aire-banco-1-1200.webp 1200w" sizes="(min-width: 1320px) 150px, (min-width: 900px) 11vw, 30vw" alt="Tubos subiendo junto a un banco curvo de ladrillo dentro de una piscina en obra" width="700" height="933" loading="lazy" decoding="async" data-grande="img/obras/piscina-aire-banco-1-1200.webp">
+          <span class="obra-pie vh"><span class="obra-titulo">Plomería del banco de aire</span><span class="obra-meta">Piscina · fase 6 de 8</span></span>
+        </button></li>
+        <li><button type="button" class="obra-boton" data-ampliar>
+          <img src="img/obras/piscina-aire-banco-2-450.webp" srcset="img/obras/piscina-aire-banco-2-450.webp 450w, img/obras/piscina-aire-banco-2-700.webp 700w, img/obras/piscina-aire-banco-2-1200.webp 1200w" sizes="(min-width: 1320px) 150px, (min-width: 900px) 11vw, 30vw" alt="Tubos del banco curvo de una piscina en obra, junto a una caja de cartón" width="700" height="933" loading="lazy" decoding="async" data-grande="img/obras/piscina-aire-banco-2-1200.webp">
+          <span class="obra-pie vh"><span class="obra-titulo">Plomería del banco de aire</span><span class="obra-meta">Piscina · fase 6 de 8</span></span>
+        </button></li>
+        <li><button type="button" class="obra-boton" data-ampliar>
+          <img src="img/obras/piscina-aire-banco-3-450.webp" srcset="img/obras/piscina-aire-banco-3-450.webp 450w, img/obras/piscina-aire-banco-3-700.webp 700w, img/obras/piscina-aire-banco-3-1200.webp 1200w" sizes="(min-width: 1320px) 150px, (min-width: 900px) 11vw, 30vw" alt="Banco curvo de ladrillo en una piscina en obra, con sus tubos" width="700" height="933" loading="lazy" decoding="async" data-grande="img/obras/piscina-aire-banco-3-1200.webp">
+          <span class="obra-pie vh"><span class="obra-titulo">Plomería del banco de aire</span><span class="obra-meta">Piscina · fase 6 de 8</span></span>
+        </button></li>
+        </ul>
+      </li>
+      <li class="montaje-paso" id="fase-7" data-fase>
+        <p class="montaje-num">Fase 7 <span>de 8</span></p>
+        <h3>Instalación de gresite</h3>
+        <p class="montaje-texto">El vaso ya revestido de gresite azul, todavía vacío.</p>
+        <ul class="montaje-fotos montaje-fotos-4" aria-label="Fotos de la fase 7: Instalación de gresite">
+        <li><button type="button" class="obra-boton" data-ampliar>
+          <img src="img/obras/piscina-gresite-obra-1-640.webp" srcset="img/obras/piscina-gresite-obra-1-640.webp 640w, img/obras/piscina-gresite-obra-1-970.webp 970w" sizes="(min-width: 1320px) 150px, (min-width: 900px) 11vw, 30vw" alt="Piscina revestida de gresite azul, todavía vacía, vista desde un extremo" width="970" height="728" loading="lazy" decoding="async" data-grande="img/obras/piscina-gresite-obra-1-970.webp">
+          <span class="obra-pie vh"><span class="obra-titulo">Instalación de gresite</span><span class="obra-meta">Piscina · fase 7 de 8</span></span>
+        </button></li>
+        <li><button type="button" class="obra-boton" data-ampliar>
+          <img src="img/obras/piscina-gresite-obra-2-640.webp" srcset="img/obras/piscina-gresite-obra-2-640.webp 640w, img/obras/piscina-gresite-obra-2-1024.webp 1024w" sizes="(min-width: 1320px) 150px, (min-width: 900px) 11vw, 30vw" alt="Interior de una piscina revestida de gresite azul, vacía" width="1024" height="768" loading="lazy" decoding="async" data-grande="img/obras/piscina-gresite-obra-2-1024.webp">
+          <span class="obra-pie vh"><span class="obra-titulo">Instalación de gresite</span><span class="obra-meta">Piscina · fase 7 de 8</span></span>
+        </button></li>
+        <li><button type="button" class="obra-boton" data-ampliar>
+          <img src="img/obras/piscina-gresite-obra-3-640.webp" srcset="img/obras/piscina-gresite-obra-3-640.webp 640w, img/obras/piscina-gresite-obra-3-1024.webp 1024w" sizes="(min-width: 1320px) 150px, (min-width: 900px) 11vw, 30vw" alt="Pared de una piscina revestida de gresite azul, de cerca" width="1024" height="768" loading="lazy" decoding="async" data-grande="img/obras/piscina-gresite-obra-3-1024.webp">
+          <span class="obra-pie vh"><span class="obra-titulo">Instalación de gresite</span><span class="obra-meta">Piscina · fase 7 de 8</span></span>
+        </button></li>
+        <li><button type="button" class="obra-boton" data-ampliar>
+          <img src="img/obras/piscina-gresite-obra-4-737.webp" srcset="img/obras/piscina-gresite-obra-4-737.webp 737w" sizes="(min-width: 1320px) 150px, (min-width: 900px) 11vw, 30vw" alt="Escalera de una piscina en gresite azul, con el banco rematado en piezas de color teja" width="737" height="492" loading="lazy" decoding="async" data-grande="img/obras/piscina-gresite-obra-4-737.webp">
+          <span class="obra-pie vh"><span class="obra-titulo">Instalación de gresite</span><span class="obra-meta">Piscina · fase 7 de 8</span></span>
+        </button></li>
+        </ul>
+      </li>
+      <li class="montaje-paso" id="fase-8" data-fase>
+        <p class="montaje-num">Fase 8 <span>de 8</span></p>
+        <h3>Instalación de la depuradora</h3>
+        <p class="montaje-texto">Filtro, bomba, tuberías con sus llaves y cuadro eléctrico.</p>
+        <ul class="montaje-fotos montaje-fotos-2" aria-label="Fotos de la fase 8: Instalación de la depuradora">
+        <li><button type="button" class="obra-boton" data-ampliar>
+          <img src="img/obras/piscina-depuradora-1-450.webp" srcset="img/obras/piscina-depuradora-1-450.webp 450w, img/obras/piscina-depuradora-1-700.webp 700w, img/obras/piscina-depuradora-1-1200.webp 1200w" sizes="(min-width: 1320px) 150px, (min-width: 900px) 11vw, 30vw" alt="Depuradora instalada: filtro azul, bomba y tuberías de PVC con sus llaves" width="700" height="930" loading="lazy" decoding="async" data-grande="img/obras/piscina-depuradora-1-1200.webp">
+          <span class="obra-pie vh"><span class="obra-titulo">Instalación de la depuradora</span><span class="obra-meta">Piscina · fase 8 de 8</span></span>
+        </button></li>
+        <li><button type="button" class="obra-boton" data-ampliar>
+          <img src="img/obras/piscina-depuradora-2-450.webp" srcset="img/obras/piscina-depuradora-2-450.webp 450w, img/obras/piscina-depuradora-2-700.webp 700w, img/obras/piscina-depuradora-2-1200.webp 1200w" sizes="(min-width: 1320px) 150px, (min-width: 900px) 11vw, 30vw" alt="La misma depuradora, vista de más lejos: filtro, bomba, cuadro eléctrico y tuberías en la pared" width="700" height="930" loading="lazy" decoding="async" data-grande="img/obras/piscina-depuradora-2-1200.webp">
+          <span class="obra-pie vh"><span class="obra-titulo">Instalación de la depuradora</span><span class="obra-meta">Piscina · fase 8 de 8</span></span>
+        </button></li>
+        </ul>
+      </li>
+      <li class="montaje-paso montaje-agua" id="fase-agua" data-fase>
+        <p class="montaje-num">Y al final</p>
+        <h3>El primer chapuzón</h3>
+        <p class="montaje-texto">Llenamos despacio, comprobamos cada pieza y ponemos en marcha la depuración hasta que el agua queda transparente.</p>
+        <p class="montaje-boton"><a class="btn btn-sol" href="./#disena">Diseña tu piscina</a></p>
+      </li>
       </ol>
     </div>
   </section>
 
-  <section id="piscinas" class="seccion obras" aria-labelledby="t-piscinas">
+  <section id="piscinas" class="galeria galeria-oscura" aria-labelledby="t-piscinas">
     <div class="envoltura">
       <div class="cab-seccion">
         <h2 id="t-piscinas">Piscinas</h2>
         <p class="entradilla">De la estructura al último detalle: impermeabilización, escaleras y bancos de obra, alicatado, gresite y coronación. Son de obras distintas.</p>
       </div>
-      <div class="grupo">
-        <h3 id="piscinas-1">Estructura e impermeabilización <span class="grupo-n">5 fotos</span></h3>
-        <ul class="mosaico" aria-labelledby="piscinas-1">
-        <li class="obra-item"><button type="button" class="obra-boton" data-ampliar>
-          <img src="img/obras/piscina-estructura-1100.webp" srcset="img/obras/piscina-estructura-640.webp 640w, img/obras/piscina-estructura-1100.webp 1100w, img/obras/piscina-estructura-1600.webp 1600w" sizes="(min-width: 1320px) 404px, (min-width: 900px) 31vw, 46vw" alt="Vaso de piscina en obra: muros de ladrillo con armadura de acero y mallazo en el fondo" width="1100" height="825" loading="lazy" decoding="async" data-grande="img/obras/piscina-estructura-1600.webp">
+      <div class="filtros" role="group" aria-label="Qué fotos de piscinas ver" data-filtros hidden>
+        <button type="button" class="chip" aria-pressed="true" data-filtro="*">Todas <span class="chip-n">32</span></button>
+        <button type="button" class="chip" aria-pressed="false" data-filtro="piscinas-1">Estructura e impermeabilización <span class="chip-n">5</span></button>
+        <button type="button" class="chip" aria-pressed="false" data-filtro="piscinas-2">Bancos y escaleras de obra <span class="chip-n">9</span></button>
+        <button type="button" class="chip" aria-pressed="false" data-filtro="piscinas-3">Alicatado <span class="chip-n">9</span></button>
+        <button type="button" class="chip" aria-pressed="false" data-filtro="piscinas-4">Gresite y coronación <span class="chip-n">9</span></button>
+      </div>
+      <p class="vh" aria-live="polite" data-filtro-estado></p>
+      <ul class="teselas" aria-labelledby="t-piscinas" data-teselas>
+      <li class="tesela t-grande" data-grupo="piscinas-1"><button type="button" class="obra-boton" data-ampliar>
+          <img src="img/obras/piscina-estructura-640.webp" srcset="img/obras/piscina-estructura-640.webp 640w, img/obras/piscina-estructura-1100.webp 1100w, img/obras/piscina-estructura-1600.webp 1600w" sizes="(min-width: 1320px) 510px, (min-width: 900px) 40vw, 92vw" alt="Vaso de piscina en obra: muros de ladrillo con armadura de acero y mallazo en el fondo" width="1100" height="825" loading="lazy" decoding="async" data-grande="img/obras/piscina-estructura-1600.webp">
           <span class="obra-pie"><span class="obra-titulo">Estructura de ladrillo y mallazo</span><span class="obra-meta">Piscina · estructura</span></span>
         </button></li>
-        <li class="obra-item"><button type="button" class="obra-boton" data-ampliar>
-          <img src="img/obras/piscina-estructura-esquina-1100.webp" srcset="img/obras/piscina-estructura-esquina-640.webp 640w, img/obras/piscina-estructura-esquina-1100.webp 1100w, img/obras/piscina-estructura-esquina-1600.webp 1600w" sizes="(min-width: 1320px) 404px, (min-width: 900px) 31vw, 46vw" alt="Esquina de una piscina en obra: muros de ladrillo con armadura y mallazo en el fondo" width="1100" height="825" loading="lazy" decoding="async" data-grande="img/obras/piscina-estructura-esquina-1600.webp">
+      <li class="tesela" data-grupo="piscinas-1"><button type="button" class="obra-boton" data-ampliar>
+          <img src="img/obras/piscina-estructura-esquina-640.webp" srcset="img/obras/piscina-estructura-esquina-640.webp 640w, img/obras/piscina-estructura-esquina-1100.webp 1100w, img/obras/piscina-estructura-esquina-1600.webp 1600w" sizes="(min-width: 1320px) 250px, (min-width: 900px) 20vw, 46vw" alt="Esquina de una piscina en obra: muros de ladrillo con armadura y mallazo en el fondo" width="1100" height="825" loading="lazy" decoding="async" data-grande="img/obras/piscina-estructura-esquina-1600.webp">
           <span class="obra-pie"><span class="obra-titulo">Esquina de la estructura</span><span class="obra-meta">Piscina · estructura</span></span>
         </button></li>
-        <li class="obra-item"><button type="button" class="obra-boton" data-ampliar>
-          <img src="img/obras/piscina-impermeabilizacion-1100.webp" srcset="img/obras/piscina-impermeabilizacion-640.webp 640w, img/obras/piscina-impermeabilizacion-1100.webp 1100w, img/obras/piscina-impermeabilizacion-1600.webp 1600w" sizes="(min-width: 1320px) 404px, (min-width: 900px) 31vw, 46vw" alt="Vaso de piscina impermeabilizado, en gris, con vistas al mar" width="1100" height="825" loading="lazy" decoding="async" data-grande="img/obras/piscina-impermeabilizacion-1600.webp">
+      <li class="tesela" data-grupo="piscinas-1"><button type="button" class="obra-boton" data-ampliar>
+          <img src="img/obras/piscina-impermeabilizacion-640.webp" srcset="img/obras/piscina-impermeabilizacion-640.webp 640w, img/obras/piscina-impermeabilizacion-1100.webp 1100w, img/obras/piscina-impermeabilizacion-1600.webp 1600w" sizes="(min-width: 1320px) 250px, (min-width: 900px) 20vw, 46vw" alt="Vaso de piscina impermeabilizado, en gris, con vistas al mar" width="1100" height="825" loading="lazy" decoding="async" data-grande="img/obras/piscina-impermeabilizacion-1600.webp">
           <span class="obra-pie"><span class="obra-titulo">Vaso impermeabilizado</span><span class="obra-meta">Piscina · impermeabilización</span></span>
         </button></li>
-        <li class="obra-item obra-alta"><button type="button" class="obra-boton" data-ampliar>
-          <img src="img/obras/piscina-impermeabilizacion-mar-700.webp" srcset="img/obras/piscina-impermeabilizacion-mar-450.webp 450w, img/obras/piscina-impermeabilizacion-mar-700.webp 700w, img/obras/piscina-impermeabilizacion-mar-1200.webp 1200w" sizes="(min-width: 1320px) 404px, (min-width: 900px) 31vw, 46vw" alt="Vaso de piscina impermeabilizado visto a lo largo, con el mar al fondo" width="700" height="933" loading="lazy" decoding="async" data-grande="img/obras/piscina-impermeabilizacion-mar-1200.webp">
+      <li class="tesela t-alta" data-grupo="piscinas-1"><button type="button" class="obra-boton" data-ampliar>
+          <img src="img/obras/piscina-impermeabilizacion-mar-450.webp" srcset="img/obras/piscina-impermeabilizacion-mar-450.webp 450w, img/obras/piscina-impermeabilizacion-mar-700.webp 700w, img/obras/piscina-impermeabilizacion-mar-1200.webp 1200w" sizes="(min-width: 1320px) 250px, (min-width: 900px) 20vw, 46vw" alt="Vaso de piscina impermeabilizado visto a lo largo, con el mar al fondo" width="700" height="933" loading="lazy" decoding="async" data-grande="img/obras/piscina-impermeabilizacion-mar-1200.webp">
           <span class="obra-pie"><span class="obra-titulo">Vaso impermeabilizado, a lo largo</span><span class="obra-meta">Piscina · impermeabilización</span></span>
         </button></li>
-        <li class="obra-item"><button type="button" class="obra-boton" data-ampliar>
-          <img src="img/obras/piscina-impermeabilizacion-juntas-1100.webp" srcset="img/obras/piscina-impermeabilizacion-juntas-640.webp 640w, img/obras/piscina-impermeabilizacion-juntas-1100.webp 1100w, img/obras/piscina-impermeabilizacion-juntas-1600.webp 1600w" sizes="(min-width: 1320px) 404px, (min-width: 900px) 31vw, 46vw" alt="Fondo y pared de una piscina con bandas de lámina impermeabilizante en las juntas" width="1100" height="825" loading="lazy" decoding="async" data-grande="img/obras/piscina-impermeabilizacion-juntas-1600.webp">
+      <li class="tesela" data-grupo="piscinas-1"><button type="button" class="obra-boton" data-ampliar>
+          <img src="img/obras/piscina-impermeabilizacion-juntas-640.webp" srcset="img/obras/piscina-impermeabilizacion-juntas-640.webp 640w, img/obras/piscina-impermeabilizacion-juntas-1100.webp 1100w, img/obras/piscina-impermeabilizacion-juntas-1600.webp 1600w" sizes="(min-width: 1320px) 250px, (min-width: 900px) 20vw, 46vw" alt="Fondo y pared de una piscina con bandas de lámina impermeabilizante en las juntas" width="1100" height="825" loading="lazy" decoding="async" data-grande="img/obras/piscina-impermeabilizacion-juntas-1600.webp">
           <span class="obra-pie"><span class="obra-titulo">Juntas impermeabilizadas</span><span class="obra-meta">Piscina · impermeabilización</span></span>
         </button></li>
-        </ul>
-      </div>
-      <div class="grupo">
-        <h3 id="piscinas-2">Bancos y escaleras de obra <span class="grupo-n">9 fotos</span></h3>
-        <ul class="mosaico" aria-labelledby="piscinas-2">
-        <li class="obra-item"><button type="button" class="obra-boton" data-ampliar>
-          <img src="img/obras/piscina-banco-escalera-obra-1100.webp" srcset="img/obras/piscina-banco-escalera-obra-640.webp 640w, img/obras/piscina-banco-escalera-obra-1100.webp 1100w, img/obras/piscina-banco-escalera-obra-1600.webp 1600w" sizes="(min-width: 1320px) 404px, (min-width: 900px) 31vw, 46vw" alt="Banco y escalera de ladrillo levantándose dentro del vaso de una piscina" width="1100" height="825" loading="lazy" decoding="async" data-grande="img/obras/piscina-banco-escalera-obra-1600.webp">
+      <li class="tesela" data-grupo="piscinas-2"><button type="button" class="obra-boton" data-ampliar>
+          <img src="img/obras/piscina-banco-escalera-obra-640.webp" srcset="img/obras/piscina-banco-escalera-obra-640.webp 640w, img/obras/piscina-banco-escalera-obra-1100.webp 1100w, img/obras/piscina-banco-escalera-obra-1600.webp 1600w" sizes="(min-width: 1320px) 250px, (min-width: 900px) 20vw, 46vw" alt="Banco y escalera de ladrillo levantándose dentro del vaso de una piscina" width="1100" height="825" loading="lazy" decoding="async" data-grande="img/obras/piscina-banco-escalera-obra-1600.webp">
           <span class="obra-pie"><span class="obra-titulo">Construcción de banco y escalera</span><span class="obra-meta">Piscina · ladrillo</span></span>
         </button></li>
-        <li class="obra-item"><button type="button" class="obra-boton" data-ampliar>
-          <img src="img/obras/piscina-banco-escalera-1100.webp" srcset="img/obras/piscina-banco-escalera-640.webp 640w, img/obras/piscina-banco-escalera-1100.webp 1100w, img/obras/piscina-banco-escalera-1600.webp 1600w" sizes="(min-width: 1320px) 404px, (min-width: 900px) 31vw, 46vw" alt="El mismo banco y la misma escalera, forrados con lámina impermeabilizante antes de revestir" width="1100" height="825" loading="lazy" decoding="async" data-grande="img/obras/piscina-banco-escalera-1600.webp">
+      <li class="tesela" data-grupo="piscinas-2"><button type="button" class="obra-boton" data-ampliar>
+          <img src="img/obras/piscina-banco-escalera-640.webp" srcset="img/obras/piscina-banco-escalera-640.webp 640w, img/obras/piscina-banco-escalera-1100.webp 1100w, img/obras/piscina-banco-escalera-1600.webp 1600w" sizes="(min-width: 1320px) 250px, (min-width: 900px) 20vw, 46vw" alt="El mismo banco y la misma escalera, forrados con lámina impermeabilizante antes de revestir" width="1100" height="825" loading="lazy" decoding="async" data-grande="img/obras/piscina-banco-escalera-1600.webp">
           <span class="obra-pie"><span class="obra-titulo">Banco y escalera, impermeabilizados</span><span class="obra-meta">Piscina · la misma obra, más adelante</span></span>
         </button></li>
-        <li class="obra-item obra-alta"><button type="button" class="obra-boton" data-ampliar>
-          <img src="img/obras/piscina-escalera-impermeabilizada-700.webp" srcset="img/obras/piscina-escalera-impermeabilizada-450.webp 450w, img/obras/piscina-escalera-impermeabilizada-700.webp 700w, img/obras/piscina-escalera-impermeabilizada-1200.webp 1200w" sizes="(min-width: 1320px) 404px, (min-width: 900px) 31vw, 46vw" alt="Escalera de obra de una piscina con bandas de lámina impermeabilizante" width="700" height="933" loading="lazy" decoding="async" data-grande="img/obras/piscina-escalera-impermeabilizada-1200.webp">
+      <li class="tesela t-alta" data-grupo="piscinas-2"><button type="button" class="obra-boton" data-ampliar>
+          <img src="img/obras/piscina-escalera-impermeabilizada-450.webp" srcset="img/obras/piscina-escalera-impermeabilizada-450.webp 450w, img/obras/piscina-escalera-impermeabilizada-700.webp 700w, img/obras/piscina-escalera-impermeabilizada-1200.webp 1200w" sizes="(min-width: 1320px) 250px, (min-width: 900px) 20vw, 46vw" alt="Escalera de obra de una piscina con bandas de lámina impermeabilizante" width="700" height="933" loading="lazy" decoding="async" data-grande="img/obras/piscina-escalera-impermeabilizada-1200.webp">
           <span class="obra-pie"><span class="obra-titulo">Escalera impermeabilizada</span><span class="obra-meta">Piscina · impermeabilización</span></span>
         </button></li>
-        <li class="obra-item obra-alta"><button type="button" class="obra-boton" data-ampliar>
-          <img src="img/obras/piscina-escalera-ladrillo-1-700.webp" srcset="img/obras/piscina-escalera-ladrillo-1-450.webp 450w, img/obras/piscina-escalera-ladrillo-1-700.webp 700w, img/obras/piscina-escalera-ladrillo-1-1200.webp 1200w" sizes="(min-width: 1320px) 404px, (min-width: 900px) 31vw, 46vw" alt="Escalera de ladrillo y bloque dentro de una piscina en obra" width="700" height="933" loading="lazy" decoding="async" data-grande="img/obras/piscina-escalera-ladrillo-1-1200.webp">
+      <li class="tesela t-alta" data-grupo="piscinas-2"><button type="button" class="obra-boton" data-ampliar>
+          <img src="img/obras/piscina-escalera-ladrillo-1-450.webp" srcset="img/obras/piscina-escalera-ladrillo-1-450.webp 450w, img/obras/piscina-escalera-ladrillo-1-700.webp 700w, img/obras/piscina-escalera-ladrillo-1-1200.webp 1200w" sizes="(min-width: 1320px) 250px, (min-width: 900px) 20vw, 46vw" alt="Escalera de ladrillo y bloque dentro de una piscina en obra" width="700" height="933" loading="lazy" decoding="async" data-grande="img/obras/piscina-escalera-ladrillo-1-1200.webp">
           <span class="obra-pie"><span class="obra-titulo">Escalera de ladrillo</span><span class="obra-meta">Piscina · ladrillo</span></span>
         </button></li>
-        <li class="obra-item obra-alta"><button type="button" class="obra-boton" data-ampliar>
-          <img src="img/obras/piscina-escalera-ladrillo-2-700.webp" srcset="img/obras/piscina-escalera-ladrillo-2-450.webp 450w, img/obras/piscina-escalera-ladrillo-2-700.webp 700w, img/obras/piscina-escalera-ladrillo-2-1200.webp 1200w" sizes="(min-width: 1320px) 404px, (min-width: 900px) 31vw, 46vw" alt="Escalera de ladrillo de una piscina en obra, vista de frente" width="700" height="933" loading="lazy" decoding="async" data-grande="img/obras/piscina-escalera-ladrillo-2-1200.webp">
+      <li class="tesela t-alta" data-grupo="piscinas-2"><button type="button" class="obra-boton" data-ampliar>
+          <img src="img/obras/piscina-escalera-ladrillo-2-450.webp" srcset="img/obras/piscina-escalera-ladrillo-2-450.webp 450w, img/obras/piscina-escalera-ladrillo-2-700.webp 700w, img/obras/piscina-escalera-ladrillo-2-1200.webp 1200w" sizes="(min-width: 1320px) 250px, (min-width: 900px) 20vw, 46vw" alt="Escalera de ladrillo de una piscina en obra, vista de frente" width="700" height="933" loading="lazy" decoding="async" data-grande="img/obras/piscina-escalera-ladrillo-2-1200.webp">
           <span class="obra-pie"><span class="obra-titulo">Escalera de ladrillo, de frente</span><span class="obra-meta">Piscina · ladrillo</span></span>
         </button></li>
-        <li class="obra-item"><button type="button" class="obra-boton" data-ampliar>
-          <img src="img/obras/piscina-peldanos-mortero-1100.webp" srcset="img/obras/piscina-peldanos-mortero-640.webp 640w, img/obras/piscina-peldanos-mortero-1100.webp 1100w, img/obras/piscina-peldanos-mortero-1600.webp 1600w" sizes="(min-width: 1320px) 404px, (min-width: 900px) 31vw, 46vw" alt="Peldaños de una escalera de piscina levantándose con bloques y mortero" width="1100" height="825" loading="lazy" decoding="async" data-grande="img/obras/piscina-peldanos-mortero-1600.webp">
+      <li class="tesela" data-grupo="piscinas-2"><button type="button" class="obra-boton" data-ampliar>
+          <img src="img/obras/piscina-peldanos-mortero-640.webp" srcset="img/obras/piscina-peldanos-mortero-640.webp 640w, img/obras/piscina-peldanos-mortero-1100.webp 1100w, img/obras/piscina-peldanos-mortero-1600.webp 1600w" sizes="(min-width: 1320px) 250px, (min-width: 900px) 20vw, 46vw" alt="Peldaños de una escalera de piscina levantándose con bloques y mortero" width="1100" height="825" loading="lazy" decoding="async" data-grande="img/obras/piscina-peldanos-mortero-1600.webp">
           <span class="obra-pie"><span class="obra-titulo">Peldaños en construcción</span><span class="obra-meta">Piscina · albañilería</span></span>
         </button></li>
-        <li class="obra-item"><button type="button" class="obra-boton" data-ampliar>
-          <img src="img/obras/piscina-muro-mortero-1100.webp" srcset="img/obras/piscina-muro-mortero-640.webp 640w, img/obras/piscina-muro-mortero-1100.webp 1100w, img/obras/piscina-muro-mortero-1600.webp 1600w" sizes="(min-width: 1320px) 404px, (min-width: 900px) 31vw, 46vw" alt="Muro de ladrillo cubierto de mortero dentro de una piscina, junto a un cubo de mezcla" width="1100" height="825" loading="lazy" decoding="async" data-grande="img/obras/piscina-muro-mortero-1600.webp">
+      <li class="tesela" data-grupo="piscinas-2"><button type="button" class="obra-boton" data-ampliar>
+          <img src="img/obras/piscina-muro-mortero-640.webp" srcset="img/obras/piscina-muro-mortero-640.webp 640w, img/obras/piscina-muro-mortero-1100.webp 1100w, img/obras/piscina-muro-mortero-1600.webp 1600w" sizes="(min-width: 1320px) 250px, (min-width: 900px) 20vw, 46vw" alt="Muro de ladrillo cubierto de mortero dentro de una piscina, junto a un cubo de mezcla" width="1100" height="825" loading="lazy" decoding="async" data-grande="img/obras/piscina-muro-mortero-1600.webp">
           <span class="obra-pie"><span class="obra-titulo">Mortero sobre ladrillo</span><span class="obra-meta">Piscina · albañilería</span></span>
         </button></li>
-        <li class="obra-item"><button type="button" class="obra-boton" data-ampliar>
-          <img src="img/obras/piscina-tabiques-ladrillo-1-1100.webp" srcset="img/obras/piscina-tabiques-ladrillo-1-640.webp 640w, img/obras/piscina-tabiques-ladrillo-1-1100.webp 1100w, img/obras/piscina-tabiques-ladrillo-1-1600.webp 1600w" sizes="(min-width: 1320px) 404px, (min-width: 900px) 31vw, 46vw" alt="Tabiques de ladrillo levantados dentro del vaso de una piscina" width="1100" height="825" loading="lazy" decoding="async" data-grande="img/obras/piscina-tabiques-ladrillo-1-1600.webp">
+      <li class="tesela" data-grupo="piscinas-2"><button type="button" class="obra-boton" data-ampliar>
+          <img src="img/obras/piscina-tabiques-ladrillo-1-640.webp" srcset="img/obras/piscina-tabiques-ladrillo-1-640.webp 640w, img/obras/piscina-tabiques-ladrillo-1-1100.webp 1100w, img/obras/piscina-tabiques-ladrillo-1-1600.webp 1600w" sizes="(min-width: 1320px) 250px, (min-width: 900px) 20vw, 46vw" alt="Tabiques de ladrillo levantados dentro del vaso de una piscina" width="1100" height="825" loading="lazy" decoding="async" data-grande="img/obras/piscina-tabiques-ladrillo-1-1600.webp">
           <span class="obra-pie"><span class="obra-titulo">Tabiques de ladrillo</span><span class="obra-meta">Piscina · albañilería</span></span>
         </button></li>
-        <li class="obra-item"><button type="button" class="obra-boton" data-ampliar>
-          <img src="img/obras/piscina-tabiques-ladrillo-2-1100.webp" srcset="img/obras/piscina-tabiques-ladrillo-2-640.webp 640w, img/obras/piscina-tabiques-ladrillo-2-1100.webp 1100w, img/obras/piscina-tabiques-ladrillo-2-1600.webp 1600w" sizes="(min-width: 1320px) 404px, (min-width: 900px) 31vw, 46vw" alt="Tabiques de ladrillo dentro del vaso de una piscina, vistos desde arriba" width="1100" height="825" loading="lazy" decoding="async" data-grande="img/obras/piscina-tabiques-ladrillo-2-1600.webp">
+      <li class="tesela" data-grupo="piscinas-2"><button type="button" class="obra-boton" data-ampliar>
+          <img src="img/obras/piscina-tabiques-ladrillo-2-640.webp" srcset="img/obras/piscina-tabiques-ladrillo-2-640.webp 640w, img/obras/piscina-tabiques-ladrillo-2-1100.webp 1100w, img/obras/piscina-tabiques-ladrillo-2-1600.webp 1600w" sizes="(min-width: 1320px) 250px, (min-width: 900px) 20vw, 46vw" alt="Tabiques de ladrillo dentro del vaso de una piscina, vistos desde arriba" width="1100" height="825" loading="lazy" decoding="async" data-grande="img/obras/piscina-tabiques-ladrillo-2-1600.webp">
           <span class="obra-pie"><span class="obra-titulo">Tabiques de ladrillo, desde arriba</span><span class="obra-meta">Piscina · albañilería</span></span>
         </button></li>
-        </ul>
-      </div>
-      <div class="grupo">
-        <h3 id="piscinas-3">Alicatado <span class="grupo-n">9 fotos</span></h3>
-        <ul class="mosaico" aria-labelledby="piscinas-3">
-        <li class="obra-item"><button type="button" class="obra-boton" data-ampliar>
-          <img src="img/obras/piscina-alicatado-1100.webp" srcset="img/obras/piscina-alicatado-640.webp 640w, img/obras/piscina-alicatado-1100.webp 1100w, img/obras/piscina-alicatado-1600.webp 1600w" sizes="(min-width: 1320px) 404px, (min-width: 900px) 31vw, 46vw" alt="Piscina alicatada con piezas grandes de color gris, todavía con los niveladores azules puestos" width="1100" height="825" loading="lazy" decoding="async" data-grande="img/obras/piscina-alicatado-1600.webp">
+      <li class="tesela t-grande" data-grupo="piscinas-3"><button type="button" class="obra-boton" data-ampliar>
+          <img src="img/obras/piscina-alicatado-640.webp" srcset="img/obras/piscina-alicatado-640.webp 640w, img/obras/piscina-alicatado-1100.webp 1100w, img/obras/piscina-alicatado-1600.webp 1600w" sizes="(min-width: 1320px) 510px, (min-width: 900px) 40vw, 92vw" alt="Piscina alicatada con piezas grandes de color gris, todavía con los niveladores azules puestos" width="1100" height="825" loading="lazy" decoding="async" data-grande="img/obras/piscina-alicatado-1600.webp">
           <span class="obra-pie"><span class="obra-titulo">Alicatado de piscina</span><span class="obra-meta">Piscina · alicatado</span></span>
         </button></li>
-        <li class="obra-item"><button type="button" class="obra-boton" data-ampliar>
-          <img src="img/obras/piscina-alicatado-vaso-1100.webp" srcset="img/obras/piscina-alicatado-vaso-640.webp 640w, img/obras/piscina-alicatado-vaso-1100.webp 1100w, img/obras/piscina-alicatado-vaso-1600.webp 1600w" sizes="(min-width: 1320px) 404px, (min-width: 900px) 31vw, 46vw" alt="Vaso de piscina alicatado en gris, con la escalera a la derecha" width="1100" height="825" loading="lazy" decoding="async" data-grande="img/obras/piscina-alicatado-vaso-1600.webp">
+      <li class="tesela" data-grupo="piscinas-3"><button type="button" class="obra-boton" data-ampliar>
+          <img src="img/obras/piscina-alicatado-vaso-640.webp" srcset="img/obras/piscina-alicatado-vaso-640.webp 640w, img/obras/piscina-alicatado-vaso-1100.webp 1100w, img/obras/piscina-alicatado-vaso-1600.webp 1600w" sizes="(min-width: 1320px) 250px, (min-width: 900px) 20vw, 46vw" alt="Vaso de piscina alicatado en gris, con la escalera a la derecha" width="1100" height="825" loading="lazy" decoding="async" data-grande="img/obras/piscina-alicatado-vaso-1600.webp">
           <span class="obra-pie"><span class="obra-titulo">Vaso alicatado</span><span class="obra-meta">Piscina · alicatado</span></span>
         </button></li>
-        <li class="obra-item"><button type="button" class="obra-boton" data-ampliar>
-          <img src="img/obras/piscina-alicatado-fondo-1100.webp" srcset="img/obras/piscina-alicatado-fondo-640.webp 640w, img/obras/piscina-alicatado-fondo-1100.webp 1100w, img/obras/piscina-alicatado-fondo-1600.webp 1600w" sizes="(min-width: 1320px) 404px, (min-width: 900px) 31vw, 46vw" alt="Fondo de piscina alicatado con piezas grandes y niveladores azules" width="1100" height="825" loading="lazy" decoding="async" data-grande="img/obras/piscina-alicatado-fondo-1600.webp">
+      <li class="tesela" data-grupo="piscinas-3"><button type="button" class="obra-boton" data-ampliar>
+          <img src="img/obras/piscina-alicatado-fondo-640.webp" srcset="img/obras/piscina-alicatado-fondo-640.webp 640w, img/obras/piscina-alicatado-fondo-1100.webp 1100w, img/obras/piscina-alicatado-fondo-1600.webp 1600w" sizes="(min-width: 1320px) 250px, (min-width: 900px) 20vw, 46vw" alt="Fondo de piscina alicatado con piezas grandes y niveladores azules" width="1100" height="825" loading="lazy" decoding="async" data-grande="img/obras/piscina-alicatado-fondo-1600.webp">
           <span class="obra-pie"><span class="obra-titulo">Fondo alicatado</span><span class="obra-meta">Piscina · alicatado</span></span>
         </button></li>
-        <li class="obra-item"><button type="button" class="obra-boton" data-ampliar>
-          <img src="img/obras/piscina-alicatado-pared-1-1100.webp" srcset="img/obras/piscina-alicatado-pared-1-640.webp 640w, img/obras/piscina-alicatado-pared-1-1100.webp 1100w, img/obras/piscina-alicatado-pared-1-1600.webp 1600w" sizes="(min-width: 1320px) 404px, (min-width: 900px) 31vw, 46vw" alt="Pared de piscina alicatada con piezas grandes y los niveladores puestos" width="1100" height="825" loading="lazy" decoding="async" data-grande="img/obras/piscina-alicatado-pared-1-1600.webp">
+      <li class="tesela" data-grupo="piscinas-3"><button type="button" class="obra-boton" data-ampliar>
+          <img src="img/obras/piscina-alicatado-pared-1-640.webp" srcset="img/obras/piscina-alicatado-pared-1-640.webp 640w, img/obras/piscina-alicatado-pared-1-1100.webp 1100w, img/obras/piscina-alicatado-pared-1-1600.webp 1600w" sizes="(min-width: 1320px) 250px, (min-width: 900px) 20vw, 46vw" alt="Pared de piscina alicatada con piezas grandes y los niveladores puestos" width="1100" height="825" loading="lazy" decoding="async" data-grande="img/obras/piscina-alicatado-pared-1-1600.webp">
           <span class="obra-pie"><span class="obra-titulo">Pared alicatada</span><span class="obra-meta">Piscina · alicatado</span></span>
         </button></li>
-        <li class="obra-item"><button type="button" class="obra-boton" data-ampliar>
-          <img src="img/obras/piscina-alicatado-pared-2-1100.webp" srcset="img/obras/piscina-alicatado-pared-2-640.webp 640w, img/obras/piscina-alicatado-pared-2-1100.webp 1100w, img/obras/piscina-alicatado-pared-2-1600.webp 1600w" sizes="(min-width: 1320px) 404px, (min-width: 900px) 31vw, 46vw" alt="Niveladores azules en las juntas de una pared de piscina alicatada" width="1100" height="825" loading="lazy" decoding="async" data-grande="img/obras/piscina-alicatado-pared-2-1600.webp">
+      <li class="tesela" data-grupo="piscinas-3"><button type="button" class="obra-boton" data-ampliar>
+          <img src="img/obras/piscina-alicatado-pared-2-640.webp" srcset="img/obras/piscina-alicatado-pared-2-640.webp 640w, img/obras/piscina-alicatado-pared-2-1100.webp 1100w, img/obras/piscina-alicatado-pared-2-1600.webp 1600w" sizes="(min-width: 1320px) 250px, (min-width: 900px) 20vw, 46vw" alt="Niveladores azules en las juntas de una pared de piscina alicatada" width="1100" height="825" loading="lazy" decoding="async" data-grande="img/obras/piscina-alicatado-pared-2-1600.webp">
           <span class="obra-pie"><span class="obra-titulo">Niveladores en las juntas</span><span class="obra-meta">Piscina · alicatado, detalle</span></span>
         </button></li>
-        <li class="obra-item"><button type="button" class="obra-boton" data-ampliar>
-          <img src="img/obras/piscina-alicatado-peldano-1100.webp" srcset="img/obras/piscina-alicatado-peldano-640.webp 640w, img/obras/piscina-alicatado-peldano-1100.webp 1100w, img/obras/piscina-alicatado-peldano-1600.webp 1600w" sizes="(min-width: 1320px) 404px, (min-width: 900px) 31vw, 46vw" alt="Peldaño de piscina alicatado con piezas grandes grises y niveladores azules" width="1100" height="825" loading="lazy" decoding="async" data-grande="img/obras/piscina-alicatado-peldano-1600.webp">
+      <li class="tesela" data-grupo="piscinas-3"><button type="button" class="obra-boton" data-ampliar>
+          <img src="img/obras/piscina-alicatado-peldano-640.webp" srcset="img/obras/piscina-alicatado-peldano-640.webp 640w, img/obras/piscina-alicatado-peldano-1100.webp 1100w, img/obras/piscina-alicatado-peldano-1600.webp 1600w" sizes="(min-width: 1320px) 250px, (min-width: 900px) 20vw, 46vw" alt="Peldaño de piscina alicatado con piezas grandes grises y niveladores azules" width="1100" height="825" loading="lazy" decoding="async" data-grande="img/obras/piscina-alicatado-peldano-1600.webp">
           <span class="obra-pie"><span class="obra-titulo">Peldaño alicatado</span><span class="obra-meta">Piscina · alicatado, detalle</span></span>
         </button></li>
-        <li class="obra-item"><button type="button" class="obra-boton" data-ampliar>
-          <img src="img/obras/piscina-alicatado-escalones-1100.webp" srcset="img/obras/piscina-alicatado-escalones-640.webp 640w, img/obras/piscina-alicatado-escalones-1100.webp 1100w, img/obras/piscina-alicatado-escalones-1600.webp 1600w" sizes="(min-width: 1320px) 404px, (min-width: 900px) 31vw, 46vw" alt="Escalones y pared de piscina alicatados, con niveladores azules" width="1100" height="825" loading="lazy" decoding="async" data-grande="img/obras/piscina-alicatado-escalones-1600.webp">
+      <li class="tesela" data-grupo="piscinas-3"><button type="button" class="obra-boton" data-ampliar>
+          <img src="img/obras/piscina-alicatado-escalones-640.webp" srcset="img/obras/piscina-alicatado-escalones-640.webp 640w, img/obras/piscina-alicatado-escalones-1100.webp 1100w, img/obras/piscina-alicatado-escalones-1600.webp 1600w" sizes="(min-width: 1320px) 250px, (min-width: 900px) 20vw, 46vw" alt="Escalones y pared de piscina alicatados, con niveladores azules" width="1100" height="825" loading="lazy" decoding="async" data-grande="img/obras/piscina-alicatado-escalones-1600.webp">
           <span class="obra-pie"><span class="obra-titulo">Escalones alicatados</span><span class="obra-meta">Piscina · alicatado</span></span>
         </button></li>
-        <li class="obra-item obra-alta"><button type="button" class="obra-boton" data-ampliar>
-          <img src="img/obras/piscina-alicatado-escalera-1-700.webp" srcset="img/obras/piscina-alicatado-escalera-1-450.webp 450w, img/obras/piscina-alicatado-escalera-1-700.webp 700w, img/obras/piscina-alicatado-escalera-1-1200.webp 1200w" sizes="(min-width: 1320px) 404px, (min-width: 900px) 31vw, 46vw" alt="Escalera de piscina alicatada en gris, con niveladores azules en las juntas" width="700" height="933" loading="lazy" decoding="async" data-grande="img/obras/piscina-alicatado-escalera-1-1200.webp">
+      <li class="tesela t-alta" data-grupo="piscinas-3"><button type="button" class="obra-boton" data-ampliar>
+          <img src="img/obras/piscina-alicatado-escalera-1-450.webp" srcset="img/obras/piscina-alicatado-escalera-1-450.webp 450w, img/obras/piscina-alicatado-escalera-1-700.webp 700w, img/obras/piscina-alicatado-escalera-1-1200.webp 1200w" sizes="(min-width: 1320px) 250px, (min-width: 900px) 20vw, 46vw" alt="Escalera de piscina alicatada en gris, con niveladores azules en las juntas" width="700" height="933" loading="lazy" decoding="async" data-grande="img/obras/piscina-alicatado-escalera-1-1200.webp">
           <span class="obra-pie"><span class="obra-titulo">Escalera alicatada</span><span class="obra-meta">Piscina · alicatado</span></span>
         </button></li>
-        <li class="obra-item obra-alta"><button type="button" class="obra-boton" data-ampliar>
-          <img src="img/obras/piscina-alicatado-escalera-2-700.webp" srcset="img/obras/piscina-alicatado-escalera-2-450.webp 450w, img/obras/piscina-alicatado-escalera-2-700.webp 700w, img/obras/piscina-alicatado-escalera-2-1200.webp 1200w" sizes="(min-width: 1320px) 404px, (min-width: 900px) 31vw, 46vw" alt="Escalera lateral de una piscina alicatada en gris" width="700" height="933" loading="lazy" decoding="async" data-grande="img/obras/piscina-alicatado-escalera-2-1200.webp">
+      <li class="tesela t-alta" data-grupo="piscinas-3"><button type="button" class="obra-boton" data-ampliar>
+          <img src="img/obras/piscina-alicatado-escalera-2-450.webp" srcset="img/obras/piscina-alicatado-escalera-2-450.webp 450w, img/obras/piscina-alicatado-escalera-2-700.webp 700w, img/obras/piscina-alicatado-escalera-2-1200.webp 1200w" sizes="(min-width: 1320px) 250px, (min-width: 900px) 20vw, 46vw" alt="Escalera lateral de una piscina alicatada en gris" width="700" height="933" loading="lazy" decoding="async" data-grande="img/obras/piscina-alicatado-escalera-2-1200.webp">
           <span class="obra-pie"><span class="obra-titulo">Escalera lateral</span><span class="obra-meta">Piscina · alicatado</span></span>
         </button></li>
-        </ul>
-      </div>
-      <div class="grupo">
-        <h3 id="piscinas-4">Gresite y coronación <span class="grupo-n">9 fotos</span></h3>
-        <ul class="mosaico" aria-labelledby="piscinas-4">
-        <li class="obra-item"><button type="button" class="obra-boton" data-ampliar>
-          <img src="img/obras/piscina-gresite-azul-1100.webp" srcset="img/obras/piscina-gresite-azul-640.webp 640w, img/obras/piscina-gresite-azul-1100.webp 1100w, img/obras/piscina-gresite-azul-1600.webp 1600w" sizes="(min-width: 1320px) 404px, (min-width: 900px) 31vw, 46vw" alt="Piscina vacía revestida de gresite azul" width="1100" height="825" loading="lazy" decoding="async" data-grande="img/obras/piscina-gresite-azul-1600.webp">
+      <li class="tesela" data-grupo="piscinas-4"><button type="button" class="obra-boton" data-ampliar>
+          <img src="img/obras/piscina-gresite-azul-640.webp" srcset="img/obras/piscina-gresite-azul-640.webp 640w, img/obras/piscina-gresite-azul-1100.webp 1100w, img/obras/piscina-gresite-azul-1600.webp 1600w" sizes="(min-width: 1320px) 250px, (min-width: 900px) 20vw, 46vw" alt="Piscina vacía revestida de gresite azul" width="1100" height="825" loading="lazy" decoding="async" data-grande="img/obras/piscina-gresite-azul-1600.webp">
           <span class="obra-pie"><span class="obra-titulo">Vaso revestido de gresite</span><span class="obra-meta">Piscina · gresite</span></span>
         </button></li>
-        <li class="obra-item obra-alta"><button type="button" class="obra-boton" data-ampliar>
-          <img src="img/obras/piscina-escalera-gresite-700.webp" srcset="img/obras/piscina-escalera-gresite-450.webp 450w, img/obras/piscina-escalera-gresite-700.webp 700w, img/obras/piscina-escalera-gresite-1200.webp 1200w" sizes="(min-width: 1320px) 404px, (min-width: 900px) 31vw, 46vw" alt="Escalera de piscina revestida de gresite azul" width="700" height="933" loading="lazy" decoding="async" data-grande="img/obras/piscina-escalera-gresite-1200.webp">
+      <li class="tesela t-alta" data-grupo="piscinas-4"><button type="button" class="obra-boton" data-ampliar>
+          <img src="img/obras/piscina-escalera-gresite-450.webp" srcset="img/obras/piscina-escalera-gresite-450.webp 450w, img/obras/piscina-escalera-gresite-700.webp 700w, img/obras/piscina-escalera-gresite-1200.webp 1200w" sizes="(min-width: 1320px) 250px, (min-width: 900px) 20vw, 46vw" alt="Escalera de piscina revestida de gresite azul" width="700" height="933" loading="lazy" decoding="async" data-grande="img/obras/piscina-escalera-gresite-1200.webp">
           <span class="obra-pie"><span class="obra-titulo">Escalera en gresite</span><span class="obra-meta">Piscina · gresite</span></span>
         </button></li>
-        <li class="obra-item obra-alta"><button type="button" class="obra-boton" data-ampliar>
-          <img src="img/obras/piscina-escalones-gresite-700.webp" srcset="img/obras/piscina-escalones-gresite-450.webp 450w, img/obras/piscina-escalones-gresite-700.webp 700w, img/obras/piscina-escalones-gresite-1200.webp 1200w" sizes="(min-width: 1320px) 404px, (min-width: 900px) 31vw, 46vw" alt="Detalle de los escalones redondeados de una piscina, revestidos de gresite azul" width="700" height="933" loading="lazy" decoding="async" data-grande="img/obras/piscina-escalones-gresite-1200.webp">
+      <li class="tesela t-alta" data-grupo="piscinas-4"><button type="button" class="obra-boton" data-ampliar>
+          <img src="img/obras/piscina-escalones-gresite-450.webp" srcset="img/obras/piscina-escalones-gresite-450.webp 450w, img/obras/piscina-escalones-gresite-700.webp 700w, img/obras/piscina-escalones-gresite-1200.webp 1200w" sizes="(min-width: 1320px) 250px, (min-width: 900px) 20vw, 46vw" alt="Detalle de los escalones redondeados de una piscina, revestidos de gresite azul" width="700" height="933" loading="lazy" decoding="async" data-grande="img/obras/piscina-escalones-gresite-1200.webp">
           <span class="obra-pie"><span class="obra-titulo">Escalones redondeados</span><span class="obra-meta">Piscina · gresite, detalle</span></span>
         </button></li>
-        <li class="obra-item obra-alta"><button type="button" class="obra-boton" data-ampliar>
-          <img src="img/obras/piscina-escalones-gresite-2-700.webp" srcset="img/obras/piscina-escalones-gresite-2-450.webp 450w, img/obras/piscina-escalones-gresite-2-700.webp 700w, img/obras/piscina-escalones-gresite-2-1200.webp 1200w" sizes="(min-width: 1320px) 404px, (min-width: 900px) 31vw, 46vw" alt="Escalones de una piscina revestidos de gresite azul" width="700" height="933" loading="lazy" decoding="async" data-grande="img/obras/piscina-escalones-gresite-2-1200.webp">
+      <li class="tesela t-alta" data-grupo="piscinas-4"><button type="button" class="obra-boton" data-ampliar>
+          <img src="img/obras/piscina-escalones-gresite-2-450.webp" srcset="img/obras/piscina-escalones-gresite-2-450.webp 450w, img/obras/piscina-escalones-gresite-2-700.webp 700w, img/obras/piscina-escalones-gresite-2-1200.webp 1200w" sizes="(min-width: 1320px) 250px, (min-width: 900px) 20vw, 46vw" alt="Escalones de una piscina revestidos de gresite azul" width="700" height="933" loading="lazy" decoding="async" data-grande="img/obras/piscina-escalones-gresite-2-1200.webp">
           <span class="obra-pie"><span class="obra-titulo">Escalones en gresite</span><span class="obra-meta">Piscina · gresite</span></span>
         </button></li>
-        <li class="obra-item obra-alta"><button type="button" class="obra-boton" data-ampliar>
-          <img src="img/obras/piscina-banco-gresite-500.webp" srcset="img/obras/piscina-banco-gresite-500.webp 500w, img/obras/piscina-banco-gresite-900.webp 900w" sizes="(min-width: 1320px) 404px, (min-width: 900px) 31vw, 46vw" alt="Banco curvo dentro de una piscina, revestido de gresite azul" width="500" height="750" loading="lazy" decoding="async" data-grande="img/obras/piscina-banco-gresite-900.webp">
+      <li class="tesela t-alta" data-grupo="piscinas-4"><button type="button" class="obra-boton" data-ampliar>
+          <img src="img/obras/piscina-banco-gresite-500.webp" srcset="img/obras/piscina-banco-gresite-500.webp 500w, img/obras/piscina-banco-gresite-900.webp 900w" sizes="(min-width: 1320px) 250px, (min-width: 900px) 20vw, 46vw" alt="Banco curvo dentro de una piscina, revestido de gresite azul" width="900" height="1350" loading="lazy" decoding="async" data-grande="img/obras/piscina-banco-gresite-900.webp">
           <span class="obra-pie"><span class="obra-titulo">Banco curvo en gresite</span><span class="obra-meta">Piscina · gresite</span></span>
         </button></li>
-        <li class="obra-item obra-alta"><button type="button" class="obra-boton" data-ampliar>
-          <img src="img/obras/piscina-banco-gresite-detalle-700.webp" srcset="img/obras/piscina-banco-gresite-detalle-450.webp 450w, img/obras/piscina-banco-gresite-detalle-700.webp 700w, img/obras/piscina-banco-gresite-detalle-1200.webp 1200w" sizes="(min-width: 1320px) 404px, (min-width: 900px) 31vw, 46vw" alt="Banco redondeado dentro de una piscina, revestido de gresite azul, visto de cerca" width="700" height="933" loading="lazy" decoding="async" data-grande="img/obras/piscina-banco-gresite-detalle-1200.webp">
+      <li class="tesela t-alta" data-grupo="piscinas-4"><button type="button" class="obra-boton" data-ampliar>
+          <img src="img/obras/piscina-banco-gresite-detalle-450.webp" srcset="img/obras/piscina-banco-gresite-detalle-450.webp 450w, img/obras/piscina-banco-gresite-detalle-700.webp 700w, img/obras/piscina-banco-gresite-detalle-1200.webp 1200w" sizes="(min-width: 1320px) 250px, (min-width: 900px) 20vw, 46vw" alt="Banco redondeado dentro de una piscina, revestido de gresite azul, visto de cerca" width="700" height="933" loading="lazy" decoding="async" data-grande="img/obras/piscina-banco-gresite-detalle-1200.webp">
           <span class="obra-pie"><span class="obra-titulo">Banco en gresite, de cerca</span><span class="obra-meta">Piscina · gresite, detalle</span></span>
         </button></li>
-        <li class="obra-item"><button type="button" class="obra-boton" data-ampliar>
-          <img src="img/obras/piscina-gresite-verde-1100.webp" srcset="img/obras/piscina-gresite-verde-640.webp 640w, img/obras/piscina-gresite-verde-1100.webp 1100w, img/obras/piscina-gresite-verde-1360.webp 1360w" sizes="(min-width: 1320px) 404px, (min-width: 900px) 31vw, 46vw" alt="Fondo de piscina revestido de piezas verdes, visto desde la coronación" width="1100" height="825" loading="lazy" decoding="async" data-grande="img/obras/piscina-gresite-verde-1360.webp">
+      <li class="tesela" data-grupo="piscinas-4"><button type="button" class="obra-boton" data-ampliar>
+          <img src="img/obras/piscina-gresite-verde-640.webp" srcset="img/obras/piscina-gresite-verde-640.webp 640w, img/obras/piscina-gresite-verde-1100.webp 1100w, img/obras/piscina-gresite-verde-1360.webp 1360w" sizes="(min-width: 1320px) 250px, (min-width: 900px) 20vw, 46vw" alt="Fondo de piscina revestido de piezas verdes, visto desde la coronación" width="1100" height="825" loading="lazy" decoding="async" data-grande="img/obras/piscina-gresite-verde-1360.webp">
           <span class="obra-pie"><span class="obra-titulo">Vaso revestido en verde</span><span class="obra-meta">Piscina · fondo y coronación</span></span>
         </button></li>
-        <li class="obra-item"><button type="button" class="obra-boton" data-ampliar>
-          <img src="img/obras/piscina-rincon-gresite-verde-500.webp" srcset="img/obras/piscina-rincon-gresite-verde-500.webp 500w, img/obras/piscina-rincon-gresite-verde-800.webp 800w" sizes="(min-width: 1320px) 404px, (min-width: 900px) 31vw, 46vw" alt="Rincón redondeado de una piscina revestida de gresite verde" width="500" height="500" loading="lazy" decoding="async" data-grande="img/obras/piscina-rincon-gresite-verde-800.webp">
+      <li class="tesela" data-grupo="piscinas-4"><button type="button" class="obra-boton" data-ampliar>
+          <img src="img/obras/piscina-rincon-gresite-verde-500.webp" srcset="img/obras/piscina-rincon-gresite-verde-500.webp 500w, img/obras/piscina-rincon-gresite-verde-800.webp 800w" sizes="(min-width: 1320px) 250px, (min-width: 900px) 20vw, 46vw" alt="Rincón redondeado de una piscina revestida de gresite verde" width="800" height="800" loading="lazy" decoding="async" data-grande="img/obras/piscina-rincon-gresite-verde-800.webp">
           <span class="obra-pie"><span class="obra-titulo">Rincón en gresite verde</span><span class="obra-meta">Piscina · gresite, detalle</span></span>
         </button></li>
-        <li class="obra-item obra-alta"><button type="button" class="obra-boton" data-ampliar>
-          <img src="img/obras/piscina-coronacion-700.webp" srcset="img/obras/piscina-coronacion-450.webp 450w, img/obras/piscina-coronacion-700.webp 700w, img/obras/piscina-coronacion-1200.webp 1200w" sizes="(min-width: 1320px) 404px, (min-width: 900px) 31vw, 46vw" alt="Borde de piscina con las piezas de coronación recién colocadas y niveladores azules" width="700" height="933" loading="lazy" decoding="async" data-grande="img/obras/piscina-coronacion-1200.webp">
+      <li class="tesela t-alta" data-grupo="piscinas-4"><button type="button" class="obra-boton" data-ampliar>
+          <img src="img/obras/piscina-coronacion-450.webp" srcset="img/obras/piscina-coronacion-450.webp 450w, img/obras/piscina-coronacion-700.webp 700w, img/obras/piscina-coronacion-1200.webp 1200w" sizes="(min-width: 1320px) 250px, (min-width: 900px) 20vw, 46vw" alt="Borde de piscina con las piezas de coronación recién colocadas y niveladores azules" width="700" height="933" loading="lazy" decoding="async" data-grande="img/obras/piscina-coronacion-1200.webp">
           <span class="obra-pie"><span class="obra-titulo">Coronación</span><span class="obra-meta">Piscina · borde</span></span>
         </button></li>
-        </ul>
-      </div>
+      </ul>
     </div>
   </section>
 
-  <section id="reformas" class="seccion obras-reformas" aria-labelledby="t-reformas">
+  <section id="reformas" class="galeria" aria-labelledby="t-reformas">
     <div class="envoltura">
       <div class="cab-seccion">
         <h2 id="t-reformas">Reformas</h2>
         <p class="entradilla">Suelos, techos de pladur, una mampara de baño, escaleras y exteriores. También lo que luego queda tapado: la lámina debajo del suelo, o la estructura y las tuberías dentro del techo.</p>
       </div>
-      <div class="grupo">
-        <h3 id="reformas-1">Suelos <span class="grupo-n">6 fotos</span></h3>
-        <ul class="mosaico" aria-labelledby="reformas-1">
-        <li class="obra-item obra-alta"><button type="button" class="obra-boton" data-ampliar>
-          <img src="img/obras/piso-lamina-aislante-700.webp" srcset="img/obras/piso-lamina-aislante-450.webp 450w, img/obras/piso-lamina-aislante-700.webp 700w, img/obras/piso-lamina-aislante-1200.webp 1200w" sizes="(min-width: 1320px) 404px, (min-width: 900px) 31vw, 46vw" alt="Lámina aislante gris extendida en el suelo de una vivienda, antes del laminado" width="700" height="933" loading="lazy" decoding="async" data-grande="img/obras/piso-lamina-aislante-1200.webp">
+      <div class="filtros" role="group" aria-label="Qué fotos de reformas ver" data-filtros hidden>
+        <button type="button" class="chip" aria-pressed="true" data-filtro="*">Todas <span class="chip-n">16</span></button>
+        <button type="button" class="chip" aria-pressed="false" data-filtro="reformas-1">Suelos <span class="chip-n">6</span></button>
+        <button type="button" class="chip" aria-pressed="false" data-filtro="reformas-2">Techos de pladur <span class="chip-n">5</span></button>
+        <button type="button" class="chip" aria-pressed="false" data-filtro="reformas-3">Baño, escaleras y exterior <span class="chip-n">5</span></button>
+      </div>
+      <p class="vh" aria-live="polite" data-filtro-estado></p>
+      <ul class="teselas" aria-labelledby="t-reformas" data-teselas>
+      <li class="tesela t-alta" data-grupo="reformas-1"><button type="button" class="obra-boton" data-ampliar>
+          <img src="img/obras/piso-lamina-aislante-450.webp" srcset="img/obras/piso-lamina-aislante-450.webp 450w, img/obras/piso-lamina-aislante-700.webp 700w, img/obras/piso-lamina-aislante-1200.webp 1200w" sizes="(min-width: 1320px) 250px, (min-width: 900px) 20vw, 46vw" alt="Lámina aislante gris extendida en el suelo de una vivienda, antes del laminado" width="700" height="933" loading="lazy" decoding="async" data-grande="img/obras/piso-lamina-aislante-1200.webp">
           <span class="obra-pie"><span class="obra-titulo">Primero, la lámina aislante</span><span class="obra-meta">Reforma de piso · suelo</span></span>
         </button></li>
-        <li class="obra-item obra-alta"><button type="button" class="obra-boton" data-ampliar>
-          <img src="img/obras/piso-pasillo-laminado-700.webp" srcset="img/obras/piso-pasillo-laminado-450.webp 450w, img/obras/piso-pasillo-laminado-700.webp 700w, img/obras/piso-pasillo-laminado-1200.webp 1200w" sizes="(min-width: 1320px) 404px, (min-width: 900px) 31vw, 46vw" alt="Pasillo con el suelo laminado a medio colocar sobre la lámina aislante" width="700" height="933" loading="lazy" decoding="async" data-grande="img/obras/piso-pasillo-laminado-1200.webp">
+      <li class="tesela t-alta" data-grupo="reformas-1"><button type="button" class="obra-boton" data-ampliar>
+          <img src="img/obras/piso-pasillo-laminado-450.webp" srcset="img/obras/piso-pasillo-laminado-450.webp 450w, img/obras/piso-pasillo-laminado-700.webp 700w, img/obras/piso-pasillo-laminado-1200.webp 1200w" sizes="(min-width: 1320px) 250px, (min-width: 900px) 20vw, 46vw" alt="Pasillo con el suelo laminado a medio colocar sobre la lámina aislante" width="700" height="933" loading="lazy" decoding="async" data-grande="img/obras/piso-pasillo-laminado-1200.webp">
           <span class="obra-pie"><span class="obra-titulo">Pasillo, a medio colocar</span><span class="obra-meta">Reforma de piso · suelo</span></span>
         </button></li>
-        <li class="obra-item obra-alta"><button type="button" class="obra-boton" data-ampliar>
-          <img src="img/obras/piso-suelo-colocacion-700.webp" srcset="img/obras/piso-suelo-colocacion-450.webp 450w, img/obras/piso-suelo-colocacion-700.webp 700w, img/obras/piso-suelo-colocacion-1200.webp 1200w" sizes="(min-width: 1320px) 404px, (min-width: 900px) 31vw, 46vw" alt="Lámina aislante extendida en el suelo mientras se coloca el laminado" width="700" height="933" loading="lazy" decoding="async" data-grande="img/obras/piso-suelo-colocacion-1200.webp">
+      <li class="tesela t-alta" data-grupo="reformas-1"><button type="button" class="obra-boton" data-ampliar>
+          <img src="img/obras/piso-suelo-colocacion-450.webp" srcset="img/obras/piso-suelo-colocacion-450.webp 450w, img/obras/piso-suelo-colocacion-700.webp 700w, img/obras/piso-suelo-colocacion-1200.webp 1200w" sizes="(min-width: 1320px) 250px, (min-width: 900px) 20vw, 46vw" alt="Lámina aislante extendida en el suelo mientras se coloca el laminado" width="700" height="933" loading="lazy" decoding="async" data-grande="img/obras/piso-suelo-colocacion-1200.webp">
           <span class="obra-pie"><span class="obra-titulo">Colocando el suelo laminado</span><span class="obra-meta">Reforma de piso · suelo</span></span>
         </button></li>
-        <li class="obra-item obra-alta"><button type="button" class="obra-boton" data-ampliar>
-          <img src="img/obras/piso-laminado-remate-700.webp" srcset="img/obras/piso-laminado-remate-450.webp 450w, img/obras/piso-laminado-remate-700.webp 700w, img/obras/piso-laminado-remate-1200.webp 1200w" sizes="(min-width: 1320px) 404px, (min-width: 900px) 31vw, 46vw" alt="Suelo laminado recién colocado junto a un armario, con un mazo y otras herramientas" width="700" height="933" loading="lazy" decoding="async" data-grande="img/obras/piso-laminado-remate-1200.webp">
+      <li class="tesela t-alta" data-grupo="reformas-1"><button type="button" class="obra-boton" data-ampliar>
+          <img src="img/obras/piso-laminado-remate-450.webp" srcset="img/obras/piso-laminado-remate-450.webp 450w, img/obras/piso-laminado-remate-700.webp 700w, img/obras/piso-laminado-remate-1200.webp 1200w" sizes="(min-width: 1320px) 250px, (min-width: 900px) 20vw, 46vw" alt="Suelo laminado recién colocado junto a un armario, con un mazo y otras herramientas" width="700" height="933" loading="lazy" decoding="async" data-grande="img/obras/piso-laminado-remate-1200.webp">
           <span class="obra-pie"><span class="obra-titulo">Remate junto al armario</span><span class="obra-meta">Reforma de piso · suelo</span></span>
         </button></li>
-        <li class="obra-item"><button type="button" class="obra-boton" data-ampliar>
-          <img src="img/obras/piso-salon-laminado-1100.webp" srcset="img/obras/piso-salon-laminado-640.webp 640w, img/obras/piso-salon-laminado-1100.webp 1100w, img/obras/piso-salon-laminado-1600.webp 1600w" sizes="(min-width: 1320px) 404px, (min-width: 900px) 31vw, 46vw" alt="Salón de una vivienda en obra, con el suelo laminado casi terminado" width="1100" height="825" loading="lazy" decoding="async" data-grande="img/obras/piso-salon-laminado-1600.webp">
+      <li class="tesela" data-grupo="reformas-1"><button type="button" class="obra-boton" data-ampliar>
+          <img src="img/obras/piso-salon-laminado-640.webp" srcset="img/obras/piso-salon-laminado-640.webp 640w, img/obras/piso-salon-laminado-1100.webp 1100w, img/obras/piso-salon-laminado-1600.webp 1600w" sizes="(min-width: 1320px) 250px, (min-width: 900px) 20vw, 46vw" alt="Salón de una vivienda en obra, con el suelo laminado casi terminado" width="1100" height="825" loading="lazy" decoding="async" data-grande="img/obras/piso-salon-laminado-1600.webp">
           <span class="obra-pie"><span class="obra-titulo">Salón, casi terminado</span><span class="obra-meta">Reforma de piso · suelo</span></span>
         </button></li>
-        <li class="obra-item"><button type="button" class="obra-boton" data-ampliar>
-          <img src="img/obras/piso-suelo-laminado-1100.webp" srcset="img/obras/piso-suelo-laminado-640.webp 640w, img/obras/piso-suelo-laminado-1100.webp 1100w, img/obras/piso-suelo-laminado-1460.webp 1460w" sizes="(min-width: 1320px) 404px, (min-width: 900px) 31vw, 46vw" alt="Suelo laminado terminado en el pasillo de la vivienda" width="1100" height="825" loading="lazy" decoding="async" data-grande="img/obras/piso-suelo-laminado-1460.webp">
+      <li class="tesela" data-grupo="reformas-1"><button type="button" class="obra-boton" data-ampliar>
+          <img src="img/obras/piso-suelo-laminado-640.webp" srcset="img/obras/piso-suelo-laminado-640.webp 640w, img/obras/piso-suelo-laminado-1100.webp 1100w, img/obras/piso-suelo-laminado-1460.webp 1460w" sizes="(min-width: 1320px) 250px, (min-width: 900px) 20vw, 46vw" alt="Suelo laminado terminado en el pasillo de la vivienda" width="1100" height="825" loading="lazy" decoding="async" data-grande="img/obras/piso-suelo-laminado-1460.webp">
           <span class="obra-pie"><span class="obra-titulo">Suelo laminado terminado</span><span class="obra-meta">Reforma de piso · suelo</span></span>
         </button></li>
-        </ul>
-      </div>
-      <div class="grupo">
-        <h3 id="reformas-2">Techos de pladur <span class="grupo-n">5 fotos</span></h3>
-        <ul class="mosaico" aria-labelledby="reformas-2">
-        <li class="obra-item"><button type="button" class="obra-boton" data-ampliar>
-          <img src="img/obras/piso-techo-abierto-1100.webp" srcset="img/obras/piso-techo-abierto-640.webp 640w, img/obras/piso-techo-abierto-1100.webp 1100w, img/obras/piso-techo-abierto-1600.webp 1600w" sizes="(min-width: 1320px) 404px, (min-width: 900px) 31vw, 46vw" alt="Techo abierto con la estructura metálica del pladur y las tuberías a la vista" width="1100" height="825" loading="lazy" decoding="async" data-grande="img/obras/piso-techo-abierto-1600.webp">
+      <li class="tesela" data-grupo="reformas-2"><button type="button" class="obra-boton" data-ampliar>
+          <img src="img/obras/piso-techo-abierto-640.webp" srcset="img/obras/piso-techo-abierto-640.webp 640w, img/obras/piso-techo-abierto-1100.webp 1100w, img/obras/piso-techo-abierto-1600.webp 1600w" sizes="(min-width: 1320px) 250px, (min-width: 900px) 20vw, 46vw" alt="Techo abierto con la estructura metálica del pladur y las tuberías a la vista" width="1100" height="825" loading="lazy" decoding="async" data-grande="img/obras/piso-techo-abierto-1600.webp">
           <span class="obra-pie"><span class="obra-titulo">Techo abierto</span><span class="obra-meta">Reforma de piso · techo</span></span>
         </button></li>
-        <li class="obra-item"><button type="button" class="obra-boton" data-ampliar>
-          <img src="img/obras/tapado-pladur-dentro-1100.webp" srcset="img/obras/tapado-pladur-dentro-640.webp 640w, img/obras/tapado-pladur-dentro-1100.webp 1100w, img/obras/tapado-pladur-dentro-1600.webp 1600w" sizes="(min-width: 1320px) 404px, (min-width: 900px) 31vw, 46vw" alt="Techo en obra: la estructura metálica del cajón de pladur, con las tuberías a la vista" width="1100" height="825" loading="lazy" decoding="async" data-grande="img/obras/tapado-pladur-dentro-1600.webp">
+      <li class="tesela t-grande" data-grupo="reformas-2"><button type="button" class="obra-boton" data-ampliar>
+          <img src="img/obras/tapado-pladur-dentro-640.webp" srcset="img/obras/tapado-pladur-dentro-640.webp 640w, img/obras/tapado-pladur-dentro-1100.webp 1100w, img/obras/tapado-pladur-dentro-1600.webp 1600w" sizes="(min-width: 1320px) 510px, (min-width: 900px) 40vw, 92vw" alt="Techo en obra: la estructura metálica del cajón de pladur, con las tuberías a la vista" width="1100" height="825" loading="lazy" decoding="async" data-grande="img/obras/tapado-pladur-dentro-1600.webp">
           <span class="obra-pie"><span class="obra-titulo">La estructura, por dentro</span><span class="obra-meta">Reforma de piso · techo</span></span>
         </button></li>
-        <li class="obra-item"><button type="button" class="obra-boton" data-ampliar>
-          <img src="img/obras/tapado-pladur-cerrado-1100.webp" srcset="img/obras/tapado-pladur-cerrado-640.webp 640w, img/obras/tapado-pladur-cerrado-1100.webp 1100w, img/obras/tapado-pladur-cerrado-1600.webp 1600w" sizes="(min-width: 1320px) 404px, (min-width: 900px) 31vw, 46vw" alt="El mismo cajón del techo, ya cerrado con placas de pladur" width="1100" height="825" loading="lazy" decoding="async" data-grande="img/obras/tapado-pladur-cerrado-1600.webp">
+      <li class="tesela" data-grupo="reformas-2"><button type="button" class="obra-boton" data-ampliar>
+          <img src="img/obras/tapado-pladur-cerrado-640.webp" srcset="img/obras/tapado-pladur-cerrado-640.webp 640w, img/obras/tapado-pladur-cerrado-1100.webp 1100w, img/obras/tapado-pladur-cerrado-1600.webp 1600w" sizes="(min-width: 1320px) 250px, (min-width: 900px) 20vw, 46vw" alt="El mismo cajón del techo, ya cerrado con placas de pladur" width="1100" height="825" loading="lazy" decoding="async" data-grande="img/obras/tapado-pladur-cerrado-1600.webp">
           <span class="obra-pie"><span class="obra-titulo">Cerrado con placas</span><span class="obra-meta">Reforma de piso · techo</span></span>
         </button></li>
-        <li class="obra-item"><button type="button" class="obra-boton" data-ampliar>
-          <img src="img/obras/piso-techo-pladur-cajon-1100.webp" srcset="img/obras/piso-techo-pladur-cajon-640.webp 640w, img/obras/piso-techo-pladur-cajon-1100.webp 1100w, img/obras/piso-techo-pladur-cajon-1600.webp 1600w" sizes="(min-width: 1320px) 404px, (min-width: 900px) 31vw, 46vw" alt="Cajón de pladur recién cerrado en el techo de una vivienda" width="1100" height="825" loading="lazy" decoding="async" data-grande="img/obras/piso-techo-pladur-cajon-1600.webp">
+      <li class="tesela" data-grupo="reformas-2"><button type="button" class="obra-boton" data-ampliar>
+          <img src="img/obras/piso-techo-pladur-cajon-640.webp" srcset="img/obras/piso-techo-pladur-cajon-640.webp 640w, img/obras/piso-techo-pladur-cajon-1100.webp 1100w, img/obras/piso-techo-pladur-cajon-1600.webp 1600w" sizes="(min-width: 1320px) 250px, (min-width: 900px) 20vw, 46vw" alt="Cajón de pladur recién cerrado en el techo de una vivienda" width="1100" height="825" loading="lazy" decoding="async" data-grande="img/obras/piso-techo-pladur-cajon-1600.webp">
           <span class="obra-pie"><span class="obra-titulo">Cajón de pladur</span><span class="obra-meta">Reforma de piso · techo</span></span>
         </button></li>
-        <li class="obra-item"><button type="button" class="obra-boton" data-ampliar>
-          <img src="img/obras/piso-techo-pladur-1100.webp" srcset="img/obras/piso-techo-pladur-640.webp 640w, img/obras/piso-techo-pladur-1100.webp 1100w, img/obras/piso-techo-pladur-1600.webp 1600w" sizes="(min-width: 1320px) 404px, (min-width: 900px) 31vw, 46vw" alt="Cajón de pladur en el techo de una vivienda en obra, ya cerrado" width="1100" height="825" loading="lazy" decoding="async" data-grande="img/obras/piso-techo-pladur-1600.webp">
+      <li class="tesela" data-grupo="reformas-2"><button type="button" class="obra-boton" data-ampliar>
+          <img src="img/obras/piso-techo-pladur-640.webp" srcset="img/obras/piso-techo-pladur-640.webp 640w, img/obras/piso-techo-pladur-1100.webp 1100w, img/obras/piso-techo-pladur-1600.webp 1600w" sizes="(min-width: 1320px) 250px, (min-width: 900px) 20vw, 46vw" alt="Cajón de pladur en el techo de una vivienda en obra, ya cerrado" width="1100" height="825" loading="lazy" decoding="async" data-grande="img/obras/piso-techo-pladur-1600.webp">
           <span class="obra-pie"><span class="obra-titulo">Techo de pladur</span><span class="obra-meta">Reforma de piso · techo</span></span>
         </button></li>
-        </ul>
-      </div>
-      <div class="grupo">
-        <h3 id="reformas-3">Baño, escaleras y exterior <span class="grupo-n">5 fotos</span></h3>
-        <ul class="mosaico" aria-labelledby="reformas-3">
-        <li class="obra-item obra-alta"><button type="button" class="obra-boton" data-ampliar>
-          <img src="img/obras/bano-mampara-700.webp" srcset="img/obras/bano-mampara-450.webp 450w, img/obras/bano-mampara-700.webp 700w, img/obras/bano-mampara-1200.webp 1200w" sizes="(min-width: 1320px) 404px, (min-width: 900px) 31vw, 46vw" alt="Ducha con mampara corredera de cristal recién instalada" width="700" height="933" loading="lazy" decoding="async" data-grande="img/obras/bano-mampara-1200.webp">
+      <li class="tesela t-alta" data-grupo="reformas-3"><button type="button" class="obra-boton" data-ampliar>
+          <img src="img/obras/bano-mampara-450.webp" srcset="img/obras/bano-mampara-450.webp 450w, img/obras/bano-mampara-700.webp 700w, img/obras/bano-mampara-1200.webp 1200w" sizes="(min-width: 1320px) 250px, (min-width: 900px) 20vw, 46vw" alt="Ducha con mampara corredera de cristal recién instalada" width="700" height="933" loading="lazy" decoding="async" data-grande="img/obras/bano-mampara-1200.webp">
           <span class="obra-pie"><span class="obra-titulo">Mampara de ducha</span><span class="obra-meta">Baño · mampara</span></span>
         </button></li>
-        <li class="obra-item obra-alta"><button type="button" class="obra-boton" data-ampliar>
-          <img src="img/obras/escalera-alicatada-700.webp" srcset="img/obras/escalera-alicatada-450.webp 450w, img/obras/escalera-alicatada-700.webp 700w, img/obras/escalera-alicatada-1200.webp 1200w" sizes="(min-width: 1320px) 404px, (min-width: 900px) 31vw, 46vw" alt="Escalera interior revestida con baldosa de aspecto pizarra, con barandilla metálica" width="700" height="758" loading="lazy" decoding="async" data-grande="img/obras/escalera-alicatada-1200.webp">
+      <li class="tesela t-alta" data-grupo="reformas-3"><button type="button" class="obra-boton" data-ampliar>
+          <img src="img/obras/escalera-alicatada-450.webp" srcset="img/obras/escalera-alicatada-450.webp 450w, img/obras/escalera-alicatada-700.webp 700w, img/obras/escalera-alicatada-1200.webp 1200w" sizes="(min-width: 1320px) 250px, (min-width: 900px) 20vw, 46vw" alt="Escalera interior revestida con baldosa de aspecto pizarra, con barandilla metálica" width="700" height="758" loading="lazy" decoding="async" data-grande="img/obras/escalera-alicatada-1200.webp">
           <span class="obra-pie"><span class="obra-titulo">Escalera alicatada</span><span class="obra-meta">Escalera · alicatado</span></span>
         </button></li>
-        <li class="obra-item obra-alta"><button type="button" class="obra-boton" data-ampliar>
-          <img src="img/obras/escalera-rellano-pizarra-700.webp" srcset="img/obras/escalera-rellano-pizarra-450.webp 450w, img/obras/escalera-rellano-pizarra-700.webp 700w, img/obras/escalera-rellano-pizarra-1200.webp 1200w" sizes="(min-width: 1320px) 404px, (min-width: 900px) 31vw, 46vw" alt="Rellano revestido con baldosa de aspecto pizarra" width="700" height="933" loading="lazy" decoding="async" data-grande="img/obras/escalera-rellano-pizarra-1200.webp">
+      <li class="tesela t-alta" data-grupo="reformas-3"><button type="button" class="obra-boton" data-ampliar>
+          <img src="img/obras/escalera-rellano-pizarra-450.webp" srcset="img/obras/escalera-rellano-pizarra-450.webp 450w, img/obras/escalera-rellano-pizarra-700.webp 700w, img/obras/escalera-rellano-pizarra-1200.webp 1200w" sizes="(min-width: 1320px) 250px, (min-width: 900px) 20vw, 46vw" alt="Rellano revestido con baldosa de aspecto pizarra" width="700" height="933" loading="lazy" decoding="async" data-grande="img/obras/escalera-rellano-pizarra-1200.webp">
           <span class="obra-pie"><span class="obra-titulo">Rellano alicatado</span><span class="obra-meta">Escalera · alicatado</span></span>
         </button></li>
-        <li class="obra-item"><button type="button" class="obra-boton" data-ampliar>
-          <img src="img/obras/patio-soleria-1100.webp" srcset="img/obras/patio-soleria-640.webp 640w, img/obras/patio-soleria-1100.webp 1100w, img/obras/patio-soleria-1600.webp 1600w" sizes="(min-width: 1320px) 404px, (min-width: 900px) 31vw, 46vw" alt="Terraza en obra con la solería a medio colocar bajo una carpa" width="1100" height="825" loading="lazy" decoding="async" data-grande="img/obras/patio-soleria-1600.webp">
+      <li class="tesela t-grande" data-grupo="reformas-3"><button type="button" class="obra-boton" data-ampliar>
+          <img src="img/obras/patio-soleria-640.webp" srcset="img/obras/patio-soleria-640.webp 640w, img/obras/patio-soleria-1100.webp 1100w, img/obras/patio-soleria-1600.webp 1600w" sizes="(min-width: 1320px) 510px, (min-width: 900px) 40vw, 92vw" alt="Terraza en obra con la solería a medio colocar bajo una carpa" width="1100" height="825" loading="lazy" decoding="async" data-grande="img/obras/patio-soleria-1600.webp">
           <span class="obra-pie"><span class="obra-titulo">Solería de patio</span><span class="obra-meta">Exterior · solería</span></span>
         </button></li>
-        <li class="obra-item"><button type="button" class="obra-boton" data-ampliar>
-          <img src="img/obras/exterior-malla-mortero-640.webp" srcset="img/obras/exterior-malla-mortero-640.webp 640w, img/obras/exterior-malla-mortero-1200.webp 1200w" sizes="(min-width: 1320px) 404px, (min-width: 900px) 31vw, 46vw" alt="Suelo exterior en obra con malla de refuerzo, a medio cubrir de mortero" width="640" height="480" loading="lazy" decoding="async" data-grande="img/obras/exterior-malla-mortero-1200.webp">
+      <li class="tesela" data-grupo="reformas-3"><button type="button" class="obra-boton" data-ampliar>
+          <img src="img/obras/exterior-malla-mortero-640.webp" srcset="img/obras/exterior-malla-mortero-640.webp 640w, img/obras/exterior-malla-mortero-1200.webp 1200w" sizes="(min-width: 1320px) 250px, (min-width: 900px) 20vw, 46vw" alt="Suelo exterior en obra con malla de refuerzo, a medio cubrir de mortero" width="1200" height="900" loading="lazy" decoding="async" data-grande="img/obras/exterior-malla-mortero-1200.webp">
           <span class="obra-pie"><span class="obra-titulo">Malla de refuerzo</span><span class="obra-meta">Exterior · suelo</span></span>
         </button></li>
-        </ul>
-      </div>
+      </ul>
     </div>
   </section>
 
-  <section id="videos" class="seccion obras" aria-labelledby="t-videos">
+  <section id="videos" class="videos" aria-labelledby="t-videos">
     <div class="envoltura">
       <div class="cab-seccion">
         <h2 id="t-videos">En vídeo</h2>
@@ -627,7 +614,7 @@
     </div>
   </section>
 
-  <section class="seccion obras-final" aria-labelledby="t-obras-final">
+  <section class="obras-final" aria-labelledby="t-obras-final">
     <div class="envoltura">
       <div class="obras-llamada">
         <h2 id="t-obras-final">¿Tienes una obra en mente?</h2>
@@ -696,7 +683,9 @@
   </div>
 </dialog>
 
-<!-- El mismo script que la portada: aquí solo arranca lo que encuentra (menú, visor y vídeos); sin escena 3D -->
+<!-- El mismo script que la portada: aquí arranca lo que encuentra (menú, visor y vídeos) -->
 <script src="js/main.js" defer></script>
+<!-- Lo propio de esta página: el agua de la portada, la maqueta de las fases, las teselas y los filtros -->
+<script type="module" src="js/obras/obras.js"></script>
 </body>
 </html>

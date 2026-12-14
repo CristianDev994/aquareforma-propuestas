@@ -123,6 +123,13 @@ Vídeos de obras en directo, antes y después, preguntas de clientes respondidas
 
 La propuesta 5 lleva además una segunda página, «Obras reales» (`obras.html`; en la web definitiva, `/obras`), con todas las fotos y los vídeos de Diego: la pidió el usuario el 13 de diciembre de 2026 (punto 7).
 
+El 14 de diciembre de 2026 el usuario pidió rehacerla «muchísimo más creativa», con 3D, para que fuera impresionante y satisfactoria de ver sin perder el fin de enseñar los trabajos de Diego. Lleva:
+
+- **Portada con agua:** las fotos reales de Diego (un mosaico, `img/obras/mosaico-*.webp`) vistas bajo agua que se mueve con el ratón o el dedo (`js/obras/agua.js`, WebGL propio). Lo dice un rótulo: «Bajo el agua, fotos reales de obras de Diego».
+- **«Una piscina, fase a fase»:** las 8 fases con las fotos de Diego, y al lado una maqueta 3D que se construye al bajar (`js/obras/maqueta.js`, con three): excavación, ladrillo, ferralla, tubos, gunita, banco, gresite azul, depuradora y, al final, el agua. Rótulo fijo «Maqueta 3D ilustrativa»; el texto de la sección dice que las fotos son de obras distintas y que la maqueta es ilustrativa. El último paso («El primer chapuzón») usa la frase de la portada sobre el llenado.
+- **Piscinas y reformas:** teselas que se dan la vuelta como piezas de gresite al entrar en pantalla, con filtros por grupo.
+- **Sin WebGL, con WebGL por software o con «reducir movimiento»:** foto fija bajo un agua dibujada con CSS, las fases como tarjetas, sin maqueta o con la maqueta quieta en cada fase, y teselas sin giro.
+
 Inicio (promesa + WhatsApp + llamada) · Servicios (los 8 + extras) · Piscinas · Obras y galería · Antes y después (al menos un comparador que funcione) · Método (12 pasos + plazos) · Por qué Aquareforma (3 razones, garantía, papeles, formas de pago) · Zonas (todas) · Sobre nosotros y equipo · Trabaja con nosotros (formulario) · Preguntas frecuentes · Contacto (formulario → WhatsApp con el mensaje escrito + email, teléfono, horario, urgencias) · Pie (Aviso legal, Privacidad y Cookies como enlaces provisionales `href="#"`, y la nota de imágenes).
 
 ## 7. Reglas de honestidad (obligatorias)
