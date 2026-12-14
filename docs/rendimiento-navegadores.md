@@ -38,9 +38,45 @@ Con el nivel 3 en un equipo que no lo aguanta, el gobernador recortaba de uno en
 
 ## 3. Medidas en la nube (antes y después)
 
-Chrome sin ventana con WebGL por software (SwiftShader), 4 núcleos. Sirve para comparar decisiones y costes relativos, no los fps de un equipo de verdad. Para simular Brave, la prueba devuelve «Brave» como nombre de la GPU y 2 o 8 núcleos.
+Chrome sin ventana con WebGL por software (SwiftShader), 4 núcleos. Sirve para comparar decisiones y costes relativos, no los fps de un equipo de verdad. Para simular Brave, la prueba devuelve «Brave» como nombre de la GPU y 8 núcleos.
 
-RESULTADOS_PENDIENTES
+### Qué decide la página
+
+| Caso | Antes | Después |
+|---|---|---|
+| Brave simulado, 1440 px | Nivel 3 (8 núcleos y una GPU sin nombre parecían un escritorio potente). 3D a 0,4 fps (2,5 s por fotograma); la carga no acaba hasta los 34,5 s | Calibra con el póster encima: primer fotograma de 5,9 s, salto al último escalón (0,7 s) y sin 3D. Lista a los 16,5 s y ya sin tirones |
+| Brave simulado, 390 px | Nivel 2. 3D a 2,9 fps (350 ms por fotograma) | Último escalón a 164 ms (más de 4 × 25 ms): sin 3D. Lista a los 13,9 s |
+| Chrome, 1440 px (reconoce SwiftShader) | Nivel 1. 3D a 1,3 fps (767 ms) | Último escalón a 320-340 ms: sin 3D. Lista a los 16-18 s |
+| Chrome, 390 px | Nivel 1. 3D a 5,5 fps (183 ms) | Último escalón a 137 ms: sin 3D. Lista a los 15,9 s |
+
+Con un presupuesto de prueba más holgado (`?debug&presupuesto=200`, 390 px) la bisección hace lo que debe: escalón 0 (330 ms) → 2 (296) → 4 (277) → 6 (191) → 5 (218) y se queda en el 5 de 7, el primero que cabe.
+
+### Coste por fotograma con la calidad forzada
+
+Con la misma calidad, la escena cuesta lo mismo: este trabajo no la abarata, decide cuánta escena se pinta. Las diferencias en ms son ruido, porque aquí la GPU emulada comparte la CPU (el 99,6 % del tiempo de CPU es la emulación; el JavaScript de la escena se queda en 2-7 ms por fotograma).
+
+| | Antes | Después |
+|---|---|---|
+| Alta, 1440 px: draw calls y triángulos (portada) | 204 · 4,45 M | 204 · 4,45 M |
+| Alta, 1440 px: pases de posproceso activos | 4 (escena, AO, bloom con tono, SMAA) | 4 |
+| Alta, 1440 px: sombra, texturas y destinos de render | 3072 px · 201 MB · 237 MB | igual |
+| Alta, 1440 px: JavaScript y render por fotograma (mediana) | 5,8 ms y 4,8 ms | 6,8 ms y 5,8 ms |
+| Media, 390 px: draw calls y triángulos | 140 · 1,83 M | 140 · 1,83 M |
+| Media, 390 px: pases, sombra, texturas y destinos | 3 · 1536 px · 59 MB · 48 MB | igual |
+| Media, 390 px: JavaScript por fotograma (mediana) | 3,6 ms | 3,8 ms |
+
+Lo que ahorra cada escalón, medido a 390 px con WebGL por software (solo para orientarse): sin reflejo ni bloom, −10 %; además sin SMAA ni ondas, −16 %; resolución × 0,8, −34 %; × 0,66, −42 %. En escritorio la escalera empieza por el AO y tiene un escalón más, el de las sombras (3072 → 1536 px, un cuarto de memoria y de trabajo cada vez que se repintan). Cada paso de resolución quita del 36 % al 75 % de los píxeles de todos los pases.
+
+### Consola, red y QA
+
+| | Antes | Después |
+|---|---|---|
+| Mensajes de la página en la consola | 1 aviso de three por carga (`KHR_parallel_shader_compile`) | 0 |
+| Avisos del driver «GPU stall due to ReadPixels» | 4 | 2-4. Salen con WebGL por software y ya salían antes: el driver avisa de que leer un píxel espera a la GPU, que es justo lo que hace la medida |
+| Pósters de la portada | `@2x` y `@1.5x`: 307 en Cloudflare | `-2x` y `-1.5x`, sin redirección |
+| Peticiones fallidas y errores | 0 | 0 |
+
+QA con `tools/qa-shot.mjs` a 1440 y 390 px: sin 3D (respaldo por lentitud), movimiento reducido, `?sin3d`, `?calidad=alta` y `?calidad=media`. Las cinco salen sin errores ni peticiones fallidas, y las capturas están bien: el póster con su etiqueta «Recreación 3D ilustrativa», el póster quieto con el flotador en movimiento reducido y la escena completa con la calidad forzada.
 
 ## 4. Qué tienes que medir tú (PC con GPU y móvil)
 
@@ -88,7 +124,7 @@ Cada medida imprime una línea `eval result` con el escalón elegido, las medida
 
 | Equipo | Lo esperable |
 |---|---|
-| Tu PC (RX 9060 XT) en Chrome, Edge y Brave | Escalón 0 (sin recortes), unos 60 fps, la calibración en menos de 0,3 s |
+| Tu PC (RX 9060 XT) en Chrome, Edge y Brave | Escalón 0 (sin recortes), 60-80 fps según los Hz de la pantalla (el tope es de unos 60 por refresco), la calibración en menos de 0,3 s |
 | Portátil con gráfica integrada | Algunos recortes (AO, reflejos, quizá resolución × 0,8); 50-60 fps |
 | Móvil de gama media | Escalón 0-4; 40-60 fps |
 | WebGL por software o GPU muy justa | Sin 3D, con el póster, sin tirones |

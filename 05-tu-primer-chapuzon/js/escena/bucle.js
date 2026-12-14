@@ -164,11 +164,16 @@ export function crearBucle(S) {
   // respaldo de los 9 s antes del primer fotograma (motivo «tiempo»: main.js ya puso sin-3d) o de la calibración
   // («lento», rendimiento.js: ni con todo recortado llega): fuera el lienzo y el contexto WebGL, la página sigue
   // sin 3D (el póster) como si no hubiera WebGL
+  let apagada = false;
   function apagar(motivo = 'tiempo') {
+    if (apagada) return; apagada = true;   // una sola vez: perder un contexto ya perdido avisa en consola
     activo = false; if (raf) cancelAnimationFrame(raf); raf = 0;
     window.removeEventListener('resize', redimensionar);
     const resumen = S.rend ? S.rend.resumen() : undefined;
-    try { if (S.rend) S.rend.liberar(); S.renderer.dispose(); S.renderer.forceContextLoss(); } catch (e) { /* ya perdido */ }
+    try {
+      if (S.rend) S.rend.liberar(); S.renderer.dispose();
+      const gl = S.renderer.getContext(); if (gl && !gl.isContextLost()) S.renderer.forceContextLoss();
+    } catch (e) { /* ya perdido */ }
     const l = S.renderer && S.renderer.domElement; if (l && l.parentNode) l.parentNode.removeChild(l);
     if (motivo !== 'tiempo') { html.classList.add('sin-3d'); doc.dispatchEvent(new Event('aqf:3d-respaldo')); }
     N.senalarListo('p5', { respaldo: true, motivo, rendimiento: resumen });
