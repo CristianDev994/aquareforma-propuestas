@@ -181,25 +181,34 @@ button { cursor: pointer; }
 /* ------------------------------------------------- el viaje 3D (escena) */
 .viaje { position: relative; overflow: clip; }
 .ambiente {
-  position: fixed; z-index: 3; left: max(16px, env(safe-area-inset-left)); bottom: 12px;
+  position: fixed; z-index: 3; left: max(16px, env(safe-area-inset-left));
+  bottom: calc(var(--posicion-sonido,12px) + env(safe-area-inset-bottom));
   display: flex; align-items: center; gap: 1px; color: #fff; background: rgba(5, 48, 74, .88);
   border: 1px solid rgba(255,255,255,.52); border-radius: var(--r-pastilla);
   box-shadow: 0 3px 14px rgba(5,48,74,.14); pointer-events: auto;
 }
 .ambiente[hidden], .ambiente [hidden], .sin-3d .ambiente, .ambiente button[aria-pressed=false] .ondas,
-.ambiente button[aria-pressed=true] :is(.silencio,span) { display: none; }
+.ambiente button[aria-pressed=true] .silencio, .ambiente.con-volumen button span { display: none; }
 .ambiente button {
   min-width: 44px; height: 44px; display: inline-flex; align-items: center; justify-content: center;
   gap: 7px; color: inherit; font: 650 14px/1 var(--f-texto); padding: 0 15px;
   background: none; border: 0; cursor: pointer; border-radius: inherit;
 }
-.ambiente button[aria-pressed=true] { color: #92f1e7; padding: 0; }
+.ambiente.con-volumen button { padding: 0; }
+.ambiente button[aria-pressed=true] { color: #92f1e7; }
 .ambiente :focus-visible { outline: 3px solid var(--sol,#ffcf46); outline-offset: 2px; }
 .ambiente input[type=range] { width: 82px; height: 38px; margin: 0 15px 0 0; accent-color: #92f1e7; cursor: pointer; }
 .ambiente button:hover { background: rgba(255,255,255,.11); }
+.ambiente.junto-rotulo { left: auto; right: calc(196px + env(safe-area-inset-right)); }
 @media (max-width: 899px) {
-  .ambiente { left: max(12px,env(safe-area-inset-left)); bottom: calc(68px + env(safe-area-inset-bottom)); }
-  .ambiente input[type=range] { width: min(80px,calc(100vw - 264px)); margin-right: 11px; }
+  .ambiente { left: max(12px,env(safe-area-inset-left)); }
+  .ambiente input[type=range] { width: clamp(50px,calc(100vw - 264px),80px); margin-right: 11px; }
+  .ambiente.sobre-rotulo, .ambiente.junto-titulo { left: auto; right: max(12px,env(safe-area-inset-right)); }
+  .ambiente.junto-titulo { position: absolute; top: calc(var(--cab-alto) + 1px); bottom: auto; flex-direction: column; }
+  .ambiente.junto-titulo button { padding: 0; }
+  .ambiente.junto-titulo span { display: none; }
+  .ambiente.junto-titulo input[type=range] { width: 52px; height: 44px; margin: 4px -4px 12px; transform: rotate(-90deg); }
+  .ambiente.junto-titulo input[type=range]::-webkit-slider-thumb { width: 22px; height: 22px; margin-top: -7px; border-width: 6px; }
 }
 @media (max-height: 580px), (max-width: 345px) {
   .ambiente button span { display: none; }

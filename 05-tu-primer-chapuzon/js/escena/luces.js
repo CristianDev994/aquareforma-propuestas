@@ -72,6 +72,7 @@ export function crearFocosLed(S) {
       if (I > 1e-3) alguno = 1;
     });
     U_FOCOS.uFocosOn.value = alguno;
+    U_FOCOS.uFocosOndas.value = alguno ? U.uCausticas.value : 0;
   }
   S.focosLed = { luces: [], colocar, encender };
   return S.focosLed;

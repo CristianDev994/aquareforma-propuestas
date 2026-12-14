@@ -518,7 +518,10 @@ export function crearCielo(S) {
       const centro = -4 * x + 4 * y - 39 * z;
       const radio = 9.5 * Math.abs(x) + 4.7 * Math.abs(y) + 7.5 * Math.abs(z);
       const a = Math.min(-14, centro - radio), b = Math.max(14, centro + radio);
-      const ancho = Math.max(48, Math.ceil(b - a)), paso = ancho / tamSombra;
+      // Durante el viaje solar, redondear a metros cambiaba de golpe la
+      // resolución sobre la terraza. Reservamos dos texeles para el ajuste
+      // de la retícula, conservando el encuadre mínimo de la piscina.
+      const ancho = Math.max(48, (b - a) / (1 - 2 / tamSombra)), paso = ancho / tamSombra;
       cam[inicio] = Math.floor(Math.min(a, Math.max(-24, b - ancho)) / paso) * paso;
       cam[fin] = cam[inicio] + ancho;
     }
@@ -540,7 +543,9 @@ export function crearCielo(S) {
     if (hayDirSombra) encuadrarSombras(dirSombra.clone());
     S.sombraSucia = true;
   };
-  const luzPiscina = new THREE.PointLight(LED_COL, 0, 16, 1.6);
+  // El agua ilumina el entorno con una luz más difusa y menos saturada que
+  // el haz sumergido. Conservamos el color de la lona y de las bandas del aro.
+  const luzPiscina = new THREE.PointLight(LED_COL.clone().lerp(new THREE.Color(1, 1, 1), 0.33), 0, 14, 1.6);
   // balizas: charco de luz de 3,8 m alrededor de cada una (con 7 m, el pavimento entero quedaba ámbar)
   // ronda 3: charco de 3 m y luz cálida menos saturada (con '#FFC46B' el césped salía amarillo verdoso)
   const lucesJardin = [new THREE.PointLight(C('#FFD3A0'), 0, 3.0, 2), new THREE.PointLight(C('#FFD3A0'), 0, 3.0, 2)];

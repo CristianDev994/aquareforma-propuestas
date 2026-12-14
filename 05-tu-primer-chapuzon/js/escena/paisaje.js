@@ -178,13 +178,12 @@ export function crearPaisaje(S) {
   laderaMar.geometry.computeBoundingSphere();
   scene.add(laderaMar);
   /* Pinares de pino piñonero ladera abajo, en rodales (como crecen en la costa, no sueltos): tronco desnudo algo
-     inclinado, dos o tres brazos y la copa en parasol. Ronda 3: la copa eran cinco icosaedros abollados (setas
-     de plastilina); ahora son 10-12 matas de acículas (las hojas de follaje.js, de 0,6-0,9 m: a 30-90 m se leen
-     como penachos) sobre su núcleo oscuro, separadas lo justo para que entre ellas se vea el cielo. Dos
+     inclinado y copa en parasol. Trece grupos de acículas nacen en las horquillas,
+     separados lo justo para que entre ellos se vea el cielo. Dos
      variantes, tamaño e inclinación al azar, más azuladas a lo lejos y una sombra de contacto bajo cada copa
      (fuera del mapa de sombras del jardín, flotaban). Los pinares se pintan en cinco llamadas. */
   var kPin = S.calidad.movil || S.nivel < 2 ? 0.55 : 1;
-  function geoTroncoPino(semilla) {
+  function geoPino(semilla) {
     var piezas = [], rr = aleatorio(semilla);
     function teñir(g, hex) {
       if (g.attributes.uv) g.deleteAttribute('uv');
@@ -203,35 +202,44 @@ export function crearPaisaje(S) {
     }
     tronco.computeVertexNormals();
     piezas.push(teñir(tronco, '#927663'));
-    for(let k=0;k<4;k++){
-      const a=1.57*k+semilla, h=3.76+k*0.56;
-      const rama=new THREE.CylinderGeometry(0.022,0.084,1.26,5,1,true)
-        .translate(0,0.63,0).rotateZ(0.85).rotateY(a)
-        .translate(0.088*h+0.22*Math.sin(h*0.69),h,0.19*Math.sin(h*0.89));
-      piezas.push(teñir(rama,'#79614A'));
+    // La horquilla y sus dos penachos comparten los mismos extremos.
+    // El pino piñonero abre las ramas a distinta altura y deja huecos al trasluz.
+    const F = crearFollaje(semilla+24);
+    const V = (x,y,z) => new THREE.Vector3(x,y,z), arriba = V(0,1,0);
+    function rama(p, q, base, punta) {
+      const d = q.clone().sub(p), largo = d.length();
+      const g = new THREE.CylinderGeometry(punta,base,largo,5,1,true).translate(0,largo/2,0);
+      g.applyQuaternion(new THREE.Quaternion().setFromUnitVectors(arriba,d.normalize()));
+      piezas.push(teñir(g.translate(p.x,p.y,p.z),'#88715A'));
     }
-    [[0.94, 3.6, 0.3], [-0.92, 3.2, 2.4], [1.01, 3.3, 4.3], [0.72, 3.8, 2.9], [0.8, 3.2, 1.65]].forEach(function (b) {
-      var a = b[2] + (rr() - 0.5) * 0.7;
-      piezas.push(teñir(new THREE.CylinderGeometry(0.046, 0.125, b[1], 6, 1, true).translate(0, b[1] / 2, 0).rotateZ(b[0]).rotateY(a).translate(0.33, 5.65, 0), '#927663'));
-    });
-    return mergeGeometries(piezas);
-  }
-  function geoCopaPino(semilla) {
-    var F = crearFollaje(semilla), rr = F.rnd, cx = 0.35, masas = [[cx, 8.2, 0, 1.55]];
-    for (var i = 0; i < 6; i++) { var a = i * 1.047 + rr() * 0.5, d = 2.1 + rr() * 0.8; masas.push([cx + Math.cos(a) * d, 7.8 + rr() * 0.45, Math.sin(a) * d, 1.2 + rr() * 0.35]); }
-    for (var j = 0; j < 5; j++) {
-      var a2 = j * 1.257 + 0.6 + rr() * 0.4, d2 = 3.5 + rr() * 0.8;
-      if (rr() < 0.3) continue;   // huecos en el borde: la silueta no es un círculo
-      masas.push([cx + Math.cos(a2) * d2, 7.45 + rr() * 0.4, Math.sin(a2) * d2, 0.95 + rr() * 0.3]);
+    function penacho(c, radio) {
+      const n = kPin<1 ? 9 : 14;
+      const tono = c.y>8.22 ? '#5E7742' : '#435B32';
+      for (let j=0; j<n; j++) {
+        const a = j*2.4+semilla, d = (0.36+rr()*0.56)*radio;
+        const eje = V(Math.cos(a),rr()*0.88-0.18,Math.sin(a)).normalize();
+        const p = c.clone().addScaledVector(eje,d);
+        const verde = variar(tono,rr,0.27,0.065).multiplyScalar(0.94+eje.y*0.42);
+        F.brote(c,p,eje,6,0.52,kPin<1?0.188:0.147,-0.05,verde,1.48);
+      }
     }
-    var nucleo = C('#2B3B25');
-    masas.forEach(function (m) {
-      var rad = new THREE.Vector3(m[3], m[3] * (0.45 + rr() * 0.1), m[3] * (0.88 + rr() * 0.24)), c = new THREE.Vector3(m[0], m[1], m[2]);
-      F.nucleo({ centro: c, radios: rad.clone().multiplyScalar(0.64), c: nucleo, segs: 7 });
-      F.hojas({ centro: c, radios: rad, n: Math.round(72 * kPin * m[3]), largo: 0.55, ancho: 0.165, caida: 0.08, arriba: 0.5, hondo: 0.3, bultos: 0.45, haciaFuera: 0.55,
-        color: function (r2, R) { return variar(R.y > 0.25 ? '#5E7A49' : '#45603A', r2, 0.22, 0.05); } });
-    });
-    return F.geometria();
+    const punto=(a,d,h)=>V(0.49+d*Math.cos(a),h,d*Math.sin(a));
+    for(let i=0;i<6;i++) {
+      const a=i*1.047+rr()*0.46, h=4.46+i*0.306, r=2.49+rr()*1.04;
+      const pie=V(0.088*h+0.22*Math.sin(h*0.69),h,0.19*Math.sin(h*0.89));
+      const codo=punto(a-0.18,r*0.53,6.51+rr()*0.35);
+      const fin=punto(a,r,7.44+rr()*0.73);
+      const horquilla=punto(a-0.48,r*(0.39+rr()*0.56),7.92+rr()*0.48);
+      rama(pie,codo,0.118,0.084);
+      rama(codo,fin,0.085,0.029);
+      rama(codo,horquilla,0.066,0.019);
+      penacho(fin,1.14);
+      penacho(horquilla,1.19);
+    }
+    const cima=V(0.49,8.52,0.1);
+    rama(V(0.45,7.1,0),cima,0.115,0.035);
+    penacho(cima,1.48);
+    return { tronco:mergeGeometries(piezas), copa:F.geometria() };
   }
   var rodales = [[-180, 19], [-140, 20], [-71, 16], [-33, 22], [-20, 66], [40, 40], [95, 74], [150, 36], [215, 60], [-49, 5]];
   var N_PINOS = 80, rPin = aleatorio(83), tonosPino = ['#EEF2E6', '#FFFFFF', '#E2EAD6'].map(function (h) { return C(h); });
@@ -257,8 +265,9 @@ export function crearPaisaje(S) {
     var ey = new THREE.Vector3(0, 1, 0), ex = new THREE.Vector3(1, 0, 0), col = new THREE.Color();
     var sombras = new THREE.InstancedMesh(geoSombraL, matSombraL, N_PINOS), k = 0;
     datos.forEach(function (lista, v) {
-      var troncos = new THREE.InstancedMesh(geoTroncoPino(84 + v), matTroncoL, lista.length);
-      var copas = new THREE.InstancedMesh(geoCopaPino(84 + v * 7), matCopaL, lista.length);
+      const pino = geoPino(84 + v * 7);
+      var troncos = new THREE.InstancedMesh(pino.tronco, matTroncoL, lista.length);
+      var copas = new THREE.InstancedMesh(pino.copa, matCopaL, lista.length);
       lista.forEach(function (P, j) {
         var y = alturaLadera(P.x, P.zr), z = P.zr + Z_BORDE + 0.28;
         q.setFromAxisAngle(ey, P.giro); q2.setFromAxisAngle(ex, P.incl); q.multiply(q2);
@@ -284,17 +293,35 @@ export function crearPaisaje(S) {
   // desde arriba. Las copas del horizonte usan la malla ligera de litoral.js.
   function copaCercana(arbol) {
     const F = crearFollaje(arbol ? 73 : 22), r = F.rnd;
+    const pie = new THREE.Vector3(0,0.53,0), madera = C('#BE8676');
     for (let j=0; j<6; j++) {
       const az = j*2.4, d = j ? 0.39+0.29*r() : 0;
       const centro = new THREE.Vector3(Math.cos(az)*d,(arbol?0.76:0.23)+0.4*r() + (j?0:0.24),Math.sin(az)*d);
       const radio = 0.38 + 0.17*r(), radios = new THREE.Vector3(radio,radio*0.84,radio*1.1);
-      F.nucleo({centro, radios:radios.clone().multiplyScalar(0.73), c:C('#989E8C'), segs:6, degradado:0.55});
-      F.hojas({centro, radios, n:Math.round((arbol ? 42 : 75)*kPin), largo:0.28, ancho:0.123,
+      if (arbol) {
+        // A contraluz se leen dos horquillas cruzadas por brazo y entre
+        // ellas los claros de la copa, incluso al mirar desde la linde.
+        const rama = centro.clone().sub(pie), largo = rama.length();
+        rama.normalize();
+        for (const w of [new THREE.Vector3(1,0,0),new THREE.Vector3(0,0,1)]) {
+          F.hoja(pie,rama,w,largo,0.093,0,rama,madera,null,0,0);
+        }
+        for (let k=0; k<(kPin<1 ? 6 : 9); k++) {
+          const a = k*2.4+az, e = 1.65*r()-0.52;
+          const n = new THREE.Vector3(Math.cos(a),e,Math.sin(a)).normalize();
+          const fin = centro.clone().addScaledVector(n,radio*(0.67+0.38*r()));
+          const verde = variar(n.y>0.15?'#FFFADE':'#AFB5A5',r,0.37,0.08);
+          F.brote(centro,fin,n,5,0.269,kPin<1?0.106:0.091,0.028,verde,1.27,0.26);
+        }
+        continue;
+      }
+      F.nucleo({centro, radios:radios.clone().multiplyScalar(0.58), c:C('#989E8C'), segs:6, degradado:0.55});
+      F.hojas({centro, radios, n:Math.round(75*kPin), largo:0.28, ancho:0.123,
         caida:0.04, arriba:0.51, hondo:0.49, bultos:0.41, haciaFuera:0.5,
-        viento:arbol?0.26:0.51, color:(rr,R)=>variar(R.y>0.15?'#FFFADE':'#AFB5A5',rr,0.42,0.09)});
+        viento:0.51, color:(rr,R)=>variar(R.y>0.15?'#FFFADE':'#AFB5A5',rr,0.42,0.09)});
     }
-    if (arbol) F.nucleo({centro:new THREE.Vector3(0,0.22,0), radios:new THREE.Vector3(0.11,1.08,0.09),
-      c:C('#A16F54'), segs:5, degradado:0.6});
+    if (arbol) F.nucleo({centro:new THREE.Vector3(0,0.12,0), radios:new THREE.Vector3(0.094,0.65,0.096),
+      c:madera, segs:6, degradado:0.6});
     return F.geometria();
   }
   const hojasCercanas = crearMatFollaje(S,{rugosidad:0.91, viento:true, clave:'monteCercano'});

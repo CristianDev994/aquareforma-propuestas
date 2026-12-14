@@ -22,8 +22,10 @@ export function crearReflejo(S) {
   const { renderer, scene, camera, nivel } = S;
   if (nivel < 2) return null;
   const rt = new THREE.WebGLRenderTarget(2, 2, {
-    type: THREE.HalfFloatType, format: THREE.RGBAFormat, depthBuffer: true, generateMipmaps: false,
-    minFilter: THREE.LinearFilter, magFilter: THREE.LinearFilter
+    // Filtrado por huella del píxel. Las ondas y los ángulos rasantes
+    // comprimen varias ramas, barrotes o juntas en una sola muestra.
+    type: THREE.HalfFloatType, format: THREE.RGBAFormat, depthBuffer: true, generateMipmaps: true,
+    minFilter: THREE.LinearMipmapLinearFilter, magFilter: THREE.LinearFilter
   });
   rt.texture.name = 'reflejoAQF';
   const cam = new THREE.PerspectiveCamera();
@@ -154,7 +156,10 @@ function crearEspejoCasa(S) {
   const panel = new THREE.Box3(new THREE.Vector3(-6.75,0.12,-36.8),new THREE.Vector3(-0.65,2.67,-36.58));
   const vista = new THREE.Frustum(), vp = new THREE.Matrix4(), cam = new THREE.PerspectiveCamera();
   const claro = new THREE.Color();
-  const rt = new THREE.WebGLRenderTarget(640,272,{ type:THREE.HalfFloatType, depthBuffer:true });
+  const rt = new THREE.WebGLRenderTarget(640,272,{
+    type:THREE.HalfFloatType, depthBuffer:true, generateMipmaps:true,
+    minFilter:THREE.LinearMipmapLinearFilter
+  });
   rt.texture.name = 'jardinEnCorredera';
   cam.rotation.y = Math.PI;
   function render() {

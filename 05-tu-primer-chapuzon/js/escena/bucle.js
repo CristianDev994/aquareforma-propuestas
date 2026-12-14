@@ -14,9 +14,9 @@ import { crearAmbiente } from './ambiente.js';
 export function crearBucle(S) {
   const { U, actual, objetivo, colGres, colGresObj, camera, disponer, doc, esMovil, escenario, html, hueco, lanzarFlotador,
     listaFases, matAgua, matVaso, mqRM, panelCfg, portada, renderer, secConfig, secObra, tarjetas, textoPortada, velo, viaje,
-    vistasCfg, luzPiscina, lucesJardin, mat, halo, matHalo } = S;
+    vistasCfg, luzPiscina, lucesJardin, mat } = S;
   const reloj = S.reloj = new N.Reloj({ tFijo: 5 });
-  crearAmbiente(S);
+  S.ambiente = crearAmbiente(S);
 
   /* --------------------------------------------------------- colores y luces de noche */
   /* Colores del gresite. Al cambiarlo en el configurador, las teselas cambian una a una en una ola que
@@ -54,24 +54,24 @@ export function crearBucle(S) {
   let esNoche = false, ledEncendido = false, tLed = -100;
   function aplicarLucesNoche(t, inst) {
     // ya al empezar la hora azul (ronda 3: antes, a noche 0,16-0,48, la piscina pasaba por un gris)
-    const n = U.uNight.value, fuerza = actual.led * suave(0.04, 0.3, n);
+    const n = U.uNight.value;
+    // Si se vuelve a las fases de obra, el rebote del agua desaparece con el llenado.
+    const fuerza = actual.led * suave(0.04, 0.3, n) * suave(6.6, 6.92, S.faseObra);
     if (fuerza > 0.01 && !ledEncendido) { ledEncendido = true; tLed = inst ? -100 : t; }
     else if (fuerza <= 0.01) ledEncendido = false;
     if (S.ledFijo != null && ledEncendido) tLed = t - S.ledFijo;   // capturas: encendido de hace S.ledFijo s
     const on = U.uLedOn.value;
     let suma = 0;
     for (let k = 0; k < 4; k++) {
-      const ti = tLed + k * PASO_LED, dt = t - ti - 0.12;
-      const e = tLed < -50 ? 1 : suave(ti, ti + 0.12, t) * (1 + 0.45 * Math.exp(-dt * dt / 0.006));
+      const ti = tLed + k * PASO_LED, dt = t - ti - 0.18;
+      const e = tLed < -50 ? 1 : suave(ti, ti + 0.18, t) * (1 + 0.11 * Math.exp(-dt * dt / 0.011));
       on.setComponent(ORDEN_LED[k], fuerza * e);
       suma += fuerza * e;
     }
     const led = suma / 4;
     U.uLed.value = led;
-    luzPiscina.intensity = led * (S.focosLed ? 4.5 : 7);
-    if (S.focosLed) S.focosLed.encender(S.faseObra >= 7, inst);
-    matHalo.uniforms.uFuerza.value = led * (S.post ? 0.16 : 0.3);   // con posproceso, el bloom ya hace el halo
-    halo.visible = led > 0.002 && S.faseObra >= 6;
+    luzPiscina.intensity = led * (S.focosLed ? 2.45 : 3.2);
+    if (S.focosLed) S.focosLed.encender(S.agua.visible);
     const farol = suave(0.25, 0.9, n);
     mat.faroLuz.emissiveIntensity = farol * 3.0;
     // ronda 3: por debajo del vaso (la piscina manda), charcos pequeños
@@ -353,10 +353,19 @@ export function crearBucle(S) {
 
     // fase de obra
     const P = s.obra ? s.P : 8;
+    // P también atraviesa 7,12 al deshacer el rebobinado de la introducción.
+    // Solo el recorrido final por las tarjetas es un nuevo lanzamiento.
+    const finalObra = s.obra && s.u >= 7.12;
+    const vuelo = S.caidaFlot;
+    if (vuelo && (vuelo.activa || vuelo.rebote === false) &&
+        (S.RM || (vuelo.lateral ? s.obra : !finalObra))) {
+      S.ambiente?.cancelarCaida();
+      S.fijarChapuzon(tiempo, 0);
+    }
     if (P !== S.faseObra || cambia || S.geoSucia) {
       disponer(P);
       S.geoSucia = false;
-      if (s.obra && S.faseObra < 7.12 && P >= 7.12 && !inst) lanzarFlotador();
+      if (finalObra && S.faseObra < 7.12 && !inst) lanzarFlotador();
     }
     // ronda 5: al entrar o salir de la obra y al cambiar de fase se rehacen geometrías (CPU, no GPU): el
     // gobernador no cuenta ese segundo, que no dice nada del coste de pintar y le hacía bajar escalones al bajar
@@ -432,8 +441,12 @@ export function crearBucle(S) {
     if (s.obra) S.rigObra(rM, s.P, s.reb);
     else {
       S.rigPortada(rA); S.rigConfig(rB);
-      if (S.entrada < 1) S.grua(rA, S.entrada);
-      if (!S.RM) S.micro(rA, tiempo, easeInOut(S.entrada));   // el respiro entra con la grúa (el póster no lo lleva)
+      if (S.entrada < 1) {
+        S.grua(rA, S.entrada);
+        // El pulso de la cámara se extingue junto al movimiento de la grúa.
+        // En reposo una deriva subpíxel hacía vibrar las juntas y las hojas.
+        if (!S.RM && !reloj.congelado) S.micro(rA, tiempo, 0.3 * Math.sin(Math.PI * S.entrada) ** 2);
+      }
       const tt = S.RM ? (s.tCfg > 0.5 ? 1 : 0) : easeInOut(s.tCfg);
       S.mezclarRig(rA, rB, tt, rM);
       rM.agua = 0;
@@ -568,7 +581,10 @@ export function crearBucle(S) {
       // espera a su chapuzón del final
       // (ronda 5: a los 0,65 s de empezar la grúa, para que caiga al agua cuando la cámara pasa rozando la lámina)
       esperaGrua = S.conPoster && !modoObra ? 0.7 : 0;
-      if (!S.RM && !reloj.congelado) setTimeout(function () { if (!modoObra) lanzarFlotador(true); else S.caidaFlot.esperando = false; }, 650 + esperaGrua * 1000);
+      if (!S.RM && !reloj.congelado) setTimeout(function () {
+        S.caidaFlot.esperando = false;
+        if (!modoObra && !S.RM && !reloj.congelado) lanzarFlotador(true);
+      }, 650 + esperaGrua * 1000);
       else doc.dispatchEvent(new Event('aqf:chapuzon'));
     }
     if (!listoSenalado && S.listoFinal && S.listoFinal()) { listoSenalado = true; S.senalar(); }

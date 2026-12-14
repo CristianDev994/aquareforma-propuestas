@@ -9,7 +9,7 @@ import { U_FAROLES, GLSL_COMUN, abollar, aleatorio, clamp, lerp, profundidad, ru
 import { crearAccesorios } from './accesorios.js';
 
 export function crearObra(S) {
-  const { MAX_PIEZAS, Z_BORDE, actual, actualizarMarco, actualizarRect, actualizarVaso, agua, aguaCanal, bombaCalor, canal, caseta, cesped, colocarJardin, desborde, faroles, focos, grupoCascada, halo, listaPiezas, lucesJardin, luzPiscina, mat, matAgua, matCascada, matDesborde, matHalo, matVaso, mobiliario, muroCen, muroDer, muroIzq, palmera1, palmera2, parcheCesped, pavimento, peldanos, piezas, pretilDer, pretilIzq, scene, sombrilla, tierraObra, trazo, tumbona1, tumbona2, vaso } = S;
+  const { MAX_PIEZAS, Z_BORDE, actual, actualizarMarco, actualizarRect, actualizarVaso, agua, aguaCanal, bombaCalor, canal, caseta, cesped, colocarJardin, desborde, faroles, focos, grupoCascada, listaPiezas, lucesJardin, luzPiscina, mat, matAgua, matCascada, matDesborde, matVaso, mobiliario, muroCen, muroDer, muroIzq, palmera1, palmera2, parcheCesped, pavimento, peldanos, piezas, pretilDer, pretilIzq, scene, sombrilla, tierraObra, trazo, tumbona1, tumbona2, vaso } = S;
   Object.assign(S, { disponer });
   // la tierra de la obra desborda el hueco del césped con un borde irregular (cesped.js)
   tierraObra.material = mat.tierraSuelo;
@@ -496,19 +496,24 @@ export function crearObra(S) {
     S.montarCaseta(fase >= 6 ? 1 : fase >= 5 ? suave(0.2, 0.95, f(5)) : 0);
     bombaCalor.visible = actual.bomba > 0.01 && fase >= 8;
     bombaCalor.scale.setScalar(Math.max(1 - Math.pow(1 - actual.bomba, 3), 0.001));   // (ronda 5: sin rebote)
-    var yLed = nivel - 0.45;
-    var pl = [[x0 + L * 0.3, z0 + 0.012, 0], [x0 + L * 0.7, z0 + 0.012, 0], [x0 + L * 0.3, z1 - 0.012, Math.PI], [x0 + L * 0.7, z1 - 0.012, Math.PI]];
+    // Bajo las boquillas y fuera de la rampa de playa. En vasos cortos
+    // el 30 % del largo coincidía con el final del tramo de solo 42 cm.
+    const yLed = nivel - 0.51;
+    const finPlaya = Math.min(2.4, L * 0.3) * playa;
+    const xPie = x0 + Math.max(L * 0.3, finPlaya + 0.52);
+    const xHonda = x0 + L * 0.7;
+    const pl = [[xPie, z0 + 0.012, 0], [xHonda, z0 + 0.012, 0],
+                [xPie, z1 - 0.012, Math.PI], [xHonda, z1 - 0.012, Math.PI]];
     focos.forEach(function (fo, i) {
       fo.position.set(pl[i][0], yLed, pl[i][1]); fo.rotation.set(0, pl[i][2], 0);
       fo.visible = actual.led > 0.5 && fase >= 6;
       matVaso.uniforms.uLeds.value[i].set(pl[i][0], yLed, pl[i][1] + (i < 2 ? 0.25 : -0.25));
       matAgua.uniforms.uFocos.value[i].set(pl[i][0], yLed, pl[i][1] + (i < 2 ? -0.012 : 0.012));
     });
-    matAgua.uniforms.uFocosOn.value = actual.led > 0.5 ? 1 : 0;
+    matAgua.uniforms.uFocosOn.value = actual.led;
+    matAgua.uniforms.uPotenciaLed.value = clamp(Math.sqrt(L * W / 32), 0.7, 1.5);
     if (S.focosLed) S.focosLed.colocar(pl, nivel);   // focos con cáusticas sobre sombrilla, pretil y palmera
-    luzPiscina.position.set(0, 0.45, cz);
-    halo.position.set(0, 0.045, cz); halo.scale.set(L + 10, 1, W + 10);
-    matHalo.uniforms.uTam.value.set(L, W); matHalo.uniforms.uCentro.value.set(0, cz);
+    luzPiscina.position.set(0, 0.88, cz);
 
     // puntos que el encuadre automático mantiene a la vista: solárium, pavimento, cascada y desborde
     S.nPts = 0;

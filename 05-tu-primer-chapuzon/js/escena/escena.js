@@ -6,7 +6,7 @@
      contexto  página y preferencias          render    renderer, nivel de partida, posproceso
      rendimiento  calibración medida (tras el póster), escalera de recortes y gobernador
      cielo     horas, IBL, sol, niebla        materiales texturas y materiales
-     vaso      vaso, suelos, coronación       agua      lámina, desborde, cascada, halo, flotador
+     vaso      vaso, suelos, coronación       agua      lámina, desborde, cascada, flotador
      chapuzon  corona, gotas y chorro del chapuzón (GPU, función del instante del impacto)
      jardin    vegetación y mobiliario        paisaje   terraza, ladera, mar, sierras, casa
      finca     cipreses de la linde, pinos, olivos, monte bajo de la ladera y buganvillas (muro y pérgola)

@@ -2,7 +2,7 @@
    Aquareforma · Propuesta 5 · escena 3D · follaje.js
    Follaje de hojas de geometría para arbustos, buganvilla, olivo, ciprés y lavanda (antes, esferas abolladas
    que de cerca se veían facetadas).
-   - Cada hoja es una cometa plegada (4 vértices, 2 triángulos) de su tamaño real o algo mayor; la forma la da
+   - Cada hoja es una cometa plegada (4 vértices o 6 en los olivos próximos) de su tamaño real o algo mayor; la forma la da
      la geometría, sin texturas recortadas por alfa (de lejos no centellean ni se deshacen en los mipmaps).
    - Las hojas se insertan en brotes o en la cáscara de un volumen con bultos de ruido, y su normal
      es la del volumen, no la de la hoja: la mata se ilumina como una masa blanda (el truco habitual del
@@ -93,7 +93,7 @@ export function crearMatFollaje(S, { enves = null, rugosidad = 0.8, viento = fal
 }
 
 /* Constructor de geometría: hojas() añade hojas sobre un volumen; nucleo() un volumen liso; geometria() cierra */
-export function crearFollaje(semilla) {
+export function crearFollaje(semilla, lanceolada = false) {
   const rnd = aleatorio(semilla);
   const pos = [], nor = [], col = [], vie = [], idx = [];
   const v = () => new THREE.Vector3();
@@ -118,6 +118,27 @@ export function crearFollaje(semilla) {
     idx.push(b0, b1, b3, b0, b3, b2);
   }
   const eje = v(), lateral = v(), dorso = v(), base = v(), verde = new THREE.Color();
+  // El olivo de primer plano necesita un limbo más alargado y redondeado.
+  // Dos pares de vértices permiten curvarlo y girar la punta al trasluz.
+  const medio = v(), haz = v(), centroHoja = new THREE.Color();
+  function hojaOlivo(largo, ancho, caida, t, fase, pie) {
+    Q.crossVectors(D, W).normalize();
+    const b = vert(base, nS, verde, pie, fase);
+    for (let j = 0; j < 2; j++) {
+      const u = j ? 0.69 : 0.265, radio = ancho * (j ? 0.36 : 0.43);
+      medio.copy(base).addScaledVector(D, u * largo).addScaledVector(ARRIBA, -caida * u * u);
+      medio.addScaledVector(W, 0.16 * ancho);
+      centroHoja.copy(verde).lerp(punta, u);
+      for (let signo = 1; signo >= -1; signo -= 2) {
+        tmp.copy(medio).addScaledVector(Q, signo * radio).addScaledVector(W, signo * (u - 0.46) * radio);
+        haz.copy(nS).addScaledVector(Q, signo * 0.26).addScaledVector(D, 0.26 * u).normalize();
+        vert(tmp, haz, centroHoja, pie + (t - pie) * u, fase);
+      }
+    }
+    tmp.copy(base).addScaledVector(D, largo).addScaledVector(ARRIBA, -caida);
+    vert(tmp, nS, punta, t, fase);
+    idx.push(b,b+1,b+2, b+1,b+3,b+2, b+2,b+3,b+4, b+3,b+5,b+4);
+  }
   // Tallo ahusado y hojas alternas. Cada inserción comparte la fase del tallo y
   // su flexión en ese punto. Los extremos de las ramas gruesas quedan fijos.
   function brote(p, extremo, n, cantidad, largo, ancho, caida, color, apertura, viento = 0) {
@@ -144,7 +165,8 @@ export function crearFollaje(semilla) {
       verde.copy(color).multiplyScalar((0.42 + 0.65 * t) * (0.77 + rnd() * 0.43));
       punta.copy(verde).multiplyScalar(1.34);
       const s = 0.8 + rnd() * 0.44;
-      hoja(base, D, W, largo * s, ancho * s, caida * s, nS, verde, punta, viento * (t + 0.14), fase, viento * t);
+      if (lanceolada) hojaOlivo(largo * s, ancho * s, caida * s, viento * (t + 0.14), fase, viento * t);
+      else hoja(base, D, W, largo * s, ancho * s, caida * s, nS, verde, punta, viento * (t + 0.14), fase, viento * t);
     }
   }
   return {

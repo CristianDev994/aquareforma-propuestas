@@ -191,14 +191,23 @@ export const U_FOCOS = {
   uFocosDir: { value: [new THREE.Vector4(0, -1, 0, 1), new THREE.Vector4(0, -1, 0, 1), new THREE.Vector4(0, -1, 0, 1)] },
   uFocosK: { value: [new THREE.Vector4(1, 1.6, 14, 0), new THREE.Vector4(1, 1.6, 14, 0), new THREE.Vector4(1, 1.6, 14, 0)] },
   uFocosMat: { value: [new THREE.Matrix4(), new THREE.Matrix4(), new THREE.Matrix4()] },
-  uFocosMapa: { value: null }, uFocosCol: { value: new THREE.Color(1, 1, 1) }, uFocosOn: { value: 0 }
+  uFocosMapa: { value: null }, uFocosOndas: { value: 0 }, uFocosCol: { value: new THREE.Color(1, 1, 1) }, uFocosOn: { value: 0 }
 };
 export const GLSL_FOCOS = `
 uniform vec4 uFocos[3]; uniform vec4 uFocosDir[3]; uniform vec4 uFocosK[3]; uniform mat4 uFocosMat[3];
-uniform sampler2D uFocosMapa; uniform vec3 uFocosCol; uniform float uFocosOn;
+uniform sampler2D uFocosMapa; uniform vec3 uFocosCol; uniform float uFocosOn, uFocosOndas;
+// El mapa solo modula la luz. Desvanecer su dibujo antes de agotar la
+// proyección evita que el marco de la textura aparezca sobre el pretil.
+float pesoOndasLed(vec2 uv) {
+  vec2 margen = min(uv, 1.0 - uv);
+  return uFocosOndas * smoothstep(0.0, 0.095, min(margen.x, margen.y));
+}
 vec3 luzFocos(vec3 p, vec3 n) {
   vec3 E = vec3(0.0);
   if (uFocosOn <= 0.0) return E;
+  // La pendiente se mide antes del descarte por píxel. Solo las superficies
+  // alcanzadas por el haz pagan la proyección de su huella sobre el mapa.
+  vec3 dxP = dFdx(p), dyP = dFdy(p);
   for (int i = 0; i < 3; i++) {
     vec4 F = uFocos[i];
     if (F.w <= 0.0) continue;
@@ -208,9 +217,14 @@ vec3 luzFocos(vec3 p, vec3 n) {
     vec4 K = uFocosK[i];
     float cono = smoothstep(uFocosDir[i].w, K.x, cosA);
     float r = d / K.z, at = (1.0 / max(pow(d, K.y), 0.01)) * pow(clamp(1.0 - r * r * r * r, 0.0, 1.0), 2.0);
-    vec4 c = uFocosMat[i] * vec4(p, 1.0); vec3 cc = c.xyz / c.w;
-    // Los focos se descartan por píxel. Evitar derivadas implícitas en iteraciones divergentes.
-    vec3 galleta = all(lessThan(abs(cc * 2.0 - 1.0), vec3(1.0))) ? textureLod(uFocosMapa, cc.xy, 0.0).rgb : vec3(1.0);
+    vec4 c = uFocosMat[i] * vec4(p, 1.0); vec3 cc = c.xyz / max(c.w, 1e-4);
+    vec3 galleta = vec3(1.0);
+    float peso = pesoOndasLed(cc.xy) * smoothstep(0.0, 0.15, cc.z) * (1.0 - smoothstep(0.99, 1.0, cc.z));
+    if (peso > 0.0) {
+      vec4 dx = uFocosMat[i] * vec4(dxP, 0.0), dy = uFocosMat[i] * vec4(dyP, 0.0);
+      vec3 ondas = textureGrad(uFocosMapa, cc.xy, (dx.xy - cc.xy * dx.w) / c.w, (dy.xy - cc.xy * dy.w) / c.w).rgb;
+      galleta = mix(galleta, ondas, peso);
+    }
     E += uFocosCol * F.w * cono * at * cosT * galleta;
   }
   return E;
