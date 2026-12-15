@@ -64,7 +64,9 @@ En Ajustes → Tu empresa y el PDF, «Título del documento» puede ser «Presup
 
 ## Presupuestos, no facturas
 
-No emite facturas a propósito. Según el calendario aprobado (Real Decreto-ley 15/2025), desde el 1 de julio de 2027 los autónomos tendrán que facturar con un programa que cumpla el reglamento de Verifactu (registros de facturación encadenados, código QR en la factura y, en la modalidad Verifactu, envío a Hacienda). Eso es un programa de facturación o el gestor de Diego, no esta herramienta. Si Diego necesita facturas antes, que lo hable con su gestor.
+No emite facturas a propósito. Según el calendario vigente (Real Decreto-ley 43/2026, de 24 de noviembre, que lo ha vuelto a retrasar; antes, la fecha era el 1 de julio de 2027), los autónomos que facturen con un programa tendrán que usar, antes del 6 de octubre de 2028, uno que cumpla el reglamento de Verifactu (registros de facturación encadenados, código QR en la factura y, en la modalidad Verifactu, envío a Hacienda). Eso es un programa de facturación o el gestor de Diego, no esta herramienta. Si Diego necesita facturas antes, que lo hable con su gestor.
+
+A 15 de diciembre de 2026 ese decreto estaba en vigor, pero pendiente de convalidarse en el Congreso (votación prevista para el 22 de diciembre): si no se convalidara, hay que revisar esta fecha.
 
 ## IVA
 
