@@ -883,12 +883,12 @@
     empezar(false);
   }
 
-  /* ---------------------------------------------- galería y visor de fotos */
-  // El carrusel y sus filtros son de la portada; el visor, de cualquier página con fotos [data-ampliar] (también obras.html)
+  /* ------------------------------------------------------------- galería */
+  // El carrusel y sus filtros son de la portada. El visor de fotos y vídeos (zoom, pista de giro de los vídeos) va
+  // aparte, en js/visor.js: lo cargan la portada y obras.html
   function galeria() {
     const pista = $('[data-carrusel-pista]');
     if (pista) carrusel(pista);
-    visorFotos();
   }
   function carrusel(pista) {
     const btns = $$('[data-carrusel]');
@@ -917,94 +917,6 @@
       estado();
     }));
   }
-  function visorFotos() {
-    const visor = $('[data-visor]');
-    if (!visor || typeof visor.showModal !== 'function') return;
-    const vImg = $('[data-visor-img]', visor), vPie = $('[data-visor-pie]', visor);
-    const items = $$('[data-ampliar]');
-    // El visor recorre solo las fotos que deja ver el filtro
-    const visibles = () => items.filter((b) => !b.closest('[hidden]'));
-    let lista = items, idx = 0;
-    function mostrar(i) {
-      idx = (i + lista.length) % lista.length;
-      const b = lista[idx], img = $('img', b);
-      const textos = $$('.obra-titulo, .obra-meta', b).map((s) => s.textContent);
-      vImg.setAttribute('width', img.getAttribute('width'));
-      vImg.setAttribute('height', img.getAttribute('height'));
-      vImg.src = img.dataset.grande || img.currentSrc || img.src;
-      vImg.alt = img.alt;
-      vPie.textContent = textos.join('. ') + '. Foto real de una obra de Aquareforma.';
-    }
-    items.forEach((b) => b.addEventListener('click', () => { lista = visibles(); mostrar(lista.indexOf(b)); visor.showModal(); }));
-    $$('[data-visor-mover]', visor).forEach((b) => b.addEventListener('click', () => mostrar(idx + (+b.dataset.visorMover))));
-    $('[data-visor-cerrar]', visor).addEventListener('click', () => visor.close());
-    visor.addEventListener('click', (e) => { if (e.target === visor) visor.close(); });
-    visor.addEventListener('keydown', (e) => {
-      if (e.key === 'ArrowRight') { e.preventDefault(); mostrar(idx + 1); }
-      if (e.key === 'ArrowLeft') { e.preventDefault(); mostrar(idx - 1); }
-    });
-    visor.addEventListener('close', () => {
-      const b = lista[idx];
-      if (b) { b.focus({ preventScroll: true }); b.scrollIntoView({ block: 'nearest', inline: 'nearest', behavior: comoDesplazar() }); }
-    });
-  }
-
-  /* ------------------------------------------------- vídeos de obra (reels) */
-  /* Solo se descargan al pulsar (preload="none" y póster). Se bajan enteros y se reproducen desde memoria: el
-     servidor de la web definitiva no sirve trozos de archivo (Range), y Safari en el iPhone los necesita para
-     reproducir un vídeo directamente desde su dirección. Si la descarga falla, se intenta con la dirección. */
-  function videosObra() {
-    const reels = $$('[data-reel]');
-    if (!reels.length) return;
-    const videos = reels.map((r) => $('video', r));
-    let pedido = null;   // el último vídeo que se ha pedido: si mientras carga se pide otro, el primero ya no arranca
-    reels.forEach((reel, i) => {
-      const video = videos[i], boton = $('[data-reel-boton]', reel), uso = $('use', boton);
-      const nombre = reel.dataset.reelNombre || '';
-      let carga = null;
-      const rotular = (texto) => boton.setAttribute('aria-label', texto + ' el vídeo: ' + nombre);
-      const pintar = () => {
-        const sonando = !video.paused && !video.ended;
-        reel.classList.toggle('sonando', sonando);
-        uso.setAttribute('href', sonando ? '#i-pausa' : '#i-play');
-        rotular(sonando ? 'Pausar' : 'Reproducir');
-      };
-      const cargar = () => {
-        if (carga) return carga;
-        const src = video.dataset.reelSrc;
-        reel.classList.add('cargando');
-        boton.setAttribute('aria-busy', 'true');
-        rotular('Cargando');
-        carga = fetch(src)
-          .then((r) => { if (!r.ok) throw new Error('HTTP ' + r.status); return r.blob(); })
-          .then((b) => { video.src = URL.createObjectURL(b.type ? b : new Blob([b], { type: 'video/mp4' })); })
-          .catch(() => { video.src = src; })
-          .then(() => { reel.classList.remove('cargando'); boton.removeAttribute('aria-busy'); pintar(); });
-        return carga;
-      };
-      boton.addEventListener('click', () => {
-        if (!video.paused) { pedido = null; video.pause(); return; }
-        pedido = video;
-        video.loop = !sinMovimiento();   // con movimiento reducido, una sola pasada
-        cargar().then(() => {
-          if (pedido !== video) return;
-          const p = video.play();
-          if (p && p.catch) p.catch(pintar);
-        });
-      });
-      video.addEventListener('play', () => { videos.forEach((v) => { if (v !== video) v.pause(); }); pintar(); });
-      video.addEventListener('pause', pintar);
-      video.addEventListener('ended', pintar);
-    });
-    // Fuera de la pantalla, en pausa: no gasta batería ni distrae mientras lees otra cosa
-    if ('IntersectionObserver' in window) {
-      const io = new IntersectionObserver((entradas) => entradas.forEach((e) => {
-        if (!e.isIntersecting || e.intersectionRatio < 0.2) { const v = $('video', e.target); if (pedido === v) pedido = null; v.pause(); }
-      }), { threshold: 0.2 });
-      reels.forEach((r) => io.observe(r));
-    }
-  }
-
   /* ------------------------------------------- lo que luego queda tapado */
   function tapado() {
     const chips = $$('[data-tapado]');
@@ -1309,7 +1221,6 @@
   configurador();
   asistente();
   galeria();
-  videosObra();
   tapado();
   comparador();
   zonas();

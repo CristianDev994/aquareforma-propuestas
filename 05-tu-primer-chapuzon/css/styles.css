@@ -864,27 +864,31 @@ input[type="range"]:focus-visible::-moz-range-thumb { box-shadow: 0 0 0 3px var(
 .obras-todas .btn-sol, .obras-todas .btn-sol:hover { color: var(--abismo); }   /* gana a «.obras a» (amarillo) */
 .obra-item[hidden] { display: none; }
 
-/* Vídeos de obra: póster y botón a toda la tarjeta; el vídeo solo se descarga al pulsar */
+/* Vídeos de obra: la tarjeta es un botón con el cartel; el vídeo entero se ve en el visor (js/visor.js), que lo
+   descarga al pulsar y lo endereza cuando Diego gira el móvil mientras graba */
 .en-video { margin-top: clamp(56px, 8vw, 100px); }
 .en-video-texto h3 { font-size: clamp(28px, 3vw, 40px); letter-spacing: -.02em; }
 .en-video-texto p { margin-top: 10px; max-width: 46ch; color: #BFDDE4; }
 .reels { list-style: none; display: grid; grid-template-columns: repeat(4, minmax(0, 1fr)); gap: 16px; margin-top: 26px; }
 .reel figure { margin: 0; }
-.reel-marco { position: relative; aspect-ratio: 9 / 16; border-radius: var(--r-tarjeta); overflow: hidden; background: var(--abismo-2); }
-.reel-video { position: absolute; inset: 0; width: 100%; height: 100%; object-fit: cover; }
-.reel-boton { position: absolute; inset: 0; display: grid; place-items: center; width: 100%; height: 100%; padding: 0; border: 0; border-radius: inherit; background: transparent; color: var(--abismo); cursor: pointer; }
+.reel-marco {
+  position: relative; display: grid; place-items: center; width: 100%; aspect-ratio: 9 / 16; padding: 0; border: 0;
+  border-radius: var(--r-tarjeta); overflow: hidden; background: var(--abismo-2); color: var(--abismo); cursor: pointer;
+}
+.reel-cartel { position: absolute; inset: 0; width: 100%; height: 100%; object-fit: cover; transition: transform .6s var(--curva); }
+.reel-marco:hover .reel-cartel { transform: scale(1.03); }
 .reel-icono {
-  display: grid; place-items: center; width: 64px; height: 64px; border-radius: 50%;
+  position: relative; display: grid; place-items: center; width: 64px; height: 64px; border-radius: 50%;
   background: rgba(255, 255, 255, .94); box-shadow: 0 10px 26px -10px rgba(3, 22, 39, .7);
-  transition: opacity .25s, transform .25s var(--curva);
+  transition: transform .25s var(--curva);
 }
 .reel-icono .ico { width: 28px; height: 28px; }
-.reel-boton:hover .reel-icono { transform: scale(1.07); }
-.reel-boton:focus-visible { outline: 3px solid var(--flotador); outline-offset: -3px; }
-.reel.sonando .reel-icono { opacity: 0; }
-.reel.sonando .reel-boton:hover .reel-icono, .reel.sonando .reel-boton:focus-visible .reel-icono { opacity: 1; }
-.reel.cargando .reel-icono { animation: reel-latido .9s ease-in-out infinite alternate; }
-@keyframes reel-latido { to { transform: scale(.86); opacity: .6; } }
+.reel-marco:hover .reel-icono { transform: scale(1.07); }
+.reel-marco:focus-visible { outline: 3px solid var(--flotador); outline-offset: -3px; }
+.reel-duracion {
+  position: absolute; right: 10px; bottom: 10px; padding: 5px 9px 4px; border-radius: var(--r-pastilla);
+  background: rgba(5, 48, 74, .84); color: #fff; font: 700 13px/1 var(--f-titulo); font-variant-numeric: tabular-nums;
+}
 .reel figcaption { margin-top: 10px; font: 600 16px/1.3 var(--f-titulo); }
 @media (max-width: 899px) {
   .reels {
@@ -1171,17 +1175,7 @@ p a:not([class]) { padding-block: .35em; }
 }
 @media (min-width: 900px) { .barra-movil { display: none; } }
 
-/* -------------------------------------------------------------- visor */
-.visor { width: min(1200px, 100vw - 24px); max-height: calc(100vh - 24px); padding: 0; border: 0; border-radius: var(--r-tarjeta); background: var(--abismo-3); color: #fff; }
-.visor::backdrop { background: rgba(3, 22, 39, .82); }
-.visor-in { position: relative; }
-.visor img { width: 100%; max-height: calc(100vh - 110px); object-fit: contain; background: var(--abismo-3); }
-.visor-pie { padding: 14px 18px; font-size: 15px; }
-.visor .btn-redondo { position: absolute; background: rgba(255, 255, 255, .95); }
-.visor-cerrar { top: 12px; right: 12px; }
-.visor-ant { left: 12px; top: 50%; transform: translateY(-50%); }
-.visor-sig { right: 12px; top: 50%; transform: translateY(-50%); }
-.visor :focus-visible { outline-color: var(--flotador); }
+/* El visor de fotos y vídeos tiene su hoja: css/visor.css */
 
 /* --------------------------------------------------- movimiento reducido */
 @media (prefers-reduced-motion: reduce) {

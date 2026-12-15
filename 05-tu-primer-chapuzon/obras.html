@@ -34,6 +34,7 @@
 <!-- Los estilos de la portada (colores, letras, cabecera, pie, botones, fotos, vídeos y visor) y los de esta página -->
 <link rel="stylesheet" href="css/styles.css">
 <link rel="stylesheet" href="css/obras.css">
+<link rel="stylesheet" href="css/visor.css">
 <script>
   /* Antes de pintar: movimiento reducido */
   (function (h) {
@@ -162,8 +163,8 @@
        Son fotos reales, enviadas por Diego por WhatsApp (originales fuera del repositorio, en material-diego/). Los
        textos dicen solo lo que se ve o lo que escribió él. Las piscinas son de obras distintas: no las presentes nunca
        como una sola. Sin personas: las fotos con gente, pies o matrículas se recortaron o se dejaron fuera.
-       Cada foto, en su proporción (--r = ancho / alto) y en filas justificadas; al pulsarla se abre el visor de la
-       portada (js/main.js). Para añadir una, copia un <li class="pieza"> de su fase o de su tipo de obra. -->
+       Cada foto, en su proporción (--r = ancho / alto) y en filas justificadas; al pulsarla se abre el visor
+       (js/visor.js). Para añadir una, copia un <li class="pieza"> de su fase o de su tipo de obra. -->
   <div class="galeria-obras obras-ancho">
     <nav class="indice" aria-label="Índice de la galería" data-indice>
       <button type="button" class="indice-boton" aria-expanded="false" aria-controls="indice-lista" data-indice-boton hidden>
@@ -214,11 +215,11 @@
             </div>
           <ul class="fotos fotos-pocas" aria-label="Fotos de la fase 1: Replanteo y hueco">
             <li class="pieza" style="--r: 1.333"><button type="button" class="obra-boton" data-ampliar>
-              <img src="img/obras/piscina-replanteo-1-640.webp" srcset="img/obras/piscina-replanteo-1-640.webp 640w, img/obras/piscina-replanteo-1-1100.webp 1100w, img/obras/piscina-replanteo-1-1600.webp 1600w" sizes="(min-width: 1280px) 400px, (min-width: 1024px) 373px, (min-width: 600px) 347px, 82vw" alt="Terreno excavado para una piscina, con el cordel del replanteo tendido" width="1100" height="825" loading="lazy" decoding="async" data-grande="img/obras/piscina-replanteo-1-1600.webp">
+              <img src="img/obras/piscina-replanteo-1-640.webp" srcset="img/obras/piscina-replanteo-1-640.webp 640w, img/obras/piscina-replanteo-1-1100.webp 1100w, img/obras/piscina-replanteo-1-1600.webp 1600w" sizes="(min-width: 1496px) 400px, (min-width: 1280px) 400px, (min-width: 1024px) 373px, (min-width: 600px) 347px, calc((100vw - 36px - 12px) * 0.500)" alt="Terreno excavado para una piscina, con el cordel del replanteo tendido" width="1100" height="825" loading="lazy" decoding="async" data-grande="img/obras/piscina-replanteo-1-1600.webp">
               <span class="obra-pie"><span class="obra-titulo">Hueco excavado, con el cordel del replanteo</span><span class="obra-meta">Piscina · fase 1 de 11: replanteo y hueco</span></span>
             </button></li>
             <li class="pieza" style="--r: 1.333"><button type="button" class="obra-boton" data-ampliar>
-              <img src="img/obras/piscina-replanteo-2-640.webp" srcset="img/obras/piscina-replanteo-2-640.webp 640w, img/obras/piscina-replanteo-2-1100.webp 1100w, img/obras/piscina-replanteo-2-1600.webp 1600w" sizes="(min-width: 1280px) 400px, (min-width: 1024px) 373px, (min-width: 600px) 347px, 82vw" alt="Hueco de una piscina recién excavado en tierra roja, con el cordel del replanteo" width="1100" height="825" loading="lazy" decoding="async" data-grande="img/obras/piscina-replanteo-2-1600.webp">
+              <img src="img/obras/piscina-replanteo-2-640.webp" srcset="img/obras/piscina-replanteo-2-640.webp 640w, img/obras/piscina-replanteo-2-1100.webp 1100w, img/obras/piscina-replanteo-2-1600.webp 1600w" sizes="(min-width: 1496px) 400px, (min-width: 1280px) 400px, (min-width: 1024px) 373px, (min-width: 600px) 347px, calc((100vw - 36px - 12px) * 0.500)" alt="Hueco de una piscina recién excavado en tierra roja, con el cordel del replanteo" width="1100" height="825" loading="lazy" decoding="async" data-grande="img/obras/piscina-replanteo-2-1600.webp">
               <span class="obra-pie"><span class="obra-titulo">Hueco recién excavado en tierra roja</span><span class="obra-meta">Piscina · fase 1 de 11: replanteo y hueco</span></span>
             </button></li>
           </ul>
@@ -231,18 +232,15 @@
               <p class="etapa-n">1 foto y 1 vídeo</p>
             </div>
           <div class="medios con-video">
-            <div class="reel reel-suelto" data-reel data-reel-nombre="Vaso de ladrillo, en obra">
+            <div class="reel reel-suelto">
               <figure>
-                <div class="reel-marco">
-                  <video class="reel-video" muted playsinline loop preload="none" poster="img/obras/video-vaso-ladrillo.webp" width="464" height="832" data-reel-src="img/obras/video-vaso-ladrillo.mp4" aria-hidden="true"></video>
-                  <button type="button" class="reel-boton" data-reel-boton aria-label="Reproducir el vídeo: Vaso de ladrillo, en obra"><span class="reel-icono" aria-hidden="true"><svg class="ico"><use href="#i-play"/></svg></span></button>
-                </div>
-                <figcaption><span class="reel-etiqueta">Vídeo</span> Vaso de ladrillo, en obra<span class="vh">. Piscina · fase 2 de 11: cerramiento de ladrillo. Sin sonido.</span></figcaption>
+                <button type="button" class="reel-marco" data-video="img/obras/video-vaso-ladrillo-completo.mp4" data-flujo="img/obras/video-vaso-ladrillo-flujo.mp4" data-codec="video/mp4; codecs=&quot;avc1.64001F, mp4a.40.2&quot;" data-duracion="45.63" data-tira="img/obras/video-vaso-ladrillo-tira.webp" data-tira-n="46" data-ancho="464" data-alto="832" data-pie="Vaso de ladrillo, en obra. Piscina · fase 2 de 11: cerramiento de ladrillo" data-giros="[[0,90],[34.9,90],[34.93,88.6],[35,86.2],[35.07,83.9],[35.13,79.8],[35.2,75.4],[35.27,69.9],[35.33,65],[35.4,59.8],[35.47,53.7],[35.53,47.3],[35.6,40.8],[35.67,34.1],[35.73,27.7],[35.8,21.9],[35.87,16.8],[35.93,12.5],[36,8.7],[36.07,5.7],[36.13,3.1],[36.2,1.2],[36.27,0],[36.3,0],[38.9,0],[38.93,3.4],[39,8.3],[39.07,14.2],[39.13,20.5],[39.2,28],[39.27,35.5],[39.33,42.8],[39.4,50.9],[39.47,58.6],[39.53,65.7],[39.6,72.2],[39.67,77.7],[39.73,82.6],[39.8,86.7],[39.87,90],[39.9,90]]" aria-label="Ver el vídeo: Vaso de ladrillo, en obra (0:45, con sonido)"><img class="reel-cartel" src="img/obras/video-vaso-ladrillo-cartel-288.webp" srcset="img/obras/video-vaso-ladrillo-cartel-288.webp 288w, img/obras/video-vaso-ladrillo-cartel-464.webp 464w" sizes="(min-width: 700px) 210px, 56vw" alt="" width="464" height="832" loading="lazy" decoding="async"><span class="reel-icono" aria-hidden="true"><svg class="ico"><use href="#i-play"/></svg></span><span class="reel-duracion" aria-hidden="true">0:45</span></button>
+                <figcaption><span class="reel-etiqueta">Vídeo</span> Vaso de ladrillo, en obra<span class="vh">. Piscina · fase 2 de 11: cerramiento de ladrillo. Con sonido.</span></figcaption>
               </figure>
             </div>
             <ul class="fotos fotos-pocas" aria-label="Fotos de la fase 2: Cerramiento de ladrillo">
               <li class="pieza" style="--r: 1.333"><button type="button" class="obra-boton" data-ampliar>
-                <img src="img/obras/piscina-cerramiento-640.webp" srcset="img/obras/piscina-cerramiento-640.webp 640w, img/obras/piscina-cerramiento-1024.webp 1024w" sizes="(min-width: 1280px) 400px, (min-width: 1024px) 373px, (min-width: 600px) 347px, 82vw" alt="Muros de ladrillo de una piscina, levantados sobre el terreno" width="1024" height="768" loading="lazy" decoding="async" data-grande="img/obras/piscina-cerramiento-1024.webp">
+                <img src="img/obras/piscina-cerramiento-640.webp" srcset="img/obras/piscina-cerramiento-640.webp 640w, img/obras/piscina-cerramiento-1024.webp 1024w" sizes="(min-width: 1496px) 498px, (min-width: 1280px) 498px, (min-width: 1024px) 485px, (min-width: 700px) 388px, (min-width: 600px) 347px, 320px" alt="Muros de ladrillo de una piscina, levantados sobre el terreno" width="1024" height="768" loading="lazy" decoding="async" data-grande="img/obras/piscina-cerramiento-1024.webp">
                 <span class="obra-pie"><span class="obra-titulo">Muros de ladrillo del vaso</span><span class="obra-meta">Piscina · fase 2 de 11: cerramiento de ladrillo</span></span>
               </button></li>
             </ul>
@@ -287,11 +285,11 @@
             </div>
           <ul class="fotos fotos-pocas" aria-label="Fotos de la fase 4: Instalación de plomería">
             <li class="pieza" style="--r: 0.750"><button type="button" class="obra-boton" data-ampliar>
-              <img src="img/obras/piscina-plomeria-1-450.webp" srcset="img/obras/piscina-plomeria-1-450.webp 450w, img/obras/piscina-plomeria-1-700.webp 700w, img/obras/piscina-plomeria-1-1200.webp 1200w" sizes="(min-width: 1280px) 225px, (min-width: 1024px) 210px, (min-width: 600px) 195px, 46vw" alt="Tubos de PVC recorriendo el borde de ladrillo de una piscina en obra, con la ferralla en el fondo" width="700" height="933" loading="lazy" decoding="async" data-grande="img/obras/piscina-plomeria-1-1200.webp">
+              <img src="img/obras/piscina-plomeria-1-450.webp" srcset="img/obras/piscina-plomeria-1-450.webp 450w, img/obras/piscina-plomeria-1-700.webp 700w, img/obras/piscina-plomeria-1-1200.webp 1200w" sizes="(min-width: 1496px) 225px, (min-width: 1280px) 225px, (min-width: 1024px) 210px, (min-width: 600px) 195px, 180px" alt="Tubos de PVC recorriendo el borde de ladrillo de una piscina en obra, con la ferralla en el fondo" width="700" height="933" loading="lazy" decoding="async" data-grande="img/obras/piscina-plomeria-1-1200.webp">
               <span class="obra-pie"><span class="obra-titulo">Tubos de PVC por el borde del vaso</span><span class="obra-meta">Piscina · fase 4 de 11: instalación de plomería</span></span>
             </button></li>
             <li class="pieza" style="--r: 0.750"><button type="button" class="obra-boton" data-ampliar>
-              <img src="img/obras/piscina-plomeria-2-450.webp" srcset="img/obras/piscina-plomeria-2-450.webp 450w, img/obras/piscina-plomeria-2-700.webp 700w, img/obras/piscina-plomeria-2-1200.webp 1200w" sizes="(min-width: 1280px) 225px, (min-width: 1024px) 210px, (min-width: 600px) 195px, 46vw" alt="Tubos de PVC gris sobre los muros de ladrillo de una piscina en obra" width="700" height="933" loading="lazy" decoding="async" data-grande="img/obras/piscina-plomeria-2-1200.webp">
+              <img src="img/obras/piscina-plomeria-2-450.webp" srcset="img/obras/piscina-plomeria-2-450.webp 450w, img/obras/piscina-plomeria-2-700.webp 700w, img/obras/piscina-plomeria-2-1200.webp 1200w" sizes="(min-width: 1496px) 225px, (min-width: 1280px) 225px, (min-width: 1024px) 210px, (min-width: 600px) 195px, 180px" alt="Tubos de PVC gris sobre los muros de ladrillo de una piscina en obra" width="700" height="933" loading="lazy" decoding="async" data-grande="img/obras/piscina-plomeria-2-1200.webp">
               <span class="obra-pie"><span class="obra-titulo">Tubos sobre los muros de ladrillo</span><span class="obra-meta">Piscina · fase 4 de 11: instalación de plomería</span></span>
             </button></li>
           </ul>
@@ -381,15 +379,15 @@
             </div>
           <ul class="fotos fotos-pocas" aria-label="Fotos de la fase 7: Plomería del banco de aire">
             <li class="pieza" style="--r: 0.750"><button type="button" class="obra-boton" data-ampliar>
-              <img src="img/obras/piscina-aire-banco-1-450.webp" srcset="img/obras/piscina-aire-banco-1-450.webp 450w, img/obras/piscina-aire-banco-1-700.webp 700w, img/obras/piscina-aire-banco-1-1200.webp 1200w" sizes="(min-width: 1280px) 225px, (min-width: 1024px) 210px, (min-width: 600px) 195px, 46vw" alt="Tubos subiendo junto a un banco curvo de ladrillo dentro de una piscina en obra" width="700" height="933" loading="lazy" decoding="async" data-grande="img/obras/piscina-aire-banco-1-1200.webp">
+              <img src="img/obras/piscina-aire-banco-1-450.webp" srcset="img/obras/piscina-aire-banco-1-450.webp 450w, img/obras/piscina-aire-banco-1-700.webp 700w, img/obras/piscina-aire-banco-1-1200.webp 1200w" sizes="(min-width: 1496px) 225px, (min-width: 1280px) 225px, (min-width: 1024px) 210px, (min-width: 600px) 195px, 180px" alt="Tubos subiendo junto a un banco curvo de ladrillo dentro de una piscina en obra" width="700" height="933" loading="lazy" decoding="async" data-grande="img/obras/piscina-aire-banco-1-1200.webp">
               <span class="obra-pie"><span class="obra-titulo">Los tubos del aire, junto al banco curvo</span><span class="obra-meta">Piscina · fase 7 de 11: plomería del banco de aire</span></span>
             </button></li>
             <li class="pieza" style="--r: 0.750"><button type="button" class="obra-boton" data-ampliar>
-              <img src="img/obras/piscina-aire-banco-2-450.webp" srcset="img/obras/piscina-aire-banco-2-450.webp 450w, img/obras/piscina-aire-banco-2-700.webp 700w, img/obras/piscina-aire-banco-2-1200.webp 1200w" sizes="(min-width: 1280px) 225px, (min-width: 1024px) 210px, (min-width: 600px) 195px, 46vw" alt="Tubos del banco curvo de una piscina en obra, junto a una caja de cartón" width="700" height="933" loading="lazy" decoding="async" data-grande="img/obras/piscina-aire-banco-2-1200.webp">
+              <img src="img/obras/piscina-aire-banco-2-450.webp" srcset="img/obras/piscina-aire-banco-2-450.webp 450w, img/obras/piscina-aire-banco-2-700.webp 700w, img/obras/piscina-aire-banco-2-1200.webp 1200w" sizes="(min-width: 1496px) 225px, (min-width: 1280px) 225px, (min-width: 1024px) 210px, (min-width: 600px) 195px, 180px" alt="Tubos del banco curvo de una piscina en obra, junto a una caja de cartón" width="700" height="933" loading="lazy" decoding="async" data-grande="img/obras/piscina-aire-banco-2-1200.webp">
               <span class="obra-pie"><span class="obra-titulo">Los tubos del banco, de cerca</span><span class="obra-meta">Piscina · fase 7 de 11: plomería del banco de aire</span></span>
             </button></li>
             <li class="pieza" style="--r: 0.750"><button type="button" class="obra-boton" data-ampliar>
-              <img src="img/obras/piscina-aire-banco-3-450.webp" srcset="img/obras/piscina-aire-banco-3-450.webp 450w, img/obras/piscina-aire-banco-3-700.webp 700w, img/obras/piscina-aire-banco-3-1200.webp 1200w" sizes="(min-width: 1280px) 225px, (min-width: 1024px) 210px, (min-width: 600px) 195px, 46vw" alt="Banco curvo de ladrillo en una piscina en obra, con sus tubos" width="700" height="933" loading="lazy" decoding="async" data-grande="img/obras/piscina-aire-banco-3-1200.webp">
+              <img src="img/obras/piscina-aire-banco-3-450.webp" srcset="img/obras/piscina-aire-banco-3-450.webp 450w, img/obras/piscina-aire-banco-3-700.webp 700w, img/obras/piscina-aire-banco-3-1200.webp 1200w" sizes="(min-width: 1496px) 225px, (min-width: 1280px) 225px, (min-width: 1024px) 210px, (min-width: 600px) 195px, 180px" alt="Banco curvo de ladrillo en una piscina en obra, con sus tubos" width="700" height="933" loading="lazy" decoding="async" data-grande="img/obras/piscina-aire-banco-3-1200.webp">
               <span class="obra-pie"><span class="obra-titulo">Banco curvo de ladrillo, con sus tubos</span><span class="obra-meta">Piscina · fase 7 de 11: plomería del banco de aire</span></span>
             </button></li>
           </ul>
@@ -461,11 +459,11 @@
                   <span class="obra-pie"><span class="obra-titulo">Vaso en gresite azul claro</span><span class="obra-meta">Piscina · fase 9 de 11: revestimiento, gresite azul claro</span></span>
                 </button></li>
                 <li class="pieza" style="--r: 0.750"><button type="button" class="obra-boton" data-ampliar>
-                  <img src="img/obras/piscina-escalera-gresite-450.webp" srcset="img/obras/piscina-escalera-gresite-450.webp 450w, img/obras/piscina-escalera-gresite-700.webp 700w, img/obras/piscina-escalera-gresite-1200.webp 1200w" sizes="(min-width: 1280px) 203px, (min-width: 1024px) 180px, (min-width: 600px) 151px, 30vw" alt="Escalera de piscina revestida de gresite azul" width="700" height="933" loading="lazy" decoding="async" data-grande="img/obras/piscina-escalera-gresite-1200.webp">
+                  <img src="img/obras/piscina-escalera-gresite-450.webp" srcset="img/obras/piscina-escalera-gresite-450.webp 450w, img/obras/piscina-escalera-gresite-700.webp 700w, img/obras/piscina-escalera-gresite-800.webp 800w, img/obras/piscina-escalera-gresite-1200.webp 1200w" sizes="(min-width: 1280px) 203px, (min-width: 1024px) 180px, (min-width: 600px) 151px, 30vw" alt="Escalera de piscina revestida de gresite azul" width="700" height="933" loading="lazy" decoding="async" data-grande="img/obras/piscina-escalera-gresite-1200.webp">
                   <span class="obra-pie"><span class="obra-titulo">Escalera en gresite</span><span class="obra-meta">Piscina · fase 9 de 11: revestimiento, gresite azul claro</span></span>
                 </button></li>
                 <li class="pieza" style="--r: 0.750"><button type="button" class="obra-boton" data-ampliar>
-                  <img src="img/obras/piscina-escalones-gresite-450.webp" srcset="img/obras/piscina-escalones-gresite-450.webp 450w, img/obras/piscina-escalones-gresite-700.webp 700w, img/obras/piscina-escalones-gresite-1200.webp 1200w" sizes="(min-width: 1280px) 203px, (min-width: 1024px) 180px, (min-width: 600px) 151px, 30vw" alt="Detalle de los escalones redondeados de una piscina, revestidos de gresite azul" width="700" height="933" loading="lazy" decoding="async" data-grande="img/obras/piscina-escalones-gresite-1200.webp">
+                  <img src="img/obras/piscina-escalones-gresite-450.webp" srcset="img/obras/piscina-escalones-gresite-450.webp 450w, img/obras/piscina-escalones-gresite-700.webp 700w, img/obras/piscina-escalones-gresite-800.webp 800w, img/obras/piscina-escalones-gresite-1200.webp 1200w" sizes="(min-width: 1280px) 203px, (min-width: 1024px) 180px, (min-width: 600px) 151px, 30vw" alt="Detalle de los escalones redondeados de una piscina, revestidos de gresite azul" width="700" height="933" loading="lazy" decoding="async" data-grande="img/obras/piscina-escalones-gresite-1200.webp">
                   <span class="obra-pie"><span class="obra-titulo">Escalones redondeados</span><span class="obra-meta">Piscina · fase 9 de 11: revestimiento, gresite azul claro</span></span>
                 </button></li>
                 <li class="pieza" style="--r: 0.750"><button type="button" class="obra-boton" data-ampliar>
@@ -485,22 +483,19 @@
             <div class="acabado" style="--muestra: #2E9C8C">
               <h4>Revestido en verde <span>2 fotos y 1 vídeo</span></h4>
               <div class="medios con-video">
-                <div class="reel reel-suelto" data-reel data-reel-nombre="Piscina revestida en verde">
+                <div class="reel reel-suelto">
                   <figure>
-                    <div class="reel-marco">
-                      <video class="reel-video" muted playsinline loop preload="none" poster="img/obras/video-gresite-verde.webp" width="576" height="1024" data-reel-src="img/obras/video-gresite-verde.mp4" aria-hidden="true"></video>
-                      <button type="button" class="reel-boton" data-reel-boton aria-label="Reproducir el vídeo: Piscina revestida en verde"><span class="reel-icono" aria-hidden="true"><svg class="ico"><use href="#i-play"/></svg></span></button>
-                    </div>
-                    <figcaption><span class="reel-etiqueta">Vídeo</span> Piscina revestida en verde<span class="vh">. Piscina · fase 9 de 11: revestimiento, revestido en verde. Sin sonido.</span></figcaption>
+                    <button type="button" class="reel-marco" data-video="img/obras/video-gresite-verde-completo.mp4" data-flujo="img/obras/video-gresite-verde-flujo.mp4" data-codec="video/mp4; codecs=&quot;avc1.64001F, mp4a.40.2&quot;" data-duracion="65.96" data-tira="img/obras/video-gresite-verde-tira.webp" data-tira-n="66" data-ancho="576" data-alto="1024" data-pie="Piscina revestida en verde. Piscina · fase 9 de 11: revestimiento, revestido en verde" data-giros="[[0,0],[22.8,0],[22.97,-6.7],[23.13,-23.3],[23.3,-45],[23.47,-66.7],[23.63,-83.3],[23.8,-90],[34.45,-90],[34.47,-87.3],[34.53,-84.7],[34.6,-83.4],[34.67,-80.9],[34.73,-78.3],[34.8,-76.2],[34.87,-73.4],[34.93,-71.7],[35,-69.8],[35.07,-68.3],[35.13,-67.1],[35.2,-65.4],[35.27,-64.3],[35.33,-62.4],[35.4,-60.3],[35.47,-56.3],[35.53,-53.6],[35.6,-50.5],[35.67,-47.7],[35.73,-44.5],[35.8,-41.2],[35.87,-39.5],[35.93,-36],[36,-31.8],[36.07,-27.7],[36.13,-20.6],[36.2,-18.4],[36.27,-14.8],[36.33,-13],[36.4,-10.5],[36.47,-8.8],[36.53,-7.3],[36.6,-5.6],[36.67,-4],[36.73,-1.6],[36.8,0],[36.85,0],[40.7,0],[40.85,6.7],[41,23.3],[41.15,45],[41.3,66.7],[41.45,83.3],[41.6,90],[48.05,90],[48.07,88.4],[48.13,85.8],[48.2,83.4],[48.27,80.3],[48.33,78.4],[48.4,74.7],[48.47,70.6],[48.53,66.4],[48.6,62.7],[48.67,59],[48.73,55.5],[48.8,48],[48.87,45.2],[48.93,43.8],[49,41.5],[49.07,39.3],[49.13,37.5],[49.2,35.6],[49.27,34.2],[49.33,32.4],[49.4,30],[49.47,28.1],[49.53,26.5],[49.6,25],[49.67,22.7],[49.73,20.8],[49.8,19],[49.87,15.5],[49.93,12.6],[50,9.4],[50.07,3.7],[50.13,1.3],[50.2,0],[58.4,0],[58.57,-6.7],[58.73,-23.3],[58.9,-45],[59.07,-66.7],[59.23,-83.3],[59.4,-90]]" aria-label="Ver el vídeo: Piscina revestida en verde (1:05, con sonido)"><img class="reel-cartel" src="img/obras/video-gresite-verde-cartel-288.webp" srcset="img/obras/video-gresite-verde-cartel-288.webp 288w, img/obras/video-gresite-verde-cartel-576.webp 576w" sizes="(min-width: 700px) 210px, 56vw" alt="" width="576" height="1024" loading="lazy" decoding="async"><span class="reel-icono" aria-hidden="true"><svg class="ico"><use href="#i-play"/></svg></span><span class="reel-duracion" aria-hidden="true">1:05</span></button>
+                    <figcaption><span class="reel-etiqueta">Vídeo</span> Piscina revestida en verde<span class="vh">. Piscina · fase 9 de 11: revestimiento, revestido en verde. Con sonido.</span></figcaption>
                   </figure>
                 </div>
                 <ul class="fotos fotos-pocas" aria-label="Fotos de la fase 9, revestido en verde">
                   <li class="pieza" style="--r: 1.333"><button type="button" class="obra-boton" data-ampliar>
-                    <img src="img/obras/piscina-gresite-verde-640.webp" srcset="img/obras/piscina-gresite-verde-640.webp 640w, img/obras/piscina-gresite-verde-1100.webp 1100w, img/obras/piscina-gresite-verde-1360.webp 1360w" sizes="(min-width: 1280px) 400px, (min-width: 1024px) 373px, (min-width: 600px) 347px, 82vw" alt="Fondo de piscina revestido de piezas verdes, visto desde la coronación" width="1100" height="825" loading="lazy" decoding="async" data-grande="img/obras/piscina-gresite-verde-1360.webp">
+                    <img src="img/obras/piscina-gresite-verde-640.webp" srcset="img/obras/piscina-gresite-verde-640.webp 640w, img/obras/piscina-gresite-verde-1100.webp 1100w, img/obras/piscina-gresite-verde-1360.webp 1360w" sizes="(min-width: 1496px) 498px, (min-width: 1280px) 498px, (min-width: 1024px) calc((80.4vw - 334px - 20px) * 0.571), (min-width: 700px) 388px, (min-width: 600px) 347px, calc((100vw - 36px - 12px) * 0.571)" alt="Fondo de piscina revestido de piezas verdes, visto desde la coronación" width="1100" height="825" loading="lazy" decoding="async" data-grande="img/obras/piscina-gresite-verde-1360.webp">
                     <span class="obra-pie"><span class="obra-titulo">Vaso revestido en verde</span><span class="obra-meta">Piscina · fase 9 de 11: revestimiento, revestido en verde</span></span>
                   </button></li>
                   <li class="pieza" style="--r: 1.000"><button type="button" class="obra-boton" data-ampliar>
-                    <img src="img/obras/piscina-rincon-gresite-verde-500.webp" srcset="img/obras/piscina-rincon-gresite-verde-500.webp 500w, img/obras/piscina-rincon-gresite-verde-800.webp 800w" sizes="(min-width: 1280px) 300px, (min-width: 1024px) 280px, (min-width: 600px) 260px, 62vw" alt="Rincón redondeado de una piscina revestida de gresite verde" width="800" height="800" loading="lazy" decoding="async" data-grande="img/obras/piscina-rincon-gresite-verde-800.webp">
+                    <img src="img/obras/piscina-rincon-gresite-verde-500.webp" srcset="img/obras/piscina-rincon-gresite-verde-500.webp 500w, img/obras/piscina-rincon-gresite-verde-800.webp 800w" sizes="(min-width: 1496px) 373px, (min-width: 1280px) 373px, (min-width: 1024px) calc((80.4vw - 334px - 20px) * 0.429), (min-width: 700px) 291px, (min-width: 600px) 260px, calc((100vw - 36px - 12px) * 0.429)" alt="Rincón redondeado de una piscina revestida de gresite verde" width="800" height="800" loading="lazy" decoding="async" data-grande="img/obras/piscina-rincon-gresite-verde-800.webp">
                     <span class="obra-pie"><span class="obra-titulo">Rincón en gresite verde</span><span class="obra-meta">Piscina · fase 9 de 11: revestimiento, revestido en verde</span></span>
                   </button></li>
                 </ul>
@@ -558,7 +553,7 @@
             </div>
           <ul class="fotos fotos-pocas" aria-label="Fotos de la fase 10: Coronación">
             <li class="pieza" style="--r: 0.750"><button type="button" class="obra-boton" data-ampliar>
-              <img src="img/obras/piscina-coronacion-450.webp" srcset="img/obras/piscina-coronacion-450.webp 450w, img/obras/piscina-coronacion-700.webp 700w, img/obras/piscina-coronacion-1200.webp 1200w" sizes="(min-width: 1280px) 225px, (min-width: 1024px) 210px, (min-width: 600px) 195px, 46vw" alt="Borde de piscina con las piezas de coronación recién colocadas y niveladores azules" width="700" height="933" loading="lazy" decoding="async" data-grande="img/obras/piscina-coronacion-1200.webp">
+              <img src="img/obras/piscina-coronacion-450.webp" srcset="img/obras/piscina-coronacion-450.webp 450w, img/obras/piscina-coronacion-700.webp 700w, img/obras/piscina-coronacion-800.webp 800w, img/obras/piscina-coronacion-1200.webp 1200w" sizes="(min-width: 1496px) 225px, (min-width: 1280px) 225px, (min-width: 1024px) 210px, (min-width: 600px) 195px, 180px" alt="Borde de piscina con las piezas de coronación recién colocadas y niveladores azules" width="700" height="933" loading="lazy" decoding="async" data-grande="img/obras/piscina-coronacion-1200.webp">
               <span class="obra-pie"><span class="obra-titulo">Piezas de coronación recién colocadas</span><span class="obra-meta">Piscina · fase 10 de 11: coronación</span></span>
             </button></li>
           </ul>
@@ -572,11 +567,11 @@
             </div>
           <ul class="fotos fotos-pocas" aria-label="Fotos de la fase 11: Instalación de la depuradora">
             <li class="pieza" style="--r: 0.753"><button type="button" class="obra-boton" data-ampliar>
-              <img src="img/obras/piscina-depuradora-1-450.webp" srcset="img/obras/piscina-depuradora-1-450.webp 450w, img/obras/piscina-depuradora-1-700.webp 700w, img/obras/piscina-depuradora-1-1200.webp 1200w" sizes="(min-width: 1280px) 226px, (min-width: 1024px) 211px, (min-width: 600px) 196px, 46vw" alt="Depuradora instalada: filtro azul, bomba y tuberías de PVC con sus llaves" width="700" height="930" loading="lazy" decoding="async" data-grande="img/obras/piscina-depuradora-1-1200.webp">
+              <img src="img/obras/piscina-depuradora-1-450.webp" srcset="img/obras/piscina-depuradora-1-450.webp 450w, img/obras/piscina-depuradora-1-700.webp 700w, img/obras/piscina-depuradora-1-1200.webp 1200w" sizes="(min-width: 1496px) 226px, (min-width: 1280px) 226px, (min-width: 1024px) 211px, (min-width: 600px) 196px, 181px" alt="Depuradora instalada: filtro azul, bomba y tuberías de PVC con sus llaves" width="700" height="930" loading="lazy" decoding="async" data-grande="img/obras/piscina-depuradora-1-1200.webp">
               <span class="obra-pie"><span class="obra-titulo">Filtro, bomba y tuberías con sus llaves</span><span class="obra-meta">Piscina · fase 11 de 11: instalación de la depuradora</span></span>
             </button></li>
             <li class="pieza" style="--r: 0.753"><button type="button" class="obra-boton" data-ampliar>
-              <img src="img/obras/piscina-depuradora-2-450.webp" srcset="img/obras/piscina-depuradora-2-450.webp 450w, img/obras/piscina-depuradora-2-700.webp 700w, img/obras/piscina-depuradora-2-1200.webp 1200w" sizes="(min-width: 1280px) 226px, (min-width: 1024px) 211px, (min-width: 600px) 196px, 46vw" alt="La misma depuradora, vista de más lejos: filtro, bomba, cuadro eléctrico y tuberías en la pared" width="700" height="930" loading="lazy" decoding="async" data-grande="img/obras/piscina-depuradora-2-1200.webp">
+              <img src="img/obras/piscina-depuradora-2-450.webp" srcset="img/obras/piscina-depuradora-2-450.webp 450w, img/obras/piscina-depuradora-2-700.webp 700w, img/obras/piscina-depuradora-2-1200.webp 1200w" sizes="(min-width: 1496px) 226px, (min-width: 1280px) 226px, (min-width: 1024px) 211px, (min-width: 600px) 196px, 181px" alt="La misma depuradora, vista de más lejos: filtro, bomba, cuadro eléctrico y tuberías en la pared" width="700" height="930" loading="lazy" decoding="async" data-grande="img/obras/piscina-depuradora-2-1200.webp">
               <span class="obra-pie"><span class="obra-titulo">La misma depuradora, con el cuadro eléctrico</span><span class="obra-meta">Piscina · fase 11 de 11: instalación de la depuradora</span></span>
             </button></li>
           </ul>
@@ -611,7 +606,7 @@
                 <span class="pieza-paso" aria-hidden="true">1</span><span class="obra-pie"><span class="obra-titulo">Primero, la lámina aislante</span><span class="obra-meta">Reforma de piso · suelo laminado</span></span>
               </button></li>
               <li class="pieza" style="--r: 0.750"><button type="button" class="obra-boton" data-ampliar>
-                <img src="img/obras/piso-suelo-colocacion-450.webp" srcset="img/obras/piso-suelo-colocacion-450.webp 450w, img/obras/piso-suelo-colocacion-700.webp 700w, img/obras/piso-suelo-colocacion-1200.webp 1200w" sizes="(min-width: 1280px) 203px, (min-width: 1024px) 180px, (min-width: 600px) 151px, 30vw" alt="Lámina aislante extendida en el suelo mientras se coloca el laminado" width="700" height="933" loading="lazy" decoding="async" data-grande="img/obras/piso-suelo-colocacion-1200.webp">
+                <img src="img/obras/piso-suelo-colocacion-450.webp" srcset="img/obras/piso-suelo-colocacion-450.webp 450w, img/obras/piso-suelo-colocacion-700.webp 700w, img/obras/piso-suelo-colocacion-800.webp 800w, img/obras/piso-suelo-colocacion-1200.webp 1200w" sizes="(min-width: 1280px) 203px, (min-width: 1024px) 180px, (min-width: 600px) 151px, 30vw" alt="Lámina aislante extendida en el suelo mientras se coloca el laminado" width="700" height="933" loading="lazy" decoding="async" data-grande="img/obras/piso-suelo-colocacion-1200.webp">
                 <span class="pieza-paso" aria-hidden="true">2</span><span class="obra-pie"><span class="obra-titulo">Colocando el laminado sobre la lámina</span><span class="obra-meta">Reforma de piso · suelo laminado</span></span>
               </button></li>
               <li class="pieza" style="--r: 0.750"><button type="button" class="obra-boton" data-ampliar>
@@ -669,7 +664,7 @@
             </div>
             <ul class="fotos fotos-pocas" aria-label="Fotos: baño">
               <li class="pieza" style="--r: 0.750"><button type="button" class="obra-boton" data-ampliar>
-                <img src="img/obras/bano-mampara-450.webp" srcset="img/obras/bano-mampara-450.webp 450w, img/obras/bano-mampara-700.webp 700w, img/obras/bano-mampara-1200.webp 1200w" sizes="(min-width: 1280px) 225px, (min-width: 1024px) 210px, (min-width: 600px) 195px, 46vw" alt="Ducha con mampara corredera de cristal recién instalada" width="700" height="933" loading="lazy" decoding="async" data-grande="img/obras/bano-mampara-1200.webp">
+                <img src="img/obras/bano-mampara-450.webp" srcset="img/obras/bano-mampara-450.webp 450w, img/obras/bano-mampara-700.webp 700w, img/obras/bano-mampara-800.webp 800w, img/obras/bano-mampara-1200.webp 1200w" sizes="(min-width: 1496px) 225px, (min-width: 1280px) 225px, (min-width: 1024px) 210px, (min-width: 600px) 195px, 180px" alt="Ducha con mampara corredera de cristal recién instalada" width="700" height="933" loading="lazy" decoding="async" data-grande="img/obras/bano-mampara-1200.webp">
                 <span class="obra-pie"><span class="obra-titulo">Mampara corredera de ducha</span><span class="obra-meta">Reforma · baño</span></span>
               </button></li>
             </ul>
@@ -681,22 +676,19 @@
               <p class="etapa-n">2 fotos y 1 vídeo</p>
             </div>
             <div class="medios con-video">
-              <div class="reel reel-suelto" data-reel data-reel-nombre="Escalera alicatada">
+              <div class="reel reel-suelto">
                 <figure>
-                  <div class="reel-marco">
-                    <video class="reel-video" muted playsinline loop preload="none" poster="img/obras/video-escalera.webp" width="576" height="1024" data-reel-src="img/obras/video-escalera.mp4" aria-hidden="true"></video>
-                    <button type="button" class="reel-boton" data-reel-boton aria-label="Reproducir el vídeo: Escalera alicatada"><span class="reel-icono" aria-hidden="true"><svg class="ico"><use href="#i-play"/></svg></span></button>
-                  </div>
-                  <figcaption><span class="reel-etiqueta">Vídeo</span> Escalera alicatada<span class="vh">. Reforma · escalera. Sin sonido.</span></figcaption>
+                  <button type="button" class="reel-marco" data-video="img/obras/video-escalera-completo.mp4" data-flujo="img/obras/video-escalera-flujo.mp4" data-codec="video/mp4; codecs=&quot;avc1.64001F, mp4a.40.2&quot;" data-duracion="62" data-tira="img/obras/video-escalera-tira.webp" data-tira-n="62" data-ancho="576" data-alto="1024" data-pie="Escalera alicatada. Reforma · escalera" data-giros="[[0,0],[39.85,0],[39.87,-0.1],[39.93,72.5],[40,88.7],[40.07,90],[40.1,90],[53.65,90],[53.67,88],[53.73,86],[53.8,83.9],[53.87,80.1],[53.93,77.1],[54,74.3],[54.07,72.2],[54.13,70.6],[54.2,66.1],[54.27,63.3],[54.33,60.2],[54.4,57],[54.47,52.1],[54.53,48.7],[54.6,44.9],[54.67,41.3],[54.73,39.4],[54.8,36.3],[54.87,32.8],[54.93,29.1],[55,26.5],[55.07,23.2],[55.13,20.2],[55.2,17.1],[55.27,14.4],[55.33,14.4],[55.4,12.1],[55.47,10.4],[55.53,8.1],[55.6,6.1],[55.67,4],[55.73,1.5],[55.8,0]]" aria-label="Ver el vídeo: Escalera alicatada (1:02, con sonido)"><img class="reel-cartel" src="img/obras/video-escalera-cartel-288.webp" srcset="img/obras/video-escalera-cartel-288.webp 288w, img/obras/video-escalera-cartel-576.webp 576w" sizes="(min-width: 700px) 210px, 56vw" alt="" width="576" height="1024" loading="lazy" decoding="async"><span class="reel-icono" aria-hidden="true"><svg class="ico"><use href="#i-play"/></svg></span><span class="reel-duracion" aria-hidden="true">1:02</span></button>
+                  <figcaption><span class="reel-etiqueta">Vídeo</span> Escalera alicatada<span class="vh">. Reforma · escalera. Con sonido.</span></figcaption>
                 </figure>
               </div>
               <ul class="fotos fotos-pocas" aria-label="Fotos: escaleras">
                 <li class="pieza" style="--r: 0.923"><button type="button" class="obra-boton" data-ampliar>
-                  <img src="img/obras/escalera-alicatada-450.webp" srcset="img/obras/escalera-alicatada-450.webp 450w, img/obras/escalera-alicatada-700.webp 700w, img/obras/escalera-alicatada-1200.webp 1200w" sizes="(min-width: 1280px) 277px, (min-width: 1024px) 259px, (min-width: 600px) 240px, 57vw" alt="Escalera interior revestida con baldosa de aspecto pizarra, con barandilla metálica" width="700" height="758" loading="lazy" decoding="async" data-grande="img/obras/escalera-alicatada-1200.webp">
+                  <img src="img/obras/escalera-alicatada-450.webp" srcset="img/obras/escalera-alicatada-450.webp 450w, img/obras/escalera-alicatada-700.webp 700w, img/obras/escalera-alicatada-800.webp 800w, img/obras/escalera-alicatada-1200.webp 1200w" sizes="(min-width: 1496px) 345px, (min-width: 1280px) 345px, (min-width: 1024px) 336px, (min-width: 700px) 269px, (min-width: 600px) 240px, 222px" alt="Escalera interior revestida con baldosa de aspecto pizarra, con barandilla metálica" width="700" height="758" loading="lazy" decoding="async" data-grande="img/obras/escalera-alicatada-1200.webp">
                   <span class="obra-pie"><span class="obra-titulo">Escalera alicatada</span><span class="obra-meta">Reforma · escalera</span></span>
                 </button></li>
                 <li class="pieza" style="--r: 0.750"><button type="button" class="obra-boton" data-ampliar>
-                  <img src="img/obras/escalera-rellano-pizarra-450.webp" srcset="img/obras/escalera-rellano-pizarra-450.webp 450w, img/obras/escalera-rellano-pizarra-700.webp 700w, img/obras/escalera-rellano-pizarra-1200.webp 1200w" sizes="(min-width: 1280px) 225px, (min-width: 1024px) 210px, (min-width: 600px) 195px, 46vw" alt="Rellano revestido con baldosa de aspecto pizarra" width="700" height="933" loading="lazy" decoding="async" data-grande="img/obras/escalera-rellano-pizarra-1200.webp">
+                  <img src="img/obras/escalera-rellano-pizarra-450.webp" srcset="img/obras/escalera-rellano-pizarra-450.webp 450w, img/obras/escalera-rellano-pizarra-700.webp 700w, img/obras/escalera-rellano-pizarra-1200.webp 1200w" sizes="(min-width: 1496px) 280px, (min-width: 1280px) 280px, (min-width: 1024px) 273px, (min-width: 700px) 218px, (min-width: 600px) 195px, 180px" alt="Rellano revestido con baldosa de aspecto pizarra" width="700" height="933" loading="lazy" decoding="async" data-grande="img/obras/escalera-rellano-pizarra-1200.webp">
                   <span class="obra-pie"><span class="obra-titulo">Rellano alicatado</span><span class="obra-meta">Reforma · escalera</span></span>
                 </button></li>
               </ul>
@@ -714,22 +706,19 @@
         <div class="etapas">
           <div class="etapa">
             <div class="medios con-video">
-              <div class="reel reel-suelto" data-reel data-reel-nombre="Alicatado de pared exterior">
+              <div class="reel reel-suelto">
                 <figure>
-                  <div class="reel-marco">
-                    <video class="reel-video" muted playsinline loop preload="none" poster="img/obras/video-pared-exterior.webp" width="464" height="832" data-reel-src="img/obras/video-pared-exterior.mp4" aria-hidden="true"></video>
-                    <button type="button" class="reel-boton" data-reel-boton aria-label="Reproducir el vídeo: Alicatado de pared exterior"><span class="reel-icono" aria-hidden="true"><svg class="ico"><use href="#i-play"/></svg></span></button>
-                  </div>
-                  <figcaption><span class="reel-etiqueta">Vídeo</span> Alicatado de pared exterior<span class="vh">. Exterior. Sin sonido.</span></figcaption>
+                  <button type="button" class="reel-marco" data-video="img/obras/video-pared-exterior-completo.mp4" data-flujo="img/obras/video-pared-exterior-flujo.mp4" data-codec="video/mp4; codecs=&quot;avc1.64001F, mp4a.40.2&quot;" data-duracion="14.8" data-tira="img/obras/video-pared-exterior-tira.webp" data-tira-n="15" data-ancho="464" data-alto="832" data-pie="Alicatado de pared exterior. Exterior" data-giros="[[0,0]]" aria-label="Ver el vídeo: Alicatado de pared exterior (0:14, con sonido)"><img class="reel-cartel" src="img/obras/video-pared-exterior-cartel-288.webp" srcset="img/obras/video-pared-exterior-cartel-288.webp 288w, img/obras/video-pared-exterior-cartel-464.webp 464w" sizes="(min-width: 700px) 210px, 56vw" alt="" width="464" height="832" loading="lazy" decoding="async"><span class="reel-icono" aria-hidden="true"><svg class="ico"><use href="#i-play"/></svg></span><span class="reel-duracion" aria-hidden="true">0:14</span></button>
+                  <figcaption><span class="reel-etiqueta">Vídeo</span> Alicatado de pared exterior<span class="vh">. Exterior. Con sonido.</span></figcaption>
                 </figure>
               </div>
               <ul class="fotos fotos-pocas" aria-label="Fotos de exteriores">
                 <li class="pieza" style="--r: 1.333"><button type="button" class="obra-boton" data-ampliar>
-                  <img src="img/obras/patio-soleria-640.webp" srcset="img/obras/patio-soleria-640.webp 640w, img/obras/patio-soleria-1100.webp 1100w, img/obras/patio-soleria-1600.webp 1600w" sizes="(min-width: 1280px) 400px, (min-width: 1024px) 373px, (min-width: 600px) 347px, 82vw" alt="Terraza en obra con la solería a medio colocar bajo una carpa" width="1100" height="825" loading="lazy" decoding="async" data-grande="img/obras/patio-soleria-1600.webp">
+                  <img src="img/obras/patio-soleria-640.webp" srcset="img/obras/patio-soleria-640.webp 640w, img/obras/patio-soleria-1100.webp 1100w, img/obras/patio-soleria-1600.webp 1600w" sizes="(min-width: 1496px) 439px, (min-width: 1280px) calc((96.4vw - 544px - 20px) * 0.500), (min-width: 1024px) calc((80.4vw - 334px - 20px) * 0.500), (min-width: 700px) calc((91vw - 158px - 16px) * 0.500), (min-width: 600px) calc((91vw - 16px) * 0.500), calc((100vw - 36px - 12px) * 0.500)" alt="Terraza en obra con la solería a medio colocar bajo una carpa" width="1100" height="825" loading="lazy" decoding="async" data-grande="img/obras/patio-soleria-1600.webp">
                   <span class="obra-pie"><span class="obra-titulo">Solería de terraza, a medio colocar</span><span class="obra-meta">Exterior · terraza</span></span>
                 </button></li>
                 <li class="pieza" style="--r: 1.333"><button type="button" class="obra-boton" data-ampliar>
-                  <img src="img/obras/exterior-malla-mortero-640.webp" srcset="img/obras/exterior-malla-mortero-640.webp 640w, img/obras/exterior-malla-mortero-1200.webp 1200w" sizes="(min-width: 1280px) 400px, (min-width: 1024px) 373px, (min-width: 600px) 347px, 82vw" alt="Suelo exterior en obra con malla de refuerzo, a medio cubrir de mortero" width="1200" height="900" loading="lazy" decoding="async" data-grande="img/obras/exterior-malla-mortero-1200.webp">
+                  <img src="img/obras/exterior-malla-mortero-640.webp" srcset="img/obras/exterior-malla-mortero-640.webp 640w, img/obras/exterior-malla-mortero-1200.webp 1200w" sizes="(min-width: 1496px) 439px, (min-width: 1280px) calc((96.4vw - 544px - 20px) * 0.500), (min-width: 1024px) calc((80.4vw - 334px - 20px) * 0.500), (min-width: 700px) calc((91vw - 158px - 16px) * 0.500), (min-width: 600px) calc((91vw - 16px) * 0.500), calc((100vw - 36px - 12px) * 0.500)" alt="Suelo exterior en obra con malla de refuerzo, a medio cubrir de mortero" width="1200" height="900" loading="lazy" decoding="async" data-grande="img/obras/exterior-malla-mortero-1200.webp">
                   <span class="obra-pie"><span class="obra-titulo">Malla de refuerzo en un suelo exterior</span><span class="obra-meta">Exterior · suelo</span></span>
                 </button></li>
               </ul>
@@ -799,18 +788,10 @@
   <a class="btn btn-wa" href="https://wa.me/34698930488?text=Hola%20Diego%2C%20te%20escribo%20desde%20la%20web%20de%20Aquareforma." target="_blank" rel="noopener"><svg class="ico" aria-hidden="true"><use href="#i-wa"/></svg>WhatsApp</a>
 </nav>
 
-<dialog class="visor" data-visor aria-label="Foto ampliada">
-  <div class="visor-in">
-    <img data-visor-img alt="" width="1600" height="1067">
-    <p class="visor-pie" data-visor-pie></p>
-    <button type="button" class="btn-redondo visor-cerrar" data-visor-cerrar aria-label="Cerrar"><svg class="ico" aria-hidden="true"><use href="#i-x"/></svg></button>
-    <button type="button" class="btn-redondo visor-ant" data-visor-mover="-1" aria-label="Foto anterior"><svg class="ico" aria-hidden="true"><use href="#i-izq"/></svg></button>
-    <button type="button" class="btn-redondo visor-sig" data-visor-mover="1" aria-label="Foto siguiente"><svg class="ico" aria-hidden="true"><use href="#i-der"/></svg></button>
-  </div>
-</dialog>
-
-<!-- El mismo script que la portada: aquí arranca lo que encuentra (cabecera, menú, visor de fotos y vídeos) -->
+<!-- El mismo script que la portada: aquí arranca lo que encuentra (cabecera y menú) -->
 <script src="js/main.js" defer></script>
+<!-- El visor de fotos y vídeos (zoom, pista de giro de los vídeos), el mismo de la portada -->
+<script src="js/visor.js" defer></script>
 <!-- Lo propio de esta página: el índice de la galería (dónde estás y el nivel del agua en las fases) -->
 <script type="module" src="js/obras/obras.js"></script>
 </body>

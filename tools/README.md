@@ -61,6 +61,11 @@ node tools/linkcheck.mjs https://cristiandev994.github.io/aquareforma-propuestas
 
 Falsos positivos conocidos: los `preconnect` a fonts.googleapis.com y fonts.gstatic.com, un `url(#n)` dentro de un SVG en el CSS de la propuesta 2 y el prefijo `images.unsplash.com/photo-` que la propuesta 4 compone en JS.
 
+## Fotos y vídeos de obra
+
+- `comprimir-fotos.py` rehace las variantes pequeñas de cada foto de `05-tu-primer-chapuzon/img/obras/` desde la más grande, a calidad 66. Sin `--escribir`, solo dice cuánto ahorraría.
+- `videos/`: pista de giro, codificación (con sonido), cartel y tira de miniaturas de los vídeos de Diego (empieza en vertical y acaba en horizontal). Instrucciones, y cómo funciona el reproductor: `videos/README.md`.
+
 ## `nube-comprobar.mjs`
 
 La lanza el hook `SessionStart` de `.claude/settings.json` al abrir una sesión en la nube (en local no hace nada). Dice si la red del entorno deja llegar a los dominios que hacen falta (jsDelivr, Unsplash, Poly Haven…).

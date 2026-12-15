@@ -35,6 +35,7 @@
 <link rel="stylesheet" href="https://api.fontshare.com/v2/css?f%5B%5D=pally@500,700&display=swap">
 <link rel="stylesheet" href="https://fonts.googleapis.com/css2?family=Atkinson+Hyperlegible+Next:ital,wght@0,400;0,500;0,700;1,400&display=swap">
 <link rel="stylesheet" href="css/styles.css">
+<link rel="stylesheet" href="css/visor.css">
 
 <!-- Mapa de módulos 3D compartido (three, postprocessing, n8ao y núcleo aqf3d desde vendor/): antes de cualquier import() -->
 <script src="../assets/3d/importmap.js"></script>
@@ -521,23 +522,23 @@
         <h2 id="t-servicios">Todo lo que hacemos</h2>
         <p class="entradilla">Reformas y piscinas pesan lo mismo en Aquareforma. Lo que no hacemos nosotros, lo hacen nuestros oficios colaboradores de confianza: electricistas, fontaneros y climatización.</p>
       </div>
-      <ul class="calles">
+      <ul class="calles" data-visor-grupo>
         <li class="calle">
-          <img class="calle-foto" src="img/obras/servicio-albanileria-480.webp" srcset="img/obras/servicio-albanileria-240.webp 240w, img/obras/servicio-albanileria-480.webp 480w" sizes="(min-width: 760px) 128px, 92px" alt="Banco y escalera de ladrillo levantándose dentro de una piscina en obra" width="480" height="360" loading="lazy" decoding="async">
+          <button type="button" class="foto-ampliable" data-ampliar aria-label="Ampliar la foto: Banco y escalera de ladrillo levantándose dentro de una piscina en obra"><img class="calle-foto" src="img/obras/servicio-albanileria-480.webp" srcset="img/obras/servicio-albanileria-240.webp 240w, img/obras/servicio-albanileria-480.webp 480w" sizes="(min-width: 760px) 128px, 92px" alt="Banco y escalera de ladrillo levantándose dentro de una piscina en obra" width="480" height="360" loading="lazy" decoding="async" data-grande="img/obras/piscina-banco-escalera-obra-1600.webp"></button>
           <div class="calle-txt">
             <h3>Albañilería</h3>
             <p>La base de todo, bien hecha: tabiques y divisiones, alicatados y solados, demoliciones, enfoscados y revocos, soleras y nivelación, grietas y humedades, muros y cerramientos, escaleras y rampas, porches y terrazas, fachadas, ampliaciones y pequeñas reparaciones.</p>
           </div>
         </li>
         <li class="calle">
-          <img class="calle-foto" src="img/obras/servicio-fontaneria-480.webp" srcset="img/obras/servicio-fontaneria-240.webp 240w, img/obras/servicio-fontaneria-480.webp 480w" sizes="(min-width: 760px) 128px, 92px" alt="Techo abierto, con la estructura de pladur y las tuberías a la vista" width="480" height="360" loading="lazy" decoding="async">
+          <button type="button" class="foto-ampliable" data-ampliar aria-label="Ampliar la foto: Techo abierto, con la estructura de pladur y las tuberías a la vista"><img class="calle-foto" src="img/obras/servicio-fontaneria-480.webp" srcset="img/obras/servicio-fontaneria-240.webp 240w, img/obras/servicio-fontaneria-480.webp 480w" sizes="(min-width: 760px) 128px, 92px" alt="Techo abierto, con la estructura de pladur y las tuberías a la vista" width="480" height="360" loading="lazy" decoding="async" data-grande="img/obras/piso-techo-abierto-1600.webp"></button>
           <div class="calle-txt">
             <h3>Fontanería y electricidad</h3>
             <p>Instalaciones nuevas y renovación, con fontaneros y electricistas colaboradores: agua y desagües, termos, cuadros, cableado, puntos de luz y enchufes.</p>
           </div>
         </li>
         <li class="calle">
-          <img class="calle-foto" src="img/obras/servicio-pladur-480.webp" srcset="img/obras/servicio-pladur-240.webp 240w, img/obras/servicio-pladur-480.webp 480w" sizes="(min-width: 760px) 128px, 92px" alt="Cajón de pladur recién cerrado en el techo de una vivienda" width="480" height="360" loading="lazy" decoding="async">
+          <button type="button" class="foto-ampliable" data-ampliar aria-label="Ampliar la foto: Cajón de pladur recién cerrado en el techo de una vivienda"><img class="calle-foto" src="img/obras/servicio-pladur-480.webp" srcset="img/obras/servicio-pladur-240.webp 240w, img/obras/servicio-pladur-480.webp 480w" sizes="(min-width: 760px) 128px, 92px" alt="Cajón de pladur recién cerrado en el techo de una vivienda" width="480" height="360" loading="lazy" decoding="async" data-grande="img/obras/piso-techo-pladur-cajon-1600.webp"></button>
           <div class="calle-txt">
             <h3>Pladur y pintura</h3>
             <p>Tabiques y trasdosados de pladur, falsos techos y pintura interior y exterior.</p>
@@ -545,7 +546,7 @@
           </div>
         </li>
         <li class="calle">
-          <img class="calle-foto" src="img/obras/servicio-bano-480.webp" srcset="img/obras/servicio-bano-240.webp 240w, img/obras/servicio-bano-480.webp 480w" sizes="(min-width: 760px) 128px, 92px" alt="Ducha con mampara corredera de cristal recién instalada" width="480" height="360" loading="lazy" decoding="async">
+          <button type="button" class="foto-ampliable" data-ampliar aria-label="Ampliar la foto: Ducha con mampara corredera de cristal recién instalada"><img class="calle-foto" src="img/obras/servicio-bano-480.webp" srcset="img/obras/servicio-bano-240.webp 240w, img/obras/servicio-bano-480.webp 480w" sizes="(min-width: 760px) 128px, 92px" alt="Ducha con mampara corredera de cristal recién instalada" width="480" height="360" loading="lazy" decoding="async" data-grande="img/obras/bano-mampara-1200.webp"></button>
           <div class="calle-txt">
             <h3>Reformas de baños y cocinas</h3>
             <p>Las reformas que más se notan en el día a día. También baños adaptados para mayores: cambiamos la bañera por un plato de ducha, quitamos escalones y ponemos asideros.</p>
@@ -553,7 +554,7 @@
           </div>
         </li>
         <li class="calle">
-          <img class="calle-foto" src="img/obras/servicio-piscinas-480.webp" srcset="img/obras/servicio-piscinas-240.webp 240w, img/obras/servicio-piscinas-480.webp 480w" sizes="(min-width: 760px) 128px, 92px" alt="Piscina vacía revestida de gresite azul" width="480" height="360" loading="lazy" decoding="async">
+          <button type="button" class="foto-ampliable" data-ampliar aria-label="Ampliar la foto: Piscina vacía revestida de gresite azul"><img class="calle-foto" src="img/obras/servicio-piscinas-480.webp" srcset="img/obras/servicio-piscinas-240.webp 240w, img/obras/servicio-piscinas-480.webp 480w" sizes="(min-width: 760px) 128px, 92px" alt="Piscina vacía revestida de gresite azul" width="480" height="360" loading="lazy" decoding="async" data-grande="img/obras/piscina-gresite-azul-1600.webp"></button>
           <div class="calle-txt">
             <h3>Construcción de piscinas</h3>
             <p>De hormigón proyectado (gunitado): clásicas, desbordantes, con cascada o fuentes y con playa o solárium. <a href="#disena">Diseña la tuya</a> y mira su precio.</p>
@@ -561,7 +562,7 @@
           </div>
         </li>
         <li class="calle">
-          <img class="calle-foto" src="img/obras/servicio-mantenimiento-piscinas-480.webp" srcset="img/obras/servicio-mantenimiento-piscinas-240.webp 240w, img/obras/servicio-mantenimiento-piscinas-480.webp 480w" sizes="(min-width: 760px) 128px, 92px" alt="Escalones de una piscina revestidos de gresite azul" width="480" height="360" loading="lazy" decoding="async">
+          <button type="button" class="foto-ampliable" data-ampliar aria-label="Ampliar la foto: Escalones de una piscina revestidos de gresite azul"><img class="calle-foto" src="img/obras/servicio-mantenimiento-piscinas-480.webp" srcset="img/obras/servicio-mantenimiento-piscinas-240.webp 240w, img/obras/servicio-mantenimiento-piscinas-480.webp 480w" sizes="(min-width: 760px) 128px, 92px" alt="Escalones de una piscina revestidos de gresite azul" width="480" height="360" loading="lazy" decoding="async" data-grande="img/obras/piscina-escalones-gresite-2-1200.webp"></button>
           <div class="calle-txt">
             <h3>Mantenimiento y reparación de piscinas</h3>
             <p>Reparaciones, detección de fugas, puesta a punto y renovación del revestimiento. El plan de mantenimiento por cuota llega pronto.</p>
@@ -569,7 +570,7 @@
           </div>
         </li>
         <li class="calle">
-          <img class="calle-foto" src="img/obras/servicio-impermeabilizacion-480.webp" srcset="img/obras/servicio-impermeabilizacion-240.webp 240w, img/obras/servicio-impermeabilizacion-480.webp 480w" sizes="(min-width: 760px) 128px, 92px" alt="Suelo exterior en obra con malla de refuerzo, a medio cubrir de mortero" width="480" height="360" loading="lazy" decoding="async">
+          <button type="button" class="foto-ampliable" data-ampliar aria-label="Ampliar la foto: Suelo exterior en obra con malla de refuerzo, a medio cubrir de mortero"><img class="calle-foto" src="img/obras/servicio-impermeabilizacion-480.webp" srcset="img/obras/servicio-impermeabilizacion-240.webp 240w, img/obras/servicio-impermeabilizacion-480.webp 480w" sizes="(min-width: 760px) 128px, 92px" alt="Suelo exterior en obra con malla de refuerzo, a medio cubrir de mortero" width="480" height="360" loading="lazy" decoding="async" data-grande="img/obras/exterior-malla-mortero-1200.webp"></button>
           <div class="calle-txt">
             <h3>Impermeabilizaciones y exteriores</h3>
             <p>Terrazas, cubiertas, muros, porches y fachadas: el agua, por fuera de casa.</p>
@@ -577,7 +578,7 @@
           </div>
         </li>
         <li class="calle">
-          <img class="calle-foto" src="img/obras/servicio-reforma-integral-480.webp" srcset="img/obras/servicio-reforma-integral-240.webp 240w, img/obras/servicio-reforma-integral-480.webp 480w" sizes="(min-width: 760px) 128px, 92px" alt="Salón de una vivienda en obra, con el suelo laminado casi terminado" width="480" height="360" loading="lazy" decoding="async">
+          <button type="button" class="foto-ampliable" data-ampliar aria-label="Ampliar la foto: Salón de una vivienda en obra, con el suelo laminado casi terminado"><img class="calle-foto" src="img/obras/servicio-reforma-integral-480.webp" srcset="img/obras/servicio-reforma-integral-240.webp 240w, img/obras/servicio-reforma-integral-480.webp 480w" sizes="(min-width: 760px) 128px, 92px" alt="Salón de una vivienda en obra, con el suelo laminado casi terminado" width="480" height="360" loading="lazy" decoding="async" data-grande="img/obras/piso-salon-laminado-1600.webp"></button>
           <div class="calle-txt">
             <h3>Reformas integrales</h3>
             <p>Toda la vivienda, con un responsable de obra fijo que coordina a todos los oficios. Tú hablas siempre con la misma persona.</p>
@@ -622,69 +623,69 @@
     </div>
     <!-- FOTOS REALES de obras de Aquareforma, enviadas por Diego. Los textos dicen solo lo que se ve o lo que escribió él.
          Las piscinas son de obras distintas: no las presentes nunca como una sola. Originales fuera del repositorio (material-diego/) -->
-    <ul class="carrusel" data-carrusel-pista tabindex="0" aria-label="Galería de obras reales">
+    <ul class="carrusel" data-carrusel-pista data-visor-grupo tabindex="0" aria-label="Galería de obras reales">
       <li class="obra-item" data-tipo="piscina"><button type="button" class="obra-boton" data-ampliar>
-        <img src="img/obras/piscina-estructura-1100.webp" srcset="img/obras/piscina-estructura-640.webp 640w, img/obras/piscina-estructura-1100.webp 1100w, img/obras/piscina-estructura-1600.webp 1600w" sizes="(min-width: 900px) 590px, 85vw" alt="Vaso de piscina en obra: muros de ladrillo con armadura de acero y mallazo en el fondo" width="1100" height="825" loading="lazy" decoding="async" data-grande="img/obras/piscina-estructura-1600.webp">
+        <img src="img/obras/piscina-estructura-1100.webp" srcset="img/obras/piscina-estructura-640.webp 640w, img/obras/piscina-estructura-1100.webp 1100w, img/obras/piscina-estructura-1600.webp 1600w" sizes="(min-width: 1300px) 590px, (min-width: 880px) 45.4vw, (min-width: 600px) 400px, 85vw" alt="Vaso de piscina en obra: muros de ladrillo con armadura de acero y mallazo en el fondo" width="1100" height="825" loading="lazy" decoding="async" data-grande="img/obras/piscina-estructura-1600.webp">
         <span class="obra-pie"><span class="obra-titulo">Estructura de ladrillo y mallazo</span><span class="obra-meta">Piscina · estructura</span></span>
       </button></li>
       <li class="obra-item" data-tipo="piscina"><button type="button" class="obra-boton" data-ampliar>
-        <img src="img/obras/piscina-impermeabilizacion-1100.webp" srcset="img/obras/piscina-impermeabilizacion-640.webp 640w, img/obras/piscina-impermeabilizacion-1100.webp 1100w, img/obras/piscina-impermeabilizacion-1600.webp 1600w" sizes="(min-width: 900px) 590px, 85vw" alt="Vaso de piscina impermeabilizado, en gris, con vistas al mar" width="1100" height="825" loading="lazy" decoding="async" data-grande="img/obras/piscina-impermeabilizacion-1600.webp">
+        <img src="img/obras/piscina-impermeabilizacion-1100.webp" srcset="img/obras/piscina-impermeabilizacion-640.webp 640w, img/obras/piscina-impermeabilizacion-1100.webp 1100w, img/obras/piscina-impermeabilizacion-1600.webp 1600w" sizes="(min-width: 1300px) 590px, (min-width: 880px) 45.4vw, (min-width: 600px) 400px, 85vw" alt="Vaso de piscina impermeabilizado, en gris, con vistas al mar" width="1100" height="825" loading="lazy" decoding="async" data-grande="img/obras/piscina-impermeabilizacion-1600.webp">
         <span class="obra-pie"><span class="obra-titulo">Vaso impermeabilizado</span><span class="obra-meta">Piscina · impermeabilización</span></span>
       </button></li>
       <li class="obra-item" data-tipo="piscina"><button type="button" class="obra-boton" data-ampliar>
-        <img src="img/obras/piscina-banco-escalera-obra-1100.webp" srcset="img/obras/piscina-banco-escalera-obra-640.webp 640w, img/obras/piscina-banco-escalera-obra-1100.webp 1100w, img/obras/piscina-banco-escalera-obra-1600.webp 1600w" sizes="(min-width: 900px) 590px, 85vw" alt="Banco y escalera de ladrillo levantándose dentro del vaso de una piscina" width="1100" height="825" loading="lazy" decoding="async" data-grande="img/obras/piscina-banco-escalera-obra-1600.webp">
+        <img src="img/obras/piscina-banco-escalera-obra-1100.webp" srcset="img/obras/piscina-banco-escalera-obra-640.webp 640w, img/obras/piscina-banco-escalera-obra-1100.webp 1100w, img/obras/piscina-banco-escalera-obra-1600.webp 1600w" sizes="(min-width: 1300px) 590px, (min-width: 880px) 45.4vw, (min-width: 600px) 400px, 85vw" alt="Banco y escalera de ladrillo levantándose dentro del vaso de una piscina" width="1100" height="825" loading="lazy" decoding="async" data-grande="img/obras/piscina-banco-escalera-obra-1600.webp">
         <span class="obra-pie"><span class="obra-titulo">Construcción de banco y escalera</span><span class="obra-meta">Piscina · ladrillo</span></span>
       </button></li>
       <li class="obra-item" data-tipo="piscina"><button type="button" class="obra-boton" data-ampliar>
-        <img src="img/obras/piscina-banco-escalera-1100.webp" srcset="img/obras/piscina-banco-escalera-640.webp 640w, img/obras/piscina-banco-escalera-1100.webp 1100w, img/obras/piscina-banco-escalera-1600.webp 1600w" sizes="(min-width: 900px) 590px, 85vw" alt="El mismo banco y la misma escalera, forrados con lámina impermeabilizante antes de revestir" width="1100" height="825" loading="lazy" decoding="async" data-grande="img/obras/piscina-banco-escalera-1600.webp">
+        <img src="img/obras/piscina-banco-escalera-1100.webp" srcset="img/obras/piscina-banco-escalera-640.webp 640w, img/obras/piscina-banco-escalera-1100.webp 1100w, img/obras/piscina-banco-escalera-1600.webp 1600w" sizes="(min-width: 1300px) 590px, (min-width: 880px) 45.4vw, (min-width: 600px) 400px, 85vw" alt="El mismo banco y la misma escalera, forrados con lámina impermeabilizante antes de revestir" width="1100" height="825" loading="lazy" decoding="async" data-grande="img/obras/piscina-banco-escalera-1600.webp">
         <span class="obra-pie"><span class="obra-titulo">Banco y escalera, impermeabilizados</span><span class="obra-meta">Piscina · la misma obra, más adelante</span></span>
       </button></li>
       <li class="obra-item" data-tipo="piscina"><button type="button" class="obra-boton" data-ampliar>
-        <img src="img/obras/piscina-alicatado-1100.webp" srcset="img/obras/piscina-alicatado-640.webp 640w, img/obras/piscina-alicatado-1100.webp 1100w, img/obras/piscina-alicatado-1600.webp 1600w" sizes="(min-width: 900px) 590px, 85vw" alt="Piscina alicatada con piezas grandes de color gris, todavía con los niveladores azules puestos" width="1100" height="825" loading="lazy" decoding="async" data-grande="img/obras/piscina-alicatado-1600.webp">
+        <img src="img/obras/piscina-alicatado-1100.webp" srcset="img/obras/piscina-alicatado-640.webp 640w, img/obras/piscina-alicatado-1100.webp 1100w, img/obras/piscina-alicatado-1600.webp 1600w" sizes="(min-width: 1300px) 590px, (min-width: 880px) 45.4vw, (min-width: 600px) 400px, 85vw" alt="Piscina alicatada con piezas grandes de color gris, todavía con los niveladores azules puestos" width="1100" height="825" loading="lazy" decoding="async" data-grande="img/obras/piscina-alicatado-1600.webp">
         <span class="obra-pie"><span class="obra-titulo">Alicatado de piscina</span><span class="obra-meta">Piscina · alicatado</span></span>
       </button></li>
       <li class="obra-item obra-alta" data-tipo="piscina"><button type="button" class="obra-boton" data-ampliar>
-        <img src="img/obras/piscina-escalera-gresite-700.webp" srcset="img/obras/piscina-escalera-gresite-450.webp 450w, img/obras/piscina-escalera-gresite-700.webp 700w, img/obras/piscina-escalera-gresite-1200.webp 1200w" sizes="(min-width: 900px) 330px, 62vw" alt="Escalera de piscina revestida de gresite azul" width="700" height="933" loading="lazy" decoding="async" data-grande="img/obras/piscina-escalera-gresite-1200.webp">
+        <img src="img/obras/piscina-escalera-gresite-700.webp" srcset="img/obras/piscina-escalera-gresite-450.webp 450w, img/obras/piscina-escalera-gresite-700.webp 700w, img/obras/piscina-escalera-gresite-800.webp 800w, img/obras/piscina-escalera-gresite-1200.webp 1200w" sizes="(min-width: 1300px) 330px, (min-width: 880px) 25.6vw, (min-width: 600px) 225px, 62vw" alt="Escalera de piscina revestida de gresite azul" width="700" height="933" loading="lazy" decoding="async" data-grande="img/obras/piscina-escalera-gresite-1200.webp">
         <span class="obra-pie"><span class="obra-titulo">Escalera en gresite</span><span class="obra-meta">Piscina · gresite</span></span>
       </button></li>
       <li class="obra-item" data-tipo="piscina"><button type="button" class="obra-boton" data-ampliar>
-        <img src="img/obras/piscina-gresite-azul-1100.webp" srcset="img/obras/piscina-gresite-azul-640.webp 640w, img/obras/piscina-gresite-azul-1100.webp 1100w, img/obras/piscina-gresite-azul-1600.webp 1600w" sizes="(min-width: 900px) 590px, 85vw" alt="Piscina vacía revestida de gresite azul" width="1100" height="825" loading="lazy" decoding="async" data-grande="img/obras/piscina-gresite-azul-1600.webp">
+        <img src="img/obras/piscina-gresite-azul-1100.webp" srcset="img/obras/piscina-gresite-azul-640.webp 640w, img/obras/piscina-gresite-azul-1100.webp 1100w, img/obras/piscina-gresite-azul-1600.webp 1600w" sizes="(min-width: 1300px) 590px, (min-width: 880px) 45.4vw, (min-width: 600px) 400px, 85vw" alt="Piscina vacía revestida de gresite azul" width="1100" height="825" loading="lazy" decoding="async" data-grande="img/obras/piscina-gresite-azul-1600.webp">
         <span class="obra-pie"><span class="obra-titulo">Vaso revestido de gresite</span><span class="obra-meta">Piscina · gresite</span></span>
       </button></li>
       <li class="obra-item obra-alta" data-tipo="piscina"><button type="button" class="obra-boton" data-ampliar>
-        <img src="img/obras/piscina-escalones-gresite-700.webp" srcset="img/obras/piscina-escalones-gresite-450.webp 450w, img/obras/piscina-escalones-gresite-700.webp 700w, img/obras/piscina-escalones-gresite-1200.webp 1200w" sizes="(min-width: 900px) 330px, 62vw" alt="Detalle de los escalones redondeados de una piscina, revestidos de gresite azul" width="700" height="933" loading="lazy" decoding="async" data-grande="img/obras/piscina-escalones-gresite-1200.webp">
+        <img src="img/obras/piscina-escalones-gresite-700.webp" srcset="img/obras/piscina-escalones-gresite-450.webp 450w, img/obras/piscina-escalones-gresite-700.webp 700w, img/obras/piscina-escalones-gresite-800.webp 800w, img/obras/piscina-escalones-gresite-1200.webp 1200w" sizes="(min-width: 1300px) 330px, (min-width: 880px) 25.6vw, (min-width: 600px) 225px, 62vw" alt="Detalle de los escalones redondeados de una piscina, revestidos de gresite azul" width="700" height="933" loading="lazy" decoding="async" data-grande="img/obras/piscina-escalones-gresite-1200.webp">
         <span class="obra-pie"><span class="obra-titulo">Escalones redondeados</span><span class="obra-meta">Piscina · gresite, detalle</span></span>
       </button></li>
       <li class="obra-item obra-alta" data-tipo="piscina"><button type="button" class="obra-boton" data-ampliar>
-        <img src="img/obras/piscina-coronacion-700.webp" srcset="img/obras/piscina-coronacion-450.webp 450w, img/obras/piscina-coronacion-700.webp 700w, img/obras/piscina-coronacion-1200.webp 1200w" sizes="(min-width: 900px) 330px, 62vw" alt="Borde de piscina con las piezas de coronación recién colocadas y niveladores azules" width="700" height="933" loading="lazy" decoding="async" data-grande="img/obras/piscina-coronacion-1200.webp">
+        <img src="img/obras/piscina-coronacion-700.webp" srcset="img/obras/piscina-coronacion-450.webp 450w, img/obras/piscina-coronacion-700.webp 700w, img/obras/piscina-coronacion-800.webp 800w, img/obras/piscina-coronacion-1200.webp 1200w" sizes="(min-width: 1300px) 330px, (min-width: 880px) 25.6vw, (min-width: 600px) 225px, 62vw" alt="Borde de piscina con las piezas de coronación recién colocadas y niveladores azules" width="700" height="933" loading="lazy" decoding="async" data-grande="img/obras/piscina-coronacion-1200.webp">
         <span class="obra-pie"><span class="obra-titulo">Coronación</span><span class="obra-meta">Piscina · borde</span></span>
       </button></li>
       <li class="obra-item" data-tipo="piscina"><button type="button" class="obra-boton" data-ampliar>
-        <img src="img/obras/piscina-gresite-verde-1100.webp" srcset="img/obras/piscina-gresite-verde-640.webp 640w, img/obras/piscina-gresite-verde-1100.webp 1100w, img/obras/piscina-gresite-verde-1360.webp 1360w" sizes="(min-width: 900px) 590px, 85vw" alt="Fondo de piscina revestido de piezas verdes, visto desde la coronación" width="1100" height="825" loading="lazy" decoding="async" data-grande="img/obras/piscina-gresite-verde-1360.webp">
+        <img src="img/obras/piscina-gresite-verde-1100.webp" srcset="img/obras/piscina-gresite-verde-640.webp 640w, img/obras/piscina-gresite-verde-1100.webp 1100w, img/obras/piscina-gresite-verde-1360.webp 1360w" sizes="(min-width: 1300px) 590px, (min-width: 880px) 45.4vw, (min-width: 600px) 400px, 85vw" alt="Fondo de piscina revestido de piezas verdes, visto desde la coronación" width="1100" height="825" loading="lazy" decoding="async" data-grande="img/obras/piscina-gresite-verde-1360.webp">
         <span class="obra-pie"><span class="obra-titulo">Vaso revestido en verde</span><span class="obra-meta">Piscina · fondo y coronación</span></span>
       </button></li>
       <li class="obra-item obra-alta" data-tipo="reforma"><button type="button" class="obra-boton" data-ampliar>
-        <img src="img/obras/piso-suelo-colocacion-700.webp" srcset="img/obras/piso-suelo-colocacion-450.webp 450w, img/obras/piso-suelo-colocacion-700.webp 700w, img/obras/piso-suelo-colocacion-1200.webp 1200w" sizes="(min-width: 900px) 330px, 62vw" alt="Salón en obra con la lámina aislante en el suelo y parte del laminado ya colocado" width="700" height="933" loading="lazy" decoding="async" data-grande="img/obras/piso-suelo-colocacion-1200.webp">
+        <img src="img/obras/piso-suelo-colocacion-700.webp" srcset="img/obras/piso-suelo-colocacion-450.webp 450w, img/obras/piso-suelo-colocacion-700.webp 700w, img/obras/piso-suelo-colocacion-800.webp 800w, img/obras/piso-suelo-colocacion-1200.webp 1200w" sizes="(min-width: 1300px) 330px, (min-width: 880px) 25.6vw, (min-width: 600px) 225px, 62vw" alt="Salón en obra con la lámina aislante en el suelo y parte del laminado ya colocado" width="700" height="933" loading="lazy" decoding="async" data-grande="img/obras/piso-suelo-colocacion-1200.webp">
         <span class="obra-pie"><span class="obra-titulo">Colocando el suelo laminado</span><span class="obra-meta">Reforma de piso · suelo</span></span>
       </button></li>
       <li class="obra-item" data-tipo="reforma"><button type="button" class="obra-boton" data-ampliar>
-        <img src="img/obras/piso-suelo-laminado-1100.webp" srcset="img/obras/piso-suelo-laminado-640.webp 640w, img/obras/piso-suelo-laminado-1100.webp 1100w, img/obras/piso-suelo-laminado-1460.webp 1460w" sizes="(min-width: 900px) 590px, 85vw" alt="Pasillo de una vivienda con el suelo laminado ya terminado" width="1100" height="825" loading="lazy" decoding="async" data-grande="img/obras/piso-suelo-laminado-1460.webp">
+        <img src="img/obras/piso-suelo-laminado-1100.webp" srcset="img/obras/piso-suelo-laminado-640.webp 640w, img/obras/piso-suelo-laminado-1100.webp 1100w, img/obras/piso-suelo-laminado-1460.webp 1460w" sizes="(min-width: 1300px) 590px, (min-width: 880px) 45.4vw, (min-width: 600px) 400px, 85vw" alt="Pasillo de una vivienda con el suelo laminado ya terminado" width="1100" height="825" loading="lazy" decoding="async" data-grande="img/obras/piso-suelo-laminado-1460.webp">
         <span class="obra-pie"><span class="obra-titulo">Suelo laminado terminado</span><span class="obra-meta">Reforma de piso · suelo</span></span>
       </button></li>
       <li class="obra-item" data-tipo="reforma"><button type="button" class="obra-boton" data-ampliar>
-        <img src="img/obras/piso-techo-pladur-1100.webp" srcset="img/obras/piso-techo-pladur-640.webp 640w, img/obras/piso-techo-pladur-1100.webp 1100w, img/obras/piso-techo-pladur-1600.webp 1600w" sizes="(min-width: 900px) 590px, 85vw" alt="Cajón de pladur en el techo de una vivienda en obra, ya cerrado" width="1100" height="825" loading="lazy" decoding="async" data-grande="img/obras/piso-techo-pladur-1600.webp">
+        <img src="img/obras/piso-techo-pladur-1100.webp" srcset="img/obras/piso-techo-pladur-640.webp 640w, img/obras/piso-techo-pladur-1100.webp 1100w, img/obras/piso-techo-pladur-1600.webp 1600w" sizes="(min-width: 1300px) 590px, (min-width: 880px) 45.4vw, (min-width: 600px) 400px, 85vw" alt="Cajón de pladur en el techo de una vivienda en obra, ya cerrado" width="1100" height="825" loading="lazy" decoding="async" data-grande="img/obras/piso-techo-pladur-1600.webp">
         <span class="obra-pie"><span class="obra-titulo">Techo de pladur</span><span class="obra-meta">Reforma de piso · techo</span></span>
       </button></li>
       <li class="obra-item obra-alta" data-tipo="reforma"><button type="button" class="obra-boton" data-ampliar>
-        <img src="img/obras/bano-mampara-700.webp" srcset="img/obras/bano-mampara-450.webp 450w, img/obras/bano-mampara-700.webp 700w, img/obras/bano-mampara-1200.webp 1200w" sizes="(min-width: 900px) 330px, 62vw" alt="Ducha con mampara corredera de cristal recién instalada" width="700" height="933" loading="lazy" decoding="async" data-grande="img/obras/bano-mampara-1200.webp">
+        <img src="img/obras/bano-mampara-700.webp" srcset="img/obras/bano-mampara-450.webp 450w, img/obras/bano-mampara-700.webp 700w, img/obras/bano-mampara-800.webp 800w, img/obras/bano-mampara-1200.webp 1200w" sizes="(min-width: 1300px) 330px, (min-width: 880px) 25.6vw, (min-width: 600px) 225px, 62vw" alt="Ducha con mampara corredera de cristal recién instalada" width="700" height="933" loading="lazy" decoding="async" data-grande="img/obras/bano-mampara-1200.webp">
         <span class="obra-pie"><span class="obra-titulo">Mampara de ducha</span><span class="obra-meta">Baño · mampara</span></span>
       </button></li>
       <li class="obra-item" data-tipo="reforma"><button type="button" class="obra-boton" data-ampliar>
-        <img src="img/obras/patio-soleria-1100.webp" srcset="img/obras/patio-soleria-640.webp 640w, img/obras/patio-soleria-1100.webp 1100w, img/obras/patio-soleria-1600.webp 1600w" sizes="(min-width: 900px) 590px, 85vw" alt="Terraza en obra con la solería a medio colocar bajo una carpa" width="1100" height="825" loading="lazy" decoding="async" data-grande="img/obras/patio-soleria-1600.webp">
+        <img src="img/obras/patio-soleria-1100.webp" srcset="img/obras/patio-soleria-640.webp 640w, img/obras/patio-soleria-1100.webp 1100w, img/obras/patio-soleria-1600.webp 1600w" sizes="(min-width: 1300px) 590px, (min-width: 880px) 45.4vw, (min-width: 600px) 400px, 85vw" alt="Terraza en obra con la solería a medio colocar bajo una carpa" width="1100" height="825" loading="lazy" decoding="async" data-grande="img/obras/patio-soleria-1600.webp">
         <span class="obra-pie"><span class="obra-titulo">Solería de patio</span><span class="obra-meta">Exterior · solería</span></span>
       </button></li>
       <li class="obra-item obra-alta" data-tipo="reforma"><button type="button" class="obra-boton" data-ampliar>
-        <img src="img/obras/escalera-alicatada-700.webp" srcset="img/obras/escalera-alicatada-450.webp 450w, img/obras/escalera-alicatada-700.webp 700w, img/obras/escalera-alicatada-1200.webp 1200w" sizes="(min-width: 900px) 330px, 62vw" alt="Escalera interior revestida con baldosa de aspecto pizarra, con barandilla metálica" width="700" height="758" loading="lazy" decoding="async" data-grande="img/obras/escalera-alicatada-1200.webp">
+        <img src="img/obras/escalera-alicatada-700.webp" srcset="img/obras/escalera-alicatada-450.webp 450w, img/obras/escalera-alicatada-700.webp 700w, img/obras/escalera-alicatada-800.webp 800w, img/obras/escalera-alicatada-1200.webp 1200w" sizes="(min-width: 1300px) 330px, (min-width: 880px) 25.6vw, (min-width: 600px) 225px, 62vw" alt="Escalera interior revestida con baldosa de aspecto pizarra, con barandilla metálica" width="700" height="758" loading="lazy" decoding="async" data-grande="img/obras/escalera-alicatada-1200.webp">
         <span class="obra-pie"><span class="obra-titulo">Escalera alicatada</span><span class="obra-meta">Escalera · alicatado</span></span>
       </button></li>
     </ul>
@@ -697,42 +698,30 @@
     <div class="envoltura en-video">
       <div class="en-video-texto">
         <h3>En obra, en vídeo</h3>
-        <p>Grabados con el móvil en la propia obra. Sin sonido.</p>
+        <p>Grabados con el móvil en la propia obra. Con sonido.</p>
       </div>
-      <ul class="reels">
-        <li class="reel" data-reel data-reel-nombre="Piscina de gresite verde">
+      <ul class="reels" data-visor-grupo>
+        <li class="reel">
           <figure>
-            <div class="reel-marco">
-              <video class="reel-video" muted playsinline loop preload="none" poster="img/obras/video-gresite-verde.webp" width="576" height="1024" data-reel-src="img/obras/video-gresite-verde.mp4" aria-hidden="true"></video>
-              <button type="button" class="reel-boton" data-reel-boton aria-label="Reproducir el vídeo: Piscina de gresite verde"><span class="reel-icono" aria-hidden="true"><svg class="ico"><use href="#i-play"/></svg></span></button>
-            </div>
+            <button type="button" class="reel-marco" data-video="img/obras/video-gresite-verde-completo.mp4" data-flujo="img/obras/video-gresite-verde-flujo.mp4" data-codec="video/mp4; codecs=&quot;avc1.64001F, mp4a.40.2&quot;" data-duracion="65.96" data-tira="img/obras/video-gresite-verde-tira.webp" data-tira-n="66" data-ancho="576" data-alto="1024" data-pie="Piscina de gresite verde" data-giros="[[0,0],[22.8,0],[22.97,-6.7],[23.13,-23.3],[23.3,-45],[23.47,-66.7],[23.63,-83.3],[23.8,-90],[34.45,-90],[34.47,-87.3],[34.53,-84.7],[34.6,-83.4],[34.67,-80.9],[34.73,-78.3],[34.8,-76.2],[34.87,-73.4],[34.93,-71.7],[35,-69.8],[35.07,-68.3],[35.13,-67.1],[35.2,-65.4],[35.27,-64.3],[35.33,-62.4],[35.4,-60.3],[35.47,-56.3],[35.53,-53.6],[35.6,-50.5],[35.67,-47.7],[35.73,-44.5],[35.8,-41.2],[35.87,-39.5],[35.93,-36],[36,-31.8],[36.07,-27.7],[36.13,-20.6],[36.2,-18.4],[36.27,-14.8],[36.33,-13],[36.4,-10.5],[36.47,-8.8],[36.53,-7.3],[36.6,-5.6],[36.67,-4],[36.73,-1.6],[36.8,0],[36.85,0],[40.7,0],[40.85,6.7],[41,23.3],[41.15,45],[41.3,66.7],[41.45,83.3],[41.6,90],[48.05,90],[48.07,88.4],[48.13,85.8],[48.2,83.4],[48.27,80.3],[48.33,78.4],[48.4,74.7],[48.47,70.6],[48.53,66.4],[48.6,62.7],[48.67,59],[48.73,55.5],[48.8,48],[48.87,45.2],[48.93,43.8],[49,41.5],[49.07,39.3],[49.13,37.5],[49.2,35.6],[49.27,34.2],[49.33,32.4],[49.4,30],[49.47,28.1],[49.53,26.5],[49.6,25],[49.67,22.7],[49.73,20.8],[49.8,19],[49.87,15.5],[49.93,12.6],[50,9.4],[50.07,3.7],[50.13,1.3],[50.2,0],[58.4,0],[58.57,-6.7],[58.73,-23.3],[58.9,-45],[59.07,-66.7],[59.23,-83.3],[59.4,-90]]" aria-label="Ver el vídeo: Piscina de gresite verde (1:05, con sonido)"><img class="reel-cartel" src="img/obras/video-gresite-verde-cartel-288.webp" srcset="img/obras/video-gresite-verde-cartel-288.webp 288w, img/obras/video-gresite-verde-cartel-576.webp 576w" sizes="(min-width: 900px) 300px, 60vw" alt="" width="576" height="1024" loading="lazy" decoding="async"><span class="reel-icono" aria-hidden="true"><svg class="ico"><use href="#i-play"/></svg></span><span class="reel-duracion" aria-hidden="true">1:05</span></button>
             <figcaption>Piscina de gresite verde</figcaption>
           </figure>
         </li>
-        <li class="reel" data-reel data-reel-nombre="Vaso de ladrillo, en obra">
+        <li class="reel">
           <figure>
-            <div class="reel-marco">
-              <video class="reel-video" muted playsinline loop preload="none" poster="img/obras/video-vaso-ladrillo.webp" width="464" height="832" data-reel-src="img/obras/video-vaso-ladrillo.mp4" aria-hidden="true"></video>
-              <button type="button" class="reel-boton" data-reel-boton aria-label="Reproducir el vídeo: Vaso de ladrillo, en obra"><span class="reel-icono" aria-hidden="true"><svg class="ico"><use href="#i-play"/></svg></span></button>
-            </div>
+            <button type="button" class="reel-marco" data-video="img/obras/video-vaso-ladrillo-completo.mp4" data-flujo="img/obras/video-vaso-ladrillo-flujo.mp4" data-codec="video/mp4; codecs=&quot;avc1.64001F, mp4a.40.2&quot;" data-duracion="45.63" data-tira="img/obras/video-vaso-ladrillo-tira.webp" data-tira-n="46" data-ancho="464" data-alto="832" data-pie="Vaso de ladrillo, en obra" data-giros="[[0,90],[34.9,90],[34.93,88.6],[35,86.2],[35.07,83.9],[35.13,79.8],[35.2,75.4],[35.27,69.9],[35.33,65],[35.4,59.8],[35.47,53.7],[35.53,47.3],[35.6,40.8],[35.67,34.1],[35.73,27.7],[35.8,21.9],[35.87,16.8],[35.93,12.5],[36,8.7],[36.07,5.7],[36.13,3.1],[36.2,1.2],[36.27,0],[36.3,0],[38.9,0],[38.93,3.4],[39,8.3],[39.07,14.2],[39.13,20.5],[39.2,28],[39.27,35.5],[39.33,42.8],[39.4,50.9],[39.47,58.6],[39.53,65.7],[39.6,72.2],[39.67,77.7],[39.73,82.6],[39.8,86.7],[39.87,90],[39.9,90]]" aria-label="Ver el vídeo: Vaso de ladrillo, en obra (0:45, con sonido)"><img class="reel-cartel" src="img/obras/video-vaso-ladrillo-cartel-288.webp" srcset="img/obras/video-vaso-ladrillo-cartel-288.webp 288w, img/obras/video-vaso-ladrillo-cartel-464.webp 464w" sizes="(min-width: 900px) 300px, 60vw" alt="" width="464" height="832" loading="lazy" decoding="async"><span class="reel-icono" aria-hidden="true"><svg class="ico"><use href="#i-play"/></svg></span><span class="reel-duracion" aria-hidden="true">0:45</span></button>
             <figcaption>Vaso de ladrillo, en obra</figcaption>
           </figure>
         </li>
-        <li class="reel" data-reel data-reel-nombre="Alicatado de pared exterior">
+        <li class="reel">
           <figure>
-            <div class="reel-marco">
-              <video class="reel-video" muted playsinline loop preload="none" poster="img/obras/video-pared-exterior.webp" width="464" height="832" data-reel-src="img/obras/video-pared-exterior.mp4" aria-hidden="true"></video>
-              <button type="button" class="reel-boton" data-reel-boton aria-label="Reproducir el vídeo: Alicatado de pared exterior"><span class="reel-icono" aria-hidden="true"><svg class="ico"><use href="#i-play"/></svg></span></button>
-            </div>
+            <button type="button" class="reel-marco" data-video="img/obras/video-pared-exterior-completo.mp4" data-flujo="img/obras/video-pared-exterior-flujo.mp4" data-codec="video/mp4; codecs=&quot;avc1.64001F, mp4a.40.2&quot;" data-duracion="14.8" data-tira="img/obras/video-pared-exterior-tira.webp" data-tira-n="15" data-ancho="464" data-alto="832" data-pie="Alicatado de pared exterior" data-giros="[[0,0]]" aria-label="Ver el vídeo: Alicatado de pared exterior (0:14, con sonido)"><img class="reel-cartel" src="img/obras/video-pared-exterior-cartel-288.webp" srcset="img/obras/video-pared-exterior-cartel-288.webp 288w, img/obras/video-pared-exterior-cartel-464.webp 464w" sizes="(min-width: 900px) 300px, 60vw" alt="" width="464" height="832" loading="lazy" decoding="async"><span class="reel-icono" aria-hidden="true"><svg class="ico"><use href="#i-play"/></svg></span><span class="reel-duracion" aria-hidden="true">0:14</span></button>
             <figcaption>Alicatado de pared exterior</figcaption>
           </figure>
         </li>
-        <li class="reel" data-reel data-reel-nombre="Escalera alicatada">
+        <li class="reel">
           <figure>
-            <div class="reel-marco">
-              <video class="reel-video" muted playsinline loop preload="none" poster="img/obras/video-escalera.webp" width="576" height="1024" data-reel-src="img/obras/video-escalera.mp4" aria-hidden="true"></video>
-              <button type="button" class="reel-boton" data-reel-boton aria-label="Reproducir el vídeo: Escalera alicatada"><span class="reel-icono" aria-hidden="true"><svg class="ico"><use href="#i-play"/></svg></span></button>
-            </div>
+            <button type="button" class="reel-marco" data-video="img/obras/video-escalera-completo.mp4" data-flujo="img/obras/video-escalera-flujo.mp4" data-codec="video/mp4; codecs=&quot;avc1.64001F, mp4a.40.2&quot;" data-duracion="62" data-tira="img/obras/video-escalera-tira.webp" data-tira-n="62" data-ancho="576" data-alto="1024" data-pie="Escalera alicatada" data-giros="[[0,0],[39.85,0],[39.87,-0.1],[39.93,72.5],[40,88.7],[40.07,90],[40.1,90],[53.65,90],[53.67,88],[53.73,86],[53.8,83.9],[53.87,80.1],[53.93,77.1],[54,74.3],[54.07,72.2],[54.13,70.6],[54.2,66.1],[54.27,63.3],[54.33,60.2],[54.4,57],[54.47,52.1],[54.53,48.7],[54.6,44.9],[54.67,41.3],[54.73,39.4],[54.8,36.3],[54.87,32.8],[54.93,29.1],[55,26.5],[55.07,23.2],[55.13,20.2],[55.2,17.1],[55.27,14.4],[55.33,14.4],[55.4,12.1],[55.47,10.4],[55.53,8.1],[55.6,6.1],[55.67,4],[55.73,1.5],[55.8,0]]" aria-label="Ver el vídeo: Escalera alicatada (1:02, con sonido)"><img class="reel-cartel" src="img/obras/video-escalera-cartel-288.webp" srcset="img/obras/video-escalera-cartel-288.webp 288w, img/obras/video-escalera-cartel-576.webp 576w" sizes="(min-width: 900px) 300px, 60vw" alt="" width="576" height="1024" loading="lazy" decoding="async"><span class="reel-icono" aria-hidden="true"><svg class="ico"><use href="#i-play"/></svg></span><span class="reel-duracion" aria-hidden="true">1:02</span></button>
             <figcaption>Escalera alicatada</figcaption>
           </figure>
         </li>
@@ -750,15 +739,15 @@
           <button type="button" class="chip" data-tapado="1" aria-pressed="false">Suelo laminado</button>
         </div>
       </div>
-      <div class="tapado">
+      <div class="tapado" data-visor-grupo>
         <div class="tapado-par" data-tapado-par="0">
-          <figure class="tapado-foto"><img src="img/obras/tapado-pladur-dentro-1100.webp" srcset="img/obras/tapado-pladur-dentro-640.webp 640w, img/obras/tapado-pladur-dentro-1100.webp 1100w, img/obras/tapado-pladur-dentro-1600.webp 1600w" sizes="(min-width: 900px) 30vw, (min-width: 600px) 46vw, 92vw" alt="Techo en obra: la estructura metálica del cajón de pladur, con las tuberías a la vista" width="1100" height="825" loading="lazy" decoding="async"><figcaption class="tapado-etq">Por dentro</figcaption></figure>
-          <figure class="tapado-foto"><img src="img/obras/tapado-pladur-cerrado-1100.webp" srcset="img/obras/tapado-pladur-cerrado-640.webp 640w, img/obras/tapado-pladur-cerrado-1100.webp 1100w, img/obras/tapado-pladur-cerrado-1600.webp 1600w" sizes="(min-width: 900px) 30vw, (min-width: 600px) 46vw, 92vw" alt="El mismo cajón del techo, ya cerrado con placas de pladur" width="1100" height="825" loading="lazy" decoding="async"><figcaption class="tapado-etq">Cerrado</figcaption></figure>
+          <figure class="tapado-foto"><button type="button" class="foto-ampliable" data-ampliar aria-label="Ampliar la foto: Techo en obra: la estructura metálica del cajón de pladur, con las tuberías a la vista"><img src="img/obras/tapado-pladur-dentro-1100.webp" srcset="img/obras/tapado-pladur-dentro-640.webp 640w, img/obras/tapado-pladur-dentro-1100.webp 1100w, img/obras/tapado-pladur-dentro-1600.webp 1600w" sizes="(min-width: 900px) 30vw, (min-width: 600px) 46vw, 92vw" alt="Techo en obra: la estructura metálica del cajón de pladur, con las tuberías a la vista" width="1100" height="825" loading="lazy" decoding="async"></button><figcaption class="tapado-etq">Por dentro</figcaption></figure>
+          <figure class="tapado-foto"><button type="button" class="foto-ampliable" data-ampliar aria-label="Ampliar la foto: El mismo cajón del techo, ya cerrado con placas de pladur"><img src="img/obras/tapado-pladur-cerrado-1100.webp" srcset="img/obras/tapado-pladur-cerrado-640.webp 640w, img/obras/tapado-pladur-cerrado-1100.webp 1100w, img/obras/tapado-pladur-cerrado-1600.webp 1600w" sizes="(min-width: 900px) 30vw, (min-width: 600px) 46vw, 92vw" alt="El mismo cajón del techo, ya cerrado con placas de pladur" width="1100" height="825" loading="lazy" decoding="async"></button><figcaption class="tapado-etq">Cerrado</figcaption></figure>
           <p class="tapado-nota">El mismo cajón del techo, visto desde dos ángulos.</p>
         </div>
         <div class="tapado-par" data-tapado-par="1" hidden>
-          <figure class="tapado-foto"><img src="img/obras/piso-suelo-colocacion-700.webp" srcset="img/obras/piso-suelo-colocacion-450.webp 450w, img/obras/piso-suelo-colocacion-700.webp 700w, img/obras/piso-suelo-colocacion-1200.webp 1200w" sizes="(min-width: 900px) 30vw, (min-width: 600px) 46vw, 92vw" alt="Lámina aislante extendida en el suelo mientras se coloca el laminado" width="700" height="933" loading="lazy" decoding="async" class="foco-abajo"><figcaption class="tapado-etq">Debajo</figcaption></figure>
-          <figure class="tapado-foto"><img src="img/obras/piso-suelo-laminado-1100.webp" srcset="img/obras/piso-suelo-laminado-640.webp 640w, img/obras/piso-suelo-laminado-1100.webp 1100w, img/obras/piso-suelo-laminado-1460.webp 1460w" sizes="(min-width: 900px) 30vw, (min-width: 600px) 46vw, 92vw" alt="Suelo laminado terminado en el pasillo de la vivienda" width="1100" height="825" loading="lazy" decoding="async"><figcaption class="tapado-etq">Terminado</figcaption></figure>
+          <figure class="tapado-foto"><button type="button" class="foto-ampliable" data-ampliar aria-label="Ampliar la foto: Lámina aislante extendida en el suelo mientras se coloca el laminado"><img src="img/obras/piso-suelo-colocacion-700.webp" srcset="img/obras/piso-suelo-colocacion-450.webp 450w, img/obras/piso-suelo-colocacion-700.webp 700w, img/obras/piso-suelo-colocacion-800.webp 800w, img/obras/piso-suelo-colocacion-1200.webp 1200w" sizes="(min-width: 900px) 30vw, (min-width: 600px) 46vw, 92vw" alt="Lámina aislante extendida en el suelo mientras se coloca el laminado" width="700" height="933" loading="lazy" decoding="async" class="foco-abajo"></button><figcaption class="tapado-etq">Debajo</figcaption></figure>
+          <figure class="tapado-foto"><button type="button" class="foto-ampliable" data-ampliar aria-label="Ampliar la foto: Suelo laminado terminado en el pasillo de la vivienda"><img src="img/obras/piso-suelo-laminado-1100.webp" srcset="img/obras/piso-suelo-laminado-640.webp 640w, img/obras/piso-suelo-laminado-1100.webp 1100w, img/obras/piso-suelo-laminado-1460.webp 1460w" sizes="(min-width: 900px) 30vw, (min-width: 600px) 46vw, 92vw" alt="Suelo laminado terminado en el pasillo de la vivienda" width="1100" height="825" loading="lazy" decoding="async"></button><figcaption class="tapado-etq">Terminado</figcaption></figure>
           <p class="tapado-nota">Primero la lámina aislante; encima, el laminado.</p>
         </div>
       </div>
@@ -1110,17 +1099,9 @@
   <a class="btn btn-wa" href="https://wa.me/34698930488?text=Hola%20Diego%2C%20te%20escribo%20desde%20la%20web%20de%20Aquareforma." target="_blank" rel="noopener"><svg class="ico" aria-hidden="true"><use href="#i-wa"/></svg>WhatsApp</a>
 </nav>
 
-<dialog class="visor" data-visor aria-label="Foto ampliada">
-  <div class="visor-in">
-    <img data-visor-img alt="" width="1600" height="1067">
-    <p class="visor-pie" data-visor-pie></p>
-    <button type="button" class="btn-redondo visor-cerrar" data-visor-cerrar aria-label="Cerrar"><svg class="ico" aria-hidden="true"><use href="#i-x"/></svg></button>
-    <button type="button" class="btn-redondo visor-ant" data-visor-mover="-1" aria-label="Foto anterior"><svg class="ico" aria-hidden="true"><use href="#i-izq"/></svg></button>
-    <button type="button" class="btn-redondo visor-sig" data-visor-mover="1" aria-label="Foto siguiente"><svg class="ico" aria-hidden="true"><use href="#i-der"/></svg></button>
-  </div>
-</dialog>
-
 <script src="js/main.js" defer></script>
+<!-- El visor de fotos y vídeos (zoom, pista de giro de los vídeos) -->
+<script src="js/visor.js" defer></script>
 <!-- Navegador entre propuestas: solo para la presentación, se quita en producción -->
 <script src="../assets/propuesta-nav.js" defer></script>
 </body>
