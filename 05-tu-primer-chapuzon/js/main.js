@@ -381,13 +381,21 @@
           ' metros: desde ' + miles(a) + ' euros, orientativo.';
       }, 800);
     }
-    // «Ver de día» solo cuando la escena de verdad puede estar de noche: con LED, con 3D y fuera de la obra (en la
+    // El botón de día y noche solo aparece con LED, con 3D y fuera de la obra (en la
     // obra la escena va de día con su time-lapse). Se repinta cuando cambian esas clases.
     function pintarChipNoche() {
       if (!chipNoche) return;
       chipNoche.hidden = !(cfg.extras.led && html.classList.contains('con-3d') && !html.classList.contains('en-obra'));
     }
     if (chipNoche && window.MutationObserver) new MutationObserver(pintarChipNoche).observe(html, { attributes: true, attributeFilter: ['class'] });
+    function verDeDia(dia) {
+      deDia = dia;
+      if (chipNoche) {
+        $('span', chipNoche).textContent = dia ? 'Ver de noche' : 'Ver de día';
+        $('use', chipNoche).setAttribute('href', dia ? '#i-luna' : '#i-sol');
+      }
+      doc.dispatchEvent(new CustomEvent('aqf:dianoche', { detail: { dia } }));
+    }
     /* El precio corre hasta la cifra nueva (0,4 s) para que se vea qué ha cambiado al tocar algo.
        Al cargar y con movimiento reducido, directo. El anuncio para lectores de pantalla va aparte. */
     const cifraPrecio = $('[data-cfg-rango]', panel);
@@ -431,7 +439,7 @@
       pintarIlustracion();
       // La luz LED enciende la noche; «Ver de día» la apaga solo en pantalla
       const led = !!cfg.extras.led;
-      if (led && !ledAntes && deDia) { deDia = false; if (chipNoche) chipNoche.setAttribute('aria-pressed', 'false'); doc.dispatchEvent(new CustomEvent('aqf:dianoche', { detail: { dia: false } })); }
+      if (led && !ledAntes && deDia) verDeDia(false);
       const encendida = led && !ledAntes;
       ledAntes = led;
       pintarChipNoche();
@@ -474,11 +482,7 @@
     panel.addEventListener('change', (e) => {
       if (e.target.name === 'tipo' && e.target.value === 'desbordante' && html.classList.contains('con-3d')) elegirVista('mar');
     });
-    if (chipNoche) chipNoche.addEventListener('click', () => {
-      deDia = !deDia;
-      chipNoche.setAttribute('aria-pressed', String(deDia));
-      doc.dispatchEvent(new CustomEvent('aqf:dianoche', { detail: { dia: deDia } }));
-    });
+    if (chipNoche) chipNoche.addEventListener('click', () => verDeDia(!deDia));
     doc.addEventListener('aqf:3d-listo', pintarChipNoche);
 
     // Parámetros para capturas: ?tipo=desbordante&largo=10&ancho=4&prof=1.8&gresite=azul&coronacion=madera

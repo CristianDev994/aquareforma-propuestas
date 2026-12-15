@@ -57,7 +57,8 @@ export function crearBucle(S) {
     const n = U.uNight.value;
     // Si se vuelve a las fases de obra, el rebote del agua desaparece con el llenado.
     const fuerza = actual.led * suave(0.04, 0.3, n) * suave(6.6, 6.92, S.faseObra);
-    if (fuerza > 0.01 && !ledEncendido) { ledEncendido = true; tLed = inst ? -100 : t; }
+    // Si se activa el movimiento reducido en plena secuencia, completar los cuatro antes de parar el reloj.
+    if (fuerza > 0.01 && (!ledEncendido || inst)) { ledEncendido = true; tLed = inst ? -100 : t; }
     else if (fuerza <= 0.01) ledEncendido = false;
     if (S.ledFijo != null && ledEncendido) tLed = t - S.ledFijo;   // capturas: encendido de hace S.ledFijo s
     const on = U.uLedOn.value;
