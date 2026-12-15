@@ -95,14 +95,14 @@ async function portada() {
   await writeFile(path.join(DIST, 'index.html'), html);
 }
 
-/* 2b. La página de las obras (obras.html, servida en /obras): lo mismo; sin precios. Lleva su agua (WebGL propio) y su
-   maqueta 3D (three, del mapa de módulos compartido) */
+/* 2b. La página de las obras (obras.html, servida en /obras): lo mismo; sin precios. Es una galería de fotos y vídeos,
+   sin 3D */
 async function obras() {
   const donde = 'obras.html';
   let html = await leer(path.join(P5, donde));
   html = cambiar(html, NOINDEX, '', 1, donde);
   html = cambiar(html, 'https://www.aquareforma.es/obras', `${WEB}/obras`, 2, donde);   // canónica y og:url
-  html = cambiar(html, '"../assets/', '"assets/', 2, donde);                            // el icono y el mapa de módulos 3D
+  html = cambiar(html, '"../assets/', '"assets/', 1, donde);                            // el icono
   html = cambiar(html, BASE_PROPUESTA, `${WEB}/`, 1, donde);                            // la imagen para compartir
   html = cambiar(html, 'href="obras.html', 'href="/obras', 2, donde);                   // cabecera y pie
   html = pieLegal(html, 'Las fotos y los vídeos son de obras reales de Aquareforma.', donde);

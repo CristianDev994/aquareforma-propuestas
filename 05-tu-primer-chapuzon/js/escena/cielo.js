@@ -498,16 +498,19 @@ export function crearCielo(S) {
   /* Luz direccional: el sol o la luna, con sombras */
   const luz = new THREE.DirectionalLight(0xffffff, 3);
   luz.castShadow = true;
-  const tamSombra = nivel >= 3 && !S.calidad.movil ? Math.min(3072, renderer.capabilities.maxTextureSize) : nivel >= 2 ? 1536 : 1024;
+  let tamSombra = nivel >= 3 && !S.calidad.movil ? Math.min(3072, renderer.capabilities.maxTextureSize) : nivel >= 2 ? 1536 : 1024;
   luz.shadow.mapSize.set(tamSombra, tamSombra);
+  S.tamSombraBase = tamSombra;
   Object.assign(luz.shadow.camera, { left: -24, right: 24, top: 24, bottom: -24, near: 4, far: 120 });
   // El sol de tarde dejaba la fachada y la pérgola fuera del mapa. Proyectar
   // su envolvente en los ejes de la luz conserva el detalle en el vaso y evita
   // otra pasada de sombras. Se mantiene la resolución original en cada eje
   // donde quepan la casa y el solárium desplazando solo el centro.
-  const horizontal = new THREE.Vector3(), vertical = new THREE.Vector3();
+  const horizontal = new THREE.Vector3(), vertical = new THREE.Vector3(), dirSombra = new THREE.Vector3();
+  let hayDirSombra = false;
   function encuadrarSombras(dir) {
     const cam = luz.shadow.camera;
+    dirSombra.copy(dir); hayDirSombra = true;
     horizontal.set(dir.z, 0, -dir.x).normalize();
     vertical.crossVectors(dir, horizontal);
     function limites(eje, inicio, fin) {
@@ -515,7 +518,10 @@ export function crearCielo(S) {
       const centro = -4 * x + 4 * y - 39 * z;
       const radio = 9.5 * Math.abs(x) + 4.7 * Math.abs(y) + 7.5 * Math.abs(z);
       const a = Math.min(-14, centro - radio), b = Math.max(14, centro + radio);
-      const ancho = Math.max(48, Math.ceil(b - a)), paso = ancho / tamSombra;
+      // Durante el viaje solar, redondear a metros cambiaba de golpe la
+      // resolución sobre la terraza. Reservamos dos texeles para el ajuste
+      // de la retícula, conservando el encuadre mínimo de la piscina.
+      const ancho = Math.max(48, (b - a) / (1 - 2 / tamSombra)), paso = ancho / tamSombra;
       cam[inicio] = Math.floor(Math.min(a, Math.max(-24, b - ancho)) / paso) * paso;
       cam[fin] = cam[inicio] + ancho;
     }
@@ -525,7 +531,21 @@ export function crearCielo(S) {
   }
   luz.shadow.bias = -0.00018; luz.shadow.normalBias = 0.018; luz.shadow.radius = 2;
   scene.add(luz, luz.target);
-  const luzPiscina = new THREE.PointLight(LED_COL, 0, 16, 1.6);
+  /* Escalón «sombras» de rendimiento.js: el mapa a otro tamaño sin recompilar nada (el tamaño es un uniforme).
+     three lo vuelve a crear en el siguiente pintado de sombras, que se pide aquí; agua.js lee el mapa nuevo. */
+  S.fijarTamSombra = function (t) {
+    t = Math.round(t);
+    if (t === tamSombra) return;
+    tamSombra = t;
+    luz.shadow.mapSize.set(t, t);
+    const m = luz.shadow.map;
+    if (m) { if (m.depthTexture) m.depthTexture.dispose(); m.dispose(); luz.shadow.map = null; }
+    if (hayDirSombra) encuadrarSombras(dirSombra.clone());
+    S.sombraSucia = true;
+  };
+  // El agua ilumina el entorno con una luz más difusa y menos saturada que
+  // el haz sumergido. Conservamos el color de la lona y de las bandas del aro.
+  const luzPiscina = new THREE.PointLight(LED_COL.clone().lerp(new THREE.Color(1, 1, 1), 0.33), 0, 14, 1.6);
   // balizas: charco de luz de 3,8 m alrededor de cada una (con 7 m, el pavimento entero quedaba ámbar)
   // ronda 3: charco de 3 m y luz cálida menos saturada (con '#FFC46B' el césped salía amarillo verdoso)
   const lucesJardin = [new THREE.PointLight(C('#FFD3A0'), 0, 3.0, 2), new THREE.PointLight(C('#FFD3A0'), 0, 3.0, 2)];

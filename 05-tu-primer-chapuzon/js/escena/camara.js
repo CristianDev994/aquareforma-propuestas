@@ -499,10 +499,8 @@ export function crearCamara(S) {
     o.foco = o.dist; o.agua = 0;
     return o;
   }
-  /* Portada: un respiro de cámara (unos centímetros y décimas de grado) para que la escena no parezca una
-     foto; con movimiento reducido o el reloj congelado, quieta en su fotograma */
-  // respiración de la cámara de portada; k la sube desde 0 al acabar la entrada (el póster no la lleva)
-  function micro(o, t, k = 1) {
+  // Pequeña inercia durante la entrada, con velocidad nula en ambos extremos.
+  function micro(o, t, k) {
     // Traslación casi paralela al sensor. El primer término desplaza cámara y
     // objetivo juntos y el segundo compensa solo parte del movimiento.
     var lateral = k * (0.067 * Math.sin(t * 0.23) + 0.013 * Math.sin(t * 0.57 + 1.7));

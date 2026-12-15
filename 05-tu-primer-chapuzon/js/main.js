@@ -131,7 +131,8 @@
   const URL_ESCENA = new URL('escena/escena.js', (document.currentScript && document.currentScript.src) || location.href.replace(/[^/]*$/, 'js/')).href;
 
   /* ------------------------------------------------- 3D: ¿se puede? */
-  // (de paso, si el WebGL va por software: entonces la escena va al nivel 1, sin posproceso, y no se precarga)
+  // (de paso, si el WebGL va por software: entonces no hay escena, salvo con ?calidad= o ?nivel=, que la cargan en el
+  // nivel 1, sin posproceso)
   let webglSoftware = false;
   function hayWebGL2() {
     try {
@@ -156,7 +157,7 @@
      Las direcciones de three, del núcleo y de postprocessing salen del propio mapa de importación. */
   const MODULOS = ['escena', 'contexto', 'base', 'ambiente', 'render', 'cielo', 'materiales', 'pbr', 'optica', 'cesped', 'paisaje', 'vivienda', 'tejado', 'salon', 'litoral', 'follaje',
     'vegetacion', 'jardin', 'atrezo', 'finca', 'vaso', 'obra', 'faenas', 'agua', 'chapuzon', 'olas', 'causticas', 'reflejo', 'luces',
-    'camara', 'config', 'bucle', 'maquina', 'acopio', 'accesorios'];   // ronda 5: los tres últimos se descubrían por niveles
+    'camara', 'config', 'bucle', 'maquina', 'acopio', 'accesorios', 'rendimiento'];   // ronda 5: los tres últimos se descubrían por niveles
   const ADDONS = ['utils/BufferGeometryUtils.js', 'loaders/GLTFLoader.js', 'lines/LineSegmentsGeometry.js', 'lines/LineSegments2.js',
     'lines/LineMaterial.js', 'libs/meshopt_decoder.module.js', 'geometries/RoundedBoxGeometry.js'];
   function precargarModulos() {
@@ -168,16 +169,14 @@
       if (/three\.module(\.min)?\.js$/.test(mapa.three || '')) urls.push(mapa.three.replace(/three\.module(\.min)?\.js$/, 'three.core$1.js'));
       // el posproceso (postprocessing, ~115 KB) solo en los niveles 2 y 3: ni con WebGL por software ni con
       // ?calidad=baja / ?nivel=1, que pintan directo (ronda 3: el nivel 1 se lo bajaba sin usarlo). Ronda 4: N8AO
-      // (~105 KB, y su Pass.js de three) solo fuera del móvil, que no lleva AO; y los móviles justos (nivel 1), nada.
-      // Las mismas cuentas que detectarCalidad en el núcleo: ?calidad=baja|media|alta|ultra, ?nivel=número, el
-      // móvil por puntero grueso y pantalla < 900 px, y núcleos o memoria justos (salvo en iPhone y iPad)
+      // (~105 KB, y su Pass.js de three) solo fuera del móvil, que no lleva AO.
+      // Las mismas cuentas que detectarCalidad en el núcleo (con sinHuellas, como la pide render.js):
+      // ?calidad=baja|media|alta|ultra, ?nivel=número y el móvil por puntero grueso y pantalla < 900 px. Los núcleos
+      // y la memoria ya no cuentan (Brave los falsea): lo que el equipo aguanta lo mide la escena (rendimiento.js)
       const q = new URLSearchParams(location.search), pc = (q.get('calidad') || '').toLowerCase(), pn = Math.round(parseFloat(q.get('nivel')));
       const nivelUrl = Number.isFinite(pn) ? pn : ({ baja: 1, media: 2, alta: 3, ultra: 3 })[pc];
-      const nav = navigator, ua = nav.userAgent || '', ios = /iP(hone|ad|od)/.test(ua) || (/Macintosh/.test(ua) && nav.maxTouchPoints > 1);
       const movil = !!(window.matchMedia && matchMedia('(pointer: coarse)').matches) && Math.min(screen.width, screen.height) < 900;
-      const nucleos = ios ? 0 : nav.hardwareConcurrency || 0, memoria = ios ? 0 : nav.deviceMemory || 0;
-      const justo = (nucleos && nucleos <= (movil ? 4 : 2)) || (memoria && memoria <= (movil ? 3 : 2));
-      const nivel = nivelUrl !== undefined ? nivelUrl : webglSoftware ? 1 : (movil ? 2 : 3) - (justo ? 1 : 0);
+      const nivel = nivelUrl !== undefined ? nivelUrl : webglSoftware ? 1 : movil ? 2 : 3;
       if (nivel >= 2) urls.push(mapa.postprocessing);
       if (nivel >= 2 && !movil) urls.push(mapa.n8ao, mapa['three/addons/'] + 'postprocessing/Pass.js');
       ADDONS.forEach((a) => urls.push(mapa['three/addons/'] + a));
@@ -200,6 +199,11 @@
     // Ahorro de datos: la escena (unos 3-5 MB) ni se descarga (el núcleo la dejaría en nivel 0 tras bajarla)
     const forzado = /[?&](calidad|nivel)=/.test(location.search);
     if (!forzado && ((navigator.connection && navigator.connection.saveData) || (window.matchMedia && matchMedia('(prefers-reduced-data: reduce)').matches))) { respaldo('ahorro de datos'); return; }
+    // WebGL por software (la aceleración gráfica del navegador apagada, una máquina virtual, un controlador vetado): la
+    // escena iría a 2 fps y, hasta que la calibración lo viera (rendimiento.js), la página se quedaba congelada 10-15 s
+    // compilando para nada (Brave sin aceleración, 14 dic). La foto fija desde el principio, sin bajarse la escena. El
+    // nombre solo sirve para esto, que es seguro: si un navegador lo oculta, decide la calibración.
+    if (!forzado && webglSoftware) { respaldo('webgl por software'); return; }
     // Sin primer fotograma a los 9 s (red lenta, sin conexión), la versión sin 3D, y ya para siempre: la escena
     // que llegue tarde no arranca (o se apaga en su primer fotograma) y la página no vuelve a cambiar. Si a los
     // 9 s la escena ya ha llegado y está compilando (GPU lenta), se le dan 7 s más.
@@ -377,13 +381,21 @@
           ' metros: desde ' + miles(a) + ' euros, orientativo.';
       }, 800);
     }
-    // «Ver de día» solo cuando la escena de verdad puede estar de noche: con LED, con 3D y fuera de la obra (en la
+    // El botón de día y noche solo aparece con LED, con 3D y fuera de la obra (en la
     // obra la escena va de día con su time-lapse). Se repinta cuando cambian esas clases.
     function pintarChipNoche() {
       if (!chipNoche) return;
       chipNoche.hidden = !(cfg.extras.led && html.classList.contains('con-3d') && !html.classList.contains('en-obra'));
     }
     if (chipNoche && window.MutationObserver) new MutationObserver(pintarChipNoche).observe(html, { attributes: true, attributeFilter: ['class'] });
+    function verDeDia(dia) {
+      deDia = dia;
+      if (chipNoche) {
+        $('span', chipNoche).textContent = dia ? 'Ver de noche' : 'Ver de día';
+        $('use', chipNoche).setAttribute('href', dia ? '#i-luna' : '#i-sol');
+      }
+      doc.dispatchEvent(new CustomEvent('aqf:dianoche', { detail: { dia } }));
+    }
     /* El precio corre hasta la cifra nueva (0,4 s) para que se vea qué ha cambiado al tocar algo.
        Al cargar y con movimiento reducido, directo. El anuncio para lectores de pantalla va aparte. */
     const cifraPrecio = $('[data-cfg-rango]', panel);
@@ -427,7 +439,7 @@
       pintarIlustracion();
       // La luz LED enciende la noche; «Ver de día» la apaga solo en pantalla
       const led = !!cfg.extras.led;
-      if (led && !ledAntes && deDia) { deDia = false; if (chipNoche) chipNoche.setAttribute('aria-pressed', 'false'); doc.dispatchEvent(new CustomEvent('aqf:dianoche', { detail: { dia: false } })); }
+      if (led && !ledAntes && deDia) verDeDia(false);
       const encendida = led && !ledAntes;
       ledAntes = led;
       pintarChipNoche();
@@ -470,11 +482,7 @@
     panel.addEventListener('change', (e) => {
       if (e.target.name === 'tipo' && e.target.value === 'desbordante' && html.classList.contains('con-3d')) elegirVista('mar');
     });
-    if (chipNoche) chipNoche.addEventListener('click', () => {
-      deDia = !deDia;
-      chipNoche.setAttribute('aria-pressed', String(deDia));
-      doc.dispatchEvent(new CustomEvent('aqf:dianoche', { detail: { dia: deDia } }));
-    });
+    if (chipNoche) chipNoche.addEventListener('click', () => verDeDia(!deDia));
     doc.addEventListener('aqf:3d-listo', pintarChipNoche);
 
     // Parámetros para capturas: ?tipo=desbordante&largo=10&ancho=4&prof=1.8&gresite=azul&coronacion=madera
@@ -879,12 +887,12 @@
     empezar(false);
   }
 
-  /* ---------------------------------------------- galería y visor de fotos */
-  // El carrusel y sus filtros son de la portada; el visor, de cualquier página con fotos [data-ampliar] (también obras.html)
+  /* ------------------------------------------------------------- galería */
+  // El carrusel y sus filtros son de la portada. El visor de fotos y vídeos (zoom, pista de giro de los vídeos) va
+  // aparte, en js/visor.js: lo cargan la portada y obras.html
   function galeria() {
     const pista = $('[data-carrusel-pista]');
     if (pista) carrusel(pista);
-    visorFotos();
   }
   function carrusel(pista) {
     const btns = $$('[data-carrusel]');
@@ -913,94 +921,6 @@
       estado();
     }));
   }
-  function visorFotos() {
-    const visor = $('[data-visor]');
-    if (!visor || typeof visor.showModal !== 'function') return;
-    const vImg = $('[data-visor-img]', visor), vPie = $('[data-visor-pie]', visor);
-    const items = $$('[data-ampliar]');
-    // El visor recorre solo las fotos que deja ver el filtro
-    const visibles = () => items.filter((b) => !b.closest('[hidden]'));
-    let lista = items, idx = 0;
-    function mostrar(i) {
-      idx = (i + lista.length) % lista.length;
-      const b = lista[idx], img = $('img', b);
-      const textos = $$('.obra-titulo, .obra-meta', b).map((s) => s.textContent);
-      vImg.setAttribute('width', img.getAttribute('width'));
-      vImg.setAttribute('height', img.getAttribute('height'));
-      vImg.src = img.dataset.grande || img.currentSrc || img.src;
-      vImg.alt = img.alt;
-      vPie.textContent = textos.join('. ') + '. Foto real de una obra de Aquareforma.';
-    }
-    items.forEach((b) => b.addEventListener('click', () => { lista = visibles(); mostrar(lista.indexOf(b)); visor.showModal(); }));
-    $$('[data-visor-mover]', visor).forEach((b) => b.addEventListener('click', () => mostrar(idx + (+b.dataset.visorMover))));
-    $('[data-visor-cerrar]', visor).addEventListener('click', () => visor.close());
-    visor.addEventListener('click', (e) => { if (e.target === visor) visor.close(); });
-    visor.addEventListener('keydown', (e) => {
-      if (e.key === 'ArrowRight') { e.preventDefault(); mostrar(idx + 1); }
-      if (e.key === 'ArrowLeft') { e.preventDefault(); mostrar(idx - 1); }
-    });
-    visor.addEventListener('close', () => {
-      const b = lista[idx];
-      if (b) { b.focus({ preventScroll: true }); b.scrollIntoView({ block: 'nearest', inline: 'nearest', behavior: comoDesplazar() }); }
-    });
-  }
-
-  /* ------------------------------------------------- vídeos de obra (reels) */
-  /* Solo se descargan al pulsar (preload="none" y póster). Se bajan enteros y se reproducen desde memoria: el
-     servidor de la web definitiva no sirve trozos de archivo (Range), y Safari en el iPhone los necesita para
-     reproducir un vídeo directamente desde su dirección. Si la descarga falla, se intenta con la dirección. */
-  function videosObra() {
-    const reels = $$('[data-reel]');
-    if (!reels.length) return;
-    const videos = reels.map((r) => $('video', r));
-    let pedido = null;   // el último vídeo que se ha pedido: si mientras carga se pide otro, el primero ya no arranca
-    reels.forEach((reel, i) => {
-      const video = videos[i], boton = $('[data-reel-boton]', reel), uso = $('use', boton);
-      const nombre = reel.dataset.reelNombre || '';
-      let carga = null;
-      const rotular = (texto) => boton.setAttribute('aria-label', texto + ' el vídeo: ' + nombre);
-      const pintar = () => {
-        const sonando = !video.paused && !video.ended;
-        reel.classList.toggle('sonando', sonando);
-        uso.setAttribute('href', sonando ? '#i-pausa' : '#i-play');
-        rotular(sonando ? 'Pausar' : 'Reproducir');
-      };
-      const cargar = () => {
-        if (carga) return carga;
-        const src = video.dataset.reelSrc;
-        reel.classList.add('cargando');
-        boton.setAttribute('aria-busy', 'true');
-        rotular('Cargando');
-        carga = fetch(src)
-          .then((r) => { if (!r.ok) throw new Error('HTTP ' + r.status); return r.blob(); })
-          .then((b) => { video.src = URL.createObjectURL(b.type ? b : new Blob([b], { type: 'video/mp4' })); })
-          .catch(() => { video.src = src; })
-          .then(() => { reel.classList.remove('cargando'); boton.removeAttribute('aria-busy'); pintar(); });
-        return carga;
-      };
-      boton.addEventListener('click', () => {
-        if (!video.paused) { pedido = null; video.pause(); return; }
-        pedido = video;
-        video.loop = !sinMovimiento();   // con movimiento reducido, una sola pasada
-        cargar().then(() => {
-          if (pedido !== video) return;
-          const p = video.play();
-          if (p && p.catch) p.catch(pintar);
-        });
-      });
-      video.addEventListener('play', () => { videos.forEach((v) => { if (v !== video) v.pause(); }); pintar(); });
-      video.addEventListener('pause', pintar);
-      video.addEventListener('ended', pintar);
-    });
-    // Fuera de la pantalla, en pausa: no gasta batería ni distrae mientras lees otra cosa
-    if ('IntersectionObserver' in window) {
-      const io = new IntersectionObserver((entradas) => entradas.forEach((e) => {
-        if (!e.isIntersecting || e.intersectionRatio < 0.2) { const v = $('video', e.target); if (pedido === v) pedido = null; v.pause(); }
-      }), { threshold: 0.2 });
-      reels.forEach((r) => io.observe(r));
-    }
-  }
-
   /* ------------------------------------------- lo que luego queda tapado */
   function tapado() {
     const chips = $$('[data-tapado]');
@@ -1305,7 +1225,6 @@
   configurador();
   asistente();
   galeria();
-  videosObra();
   tapado();
   comparador();
   zonas();

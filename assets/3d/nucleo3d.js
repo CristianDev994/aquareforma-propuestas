@@ -92,8 +92,15 @@ function sonda() {   // contexto WebGL2 de usar y tirar
 export const webgl2Disponible = () => sonda().webgl2;
 
 const NIVELES = { baja: 1, media: 2, alta: 3, ultra: 3 };
-/** gl: el contexto del renderer, si ya existe (si no, se usa una sonda). */
-export function detectarCalidad({ gl } = {}) {
+/* Un nombre de GPU «de verdad» (marca, modelo o capa gráfica). Brave (desde la 1.93, agosto de 2026) da «Brave» en
+   vez de la tarjeta, y Firefox con resistFingerprinting, «Mozilla»: con un nombre así no se sabe nada del equipo y
+   no se deduce nada de él (ni integrada ni por software). Las reglas del nombre solo bajan el nivel. */
+const GPU_CONOCIDA = /angle|nvidia|geforce|quadro|rtx|gtx|tesla|amd|radeon|\bati\b|intel|iris|uhd|hd graphics|apple|mali|adreno|powervr|\bimg\b|vivante|tegra|xclipse|immortalis|samsung|qualcomm|videocore|broadcom|microsoft|swiftshader|llvmpipe|softpipe|lavapipe|mesa|virgl|vmware|parallels|direct3d|d3d1\d|opengl|vulkan|metal/i;
+export const gpuConocida = (renderer) => GPU_CONOCIDA.test(String(renderer || ''));
+/** gl: el contexto del renderer, si ya existe (si no, se usa una sonda). sinHuellas: no usar los núcleos ni la
+    memoria del equipo, que algunos navegadores falsean contra las huellas digitales (Brave da un número de núcleos
+    al azar): la calidad la ajusta después la escena midiendo sus fotogramas (propuesta 5: rendimiento.js). */
+export function detectarCalidad({ gl, sinHuellas = false } = {}) {
   const info = gl ? { webgl2: typeof WebGL2RenderingContext !== 'undefined' && gl instanceof WebGL2RenderingContext, renderer: leerRenderer(gl) } : sonda();
   const motivos = [], nav = navigator;
   const movil = matchMedia('(pointer: coarse)').matches && Math.min(screen.width, screen.height) < 900;
@@ -104,8 +111,9 @@ export function detectarCalidad({ gl } = {}) {
   // memoria: ahí esas cifras no dicen nada del equipo y no se usan (si no llega, recorta el gobernador). iPadOS se
   // presenta como un Mac: se le reconoce por la pantalla táctil.
   const ua = nav.userAgent || '', ios = /iP(hone|ad|od)/.test(ua) || (/Macintosh/.test(ua) && nav.maxTouchPoints > 1);
-  const nucleos = ios ? 0 : nav.hardwareConcurrency || 0, memoria = ios ? 0 : nav.deviceMemory || 0;
+  const nucleos = ios || sinHuellas ? 0 : nav.hardwareConcurrency || 0, memoria = ios || sinHuellas ? 0 : nav.deviceMemory || 0;
   if (ios) motivos.push('iPhone o iPad (WebKit no da los núcleos reales)');
+  if (sinHuellas && !gpuConocida(info.renderer)) motivos.push(`GPU sin nombre reconocible («${info.renderer}»): se mide`);
   if ((nucleos && nucleos <= (movil ? 4 : 2)) || (memoria && memoria <= (movil ? 3 : 2))) { nivel--; motivos.push(`equipo justo (${nucleos} núcleos, ${memoria || '?'} GB)`); }
   if (!movil && /intel/i.test(info.renderer) && !/\barc\b/i.test(info.renderer)) { nivel = Math.min(nivel, 2); motivos.push('GPU integrada'); }
   if (software) { nivel = 1; motivos.push('WebGL por software'); }

@@ -1,6 +1,6 @@
 /* ==========================================================================
    Aquareforma · Propuesta 5 · escena 3D · agua.js
-   Lámina de agua, desbordante y canal, cascada, halo de noche y flotador (su caída y el instante del chapuzón).
+   Lámina de agua, desbordante y canal, cascada y flotador (su caída y el instante del chapuzón).
    ========================================================================== */
 import * as THREE from 'three';
 import { aleatorio } from './base.js';
@@ -14,8 +14,8 @@ export function crearAgua(S) {
   /* Opaca (optica.js lo calcula todo) y la primera de los opacos: tapa el vaso de debajo, que así no se
      pinta. Va en la capa 1 (fuera del reflejo plano). N8AO no la oscurece y, si la vuelve a pintar en sus
      búferes de transparencias, sale por el camino corto. */
-  // Solo la lámina del vaso necesita vértices para levantar las crestas. El canal y el halo
-  // siguen siendo dos triángulos. La malla forma la silueta y el sombreador añade los rizos finos.
+  // Solo la lámina del vaso necesita vértices para levantar las crestas. El canal
+  // sigue siendo dos triángulos. La malla forma la silueta y el sombreador añade los rizos finos.
   const nx = S.nivel >= 3 && !S.calidad.movil ? 144 : S.nivel >= 2 ? 80 : 40;
   const geoAgua = new THREE.PlaneGeometry(1, 1, nx, nx / 2).rotateX(-Math.PI / 2);
   var agua = new THREE.Mesh(geoAgua, matAgua);
@@ -153,27 +153,6 @@ export function crearAgua(S) {
   anadirRocio(grupoCascada, matCascada, false);
   anadirRocio(desborde, matDesborde, true);
 
-  /* Modo noche: halo de luz sobre el agua y el pavimento (un «bloom» barato) */
-  var matHalo = new THREE.ShaderMaterial({
-    transparent: true, depthWrite: false, blending: THREE.AdditiveBlending,
-    uniforms: { uLedCol: U.uLedCol, uFuerza: { value: 0 }, uTam: { value: new THREE.Vector2(8, 4) }, uCentro: { value: new THREE.Vector2(0, 0) } },
-    vertexShader: 'uniform vec2 uCentro; varying vec2 vP; void main(){ vec4 w = modelMatrix * vec4(position, 1.0); vP = w.xz - uCentro; gl_Position = projectionMatrix * viewMatrix * w; }',
-    fragmentShader: [
-      'uniform vec3 uLedCol; uniform float uFuerza; uniform vec2 uTam; varying vec2 vP;',
-      'void main(){ vec2 q = abs(vP) - uTam * 0.5; float d = length(max(q, 0.0)) + min(max(q.x, q.y), 0.0);',
-      // dentro del vaso casi nada (la luz del agua ya sale de los focos, con su caída: antes un velo cian
-      // uniforme); fuera, el resplandor que el agua encendida echa sobre la coronación y el pavimento
-      '  float a = d < 0.0 ? 0.05 + 0.5 * exp(d * 4.0) : 0.7 * exp(-d * 0.9) + 0.3 * exp(-d * 3.5);',
-      '  gl_FragColor = vec4(uLedCol * a * uFuerza, 1.0);',
-      '  #include <tonemapping_fragment>',
-      '  #include <colorspace_fragment>',
-      '}'
-    ].join('\n')
-  });
-  var halo = new THREE.Mesh(geoPlano, matHalo);
-  halo.renderOrder = 5; halo.frustumCulled = false; halo.visible = false; halo.layers.set(1);
-  scene.add(halo);
-
   /* ------------------------------------------------- chapuzón del flotador */
   // Todo cuelga del instante del impacto (caidaFlot.t0, reloj de la escena): la caída es una parábola que
   // acaba en t0, la corona y las gotas (chapuzon.js) y la espuma (optica.js) leen uChap.w = t0, y el
@@ -256,12 +235,15 @@ export function crearAgua(S) {
   }
   function lanzarFlotador(lateral) {
     var t = U.uTime.value;
+    S.ambiente?.cancelarCaida();
+    caidaFlot.rebote = true;
     caidaFlot.activa = true; caidaFlot.avisado = false; caidaFlot.esperando = false;
     caidaFlot.lateral = !!lateral; caidaFlot.dur = lateral ? VUELO : CAIDA;
     caidaFlot.t0 = t + caidaFlot.dur;
     caidaFlot.vertical = !!lateral && S.camera.aspect < 1;
     caidaFlot.vuelo = caidaFlot.vertical ? Math.min(LANZ_V.dur, VUELO) : VUELO;
     caidaFlot.alto = caidaFlot.vertical ? LANZ_V.alto : ALTO_LANZ;
+    caidaFlot.velocidad = lateral ? 4.905 * caidaFlot.vuelo + caidaFlot.alto / caidaFlot.vuelo : 9.81 * CAIDA;
     // (en vertical, la salida se calcula al empezar el vuelo, con la cámara de entonces: actualizarFlotador)
     if (lateral && !caidaFlot.vertical) origenLanz(); else caidaFlot.ox = NaN;
   }
@@ -312,10 +294,25 @@ export function crearAgua(S) {
     var cx = vD.x, cz = vD.z;
     if (caidaFlot.activa && tau >= 0) {
       caidaFlot.activa = false;
-      if (!caidaFlot.avisado) { caidaFlot.avisado = true; caidaFlot.rebote = false; salpicar(cx, cz, 1, caidaFlot.t0); doc.dispatchEvent(new Event('aqf:chapuzon')); }
+      if (!caidaFlot.avisado) {
+        caidaFlot.avisado = true;
+        caidaFlot.rebote = false;
+        salpicar(cx, cz, 1, caidaFlot.t0);
+        S.ambiente?.contacto(cx, cz, false, tau);
+        doc.dispatchEvent(new Event('aqf:chapuzon'));
+      }
     }
     // segundo chapuzón, pequeño: el flotador vuelve a hundirse tras el primer rebote (chapuzon.js, REBOTE)
-    if (caidaFlot.avisado && caidaFlot.rebote === false && tau >= 0.68) { caidaFlot.rebote = true; if (tau < 1) salpicar(cx, cz, 0.3, caidaFlot.t0 + 0.68); }
+    // La cámara lenta cambia la separación en segundos reales. El reloj de
+    // la corona determina también cuándo se oye el segundo apoyo del aro.
+    const segundo = S.chapuzon?.rebote ?? 0.68;
+    if (caidaFlot.avisado && caidaFlot.rebote === false && tau >= segundo) {
+      caidaFlot.rebote = true;
+      if (tau < 1) {
+        salpicar(cx, cz, 0.3, caidaFlot.t0 + segundo);
+        S.ambiente?.contacto(cx, cz, true, tau - segundo);
+      }
+    }
     var y, sy = 1, sxz = 1, inc = 0, giro = 0, balanceo = 1;
     var inclinacion = caidaFlot.lateral ? 0.035 : 0;
     if (caidaFlot.activa && caidaFlot.lateral) {
@@ -341,7 +338,7 @@ export function crearAgua(S) {
         // La velocidad de entrada prolonga la parábola. El empuje frena y hace oscilar el aro.
         // Una vez hundido, recupera su sección antes de volver a tocar el agua a los 0,68 s.
         var lateral = caidaFlot.lateral;
-        var entrada = lateral ? 4.905 * caidaFlot.vuelo + caidaFlot.alto / caidaFlot.vuelo : 9.81 * CAIDA;
+        var entrada = caidaFlot.velocidad ?? 9.81 * CAIDA;
         var energia = Math.sqrt(entrada / (9.81 * CAIDA));
         var amort = Math.exp(-2.4 * tau), rebote = 0.15 * energia;
         var prof = CONTACTO - REPOSO;
@@ -383,5 +380,5 @@ export function crearAgua(S) {
     deriva(t0, vD);
     return v.set(vD.x, S.marco.nivelAgua, vD.z);
   }
-  Object.assign(S, { agua, matDesborde, desborde, canal, zocaloCanal, aguaCanal, grupoCascada, matCascada, matHalo, halo, caidaFlot });
+  Object.assign(S, { agua, matDesborde, desborde, canal, zocaloCanal, aguaCanal, grupoCascada, matCascada, caidaFlot });
 }

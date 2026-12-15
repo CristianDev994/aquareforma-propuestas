@@ -4,16 +4,16 @@
    Nivel 0: sin 3D (respaldo de la página). Nivel 1 (WebGL por software, equipos justos): pintado
    directo con tono neutro, sin pasadas extra. Nivel 2 (móvil, GPU integrada): posproceso con oclusión
    ambiental N8AO a media resolución, bloom y SMAA. Nivel 3 (escritorio con GPU): N8AO completa,
-   SMAA alto, fondo 4k y sombras de 2048.
-   El gobernador recorta en este orden si el fotograma no llega: AO → reflejos (el plano y el detalle de la
-   brisa) → bloom → ondas (cáusticas por malla y analíticas) → DPR.
+   SMAA alto, fondo 4k y sombras de 3072.
+   El nivel de partida ya no usa los núcleos ni la memoria del equipo (Brave los falsea) y el nombre de la GPU
+   solo cuenta si es reconocible: lo que el equipo aguanta lo mide rendimiento.js (calibración y gobernador).
    ========================================================================== */
 import * as THREE from 'three';
 import * as N from 'aqf3d';
 
 export function crearRender(S) {
   const { escenario, AQF } = S;
-  const calidad = S.calidad = N.detectarCalidad();
+  const calidad = S.calidad = N.detectarCalidad({ sinHuellas: true });
   // ronda 3: las gráficas integradas de AMD («Radeon(TM) Graphics», «Radeon 780M Graphics», «Vega 8 Graphics»)
   // salían con nivel 3 (el núcleo solo baja las Intel sin Arc) y la portada iba a 20 fps: empiezan en el 2 y
   // con DPR ≤ 1,25. Las dedicadas («Radeon RX …») no casan con el patrón
@@ -41,6 +41,14 @@ export function crearRender(S) {
   // sin ?debug, three no consulta el estado de cada programa al compilar (getProgramParameter síncrono: bloquea
   // el hilo hasta que el controlador acaba; ronda 3, tareas largas del primer fotograma)
   renderer.debug.checkShaderErrors = N.depurar;
+  // Sin KHR_parallel_shader_compile (SwiftShader, algunos navegadores), compileAsync de three compila en el acto y
+  // además avisa en la consola («extension not supported»): el mismo trabajo, sin el aviso
+  if (!renderer.extensions.has('KHR_parallel_shader_compile')) {
+    renderer.compileAsync = function (escena, camara, destino = null) {
+      renderer.compile(escena, camara, destino);
+      return new Promise((ok) => setTimeout(() => ok(escena), 0));
+    };
+  }
   AQF.escena = true;
   const lienzo = renderer.domElement;
   lienzo.className = 'escenario-lienzo';
@@ -120,7 +128,7 @@ export async function crearPost(S) {
     S.post = null;
     renderer.toneMapping = S.tono === 'agx' ? THREE.AgXToneMapping : THREE.NeutralToneMapping;
   }
-  // los transparentes (halo, lámina, salpicadura) en el AO costaban 0,3 ms de GPU y otro tanto de CPU sin diferencia
+  // los transparentes (lámina, salpicadura) en el AO costaban 0,3 ms de GPU y otro tanto de CPU sin diferencia
   if (S.post && S.post.n8ao) S.post.n8ao.configuration.transparencyAware = false;
   if (S.post) {
     crearObjetivo(S);
@@ -225,46 +233,7 @@ async function crearDof(S) {
   }
 }
 
-/* Gobernador: escalones de recorte, del primero al último */
-export function crearGobernador(S) {
-  const escalones = [];
-  if (S.post?.n8ao) escalones.push('ao');
-  escalones.push('reflejo');
-  if (S.post?.bloom) escalones.push('bloom');
-  if (S.post?.smaa) escalones.push('smaa');   // 0,6-0,8 ms a 1440
-  escalones.push('ondas', 'dpr', 'dpr2');
-  // subirTrasMs: con vsync no se ve la holgura y subir es probar; a los 8 s de serie, el AO se encendía y se
-  // apagaba cada pocos segundos en un equipo justo (revisión de la ronda 2). Con 30 s (y la espera que se
-  // dobla si vuelve a bajar enseguida) apenas oscila; y el AO se funde en 0,7 s en vez de saltar (bucle.js)
-  S.gobernador = new N.Gobernador({
-    escalones, presupuestoMs: S.calidad.movil ? 1000 / 40 : 1000 / 60, subirTrasMs: 30000, ventanaMs: 1500, enfriamientoMs: 1500,
-    alCambiar: ({ nombre, recortado, p90 }) => {
-      if (nombre === 'ao') S.aoGob = !recortado;   // bucle.js lo funde
-      else if (nombre === 'bloom') S.post.activar('bloom', !recortado);
-      else if (nombre === 'smaa') S.post.activar('smaa', !recortado);
-      // reflejo y cáusticas: bucle.js los funde (ronda 6: antes saltaban de golpe)
-      else if (nombre === 'reflejo') S.reflejoGob = !recortado;
-      else if (nombre === 'ondas') S.ondasGob = !recortado;
-      // escala de render desde el DPR de la pantalla (no desde el tope: con una pantalla 1× reponer a dprMax pintaba
-      // a 2×). Ronda 3: también por debajo de 1 (el lienzo se amplía con el CSS): en una pantalla 1× los dos
-      // escalones no recortaban nada
-      else if (nombre === 'dpr') { S.dpr = recortado ? S.dprBase * 0.8 : S.dprBase; S.redimensionar(); }
-      else if (nombre === 'dpr2') { S.dpr = recortado ? S.dprBase * 0.66 : S.dprBase * 0.8; S.redimensionar(); }
-      if (N.depurar) console.info('[P5] gobernador:', nombre, recortado ? 'recortado' : 'repuesto', 'p90', p90.toFixed(1), 'ms');
-      S.sucio = true;
-    }
-  });
-  // ronda 3: con el p90 muy por encima del presupuesto (una integrada a 20 fps) baja dos o tres escalones de golpe;
-  // de uno en uno y con 2,5 s de espera tardaba 22 s en llegar a su sitio
-  const bajarUno = S.gobernador.bajar.bind(S.gobernador);
-  S.gobernador.bajar = function (ahora) {
-    const x = this.p90 / (this.presupuestoMs * this.margen);
-    let n = x > 2 ? 3 : x > 1.4 ? 2 : 1, hecho = false;
-    while (n-- > 0 && bajarUno(ahora)) hecho = true;
-    return hecho;
-  };
-  return S.gobernador;
-}
+/* El gobernador y la calibración, con su escalera de recortes: rendimiento.js */
 
 /* Ronda 3 (TBT): la compilación inicial, por partes y con un respiro entre ellas: compileAsync de la escena entera
    preparaba ~75 programas en una sola tarea (450 ms en un móvil con la CPU × 4). Cada parte es un puñado de

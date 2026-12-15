@@ -41,6 +41,14 @@ Añade `?limpio` a la URL para ocultar el selector de propuestas en las capturas
 
 **Rendimiento: ojo con el modo.** Sin `--gpu`, WebGL va por software (SwiftShader) y es muy lento: la propuesta 5 da unos 2 fps así, frente a unos 75 fps con una GPU de escritorio. En la nube no hay GPU, así que allí solo valen las capturas y las secuencias de fotogramas, no los fps. La fluidez real se comprueba en local con `--gpu` o en un móvil.
 
+La propuesta 5 calibra su calidad midiendo los primeros fotogramas y, con WebGL por software, se queda sin 3D (el póster). Para capturar la escena en la nube, añade `?calidad=baja|media|alta` a la URL.
+
+`medir-p5.js` mide su rendimiento en un navegador de verdad (Brave, Chrome, Edge). Da el escalón elegido, las medidas de la calibración y los fps en la portada, el configurador y la obra. Comandos y qué apuntar: `docs/rendimiento-navegadores.md`.
+
+```bash
+node tools/qa-shot.mjs "http://localhost:8000/05-tu-primer-chapuzon/?limpio&rendimiento" /tmp/qa/p5-brave --widths=1440 --no-scroll --gpu --wait=3000 --eval-file=tools/medir-p5.js --chrome="C:\Program Files\BraveSoftware\Brave-Browser\Application\brave.exe"
+```
+
 Si falta Chrome: `npx @puppeteer/browsers install chrome@stable` (y exporta `CHROME_PATH` con la ruta que imprime) o `npx playwright install --with-deps chromium`. En la nube de Claude Code ya viene Chrome en `/usr/bin/google-chrome`.
 
 ## `linkcheck.mjs`: enlaces y recursos
@@ -52,6 +60,11 @@ node tools/linkcheck.mjs https://cristiandev994.github.io/aquareforma-propuestas
 ```
 
 Falsos positivos conocidos: los `preconnect` a fonts.googleapis.com y fonts.gstatic.com, un `url(#n)` dentro de un SVG en el CSS de la propuesta 2 y el prefijo `images.unsplash.com/photo-` que la propuesta 4 compone en JS.
+
+## Fotos y vídeos de obra
+
+- `comprimir-fotos.py` rehace las variantes pequeñas de cada foto de `05-tu-primer-chapuzon/img/obras/` desde la más grande, a calidad 66. Sin `--escribir`, solo dice cuánto ahorraría.
+- `videos/`: pista de giro, codificación (con sonido), cartel y tira de miniaturas de los vídeos de Diego (empieza en vertical y acaba en horizontal). Instrucciones, y cómo funciona el reproductor: `videos/README.md`.
 
 ## `nube-comprobar.mjs`
 

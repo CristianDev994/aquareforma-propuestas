@@ -83,8 +83,8 @@ export async function crearJardin(S) {
   var V3 = function (x, y, z) { return new THREE.Vector3(x, y, z); };
   /* Olivo centenario: tronco retorcido y hueco que se abre en tres brazos; copa rala de hojas estrechas,
      verde grisáceo por el haz y plateadas por el envés, en 7 grupos al final de las ramas */
-  function crearOlivo(semilla) {
-    var g = new THREE.Group(), r = aleatorio(semilla), F = crearFollaje(semilla);
+  function crearOlivo(semilla, linde = false) {
+    var g = new THREE.Group(), r = aleatorio(semilla), F = crearFollaje(semilla, !ligeraV);
     g.add(rama([V3(0, -0.23, 0), V3(0.08, 0.5, 0.05), V3(-0.06, 1.0, 0.1), V3(0.05, 1.35, 0)], 0.31, 0.2, 18));
     // Los contrafuertes del cuello de la raíz se enroscan en el tronco hasta sus horquillas.
     for (let j = 0; j < 5; j++) {
@@ -120,16 +120,17 @@ export async function crearJardin(S) {
         g.add(rama([c, codo, centro], 0.042, 0.011, 4));
         const tono = r() > 0.25 ? '#778967' : '#82906C';
         // Ramillas leñosas, cada una con varios brotes que se abren al sol.
-        const ramas = ligeraV ? 5 : 8;
+        const ramas = linde ? (ligeraV ? 3 : 5) : (ligeraV ? 5 : 8);
         for (let k = 0; k < ramas; k++) {
           const ang = 2.4 * k + a, v = V3(Math.cos(ang), 1.7 * r() - 0.63, Math.sin(ang)).normalize();
           const nac = centro.clone().addScaledVector(v, 0.15 + r() * 0.19);
           F.hoja(centro, v, V3(0, 1, 0), nac.distanceTo(centro), 0.014, 0, v, C('#63583B'), null, 0, 0);
-          for (let l = 0; l < 5; l++) {
+          for (let l = 0; l < (linde ? 3 : 5); l++) {
             const normal = v.clone().add(V3(r() - 0.5, r() - 0.32, r() - 0.5)).normalize();
             const p = nac.clone().addScaledVector(normal, 0.19 + r() * 0.3);
             const color = variar(tono, r, 0.23, 0.065).multiplyScalar(0.95 + 0.23 * normal.y);
-            F.brote(nac, p, normal, ligeraV ? 8 : 10, 0.137, ligeraV ? 0.047 : 0.038, 0.032, color, 1.06, 0.52);
+            if (linde) F.brote(nac, p, normal, 8, 0.152, ligeraV ? 0.052 : 0.032, 0.032, color, 1.14, 0.31);
+            else F.brote(nac, p, normal, ligeraV ? 8 : 10, 0.127, ligeraV ? 0.039 : 0.025, 0.029, color, 1.06, 0.52);
           }
         }
       }
@@ -143,6 +144,27 @@ export async function crearJardin(S) {
     g.add(copa);
     return g;
   }
+  // El interior de los cipreses comparte una textura de ramillas ascendentes
+  // que conserva el sombreado entre los brotes y se filtra al alejar la cámara.
+  const matCipresInterior = (() => {
+    const lado = 128, alto = lado*2, datos = new Uint8Array(lado*alto*4);
+    const azar = aleatorio(236);
+    for (let y=0; y<alto; y++) for (let x=0; x<lado; x++) {
+      const u = x + 3.1 * Math.sin(y*0.19+x*0.28);
+      const pliegue = ruido2(u*0.13,y*0.04);
+      const ramilla = ruido2(u*0.43+y*0.167,y*0.21);
+      const k = Math.round(Math.min(255,24+pliegue*89+ramilla*98+azar()*47));
+      const i = (y*lado+x)*4;
+      datos[i] = k; datos[i+1] = k; datos[i+2] = Math.round(0.94*k); datos[i+3] = 255;
+    }
+    const map = new THREE.DataTexture(datos,lado,alto);
+    map.wrapS = THREE.RepeatWrapping;
+    map.magFilter = THREE.LinearFilter;
+    map.minFilter = THREE.LinearMipmapLinearFilter;
+    map.generateMipmaps = true;
+    map.needsUpdate = true;
+    return new THREE.MeshStandardMaterial({ vertexColors:true, roughness:1, map });
+  })();
   /* Ciprés mediterráneo. El follaje sigue los pliegues del mismo perfil
      que da sombra entre ramillas. La punta se vence con la altura. */
   function crearCipres(alto, semilla, densidad = 1) {
@@ -158,30 +180,32 @@ export async function crearJardin(S) {
     for (let i = 0; i <= anillos; i++) perfil.push(new THREE.Vector2(1, i / anillos));
     const nucleo = new THREE.LatheGeometry(perfil, 16), np = nucleo.attributes.position;
     const color = new THREE.BufferAttribute(new Float32Array(3 * np.count), 3);
-    const verde = C('#39553A');
+    const verde = C('#547349');
     for (let k = 0; k < np.count; k++) {
       const t = np.getY(k), a = Math.atan2(np.getZ(k), np.getX(k));
-      const rr = radio(t, a) * 0.89;
+      const rr = radio(t, a) * 0.85;
       np.setXYZ(k, rr * Math.cos(a) + sesgo(t), t * alto, rr * Math.sin(a));
       const luz = (0.58 + 0.53 * t) * (0.63 + 0.76 * ruido2(np.getX(k) * 7 + t * 23, np.getZ(k) * 8));
       color.setXYZ(k, verde.r * luz, verde.g * luz, verde.b * luz);
     }
     nucleo.setAttribute('color', color);
     nucleo.computeVertexNormals();
-    const n = Math.round(505 * kH * densidad);
+    const n = Math.round(515 * kH * densidad);
     for (let k = 0; k < n; k++) {
-      const t = r() * 0.978, a = r() * Math.PI * 2, rr = radio(t, a);
+      // Reparto espiral con pequeñas irregularidades para cubrir también
+      // las caras de sombra en la linde, donde hay menos brotes por metro.
+      const t = (k+0.9*r())/n * 0.983, a = k*2.39996 + r()*0.49, rr = radio(t, a);
       const nrm = V3(Math.cos(a), 0.23 + Math.pow(t, 6), Math.sin(a)).normalize();
-      const p = V3(Math.cos(a) * rr * 0.72 + sesgo(t), t * alto, Math.sin(a) * rr * 0.72);
-      const alzada = (0.12 + r() * 0.18) * Math.min(1, (1 - t) * 9);
-      const fin = p.clone().addScaledVector(nrm, rr * (0.28 + r() * 0.26));
+      const p = V3(Math.cos(a) * rr * 0.78 + sesgo(t), t * alto, Math.sin(a) * rr * 0.78);
+      const alzada = (0.15 + r() * 0.17) * Math.min(1, (1 - t) * 9);
+      const fin = p.clone().addScaledVector(nrm, rr * (0.145 + r() * 0.18));
       fin.y += alzada;
       const tono = variar('#47643C', r, 0.24, 0.07).multiplyScalar(0.73 + 0.46 * t);
       const esc = Math.min(1, 0.3 + (1 - t) * 5);
-      F.brote(p, fin, nrm, 5, 0.156 * esc, (densidad < 1 ? 0.067 : 0.048) * esc, -0.025, tono, 0.72);
+      F.brote(p, fin, nrm, 6, 0.094 * esc, (densidad < 1 ? 0.041 : 0.025) * esc, -0.015, tono, 0.48);
     }
     const gm = new THREE.Group();
-    const mN = new THREE.Mesh(nucleo, new THREE.MeshStandardMaterial({ vertexColors: true, roughness: 1 }));
+    const mN = new THREE.Mesh(nucleo, matCipresInterior);
     const mH = new THREE.Mesh(F.geometria(), matCipres);
     [mN, mH].forEach(function (m) { m.castShadow = true; m.receiveShadow = true; gm.add(m); });
     return gm;
@@ -252,14 +276,14 @@ export async function crearJardin(S) {
   }
   // palmeras canarias procedurales (vegetacion.js); menos frondas y folíolos en móvil y nivel 1
   var matsPalmera = crearMaterialesPalmera(S), ligera = S.calidad.movil || S.nivel < 2;
-  var detallePalmera = { frondas: ligera ? 18 : 26, foliolos: ligera ? 26 : 40 };
+  var detallePalmera = { frondas: ligera ? 22 : 32, foliolos: ligera ? 26 : 40 };
   var palmera1 = crearPalmera(S, matsPalmera, Object.assign({ alto: 5.45, curva: -0.57, semilla: 4 }, detallePalmera)); scene.add(palmera1);
   var palmera2 = crearPalmera(S, matsPalmera, Object.assign({ alto: 3.62, curva: 0.68, semilla: 8 }, detallePalmera)); palmera2.rotation.y = 0.42; scene.add(palmera2);
   if (S.marca) S.marca('c-palmeras');
   await cederJ();
   var olivo = crearOlivo(15); olivo.position.set(-14.5, 0, -3.2); scene.add(olivo);
   // para la linde de la finca y la ladera (finca.js)
-  S.arboles = { rama: rama, crearCipres: crearCipres, crearArbusto: crearArbusto, olivo: olivo, matCorteza: matCorteza, kH: kH };
+  S.arboles = { rama, crearCipres, crearArbusto, crearOlivo, olivo, matCorteza, kH };
   [-14, -10.8, -7.6].forEach(function (z, i) { var c = crearCipres(5.4 + (i % 3) * 0.7, 80 + i); c.position.set(-18, 0, z); c.rotation.y = i * 2.1; scene.add(c); });
   // arbustos y buganvilla junto al pretil, solo del lado del solárium (en la portada quedan lejos del titular)
   for (var ia = 0; ia < 7; ia++) {

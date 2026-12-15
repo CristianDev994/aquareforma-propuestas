@@ -108,13 +108,22 @@ export function inyectarPlanar(material, { clave, tam = 1, tinte = 1, contraste 
           'vec3 dNP = (vec3(0.0, nXP.y, nXP.x) * wTP.x + vec3(nYP.x, 0.0, nYP.y) * wTP.y + vec3(nZP.x, nZP.y, 0.0) * wTP.z) * uPNormal;'
         ] : [
           'vec2 uvP = vec2(dot(vPosP, tGP), dot(vPosP, bGP)) * uPEsc + vDespP * uPPieza;',
-          'vec3 cP = texture(uPCol, uvP).rgb; vec3 nPm = texture(uPNor, uvP).xyz * 2.0 - 1.0; vec3 aP = texture(uPArm, uvP).rgb;'
+          'vec3 cP = texture(uPCol, uvP).rgb; vec3 nPm = texture(uPNor, uvP, 0.3).xyz * 2.0 - 1.0; vec3 aP = texture(uPArm, uvP).rgb;'
         ]),
         'float lumP = dot(cP, vec3(0.2126, 0.7152, 0.0722)) / max(uPMedia, 1e-3);',
         'vec3 detP = mix(cP / max(uPMedia, 1e-3), vec3(clamp(1.0 + (lumP - 1.0) * uPContraste, 0.55, 1.5)), uPTinte);',
         'diffuseColor.rgb *= mix(vec3(1.0), detP, uPUsa) * (1.0 + (fract(vDespP.x * 3.7) - 0.5) * 0.09 * uPPieza);'
       ].join('\n'))
-      .replace('#include <roughnessmap_fragment>', '#include <roughnessmap_fragment>\nroughnessFactor = mix(roughnessFactor, mix(uPRug.x, uPRug.y, aP.g), uPUsa);')
+      .replace('#include <roughnessmap_fragment>', [
+        '#include <roughnessmap_fragment>',
+        'roughnessFactor = mix(roughnessFactor, mix(uPRug.x, uPRug.y, aP.g), uPUsa);',
+        // Al promediar pendientes, la normal del mipmap se acorta. La varianza
+        // perdida ensancha el brillo de la piedra sin borrar la veta del color.
+        ...(triplanar ? [] : [
+          'float varP = clamp((1.0 - dot(nPm, nPm)) * uPNormal * uPNormal, 0.0, 0.25);',
+          'roughnessFactor = sqrt(min(1.0, roughnessFactor * roughnessFactor + 0.32 * varP * uPUsa));'
+        ])
+      ].join('\n'))
       .replace('#include <normal_fragment_maps>', [
         '#include <normal_fragment_maps>',
         // ronda 6: el relieve entra con el fundido (antes, de golpe al pasar uPUsa de 0,5: un salto de sombreado a

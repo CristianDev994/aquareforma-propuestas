@@ -14,9 +14,9 @@ import { crearAmbiente } from './ambiente.js';
 export function crearBucle(S) {
   const { U, actual, objetivo, colGres, colGresObj, camera, disponer, doc, esMovil, escenario, html, hueco, lanzarFlotador,
     listaFases, matAgua, matVaso, mqRM, panelCfg, portada, renderer, secConfig, secObra, tarjetas, textoPortada, velo, viaje,
-    vistasCfg, luzPiscina, lucesJardin, mat, halo, matHalo } = S;
+    vistasCfg, luzPiscina, lucesJardin, mat } = S;
   const reloj = S.reloj = new N.Reloj({ tFijo: 5 });
-  crearAmbiente(S);
+  S.ambiente = crearAmbiente(S);
 
   /* --------------------------------------------------------- colores y luces de noche */
   /* Colores del gresite. Al cambiarlo en el configurador, las teselas cambian una a una en una ola que
@@ -54,24 +54,25 @@ export function crearBucle(S) {
   let esNoche = false, ledEncendido = false, tLed = -100;
   function aplicarLucesNoche(t, inst) {
     // ya al empezar la hora azul (ronda 3: antes, a noche 0,16-0,48, la piscina pasaba por un gris)
-    const n = U.uNight.value, fuerza = actual.led * suave(0.04, 0.3, n);
-    if (fuerza > 0.01 && !ledEncendido) { ledEncendido = true; tLed = inst ? -100 : t; }
+    const n = U.uNight.value;
+    // Si se vuelve a las fases de obra, el rebote del agua desaparece con el llenado.
+    const fuerza = actual.led * suave(0.04, 0.3, n) * suave(6.6, 6.92, S.faseObra);
+    // Si se activa el movimiento reducido en plena secuencia, completar los cuatro antes de parar el reloj.
+    if (fuerza > 0.01 && (!ledEncendido || inst)) { ledEncendido = true; tLed = inst ? -100 : t; }
     else if (fuerza <= 0.01) ledEncendido = false;
     if (S.ledFijo != null && ledEncendido) tLed = t - S.ledFijo;   // capturas: encendido de hace S.ledFijo s
     const on = U.uLedOn.value;
     let suma = 0;
     for (let k = 0; k < 4; k++) {
-      const ti = tLed + k * PASO_LED, dt = t - ti - 0.12;
-      const e = tLed < -50 ? 1 : suave(ti, ti + 0.12, t) * (1 + 0.45 * Math.exp(-dt * dt / 0.006));
+      const ti = tLed + k * PASO_LED, dt = t - ti - 0.18;
+      const e = tLed < -50 ? 1 : suave(ti, ti + 0.18, t) * (1 + 0.11 * Math.exp(-dt * dt / 0.011));
       on.setComponent(ORDEN_LED[k], fuerza * e);
       suma += fuerza * e;
     }
     const led = suma / 4;
     U.uLed.value = led;
-    luzPiscina.intensity = led * (S.focosLed ? 4.5 : 7);
-    if (S.focosLed) S.focosLed.encender(S.faseObra >= 7, inst);
-    matHalo.uniforms.uFuerza.value = led * (S.post ? 0.16 : 0.3);   // con posproceso, el bloom ya hace el halo
-    halo.visible = led > 0.002 && S.faseObra >= 6;
+    luzPiscina.intensity = led * (S.focosLed ? 2.45 : 3.2);
+    if (S.focosLed) S.focosLed.encender(S.agua.visible);
     const farol = suave(0.25, 0.9, n);
     mat.faroLuz.emissiveIntensity = farol * 3.0;
     // ronda 3: por debajo del vaso (la piscina manda), charcos pequeños
@@ -159,13 +160,24 @@ export function crearBucle(S) {
   let esperaGrua = 0;      // s que la grúa espera quieta tras el revelado (el fundido del póster)
   /* ------------------------------------------------------- bucle */
   let lento = 0;   // segundos de escena que se ha comido la cámara lenta del chapuzón
+  let veloVisto = null;
   let activo = true, raf = 0, tiempo = reloj.t, primerFrame = true, revelado = false, listoSenalado = false, olasPreparadas = false;
-  // respaldo de los 9 s antes del primer fotograma: fuera el lienzo y el contexto WebGL, la página sigue sin 3D
-  function apagar() {
+  // respaldo de los 9 s antes del primer fotograma (motivo «tiempo»: main.js ya puso sin-3d) o de la calibración
+  // («lento», rendimiento.js: ni con todo recortado llega): fuera el lienzo y el contexto WebGL, la página sigue
+  // sin 3D (el póster) como si no hubiera WebGL
+  let apagada = false;
+  function apagar(motivo = 'tiempo') {
+    if (apagada) return; apagada = true;   // una sola vez: perder un contexto ya perdido avisa en consola
     activo = false; if (raf) cancelAnimationFrame(raf); raf = 0;
-    try { S.renderer.dispose(); S.renderer.forceContextLoss(); } catch (e) { /* ya perdido */ }
+    window.removeEventListener('resize', redimensionar);
+    const resumen = S.rend ? S.rend.resumen() : undefined;
+    try {
+      if (S.rend) S.rend.liberar(); S.renderer.dispose();
+      const gl = S.renderer.getContext(); if (gl && !gl.isContextLost()) S.renderer.forceContextLoss();
+    } catch (e) { /* ya perdido */ }
     const l = S.renderer && S.renderer.domElement; if (l && l.parentNode) l.parentNode.removeChild(l);
-    N.senalarListo('p5', { respaldo: true, motivo: 'tiempo' });
+    if (motivo !== 'tiempo') { html.classList.add('sin-3d'); doc.dispatchEvent(new Event('aqf:3d-respaldo')); }
+    N.senalarListo('p5', { respaldo: true, motivo, rendimiento: resumen });
   }
   // ?poster (capturas del póster): el encuadre de arranque de la entrada y sin flotador, que entra lanzado
   if (new URLSearchParams(location.search).has('poster')) { S.conPoster = true; S.entradaFija = 0; }
@@ -234,8 +246,10 @@ export function crearBucle(S) {
   function redimensionar() {
     const w = escenario.clientWidth || window.innerWidth, h = escenario.clientHeight || window.innerHeight;
     const tope = !S.calidad.movil && w >= 1440 ? Math.min(S.dprMax, 1.5) : S.dprMax;
-    const base = Math.min(window.devicePixelRatio || 1, tope);
-    if (Math.abs(base - S.dprBase) > 1e-3) { const k = S.dpr / S.dprBase; S.dprBase = base; S.dpr = Math.max(1, Math.min(base, base * k)); }
+    // la escala de los escalones de resolución (rendimiento.js) se aplica siempre sobre el DPR de la pantalla: antes,
+    // al cambiar de pantalla, el recorte se perdía si quedaba por debajo de 1
+    S.dprBase = Math.min(window.devicePixelRatio || 1, tope);
+    S.dpr = S.dprBase * (S.escalaDpr || 1);
     renderer.setPixelRatio(S.dpr);
     renderer.setSize(w, h, false);
     if (S.post) S.post.setSize(w, h, false);
@@ -279,6 +293,9 @@ export function crearBucle(S) {
   // los fotogramas que compilan programas nuevos (la primera vez que se ve algo) no cuentan para el gobernador:
   // un parón de compilación no dice nada de lo que cuesta pintar (ronda 4: tras encender los LED recortaba el AO)
   let programasVistos = -1;
+  // un solo fotograma pedido a la vez: si algo pidió otro durante este (redimensionar() desde un escalón de resolución
+  // llama a despertar()), no se abre una segunda cadena que pintaría dos veces por refresco
+  function seguir() { if (!raf) raf = requestAnimationFrame(bucle); }
   function bucle(ahora) {
     raf = 0;
     if (!activo) return;
@@ -286,9 +303,11 @@ export function crearBucle(S) {
       const fps = topeReposo(ahora);
       aTreinta = fps < 60;
       if (fps === 0) { if (!pedido) return; }   // dormida: quieta en su último fotograma hasta la siguiente actividad
-      else if (ahora - ultimoPintado < 1000 / fps - 4) { raf = requestAnimationFrame(bucle); return; }
+      else if (ahora - ultimoPintado < 1000 / fps - 4) { seguir(); return; }
     }
     ultimoPintado = ahora; pedido = false;
+    // calibración (antes del primer fotograma visible) o sondeo del gobernador: este fotograma se mide (rendimiento.js)
+    const midiendo = S.rend ? S.rend.empezar() : false;
     reloj.tick(ahora);
     const inst = S.RM || reloj.congelado || primerFrame;
     // cámara lenta del chapuzón final (en tiempo real): el reloj de la escena va a la mitad desde un poco antes
@@ -309,9 +328,11 @@ export function crearBucle(S) {
     const am = (lambda) => (inst ? 1 : 1 - Math.exp(-dt * lambda));   // amortiguación exponencial
 
     const s = leerScroll();
-    S.enConfig = s.tCfg > 0.55 && !s.obra;
-    escenario.classList.toggle('interactivo', S.enConfig);
-    if (velo) velo.style.opacity = s.velo.toFixed(3);
+    const enConfig = s.tCfg > 0.55 && !s.obra;
+    if (enConfig !== S.enConfig) { S.enConfig = enConfig; escenario.classList.toggle('interactivo', enConfig); }
+    // (el velo de la v1 ya no se usa: s.velo es 0; antes se escribía su estilo en cada fotograma)
+    const opVelo = s.velo.toFixed(3);
+    if (velo && opVelo !== veloVisto) { veloVisto = opVelo; velo.style.opacity = opVelo; }
 
     // parámetros de la piscina hacia su objetivo
     const k = am(6);
@@ -333,10 +354,19 @@ export function crearBucle(S) {
 
     // fase de obra
     const P = s.obra ? s.P : 8;
+    // P también atraviesa 7,12 al deshacer el rebobinado de la introducción.
+    // Solo el recorrido final por las tarjetas es un nuevo lanzamiento.
+    const finalObra = s.obra && s.u >= 7.12;
+    const vuelo = S.caidaFlot;
+    if (vuelo && (vuelo.activa || vuelo.rebote === false) &&
+        (S.RM || (vuelo.lateral ? s.obra : !finalObra))) {
+      S.ambiente?.cancelarCaida();
+      S.fijarChapuzon(tiempo, 0);
+    }
     if (P !== S.faseObra || cambia || S.geoSucia) {
       disponer(P);
       S.geoSucia = false;
-      if (s.obra && S.faseObra < 7.12 && P >= 7.12 && !inst) lanzarFlotador();
+      if (finalObra && S.faseObra < 7.12 && !inst) lanzarFlotador();
     }
     // ronda 5: al entrar o salir de la obra y al cambiar de fase se rehacen geometrías (CPU, no GPU): el
     // gobernador no cuenta ese segundo, que no dice nada del coste de pintar y le hacía bajar escalones al bajar
@@ -412,8 +442,12 @@ export function crearBucle(S) {
     if (s.obra) S.rigObra(rM, s.P, s.reb);
     else {
       S.rigPortada(rA); S.rigConfig(rB);
-      if (S.entrada < 1) S.grua(rA, S.entrada);
-      if (!S.RM) S.micro(rA, tiempo, easeInOut(S.entrada));   // el respiro entra con la grúa (el póster no lo lleva)
+      if (S.entrada < 1) {
+        S.grua(rA, S.entrada);
+        // El pulso de la cámara se extingue junto al movimiento de la grúa.
+        // En reposo una deriva subpíxel hacía vibrar las juntas y las hojas.
+        if (!S.RM && !reloj.congelado) S.micro(rA, tiempo, 0.3 * Math.sin(Math.PI * S.entrada) ** 2);
+      }
       const tt = S.RM ? (s.tCfg > 0.5 ? 1 : 0) : easeInOut(s.tCfg);
       S.mezclarRig(rA, rB, tt, rM);
       rM.agua = 0;
@@ -514,8 +548,21 @@ export function crearBucle(S) {
     } else renderer.render(S.scene, camera);
     S.scene.matrixWorldAutoUpdate = true;   // fuera del fotograma (compilar, capturas), como siempre
     const nProg = renderer.info.programs ? renderer.info.programs.length : 0;
-    if (nProg !== programasVistos) { if (programasVistos >= 0 && S.gobernador) S.gobernador.ignorar(1500); programasVistos = nProg; }
-    if (S.gobernador && !primerFrame && !aTreinta) S.gobernador.registrar(reloj.dtMs, ahora);
+    const programasNuevos = nProg !== programasVistos;
+    if (programasNuevos) { if (programasVistos >= 0 && S.gobernador) S.gobernador.ignorar(1500); programasVistos = nProg; }
+    if (midiendo) {
+      // calibración: hasta dar con el escalón, otro fotograma (el lienzo sigue sin verse, con el póster encima); y si
+      // ni el último llega, sin 3D. Si entretanto saltó el respaldo de los 9 s, se apaga como siempre (abajo)
+      const r = S.rend.terminar(programasNuevos);
+      if (r === 'respaldo' && !html.classList.contains('sin-3d')) { apagar('lento'); return; }
+      if (r === 'sigue' && !html.classList.contains('sin-3d')) { seguir(); return; }
+    }
+    // con movimiento reducido solo se pinta cuando algo cambia: el intervalo entre fotogramas no dice nada del coste
+    // (antes, con scroll lento, el gobernador lo tomaba por fotogramas lentos y recortaba)
+    if (!primerFrame && !S.RM) {
+      if (S.rend) S.rend.fotograma(reloj.dtMs, aTreinta ? topeReposo(ahora) : 60);
+      if (S.gobernador && !aTreinta) S.gobernador.registrar(reloj.dtMs, ahora);
+    }
 
     // primer fotograma compilado: la página pasa a su versión 3D y se avisa (aqf:3d-listo) aunque el póster siga
     // encima hasta revelar(); si entretanto saltó el respaldo de los 9 s, la escena se apaga y no cambia nada
@@ -535,14 +582,17 @@ export function crearBucle(S) {
       // espera a su chapuzón del final
       // (ronda 5: a los 0,65 s de empezar la grúa, para que caiga al agua cuando la cámara pasa rozando la lámina)
       esperaGrua = S.conPoster && !modoObra ? 0.7 : 0;
-      if (!S.RM && !reloj.congelado) setTimeout(function () { if (!modoObra) lanzarFlotador(true); else S.caidaFlot.esperando = false; }, 650 + esperaGrua * 1000);
+      if (!S.RM && !reloj.congelado) setTimeout(function () {
+        S.caidaFlot.esperando = false;
+        if (!modoObra && !S.RM && !reloj.congelado) lanzarFlotador(true);
+      }, 650 + esperaGrua * 1000);
       else doc.dispatchEvent(new Event('aqf:chapuzon'));
     }
     if (!listoSenalado && S.listoFinal && S.listoFinal()) { listoSenalado = true; S.senalar(); }
 
     // con movimiento normal se pinta sin parar mientras se ve; si no, solo mientras algo cambie
-    if (!S.RM && !reloj.congelado) raf = requestAnimationFrame(bucle);
-    else if (cielo || cambia || S.geoSucia || !listoSenalado) raf = requestAnimationFrame(bucle);
+    if (!S.RM && !reloj.congelado) seguir();
+    else if (cielo || cambia || S.geoSucia || !listoSenalado) seguir();
   }
 
   /* Pausa fuera de pantalla y con la pestaña oculta: hacen falta las dos condiciones para pintar */

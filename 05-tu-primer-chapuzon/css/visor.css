@@ -1,0 +1,363 @@
+/* Propuesta 5 · Visor de fotos y vídeos (js/visor.js), en la portada y en obras */
+
+/* ------------------------------------------------- lo que se pulsa para abrirlo */
+.foto-ampliable {
+  display: block; padding: 0; border: 0; border-radius: inherit; background: none; color: inherit; font: inherit;
+  cursor: zoom-in; -webkit-tap-highlight-color: transparent;
+}
+.foto-ampliable:focus-visible { outline: 3px solid var(--flotador); outline-offset: 3px; }
+.obra-boton[data-ampliar] { cursor: zoom-in; }
+/* Las fotos de los servicios: la foto es la misma; el botón solo la envuelve */
+.calle > .foto-ampliable { align-self: start; border-radius: 14px; }
+.calle > .foto-ampliable img { transition: transform .35s var(--curva), box-shadow .35s; }
+@media (hover: hover) { .calle > .foto-ampliable:hover img { transform: scale(1.04); box-shadow: 0 10px 24px -14px rgba(3, 22, 39, .6); } }
+/* Lo que luego queda tapado: el botón ocupa toda la foto; su etiqueta va encima y deja pasar el toque */
+.tapado-foto .foto-ampliable { position: absolute; inset: 0; width: 100%; height: 100%; }
+.tapado-foto .foto-ampliable:focus-visible { outline-offset: -4px; }
+.tapado-etq { z-index: 1; pointer-events: none; }
+
+/* ------------------------------------------------- el visor */
+html.visor-abierto { overflow: hidden; }
+.visor {
+  /* El agua de la marca, aclarada para que se lea sobre oscuro; el cristal del mando y su borde */
+  --v-agua: #2CC4D4; --v-agua-clara: #A9F0F5; --v-cristal: rgba(7, 27, 40, .74); --v-borde: rgba(255, 255, 255, .14); --v-tenue: rgba(255, 255, 255, .7);
+  position: fixed; inset: 0; width: 100%; height: 100%; max-width: none; max-height: none; margin: 0; padding: 0;
+  border: 0; background: transparent; color: #fff; overflow: hidden; overscroll-behavior: contain;
+}
+.visor::backdrop { background: transparent; }
+.visor-caja {
+  position: absolute; inset: 0; overflow: hidden;
+  background: rgba(4, 16, 26, var(--fondo, 1));   /* al deslizar hacia abajo para cerrar, se aclara */
+  font-family: var(--f-texto, system-ui, sans-serif);
+}
+.visor-caja:fullscreen { background: #04101A; }
+.visor-caja button { touch-action: manipulation; -webkit-tap-highlight-color: transparent; }
+.visor-escena { position: absolute; inset: 0; overflow: hidden; touch-action: none; user-select: none; -webkit-user-select: none; cursor: zoom-in; }
+.visor-escena.ampliada { cursor: grab; }
+.visor-escena.ampliada:active { cursor: grabbing; }
+.es-video .visor-escena { cursor: pointer; }
+.visor-medio {
+  position: absolute; left: 50%; top: 50%; display: block; max-width: none; max-height: none;
+  transform-origin: 50% 50%; user-select: none; -webkit-user-drag: none; pointer-events: none;
+  background: #0A1C29; box-shadow: 0 20px 60px -30px rgba(0, 0, 0, .8);
+}
+.visor-medio[hidden] { display: none; }
+.visor-medio.es-cartel { filter: brightness(.62); }
+.visor-medio.entra { animation: visor-entra .24s ease-out; }
+@keyframes visor-entra { from { opacity: 0; } }
+
+/* Barra de arriba: el número y las herramientas */
+.visor-sup {
+  position: absolute; top: 0; left: 0; right: 0; display: flex; align-items: center; justify-content: space-between; gap: 10px;
+  padding: max(8px, env(safe-area-inset-top)) max(10px, env(safe-area-inset-right)) 14px max(16px, env(safe-area-inset-left));
+  background: linear-gradient(rgba(4, 16, 26, .72), rgba(4, 16, 26, 0)); pointer-events: none;
+}
+.visor-sup > * { pointer-events: auto; }
+.visor-cuenta { margin: 0; font: 600 15px/1 var(--f-titulo); letter-spacing: .02em; color: #D6EAF0; font-variant-numeric: tabular-nums; }
+.visor-herr { display: flex; gap: 6px; }
+.visor-boton {
+  display: grid; place-items: center; width: 44px; height: 44px; padding: 0; border: 0; border-radius: 50%;
+  background: rgba(255, 255, 255, .14); color: #fff; cursor: pointer; transition: background .2s, opacity .2s, transform .2s var(--curva, ease);
+}
+.visor-boton:hover { background: rgba(255, 255, 255, .26); }
+.visor-boton:active { transform: scale(.94); }
+.visor-boton:disabled { opacity: .35; cursor: default; background: rgba(255, 255, 255, .14); transform: none; }
+.visor-boton[hidden], .visor-flecha[hidden] { display: none; }
+.visor-cerrar, .visor-cerrar:hover { background: #fff; color: var(--abismo, #05304A); }
+.visor-ico { width: 22px; height: 22px; fill: none; stroke: currentColor; stroke-width: 2; stroke-linecap: round; stroke-linejoin: round; pointer-events: none; }
+.visor-ico[data-relleno] { fill: currentColor; stroke: none; }
+.visor-ico text { fill: currentColor; stroke: none; font: 700 8px/1 var(--f-titulo, system-ui, sans-serif); }
+.visor-caja :focus-visible { outline: 3px solid var(--flotador, #FFC94A); outline-offset: 2px; }
+/* El vídeo llega hasta arriba: la barra se oscurece un poco más y los botones no dependen de lo que tengan detrás */
+.es-video .visor-sup { padding-bottom: 30px; background: linear-gradient(rgba(4, 16, 26, .8), rgba(4, 16, 26, .34) 58%, rgba(4, 16, 26, 0)); }
+.es-video .visor-herr .visor-boton:not(.visor-cerrar) { background: rgba(4, 16, 26, .5); box-shadow: inset 0 0 0 1px var(--v-borde); }
+.es-video .visor-herr .visor-boton:not(.visor-cerrar):hover { background: rgba(255, 255, 255, .24); }
+.es-video .visor-cuenta { color: #fff; text-shadow: 0 1px 3px rgba(0, 0, 0, .6); }
+
+/* Anterior y siguiente */
+.visor-flecha {
+  position: absolute; top: 50%; display: grid; place-items: center; width: 52px; height: 52px; margin-top: -26px; padding: 0;
+  border: 0; border-radius: 50%; background: rgba(255, 255, 255, .92); color: var(--abismo, #05304A); cursor: pointer;
+  box-shadow: 0 10px 28px -12px rgba(0, 0, 0, .7); transition: opacity .25s, transform .2s var(--curva, ease), background .2s;
+}
+.visor-flecha:hover { transform: scale(1.06); background: #fff; }
+.visor-flecha .visor-ico { width: 24px; height: 24px; stroke-width: 2.4; }
+.visor-ant { left: max(14px, env(safe-area-inset-left)); }
+.visor-sig { right: max(14px, env(safe-area-inset-right)); }
+
+/* Abajo: el pie y, en un vídeo, su mando */
+.visor-inf {
+  position: absolute; left: 0; right: 0; bottom: 0; display: grid; justify-items: center; gap: 12px;
+  padding: 22px max(20px, env(safe-area-inset-right)) max(16px, env(safe-area-inset-bottom)) max(20px, env(safe-area-inset-left));
+  background: linear-gradient(rgba(4, 16, 26, 0), rgba(4, 16, 26, .8)); pointer-events: none;
+}
+.visor-pie {
+  max-width: 76ch; margin: 0; font-size: 15px; line-height: 1.45; text-align: center; color: #E3F1F5;
+  display: -webkit-box; -webkit-line-clamp: 3; -webkit-box-orient: vertical; overflow: hidden;
+}
+.es-video .visor-inf { padding-top: 76px; background: linear-gradient(rgba(4, 16, 26, 0), rgba(4, 16, 26, .5) 42%, rgba(4, 16, 26, .86)); }
+.es-video .visor-pie { color: #fff; text-shadow: 0 1px 3px rgba(0, 0, 0, .65); -webkit-line-clamp: 2; transition: opacity .15s; }
+.v-mirando .visor-pie, .v-menu .visor-pie { opacity: 0; }   /* deja sitio a la miniatura de la barra y al menú de velocidad */
+
+/* ------------------------------------------------- el mando del vídeo */
+.visor-mando {
+  position: relative; width: min(780px, 100%); padding: 5px 14px 9px; border: 1px solid var(--v-borde); border-radius: 24px;
+  background: var(--v-cristal); box-shadow: 0 18px 44px -18px rgba(0, 0, 0, .8), inset 0 1px 0 rgba(255, 255, 255, .07);
+  -webkit-backdrop-filter: blur(18px) saturate(1.5); backdrop-filter: blur(18px) saturate(1.5);
+  pointer-events: auto; user-select: none; -webkit-user-select: none;
+}
+@supports not ((backdrop-filter: blur(1px)) or (-webkit-backdrop-filter: blur(1px))) { .visor-mando { background: rgba(7, 27, 40, .93); } }
+.visor-mando[hidden] { display: none; }
+
+/* La barra de tiempo: lo descargado, lo visto, el punto por el que se pasa el ratón y el pomo */
+.visor-barra {
+  --p: 0; --m: 0; position: relative; height: 26px; border-radius: 8px; cursor: pointer; touch-action: none;
+  -webkit-tap-highlight-color: transparent;
+}
+/* La zona que responde es más alta que la barra que se ve: se agarra mejor, sobre todo con el dedo */
+.visor-barra::before { content: ""; position: absolute; left: 0; right: 0; top: -5px; bottom: 0; }
+/* El aro del teclado abraza la pista, no toda la zona que responde (así no pisa los botones de debajo) */
+.visor-caja .visor-barra:focus-visible { outline: none; }
+.visor-barra:focus-visible .visor-barra-pista { outline: 3px solid var(--flotador, #FFC94A); outline-offset: 3px; }
+.visor-barra-pista {
+  position: absolute; left: 0; right: 0; top: 50%; height: 6px; margin-top: -3px; border-radius: 99px;
+  background: rgba(255, 255, 255, .2); transition: height .16s var(--curva, ease), margin-top .16s var(--curva, ease);
+}
+.visor-barra-pista > i { position: absolute; left: 0; top: 0; bottom: 0; display: block; border-radius: inherit; }
+.visor-barra-carga { right: 0; }
+.visor-barra-mira { width: calc(var(--m) * 100%); background: rgba(255, 255, 255, .3); opacity: 0; transition: opacity .15s; }
+.visor-barra-hecho { width: calc(var(--p) * 100%); background: linear-gradient(90deg, var(--v-agua), var(--v-agua-clara)); box-shadow: 0 0 12px rgba(44, 196, 212, .5); }
+.visor-barra-pomo {
+  position: absolute; left: calc(var(--p) * 100%); top: 50%; width: 16px; height: 16px; margin: -8px 0 0 -8px; border-radius: 50%;
+  background: #fff; box-shadow: 0 0 0 0 rgba(44, 196, 212, .3), 0 2px 8px rgba(0, 0, 0, .55); transform: scale(.75);
+  transition: transform .16s var(--curva, ease), box-shadow .16s; pointer-events: none;
+}
+.visor-barra:hover .visor-barra-pista, .visor-barra.arrastrando .visor-barra-pista, .visor-barra:focus-visible .visor-barra-pista { height: 9px; margin-top: -4.5px; }
+.visor-barra:hover .visor-barra-pomo, .visor-barra:focus-visible .visor-barra-pomo, .tactil .visor-barra-pomo { transform: scale(1); }
+.es-video:not(.v-cargado) .visor-barra-pomo { transform: scale(0); }
+.visor-barra.arrastrando .visor-barra-pomo { transform: scale(1.25); box-shadow: 0 0 0 7px rgba(44, 196, 212, .3), 0 2px 8px rgba(0, 0, 0, .55); }
+.visor-barra.mirando .visor-barra-mira { opacity: 1; }
+/* Hasta que el vídeo está cargado no hay a dónde ir */
+.es-video:not(.v-cargado) .visor-barra, .es-video:not(.v-cargado) .visor-b-salto { opacity: .45; pointer-events: none; }
+/* El globo: la hora y la miniatura de ese momento */
+.visor-globo { position: absolute; left: 0; bottom: calc(100% + 6px); z-index: 2; display: grid; justify-items: center; gap: 7px; pointer-events: none; }
+.visor-globo[hidden], .visor-globo-mini[hidden] { display: none; }
+.visor-globo-mini {
+  display: block; border-radius: 10px; background-color: #0A1C29; background-repeat: no-repeat;
+  box-shadow: 0 0 0 2px rgba(255, 255, 255, .92), 0 14px 30px -8px rgba(0, 0, 0, .85);
+}
+.visor-globo b {
+  padding: 5px 10px; border-radius: 999px; background: rgba(4, 16, 26, .94); box-shadow: 0 0 0 1px var(--v-borde), 0 6px 16px -6px rgba(0, 0, 0, .8);
+  font: 700 13px/1.15 var(--f-titulo); font-variant-numeric: tabular-nums; color: #fff;
+}
+
+/* La fila de botones */
+.visor-fila { display: flex; align-items: center; gap: 4px; }
+.visor-fila .visor-boton { flex: none; width: 42px; height: 42px; background: transparent; }
+.visor-fila .visor-boton:hover { background: rgba(255, 255, 255, .15); }
+.visor-fila .visor-boton:disabled { background: transparent; }
+.visor-fila .visor-play { width: 44px; height: 44px; margin-right: 4px; background: #fff; color: var(--abismo, #05304A); box-shadow: 0 6px 16px -8px rgba(0, 0, 0, .8); }
+.visor-fila .visor-play:hover { background: #fff; transform: scale(1.07); }
+.visor-fila .visor-play:active { transform: scale(.95); }
+.visor-fila .visor-play .visor-ico { width: 24px; height: 24px; }
+.visor-b-salto .visor-ico { width: 25px; height: 25px; stroke-width: 1.8; }
+.visor-hueco { flex: 1; }
+.visor-reloj { margin: 0 0 0 10px; font: 600 14px/1 var(--f-titulo); font-variant-numeric: tabular-nums; white-space: nowrap; color: var(--v-tenue); }
+.visor-reloj b { font-weight: 700; color: #fff; }
+
+/* Volumen: el botón silencia; la raya sube y baja. La web tiene un estilo general para input[type="range"] (el tirador
+   amarillo del configurador): aquí se pisa entero, por eso los selectores van tan cargados */
+.visor-vol { display: flex; align-items: center; }
+.visor-vol input.visor-vol-nivel {
+  --v: 100%; width: 86px; height: 30px; margin: 0 8px 0 2px; padding: 0; border: 0; border-radius: 6px; background: transparent;
+  -webkit-appearance: none; appearance: none; cursor: pointer; touch-action: none;
+}
+.visor-vol input.visor-vol-nivel::-webkit-slider-runnable-track { height: 4px; border-radius: 99px; background: linear-gradient(90deg, #fff var(--v), rgba(255, 255, 255, .26) var(--v)); }
+.visor-vol input.visor-vol-nivel::-moz-range-track { height: 4px; border-radius: 99px; background: rgba(255, 255, 255, .26); }
+.visor-vol input.visor-vol-nivel::-moz-range-progress { height: 4px; border-radius: 99px; background: #fff; }
+.visor-vol input.visor-vol-nivel::-webkit-slider-thumb {
+  -webkit-appearance: none; appearance: none; width: 14px; height: 14px; margin-top: -5px; border: 0; border-radius: 50%; background: #fff;
+  box-shadow: 0 2px 6px rgba(0, 0, 0, .5); transition: transform .15s;
+}
+.visor-vol input.visor-vol-nivel::-moz-range-thumb { width: 14px; height: 14px; border: 0; border-radius: 50%; background: #fff; box-shadow: 0 2px 6px rgba(0, 0, 0, .5); }
+.visor-vol input.visor-vol-nivel:hover::-webkit-slider-thumb { transform: scale(1.15); }
+.visor-vol input.visor-vol-nivel:focus-visible { outline: none; }
+.visor-vol input.visor-vol-nivel:focus-visible::-webkit-slider-thumb { box-shadow: 0 0 0 3px var(--flotador, #FFC83D), 0 2px 6px rgba(0, 0, 0, .5); }
+.visor-vol input.visor-vol-nivel:focus-visible::-moz-range-thumb { box-shadow: 0 0 0 3px var(--flotador, #FFC83D), 0 2px 6px rgba(0, 0, 0, .5); }
+.visor-vol input.visor-vol-nivel:disabled { opacity: .35; cursor: default; }
+.visor-vol.sin-nivel input.visor-vol-nivel { display: none; }
+
+/* Velocidad */
+.visor-vel { position: relative; }
+.visor-fila .visor-vel-boton {
+  display: inline-flex; gap: 6px; width: auto; min-width: 46px; height: 36px; padding: 0 12px 0 10px; border-radius: 999px;
+  font: 700 13.5px/1 var(--f-titulo); font-variant-numeric: tabular-nums;
+}
+.visor-vel-boton .visor-ico { width: 19px; height: 19px; }
+.visor-fila .visor-vel-boton.activa, .visor-fila .visor-vel-boton[aria-expanded="true"] { background: rgba(44, 196, 212, .22); color: var(--v-agua-clara); }
+.visor-vel-menu {
+  position: absolute; right: 0; bottom: calc(100% + 48px); z-index: 3; display: grid; gap: 2px; min-width: 138px; padding: 6px;   /* por encima del mando entero: no tapa la barra */
+  border: 1px solid var(--v-borde); border-radius: 16px; background: rgba(7, 27, 40, .97); box-shadow: 0 18px 40px -14px rgba(0, 0, 0, .85);
+  animation: visor-menu .16s var(--curva, ease);
+}
+@keyframes visor-menu { from { opacity: 0; transform: translateY(6px); } }
+.visor-vel-menu[hidden] { display: none; }
+.visor-vel-menu button {
+  display: flex; align-items: center; justify-content: space-between; gap: 16px; min-height: 38px; padding: 0 12px; border: 0; border-radius: 10px;
+  background: none; color: #fff; font: 600 14px/1 var(--f-titulo); font-variant-numeric: tabular-nums; text-align: left; cursor: pointer;
+}
+.visor-vel-menu button:hover { background: rgba(255, 255, 255, .12); }
+.visor-vel-menu button[aria-checked="true"] { background: rgba(44, 196, 212, .2); color: var(--v-agua-clara); }
+.visor-vel-menu button[aria-checked="true"]::after { content: ""; width: 6px; height: 11px; margin: -3px 3px 0 0; border: solid currentColor; border-width: 0 2.2px 2.2px 0; transform: rotate(45deg); }
+.visor-vel-menu button:focus-visible { outline-offset: -2px; }
+
+/* En el centro del vídeo: el botón grande para empezarlo (o verlo otra vez) y, con el dedo, también pausa y saltos */
+.visor-centro {
+  position: absolute; left: 50%; top: 50%; display: flex; align-items: center; gap: clamp(20px, 8vw, 46px); transform: translate(-50%, -50%);
+  pointer-events: none; transition: opacity .25s;
+}
+.visor-centro[hidden] { display: none; }
+.visor-centro button {
+  display: grid; place-items: center; padding: 0; border: 0; border-radius: 50%; color: #fff; cursor: pointer; pointer-events: auto;
+  background: rgba(4, 16, 26, .56); box-shadow: inset 0 0 0 1px rgba(255, 255, 255, .18), 0 12px 30px -12px rgba(0, 0, 0, .8);
+  -webkit-backdrop-filter: blur(10px); backdrop-filter: blur(10px); transition: transform .2s var(--curva, ease), background .2s;
+}
+.visor-centro button:active { transform: scale(.92); }
+.visor-centro .visor-salto { display: none; width: 56px; height: 56px; }
+.visor-salto .visor-ico { width: 30px; height: 30px; stroke-width: 1.7; }
+.visor-centro .visor-gran-play { width: 80px; height: 80px; background: rgba(255, 255, 255, .96); color: var(--abismo, #05304A); box-shadow: 0 14px 34px -14px rgba(0, 0, 0, .85); }
+.visor-centro .visor-gran-play:hover { transform: scale(1.05); background: #fff; }
+.visor-gran-play .visor-ico { width: 36px; height: 36px; }
+.visor-gran-play .visor-ico[data-relleno] { margin-left: 2px; }
+.v-cargado.tactil .visor-centro .visor-salto { display: grid; }
+.v-cargado:not(.tactil):not(.v-fin) .visor-centro, .v-fallo .visor-centro { display: none; }
+.v-espera .visor-gran-play { visibility: hidden; }
+
+/* Un aviso corto de lo que se acaba de hacer */
+.visor-aviso {
+  position: absolute; left: 50%; top: 50%; display: none; align-items: center; gap: 8px; padding: 20px; border-radius: 999px;
+  transform: translate(-50%, -50%); background: rgba(4, 16, 26, .66); color: #fff; font: 700 16px/1 var(--f-titulo);
+  font-variant-numeric: tabular-nums; white-space: nowrap; pointer-events: none;
+}
+.visor-aviso.ver { display: flex; animation: visor-aviso .62s ease-out both; }
+.visor-aviso .visor-ico { width: 36px; height: 36px; }
+.visor-aviso.en-izq { left: 18%; padding: 14px 20px 14px 14px; }
+.visor-aviso.en-der { left: 82%; flex-direction: row-reverse; padding: 14px 14px 14px 20px; }
+.visor-aviso.en-izq .visor-ico, .visor-aviso.en-der .visor-ico { width: 28px; height: 28px; }
+.visor-aviso.en-alto { top: 24%; padding: 11px 18px 11px 14px; background: rgba(4, 16, 26, .82); box-shadow: 0 0 0 1px var(--v-borde); font-size: 15px; }
+.visor-aviso.en-alto.ver { animation: visor-aviso-alto 1.2s ease both; }
+.visor-aviso.en-alto .visor-ico { width: 22px; height: 22px; }
+@keyframes visor-aviso {
+  0% { opacity: 0; transform: translate(-50%, -50%) scale(.8); }
+  22% { opacity: 1; transform: translate(-50%, -50%) scale(1); }
+  60% { opacity: 1; }
+  100% { opacity: 0; transform: translate(-50%, -50%) scale(1.12); }
+}
+@keyframes visor-aviso-alto { 0% { opacity: 0; } 10%, 78% { opacity: 1; } 100% { opacity: 0; } }
+
+/* Cargando el vídeo: el círculo se llena con lo descargado (o da vueltas si no se sabe cuánto falta) */
+.visor-carga {
+  position: absolute; left: 50%; top: 50%; display: grid; justify-items: center; gap: 12px; transform: translate(-50%, -50%);
+  pointer-events: none; text-align: center;
+}
+.visor-carga[hidden] { display: none; }
+.visor-carga svg { width: 62px; height: 62px; transform: rotate(-90deg); filter: drop-shadow(0 2px 8px rgba(0, 0, 0, .5)); }
+.visor-carga circle { fill: rgba(4, 16, 26, .4); stroke: rgba(255, 255, 255, .22); stroke-width: 4; }
+.visor-carga .visor-carga-lleno { fill: none; stroke: #fff; stroke-linecap: round; stroke-dasharray: 100; stroke-dashoffset: calc(100 - var(--carga, 0)); transition: stroke-dashoffset .2s; }
+.visor-carga.esperando .visor-carga-lleno { stroke-dashoffset: 72; animation: visor-gira 1s linear infinite; transform-origin: 50% 50%; }
+@keyframes visor-gira { to { transform: rotate(360deg); } }
+.visor-carga span:empty { display: none; }
+.visor-carga span { padding: 6px 12px; border-radius: 999px; background: rgba(4, 16, 26, .72); font: 600 14px/1.2 var(--f-titulo); font-variant-numeric: tabular-nums; }
+
+/* No ha cargado */
+.visor-fallo {
+  position: absolute; left: 50%; top: 50%; display: grid; justify-items: center; gap: 14px; width: min(320px, calc(100% - 40px)); padding: 22px;
+  transform: translate(-50%, -50%); border: 1px solid var(--v-borde); border-radius: 20px; background: rgba(7, 27, 40, .94); text-align: center; cursor: default;
+}
+.visor-fallo[hidden] { display: none; }
+.visor-fallo p { margin: 0; font-size: 15px; line-height: 1.4; }
+.visor-fallo button { min-height: 44px; padding: 0 22px; border: 0; border-radius: 999px; background: var(--flotador, #FFC83D); color: var(--abismo, #05304A); font: 700 15px/1 var(--f-titulo); cursor: pointer; }
+
+/* El navegador ha obligado a empezar en silencio: un botón bien visible para poner el sonido */
+.visor-sonar {
+  position: absolute; left: max(16px, env(safe-area-inset-left)); top: calc(max(8px, env(safe-area-inset-top)) + 58px);
+  display: inline-flex; align-items: center; gap: 8px; min-height: 40px; padding: 0 16px 0 12px; border: 0; border-radius: 999px;
+  background: #fff; color: var(--abismo, #05304A); font: 700 14px/1 var(--f-titulo); cursor: pointer; box-shadow: 0 10px 26px -10px rgba(0, 0, 0, .75);
+}
+.visor-sonar[hidden] { display: none; }
+
+/* Con el mando escondido, una raya fina dice por dónde va el vídeo */
+.visor-hilo { --p: 0; position: absolute; left: 0; right: 0; bottom: 0; height: 3px; background: rgba(255, 255, 255, .16); opacity: 0; transition: opacity .25s; pointer-events: none; }
+.visor-hilo i { display: block; width: calc(var(--p) * 100%); height: 100%; background: linear-gradient(90deg, var(--v-agua), var(--v-agua-clara)); }
+.es-video.v-cargado.visor-limpio .visor-hilo { opacity: 1; }
+
+/* La primera vez: cómo se usa */
+.visor-ayuda {
+  position: absolute; left: 50%; top: calc(max(8px, env(safe-area-inset-top)) + 60px); width: max-content; max-width: calc(100% - 32px);
+  margin: 0; padding: 9px 16px; transform: translateX(-50%); border-radius: 18px; background: rgba(4, 16, 26, .88); box-shadow: 0 0 0 1px var(--v-borde), 0 10px 26px -14px rgba(0, 0, 0, .8);
+  font-size: 14px; line-height: 1.35; text-align: center; color: #fff; pointer-events: none; animation: visor-ayuda 5.2s ease both;
+}
+.visor-ayuda[hidden] { display: none; }
+/* Si está el aviso de «activar el sonido», la ayuda baja para no taparlo */
+.visor-sonar:not([hidden]) ~ .visor-ayuda { top: calc(max(8px, env(safe-area-inset-top)) + 110px); }
+@keyframes visor-ayuda { 0% { opacity: 0; } 7%, 88% { opacity: 1; } 100% { opacity: 0; } }
+.visor-oculto { position: absolute; width: 1px; height: 1px; margin: -1px; overflow: hidden; clip: rect(0 0 0 0); white-space: nowrap; }
+
+/* Sin barras: un toque en la foto las quita (y otro las devuelve); en un vídeo se van solas al rato de no tocar nada.
+   Siguen ahí para el teclado: en cuanto les llega el foco, vuelven. */
+.visor-sup, .visor-inf { transition: opacity .25s; }
+.visor-limpio .visor-sup, .visor-limpio .visor-inf, .visor-limpio .visor-flecha, .visor-limpio .visor-centro { opacity: 0; }
+.visor-limpio .visor-sup > *, .visor-limpio .visor-inf > *, .visor-limpio .visor-flecha, .visor-limpio .visor-centro button { pointer-events: none; }
+.visor-limpio.es-video:not(.tactil) .visor-escena { cursor: none; }
+
+/* Ventana estrecha o baja (móvil): las flechas bajan a las esquinas y el mando deja de ser una pieza aparte */
+@media (max-width: 759px), (max-height: 479px) {
+  .visor-herr { gap: 4px; }
+  .visor-boton { width: 40px; height: 40px; }
+  .visor-flecha { top: auto; bottom: max(12px, env(safe-area-inset-bottom)); z-index: 2; width: 42px; height: 42px; margin-top: 0; background: rgba(255, 255, 255, .16); color: #fff; box-shadow: none; }   /* por encima del degradado de abajo */
+  .visor-flecha:hover { background: rgba(255, 255, 255, .26); transform: none; }
+  .visor-ant { left: max(10px, env(safe-area-inset-left)); }
+  .visor-sig { right: max(10px, env(safe-area-inset-right)); }
+  .visor-inf { gap: 6px; padding-left: max(60px, env(safe-area-inset-left) + 50px); padding-right: max(60px, env(safe-area-inset-right) + 50px); }
+  .visor-pie { font-size: 14px; -webkit-line-clamp: 2; }
+  .es-video .visor-inf { padding-top: 64px; padding-bottom: max(12px, env(safe-area-inset-bottom)); }
+  .es-video .visor-flecha { background: rgba(4, 16, 26, .5); box-shadow: inset 0 0 0 1px var(--v-borde); }
+  .visor-mando {
+    width: auto; justify-self: stretch; margin: 0 -44px; padding: 0; border: 0; border-radius: 0; background: none; box-shadow: none;
+    -webkit-backdrop-filter: none; backdrop-filter: none;
+  }
+  .visor-barra { height: 30px; }
+  .visor-barra::before { top: -10px; }
+  .visor-fila { min-height: 42px; margin: 0 44px; gap: 2px; }
+  .visor-fila .visor-boton { width: 40px; height: 40px; }
+  .visor-fila .visor-play { width: 40px; height: 40px; }
+  .visor-b-salto, .visor-pc-abajo, .visor-vol input.visor-vol-nivel, .visor-vel-boton .visor-ico { display: none; }
+  .tactil .visor-fila .visor-play { display: none; }
+  .visor-fila .visor-vel-boton { height: 40px; padding: 0 10px; }
+  .visor-vel-menu { bottom: calc(100% + 42px); }
+  .visor-reloj { margin-left: 6px; font-size: 13px; }
+  .tactil .visor-reloj { margin-left: 2px; }
+  .visor-aviso.en-izq { left: 20%; }
+  .visor-aviso.en-der { left: 80%; }
+}
+/* Con sitio a lo ancho (móvil tumbado, ventana estrecha de ordenador), el volumen vuelve a tener su raya */
+@media (min-width: 560px) and (max-width: 759px), (min-width: 560px) and (max-height: 479px) {
+  .visor-vol input.visor-vol-nivel { display: block; width: 72px; }
+}
+@media (max-height: 479px) {
+  .es-video .visor-inf { padding-top: 40px; }
+  .es-video .visor-pie { -webkit-line-clamp: 1; }
+  .visor-vel-menu { padding: 5px; gap: 1px; }
+  .visor-vel-menu button { min-height: 33px; }   /* el menú entero cabe en un móvil tumbado */
+}
+/* Ventana amplia: en un vídeo, la pantalla completa va en el mando, como en cualquier reproductor */
+@media (min-width: 760px) and (min-height: 480px) {
+  .es-video .visor-pc-arriba { display: none; }
+}
+
+@media (prefers-reduced-motion: reduce) {
+  .visor-medio.entra, .visor-ayuda, .visor-vel-menu, .visor-aviso.ver, .visor-aviso.en-alto.ver { animation: none; }
+  .visor-carga.esperando .visor-carga-lleno { animation: none; stroke-dashoffset: 50; }
+  .visor-sup, .visor-inf, .visor-flecha, .visor-centro, .visor-hilo, .visor-boton, .visor-centro button,
+  .visor-barra-pista, .visor-barra-pomo, .visor-barra-mira, .visor-vol input.visor-vol-nivel::-webkit-slider-thumb { transition: none; }
+}

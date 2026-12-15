@@ -181,25 +181,34 @@ button { cursor: pointer; }
 /* ------------------------------------------------- el viaje 3D (escena) */
 .viaje { position: relative; overflow: clip; }
 .ambiente {
-  position: fixed; z-index: 3; left: max(16px, env(safe-area-inset-left)); bottom: 12px;
+  position: fixed; z-index: 3; left: max(16px, env(safe-area-inset-left));
+  bottom: calc(var(--posicion-sonido,12px) + env(safe-area-inset-bottom));
   display: flex; align-items: center; gap: 1px; color: #fff; background: rgba(5, 48, 74, .88);
   border: 1px solid rgba(255,255,255,.52); border-radius: var(--r-pastilla);
   box-shadow: 0 3px 14px rgba(5,48,74,.14); pointer-events: auto;
 }
 .ambiente[hidden], .ambiente [hidden], .sin-3d .ambiente, .ambiente button[aria-pressed=false] .ondas,
-.ambiente button[aria-pressed=true] :is(.silencio,span) { display: none; }
+.ambiente button[aria-pressed=true] .silencio, .ambiente.con-volumen button span { display: none; }
 .ambiente button {
   min-width: 44px; height: 44px; display: inline-flex; align-items: center; justify-content: center;
   gap: 7px; color: inherit; font: 650 14px/1 var(--f-texto); padding: 0 15px;
   background: none; border: 0; cursor: pointer; border-radius: inherit;
 }
-.ambiente button[aria-pressed=true] { color: #92f1e7; padding: 0; }
+.ambiente.con-volumen button { padding: 0; }
+.ambiente button[aria-pressed=true] { color: #92f1e7; }
 .ambiente :focus-visible { outline: 3px solid var(--sol,#ffcf46); outline-offset: 2px; }
 .ambiente input[type=range] { width: 82px; height: 38px; margin: 0 15px 0 0; accent-color: #92f1e7; cursor: pointer; }
 .ambiente button:hover { background: rgba(255,255,255,.11); }
+.ambiente.junto-rotulo { left: auto; right: calc(196px + env(safe-area-inset-right)); }
 @media (max-width: 899px) {
-  .ambiente { left: max(12px,env(safe-area-inset-left)); bottom: calc(68px + env(safe-area-inset-bottom)); }
-  .ambiente input[type=range] { width: min(80px,calc(100vw - 264px)); margin-right: 11px; }
+  .ambiente { left: max(12px,env(safe-area-inset-left)); }
+  .ambiente input[type=range] { width: clamp(50px,calc(100vw - 264px),80px); margin-right: 11px; }
+  .ambiente.sobre-rotulo, .ambiente.junto-titulo { left: auto; right: max(12px,env(safe-area-inset-right)); }
+  .ambiente.junto-titulo { position: absolute; top: calc(var(--cab-alto) + 1px); bottom: auto; flex-direction: column; }
+  .ambiente.junto-titulo button { padding: 0; }
+  .ambiente.junto-titulo span { display: none; }
+  .ambiente.junto-titulo input[type=range] { width: 52px; height: 44px; margin: 4px -4px 12px; transform: rotate(-90deg); }
+  .ambiente.junto-titulo input[type=range]::-webkit-slider-thumb { width: 22px; height: 22px; margin-top: -7px; border-width: 6px; }
 }
 @media (max-height: 580px), (max-width: 345px) {
   .ambiente button span { display: none; }
@@ -364,15 +373,16 @@ button { cursor: pointer; }
 .config-vistas { display: flex; gap: 8px; overflow-x: auto; scrollbar-width: none; pointer-events: auto; padding: 7px 14px; margin-block: -5px; }
 .config-vistas::-webkit-scrollbar { display: none; }
 .config-vistas .chip { flex: none; background: rgba(255, 255, 255, .94); box-shadow: 0 6px 16px -10px rgba(5, 48, 74, .5); }
+.config-vistas .chip-noche { min-width: 10.5em; justify-content: center; }
 .config-vistas .chip[aria-pressed="true"] { background: var(--abismo); color: #fff; }
-.con-3d.es-noche .config-vistas .chip[aria-pressed="false"] { background: rgba(5, 48, 74, .82); color: #fff; border-color: rgba(255, 255, 255, .3); }
+.con-3d.es-noche .config-vistas .chip:not([aria-pressed="true"]) { background: rgba(5, 48, 74, .82); color: #fff; border-color: rgba(255, 255, 255, .3); }
 .con-3d.es-noche .config-vistas .chip[aria-pressed="true"] { background: #fff; color: var(--abismo); border-color: #fff; }
 /* Foco sobre el 3D: detrás hay mar, césped, cielo o noche y el contorno azul se perdía en el mar (1,1-1,3:1).
    Contorno blanco por fuera y un anillo por dentro del color que contrasta con el propio botón, que se ve
    sobre cualquier fondo (y en móvil no lo recorta la fila deslizante) */
 .config-vistas .chip:focus-visible { outline-color: #fff; box-shadow: inset 0 0 0 3px var(--piscina), 0 6px 16px -10px rgba(5, 48, 74, .5); }
 .config-vistas .chip[aria-pressed="true"]:focus-visible,
-.con-3d.es-noche .config-vistas .chip[aria-pressed="false"]:focus-visible { box-shadow: inset 0 0 0 3px #fff, 0 6px 16px -10px rgba(5, 48, 74, .5); }
+.con-3d.es-noche .config-vistas .chip:not([aria-pressed="true"]):focus-visible { box-shadow: inset 0 0 0 3px #fff, 0 6px 16px -10px rgba(5, 48, 74, .5); }
 .con-3d.es-noche .config-vistas .chip[aria-pressed="true"]:focus-visible { box-shadow: inset 0 0 0 3px var(--piscina), 0 6px 16px -10px rgba(5, 48, 74, .5); }
 /* Móvil: la fila de vistas se desliza. Ronda 3: el borde ya no se desvanece (el texto del chip cortado se fundía
    con el 3D: «Desde el mar» quedaba en 3,6:1 a 390); el chip cortado en seco ya dice que hay más */
@@ -855,27 +865,31 @@ input[type="range"]:focus-visible::-moz-range-thumb { box-shadow: 0 0 0 3px var(
 .obras-todas .btn-sol, .obras-todas .btn-sol:hover { color: var(--abismo); }   /* gana a «.obras a» (amarillo) */
 .obra-item[hidden] { display: none; }
 
-/* Vídeos de obra: póster y botón a toda la tarjeta; el vídeo solo se descarga al pulsar */
+/* Vídeos de obra: la tarjeta es un botón con el cartel; el vídeo entero se ve en el visor (js/visor.js), que lo
+   descarga al pulsar y lo endereza cuando Diego gira el móvil mientras graba */
 .en-video { margin-top: clamp(56px, 8vw, 100px); }
 .en-video-texto h3 { font-size: clamp(28px, 3vw, 40px); letter-spacing: -.02em; }
 .en-video-texto p { margin-top: 10px; max-width: 46ch; color: #BFDDE4; }
 .reels { list-style: none; display: grid; grid-template-columns: repeat(4, minmax(0, 1fr)); gap: 16px; margin-top: 26px; }
 .reel figure { margin: 0; }
-.reel-marco { position: relative; aspect-ratio: 9 / 16; border-radius: var(--r-tarjeta); overflow: hidden; background: var(--abismo-2); }
-.reel-video { position: absolute; inset: 0; width: 100%; height: 100%; object-fit: cover; }
-.reel-boton { position: absolute; inset: 0; display: grid; place-items: center; width: 100%; height: 100%; padding: 0; border: 0; border-radius: inherit; background: transparent; color: var(--abismo); cursor: pointer; }
+.reel-marco {
+  position: relative; display: grid; place-items: center; width: 100%; aspect-ratio: 9 / 16; padding: 0; border: 0;
+  border-radius: var(--r-tarjeta); overflow: hidden; background: var(--abismo-2); color: var(--abismo); cursor: pointer;
+}
+.reel-cartel { position: absolute; inset: 0; width: 100%; height: 100%; object-fit: cover; transition: transform .6s var(--curva); }
+.reel-marco:hover .reel-cartel { transform: scale(1.03); }
 .reel-icono {
-  display: grid; place-items: center; width: 64px; height: 64px; border-radius: 50%;
+  position: relative; display: grid; place-items: center; width: 64px; height: 64px; border-radius: 50%;
   background: rgba(255, 255, 255, .94); box-shadow: 0 10px 26px -10px rgba(3, 22, 39, .7);
-  transition: opacity .25s, transform .25s var(--curva);
+  transition: transform .25s var(--curva);
 }
 .reel-icono .ico { width: 28px; height: 28px; }
-.reel-boton:hover .reel-icono { transform: scale(1.07); }
-.reel-boton:focus-visible { outline: 3px solid var(--flotador); outline-offset: -3px; }
-.reel.sonando .reel-icono { opacity: 0; }
-.reel.sonando .reel-boton:hover .reel-icono, .reel.sonando .reel-boton:focus-visible .reel-icono { opacity: 1; }
-.reel.cargando .reel-icono { animation: reel-latido .9s ease-in-out infinite alternate; }
-@keyframes reel-latido { to { transform: scale(.86); opacity: .6; } }
+.reel-marco:hover .reel-icono { transform: scale(1.07); }
+.reel-marco:focus-visible { outline: 3px solid var(--flotador); outline-offset: -3px; }
+.reel-duracion {
+  position: absolute; right: 10px; bottom: 10px; padding: 5px 9px 4px; border-radius: var(--r-pastilla);
+  background: rgba(5, 48, 74, .84); color: #fff; font: 700 13px/1 var(--f-titulo); font-variant-numeric: tabular-nums;
+}
 .reel figcaption { margin-top: 10px; font: 600 16px/1.3 var(--f-titulo); }
 @media (max-width: 899px) {
   .reels {
@@ -1162,17 +1176,7 @@ p a:not([class]) { padding-block: .35em; }
 }
 @media (min-width: 900px) { .barra-movil { display: none; } }
 
-/* -------------------------------------------------------------- visor */
-.visor { width: min(1200px, 100vw - 24px); max-height: calc(100vh - 24px); padding: 0; border: 0; border-radius: var(--r-tarjeta); background: var(--abismo-3); color: #fff; }
-.visor::backdrop { background: rgba(3, 22, 39, .82); }
-.visor-in { position: relative; }
-.visor img { width: 100%; max-height: calc(100vh - 110px); object-fit: contain; background: var(--abismo-3); }
-.visor-pie { padding: 14px 18px; font-size: 15px; }
-.visor .btn-redondo { position: absolute; background: rgba(255, 255, 255, .95); }
-.visor-cerrar { top: 12px; right: 12px; }
-.visor-ant { left: 12px; top: 50%; transform: translateY(-50%); }
-.visor-sig { right: 12px; top: 50%; transform: translateY(-50%); }
-.visor :focus-visible { outline-color: var(--flotador); }
+/* El visor de fotos y vídeos tiene su hoja: css/visor.css */
 
 /* --------------------------------------------------- movimiento reducido */
 @media (prefers-reduced-motion: reduce) {

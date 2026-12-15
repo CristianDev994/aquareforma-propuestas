@@ -52,5 +52,6 @@ Secuencias de fotogramas, fps, GPU real y demás opciones en `tools/README.md`.
 
 - Al empezar, el hook `SessionStart` ejecuta `tools/nube-comprobar.mjs` y te dice si la red deja llegar a jsDelivr, Unsplash, Poly Haven, etc. Si algo sale BLOQUEADO, pide al usuario que ponga el acceso a red del entorno en **Full** (claude.ai/code → entorno → engranaje). Mientras tanto, npm sí funciona.
 - No hay GPU: WebGL va por software (unos 2 fps en la propuesta 5, frente a unos 75 fps con la GPU del PC del usuario). Juzga el aspecto con capturas y secuencias de fotogramas, no con fps; la fluidez real la comprueba el usuario en su PC o en el móvil, o una sesión local con `--gpu`.
+- La propuesta 5 mide lo que aguanta el equipo antes de enseñar la escena (`js/escena/rendimiento.js`, ver `docs/rendimiento-navegadores.md`). Con WebGL por software no llega, así que en la nube **sale sin 3D (el póster)**. Para ver la escena, fuerza la calidad con `?calidad=baja|media|alta`, que no calibra. `?rendimiento` enseña un cuadro con el nivel, el escalón y los fps.
 - `gh pr …` no funciona allí (el proxy bloquea GraphQL); `gh api repos/…` sí. El PR se crea desde la tarjeta de cambios de la sesión.
 - Chrome ya viene instalado (`CHROME_PATH`). ffmpeg y Blender no: `sudo apt-get install -y ffmpeg blender` (o sin `sudo` si eres root) si los necesitas.
