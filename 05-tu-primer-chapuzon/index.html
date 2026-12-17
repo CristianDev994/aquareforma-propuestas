@@ -36,6 +36,7 @@
 <link rel="stylesheet" href="https://fonts.googleapis.com/css2?family=Atkinson+Hyperlegible+Next:ital,wght@0,400;0,500;0,700;1,400&display=swap">
 <link rel="stylesheet" href="css/styles.css">
 <link rel="stylesheet" href="css/visor.css">
+<link rel="stylesheet" href="css/solicitud.css">
 
 <!-- Mapa de módulos 3D compartido (three, postprocessing, n8ao y núcleo aqf3d desde vendor/): antes de cualquier import() -->
 <script src="../assets/3d/importmap.js"></script>
@@ -87,6 +88,7 @@
   <symbol id="i-tel" viewBox="0 0 24 24"><path fill="currentColor" d="M6.6 2.8c.5-.2 1-.1 1.4.3l2.3 2.6c.4.5.5 1.1.2 1.7l-1.1 2c1 2 2.6 3.6 4.6 4.6l2-1.1c.6-.3 1.2-.2 1.7.2l2.6 2.3c.4.4.5.9.3 1.4l-.9 2.4c-.3.8-1.1 1.3-2 1.2C10.6 19.7 4.3 13.4 3.6 6.3c-.1-.9.4-1.7 1.2-2z"/></symbol>
   <symbol id="i-wa" viewBox="0 0 24 24"><path fill="none" stroke="currentColor" stroke-width="1.9" stroke-linejoin="round" d="M12 3a9 9 0 0 0-7.8 13.5L3 21l4.6-1.2A9 9 0 1 0 12 3z"/><path fill="currentColor" d="M9 7.6c.2-.4.4-.4.7-.4h.5c.2 0 .4 0 .6.5l.8 1.8c.1.2.1.4 0 .6l-.6.8c-.1.2-.1.3 0 .5.6 1.1 1.5 2 2.6 2.6.2.1.4.1.5 0l.8-.9c.2-.2.4-.2.6-.1l1.8.9c.3.1.4.3.4.5 0 .5-.2 1.4-1 1.9-.7.4-1.6.5-2.5.2a8.6 8.6 0 0 1-3.5-2.1 8.4 8.4 0 0 1-2.4-3.5c-.4-1.2-.2-2.4.7-3.3z"/></symbol>
   <symbol id="i-mail" viewBox="0 0 24 24"><path fill="none" stroke="currentColor" stroke-width="1.9" stroke-linejoin="round" d="M3.5 6.5h17v11h-17z"/><path fill="none" stroke="currentColor" stroke-width="1.9" stroke-linejoin="round" d="m4 7 8 6 8-6"/></symbol>
+  <symbol id="i-enviar" viewBox="0 0 24 24"><path fill="none" stroke="currentColor" stroke-width="1.9" stroke-linecap="round" stroke-linejoin="round" d="M20.5 3.5 3.6 10.4l6.7 3.2 3.2 6.8z"/><path fill="none" stroke="currentColor" stroke-width="1.9" stroke-linecap="round" stroke-linejoin="round" d="m10.3 13.6 5-5"/></symbol>
   <symbol id="i-reloj" viewBox="0 0 24 24"><circle cx="12" cy="12" r="8.5" fill="none" stroke="currentColor" stroke-width="1.9"/><path fill="none" stroke="currentColor" stroke-width="1.9" stroke-linecap="round" d="M12 7.5V12l3 2"/></symbol>
   <symbol id="i-gota" viewBox="0 0 24 30"><path fill="currentColor" d="M12 1C10 5 2 12.5 2 19.5a10 10 0 0 0 20 0C22 12.5 14 5 12 1z"/></symbol>
   <symbol id="i-check" viewBox="0 0 24 24"><path fill="none" stroke="currentColor" stroke-width="2.4" stroke-linecap="round" stroke-linejoin="round" d="m5 12.5 4.5 4.5L19 7.5"/></symbol>
@@ -362,8 +364,7 @@
             <p class="vh" aria-live="polite" data-cfg-anuncio></p>
           </div>
           <div class="config-acciones">
-            <a class="btn btn-sol btn-bloque" data-cfg-wa href="https://wa.me/34698930488" target="_blank" rel="noopener"><svg class="ico" aria-hidden="true"><use href="#i-wa"/></svg>Pedir presupuesto con este diseño</a>
-            <a class="enlace-sec enlace-email" data-cfg-email href="mailto:dwvg2025@hotmail.com"><svg class="ico" aria-hidden="true"><use href="#i-mail"/></svg><span>o envíalo por email</span></a>
+            <a class="btn btn-sol btn-bloque" data-cfg-wa href="https://wa.me/34698930488" target="_blank" rel="noopener"><svg class="ico" aria-hidden="true"><use href="#i-enviar"/></svg>Pedir presupuesto con este diseño</a>
           </div>
           <p class="config-regalo"><svg class="ico" aria-hidden="true"><use href="#i-gota"/></svg>Con tu presupuesto te regalamos nuestra guía de mantenimiento de piscina.</p>
         </div>
@@ -447,7 +448,7 @@
           <h3>¿Y si esta es la tuya?</h3>
           <p>Con tu diseño vamos a ver el terreno, medimos y te damos el presupuesto detallado y por escrito en 24–48&nbsp;h. Gratis si hacemos la obra.</p>
           <div class="fila-botones">
-            <a class="btn btn-sol" data-cfg-wa href="https://wa.me/34698930488" target="_blank" rel="noopener"><svg class="ico" aria-hidden="true"><use href="#i-wa"/></svg>Pedir presupuesto con mi diseño</a>
+            <a class="btn btn-sol" data-cfg-wa href="https://wa.me/34698930488" target="_blank" rel="noopener"><svg class="ico" aria-hidden="true"><use href="#i-enviar"/></svg>Pedir presupuesto con mi diseño</a>
             <a class="btn btn-claro" href="#disena">Volver a diseñarla</a>
           </div>
         </div>
@@ -473,7 +474,7 @@
         <p class="nota-precio">Orientativo, IVA no incluido. El precio final, por escrito tras la visita.</p>
         <div class="proximamente">
           <p><strong>Próximamente: mantenimiento por cuota.</strong> Estamos preparando un plan de mantenimiento con abono. ¿Te interesa? Avísanos y te contamos en cuanto esté.</p>
-          <a class="btn btn-wa btn-peq" href="https://wa.me/34698930488?text=Hola%20Diego%2C%20me%20interesa%20el%20plan%20de%20mantenimiento%20de%20piscina%20por%20cuota.%20Av%C3%ADsame%20cuando%20est%C3%A9." target="_blank" rel="noopener"><svg class="ico" aria-hidden="true"><use href="#i-wa"/></svg>Avisadme</a>
+          <a class="btn btn-sol btn-peq" data-solicitud="mantenimiento" data-origen="Mantenimiento por cuota" href="https://wa.me/34698930488?text=Hola%20Diego%2C%20me%20interesa%20el%20plan%20de%20mantenimiento%20de%20piscina%20por%20cuota.%20Av%C3%ADsame%20cuando%20est%C3%A9." target="_blank" rel="noopener"><svg class="ico" aria-hidden="true"><use href="#i-enviar"/></svg>Avisadme</a>
         </div>
       </div>
       <div class="mant-fotos">
@@ -956,12 +957,10 @@
           <li>Albañilería</li><li>Fontanería</li><li>Electricidad</li><li>Pladur y pintura</li><li>Piscinas</li><li>Climatización</li>
         </ul>
       </div>
-      <form class="formulario" data-form="trabajo" novalidate>
-        <div class="campo">
-          <label for="tr-nombre">Nombre</label>
-          <input id="tr-nombre" name="nombre" type="text" autocomplete="name" required aria-describedby="tr-nombre-err">
-          <p class="error" id="tr-nombre-err" hidden></p>
-        </div>
+      <!-- Los dos formularios de la página los monta y los envía js/solicitud.js: en los huecos (data-hueco) pone las
+           fotos, «Tus datos» (nombre y cómo quiere que le contesten) y el botón. En aquareformaw.com la solicitud le
+           llega a Diego al correo; en la propuesta, se abre WhatsApp o el correo con el mensaje escrito. -->
+      <form class="formulario" data-form="trabajo" data-prefijo="tr" data-origen="Trabaja con nosotros" data-boton="Enviar mi candidatura" novalidate>
         <div class="campo">
           <label for="tr-oficio">Oficio</label>
           <select id="tr-oficio" name="oficio" required aria-describedby="tr-oficio-err">
@@ -971,32 +970,25 @@
           <p class="error" id="tr-oficio-err" hidden></p>
         </div>
         <div class="campo">
-          <label for="tr-exp">Experiencia</label>
-          <select id="tr-exp" name="experiencia" required aria-describedby="tr-exp-err">
+          <label for="tr-experiencia">Experiencia</label>
+          <select id="tr-experiencia" name="experiencia" required aria-describedby="tr-experiencia-err">
             <option value="">Años de oficio</option>
             <option>Menos de 2 años</option><option>De 2 a 5 años</option><option>De 5 a 10 años</option><option>Más de 10 años</option>
           </select>
-          <p class="error" id="tr-exp-err" hidden></p>
-        </div>
-        <div class="campo">
-          <label for="tr-zona">Zona</label>
-          <input id="tr-zona" name="zona" type="text" list="zonas-lista" autocomplete="address-level2" required aria-describedby="tr-zona-err">
-          <p class="error" id="tr-zona-err" hidden></p>
-        </div>
-        <div class="campo">
-          <label for="tr-tel">Teléfono</label>
-          <input id="tr-tel" name="telefono" type="tel" autocomplete="tel" inputmode="tel" required aria-describedby="tr-tel-err">
-          <p class="error" id="tr-tel-err" hidden></p>
+          <p class="error" id="tr-experiencia-err" hidden></p>
         </div>
         <div class="campo campo-ancho">
-          <label for="tr-msg">Mensaje <span class="opcional">(opcional)</span></label>
-          <textarea id="tr-msg" name="mensaje" rows="3"></textarea>
+          <label for="tr-zona">Zona donde vives</label>
+          <input id="tr-zona" name="zona" type="text" list="zonas-lista" autocomplete="address-level2" maxlength="80" placeholder="Por ejemplo, Fuengirola" required data-error="Escribe la zona o el pueblo donde vives." aria-describedby="tr-zona-err">
+          <p class="error" id="tr-zona-err" hidden></p>
         </div>
-        <div class="form-acciones campo-ancho">
-          <button class="btn btn-wa" type="submit" data-envio="wa"><svg class="ico" aria-hidden="true"><use href="#i-wa"/></svg>Enviar por WhatsApp</button>
-          <button class="btn btn-claro" type="submit" data-envio="email"><svg class="ico" aria-hidden="true"><use href="#i-mail"/></svg>Enviar por email</button>
+        <div class="campo campo-ancho">
+          <label for="tr-mensaje">Mensaje <span class="opcional">(opcional)</span></label>
+          <textarea id="tr-mensaje" name="mensaje" rows="3" maxlength="3000" placeholder="Por ejemplo: dónde has trabajado o desde cuándo puedes empezar."></textarea>
         </div>
-        <p class="form-estado campo-ancho" aria-live="polite" data-form-estado></p>
+        <div data-hueco="datos"></div>
+        <div data-hueco="envio"></div>
+        <noscript><p class="form-noscript campo-ancho">Para enviarlo desde aquí hace falta tener JavaScript activado. También puedes llamar a Diego al <a href="tel:+34698930488">698&nbsp;930&nbsp;488</a> o escribirle a <a href="mailto:dwvg2025@hotmail.com">dwvg2025@hotmail.com</a>.</p></noscript>
       </form>
     </div>
   </section>
@@ -1016,40 +1008,29 @@
         <p class="urgencias"><strong>¿Urgencia?</strong> La atendemos en horario de trabajo. <a href="tel:+34698930488">Llama ahora</a>.</p>
         <p class="regalo"><svg class="ico" aria-hidden="true"><use href="#i-gota"/></svg>Al pedir presupuesto te regalamos nuestra guía de mantenimiento, de piscina o de tu casa.</p>
       </div>
-      <form class="formulario formulario-oscuro" data-form="contacto" novalidate>
+      <form class="formulario formulario-oscuro" data-form="contacto" data-prefijo="ct" data-origen="Hablemos de tu obra" data-boton="Enviar solicitud" novalidate>
         <div class="campo">
-          <label for="ct-nombre">Nombre</label>
-          <input id="ct-nombre" name="nombre" type="text" autocomplete="name" required aria-describedby="ct-nombre-err">
-          <p class="error" id="ct-nombre-err" hidden></p>
-        </div>
-        <div class="campo">
-          <label for="ct-tel">Teléfono <span class="opcional">(opcional)</span></label>
-          <input id="ct-tel" name="telefono" type="tel" autocomplete="tel" inputmode="tel" aria-describedby="ct-tel-err">
-          <p class="error" id="ct-tel-err" hidden></p>
-        </div>
-        <div class="campo">
-          <label for="ct-tipo">¿Qué necesitas?</label>
-          <select id="ct-tipo" name="tipo" required aria-describedby="ct-tipo-err">
+          <label for="ct-necesidad">¿Qué necesitas?</label>
+          <select id="ct-necesidad" name="necesidad" required aria-describedby="ct-necesidad-err">
             <option value="">Elige una opción</option>
             <option>Piscina nueva</option><option>Reparar o mantener mi piscina</option><option>Reforma de baño</option><option>Reforma de cocina</option><option>Reforma integral</option><option>Pintura, pladur o suelos</option><option>Exteriores o impermeabilización</option><option>Una urgencia</option><option>Otra cosa</option>
           </select>
-          <p class="error" id="ct-tipo-err" hidden></p>
+          <p class="error" id="ct-necesidad-err" hidden></p>
         </div>
         <div class="campo">
-          <label for="ct-zona">Zona</label>
-          <input id="ct-zona" name="zona" type="text" list="zonas-lista" autocomplete="address-level2" required aria-describedby="ct-zona-err">
+          <label for="ct-zona">Zona de la obra</label>
+          <input id="ct-zona" name="zona" type="text" list="zonas-lista" autocomplete="address-level2" maxlength="80" placeholder="Por ejemplo, Mijas" required aria-describedby="ct-zona-err">
           <p class="error" id="ct-zona-err" hidden></p>
         </div>
         <div class="campo campo-ancho">
-          <label for="ct-msg">Cuéntanos un poco</label>
-          <textarea id="ct-msg" name="mensaje" rows="4" required aria-describedby="ct-msg-err"></textarea>
-          <p class="error" id="ct-msg-err" hidden></p>
+          <label for="ct-mensaje">Cuéntanos un poco</label>
+          <textarea id="ct-mensaje" name="mensaje" rows="4" maxlength="3000" placeholder="Qué quieres hacer, medidas aproximadas, para cuándo…" required aria-describedby="ct-mensaje-err"></textarea>
+          <p class="error" id="ct-mensaje-err" hidden></p>
         </div>
-        <div class="form-acciones campo-ancho">
-          <button class="btn btn-wa" type="submit" data-envio="wa"><svg class="ico" aria-hidden="true"><use href="#i-wa"/></svg>Enviar por WhatsApp</button>
-          <button class="btn btn-claro" type="submit" data-envio="email"><svg class="ico" aria-hidden="true"><use href="#i-mail"/></svg>Enviar por email</button>
-        </div>
-        <p class="form-estado campo-ancho" aria-live="polite" data-form-estado></p>
+        <div data-hueco="fotos"></div>
+        <div data-hueco="datos"></div>
+        <div data-hueco="envio"></div>
+        <noscript><p class="form-noscript campo-ancho">Para enviarlo desde aquí hace falta tener JavaScript activado. También puedes llamar a Diego al <a href="tel:+34698930488">698&nbsp;930&nbsp;488</a> o escribirle a <a href="mailto:dwvg2025@hotmail.com">dwvg2025@hotmail.com</a>.</p></noscript>
       </form>
     </div>
   </section>
@@ -1100,6 +1081,8 @@
 </nav>
 
 <script src="js/main.js" defer></script>
+<!-- Los formularios y la ventana «Pedir presupuesto» (al correo de Diego en aquareformaw.com) -->
+<script src="js/solicitud.js" defer></script>
 <!-- El visor de fotos y vídeos (zoom, pista de giro de los vídeos) -->
 <script src="js/visor.js" defer></script>
 <!-- Navegador entre propuestas: solo para la presentación, se quita en producción -->

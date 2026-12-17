@@ -35,6 +35,7 @@
 <link rel="stylesheet" href="css/styles.css">
 <link rel="stylesheet" href="css/obras.css">
 <link rel="stylesheet" href="css/visor.css">
+<link rel="stylesheet" href="css/solicitud.css">
 <script>
   /* Antes de pintar: movimiento reducido */
   (function (h) {
@@ -50,6 +51,7 @@
 <svg class="sprite" aria-hidden="true" focusable="false" xmlns="http://www.w3.org/2000/svg">
   <symbol id="i-tel" viewBox="0 0 24 24"><path fill="currentColor" d="M6.6 2.8c.5-.2 1-.1 1.4.3l2.3 2.6c.4.5.5 1.1.2 1.7l-1.1 2c1 2 2.6 3.6 4.6 4.6l2-1.1c.6-.3 1.2-.2 1.7.2l2.6 2.3c.4.4.5.9.3 1.4l-.9 2.4c-.3.8-1.1 1.3-2 1.2C10.6 19.7 4.3 13.4 3.6 6.3c-.1-.9.4-1.7 1.2-2z"/></symbol>
   <symbol id="i-wa" viewBox="0 0 24 24"><path fill="none" stroke="currentColor" stroke-width="1.9" stroke-linejoin="round" d="M12 3a9 9 0 0 0-7.8 13.5L3 21l4.6-1.2A9 9 0 1 0 12 3z"/><path fill="currentColor" d="M9 7.6c.2-.4.4-.4.7-.4h.5c.2 0 .4 0 .6.5l.8 1.8c.1.2.1.4 0 .6l-.6.8c-.1.2-.1.3 0 .5.6 1.1 1.5 2 2.6 2.6.2.1.4.1.5 0l.8-.9c.2-.2.4-.2.6-.1l1.8.9c.3.1.4.3.4.5 0 .5-.2 1.4-1 1.9-.7.4-1.6.5-2.5.2a8.6 8.6 0 0 1-3.5-2.1 8.4 8.4 0 0 1-2.4-3.5c-.4-1.2-.2-2.4.7-3.3z"/></symbol>
+  <symbol id="i-enviar" viewBox="0 0 24 24"><path fill="none" stroke="currentColor" stroke-width="1.9" stroke-linecap="round" stroke-linejoin="round" d="M20.5 3.5 3.6 10.4l6.7 3.2 3.2 6.8z"/><path fill="none" stroke="currentColor" stroke-width="1.9" stroke-linecap="round" stroke-linejoin="round" d="m10.3 13.6 5-5"/></symbol>
   <symbol id="i-play" viewBox="0 0 24 24"><path fill="currentColor" d="M8 5.5v13l11-6.5z"/></symbol>
   <symbol id="i-pausa" viewBox="0 0 24 24"><path fill="currentColor" d="M7 5.5h3.6v13H7zM13.4 5.5H17v13h-3.6z"/></symbol>
   <symbol id="i-izq" viewBox="0 0 24 24"><path fill="none" stroke="currentColor" stroke-width="2.2" stroke-linecap="round" stroke-linejoin="round" d="M14.5 5.5 8 12l6.5 6.5"/></symbol>
@@ -735,7 +737,7 @@
         <h2 id="t-obras-final">¿Tienes una obra en mente?</h2>
         <p>Cuéntanos qué quieres hacer. Vamos a verlo, medimos y te damos el presupuesto detallado y por escrito en 24–48&nbsp;h. Gratis si hacemos la obra.</p>
         <div class="fila-botones">
-          <a class="btn btn-wa" href="https://wa.me/34698930488?text=Hola%20Diego%2C%20he%20visto%20vuestras%20obras%20en%20la%20web%20y%20quiero%20pedir%20presupuesto." target="_blank" rel="noopener"><svg class="ico" aria-hidden="true"><use href="#i-wa"/></svg>Pedir presupuesto por WhatsApp</a>
+          <a class="btn btn-sol" data-solicitud="obras" data-origen="Página de obras" href="https://wa.me/34698930488?text=Hola%20Diego%2C%20he%20visto%20vuestras%20obras%20en%20la%20web%20y%20quiero%20pedir%20presupuesto." target="_blank" rel="noopener"><svg class="ico" aria-hidden="true"><use href="#i-enviar"/></svg>Pedir presupuesto</a>
           <a class="btn btn-oscuro" href="tel:+34698930488"><svg class="ico" aria-hidden="true"><use href="#i-tel"/></svg>Llamar al 698 930 488</a>
           <a class="btn btn-claro" href="./#disena">Diseña tu piscina</a>
         </div>
@@ -790,6 +792,8 @@
 
 <!-- El mismo script que la portada: aquí arranca lo que encuentra (cabecera y menú) -->
 <script src="js/main.js" defer></script>
+<!-- La ventana «Pedir presupuesto» (al correo de Diego en aquareformaw.com), la misma de la portada -->
+<script src="js/solicitud.js" defer></script>
 <!-- El visor de fotos y vídeos (zoom, pista de giro de los vídeos), el mismo de la portada -->
 <script src="js/visor.js" defer></script>
 <!-- Lo propio de esta página: el índice de la galería (dónde estás y el nivel del agua en las fases) -->

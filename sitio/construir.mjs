@@ -3,8 +3,9 @@
 //     créditos), vendor/ (con sus licencias) y el logo;
 //   - sin lo de la fase de propuestas: el noindex y el selector entre propuestas;
 //   - con su dirección en la canónica, Open Graph y los datos estructurados; con los enlaces legales del pie; con
-//     <meta name="aqf-precios">, de donde la web lee los precios que Diego cambia en su panel; y con la página de las
-//     obras (obras.html) en /obras;
+//     <meta name="aqf-precios">, de donde la web lee los precios que Diego cambia en su panel; con
+//     <meta name="aqf-solicitudes">, para que los formularios manden las solicitudes a la web (src/web.js), que se las
+//     envía a Diego por correo; y con la página de las obras (obras.html) en /obras;
 //   - y con las páginas de paginas/: aviso legal, privacidad, cookies y error (sobre paginas/plantilla.html, con los
 //     datos del titular de titular.json, que es privado), robots.txt, sitemap.xml y las cabeceras (_headers).
 // Cada cambio en la propuesta se busca tal cual: si la propuesta cambia y un texto ya no está, se para con un error
@@ -44,6 +45,10 @@ function cambiar(texto, viejo, nuevo, veces = 1, donde = 'index.html') {
 // Lo de la fase de propuestas que llevan las dos páginas: el noindex y los enlaces legales provisionales del pie
 const NOINDEX = '  <!-- Previsualización (GitHub Pages): quitar esta línea al publicar la web definitiva -->\n  <meta name="robots" content="noindex, nofollow">\n';
 const BASE_PROPUESTA = 'https://cristiandev994.github.io/aquareforma-propuestas/05-tu-primer-chapuzon/';
+// Los formularios y la ventana «Pedir presupuesto» (js/solicitud.js) mandan aquí las solicitudes: la web se las envía
+// a Diego por correo (src/web.js). Sin esta línea (la propuesta en GitHub Pages) abren WhatsApp o el correo.
+const SOLICITUDES = '<!-- Las solicitudes de los formularios, al correo de Diego (js/solicitud.js y sitio/src/web.js) -->\n'
+  + '<meta name="aqf-solicitudes" content="/api/solicitud">\n';
 
 /** El pie: los enlaces a las páginas legales y la nota de las fotos sin «Propuesta de diseño». */
 function pieLegal(html, nota, donde) {
@@ -89,7 +94,8 @@ async function portada() {
     `<link rel="canonical" href="${WEB}/">\n`
     + '<!-- Los precios que Diego cambia desde su panel (js/main.js: preciosDeDiego) -->\n'
     + `<meta name="aqf-precios" content="${escapar(PRECIOS)}">\n`
-    + `<link rel="preconnect" href="${escapar(new URL(PRECIOS).origin)}" crossorigin>\n`);
+    + `<link rel="preconnect" href="${escapar(new URL(PRECIOS).origin)}" crossorigin>\n`
+    + SOLICITUDES);
   html = pieLegal(html, 'Las fotos y los vídeos son de obras reales de Aquareforma; las escenas en 3D son recreaciones ilustrativas.', 'index.html');
   sinRestos(html, 'index.html');
   await writeFile(path.join(DIST, 'index.html'), html);
@@ -105,6 +111,7 @@ async function obras() {
   html = cambiar(html, '"../assets/', '"assets/', 1, donde);                            // el icono
   html = cambiar(html, BASE_PROPUESTA, `${WEB}/`, 1, donde);                            // la imagen para compartir
   html = cambiar(html, 'href="obras.html', 'href="/obras', 2, donde);                   // cabecera y pie
+  html = cambiar(html, `<link rel="canonical" href="${WEB}/obras">\n`, `<link rel="canonical" href="${WEB}/obras">\n` + SOLICITUDES, 1, donde);
   html = pieLegal(html, 'Las fotos y los vídeos son de obras reales de Aquareforma.', donde);
   sinRestos(html, donde);
   await writeFile(path.join(DIST, 'obras.html'), html);

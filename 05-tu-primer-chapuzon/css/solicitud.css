@@ -1,0 +1,203 @@
+/* ==========================================================================
+   Aquareforma · Propuesta 5 «Tu primer chapuzón» — solicitudes
+   Lo que añade js/solicitud.js a los formularios («Hablemos de tu obra», «Trabaja con nosotros») y la ventana
+   «Pedir presupuesto»: cómo quiere que le contesten, fotos, envío, «¡Solicitud enviada!» y avisos. Lo básico de los
+   formularios (.formulario, .campo, .error, .formulario-oscuro) sigue en css/styles.css.
+   ========================================================================== */
+
+/* ------------------------------------------------------------ piezas del formulario */
+.campo-etq { font: 600 15.5px/1.2 var(--f-titulo); }
+.ayuda { font-size: 14px; line-height: 1.4; color: var(--tinta); }
+.campo input::placeholder, .campo textarea::placeholder { color: #6B8794; opacity: 1; }
+.form-seccion {
+  margin-top: 6px; padding-top: 18px; border-top: 2px solid var(--espuma);
+  font: 700 13px/1 var(--f-texto); letter-spacing: .08em; text-transform: uppercase; color: var(--piscina);
+}
+.form-noscript { font-size: 15.5px; line-height: 1.5; }
+
+/* ¿Cómo prefieres que te contestemos? — tres botones grandes, uno marcado */
+fieldset.via { display: block; min-width: 0; margin: 0; padding: 0; border: 0; }
+.via legend { float: left; width: 100%; margin-bottom: 8px; padding: 0; font: 600 15.5px/1.2 var(--f-titulo); }
+.via-opciones { clear: both; display: grid; grid-template-columns: repeat(3, minmax(0, 1fr)); gap: 8px; }
+.via-opcion { position: relative; display: block; cursor: pointer; }
+.via-opcion input { position: absolute; inset: 0; width: 100%; height: 100%; margin: 0; opacity: 0; cursor: pointer; }
+.via-caja {
+  display: flex; flex-direction: column; align-items: center; justify-content: center; gap: 4px;
+  min-height: 64px; padding: 8px 6px; border-radius: var(--r-campo);
+  border: 2px solid var(--junta); background: var(--blanco); color: var(--abismo);
+  font: 600 15px/1.15 var(--f-titulo); text-align: center;
+  transition: border-color .15s, background-color .15s, box-shadow .15s;
+}
+.via-caja .ico { width: 22px; height: 22px; color: var(--piscina); }
+.via-opcion:hover .via-caja { border-color: #9DB3BA; }
+.via-opcion input:checked + .via-caja { border-color: var(--piscina); background: var(--espuma); box-shadow: inset 0 0 0 1px var(--piscina); }
+.via-opcion input:focus-visible + .via-caja { outline: 3px solid var(--piscina); outline-offset: 2px; }
+@media (min-width: 480px) {
+  .via-caja { flex-direction: row; gap: 8px; min-height: 52px; }
+}
+
+/* Email mal escrito: «¿Quieres decir …@gmail.com?» */
+.sugerencia { font-size: 14.5px; line-height: 1.4; color: var(--abismo); }
+.enlace-boton {
+  display: inline-flex; align-items: center; min-height: 32px; padding: 0 2px; border: 0; background: none;
+  color: var(--piscina); font-weight: 700; text-decoration: underline; text-underline-offset: 3px;
+}
+
+/* Fotos */
+.fotos { gap: 8px; }
+.fotos-lista { list-style: none; display: flex; flex-wrap: wrap; gap: 8px; }
+.foto-mini { position: relative; width: 76px; height: 76px; border-radius: 12px; overflow: hidden; background: var(--espuma); }
+.foto-mini img { display: block; width: 100%; height: 100%; object-fit: cover; }
+.foto-quitar {
+  position: absolute; top: 4px; right: 4px; display: grid; place-items: center; width: 30px; height: 30px; padding: 0;
+  border: 0; border-radius: 50%; background: rgba(5, 48, 74, .82); color: #fff;
+}
+.foto-quitar::before { content: ""; position: absolute; inset: -7px; }   /* más fácil de acertar con el dedo */
+.foto-quitar .ico { width: 16px; height: 16px; }
+.foto-quitar:hover { background: var(--abismo); }
+.foto-cargando { background: linear-gradient(100deg, var(--espuma) 30%, #fff 50%, var(--espuma) 70%) 0 0 / 220% 100%; animation: sol-brillo 1.2s linear infinite; }
+@keyframes sol-brillo { to { background-position: -220% 0; } }
+.fotos-boton { justify-self: start; cursor: pointer; }
+.fotos-boton:focus-within { outline: 3px solid var(--piscina); outline-offset: 3px; }
+.fotos-llenas .fotos-boton { opacity: .5; pointer-events: none; }
+
+/* Envío */
+.hp { position: absolute !important; left: -10000px; width: 1px; height: 1px; overflow: hidden; }
+.form-acciones .btn-enviar { flex: 1 1 100%; white-space: normal; }
+@media (min-width: 700px) { .form-acciones .btn-enviar { flex: 0 1 auto; min-width: 280px; } }
+.btn-enviar[disabled] { cursor: progress; }
+.btn.enviando .ico { display: none; }
+.btn.enviando::before {
+  content: ""; width: 20px; height: 20px; flex: none; border-radius: 50%;
+  border: 2.5px solid currentColor; border-right-color: transparent; animation: sol-girar .8s linear infinite;
+}
+@keyframes sol-girar { to { transform: rotate(1turn); } }
+.form-nota { font-size: 14.5px; line-height: 1.45; color: var(--tinta); }
+.form-nota:empty, .form-privacidad:empty { display: none; }
+.form-privacidad { font-size: 13px; line-height: 1.5; color: var(--tinta); }
+.form-privacidad a { color: var(--piscina); }
+.form-estado > p { font-weight: 600; }
+
+/* No se ha enviado: el motivo y otras formas de hacérselo llegar */
+.estado-error {
+  display: flex; gap: 12px; align-items: flex-start; padding: 14px 16px; border-radius: 16px;
+  border: 2px solid #F2B8B5; background: #FFF4F2; color: var(--abismo);
+}
+.estado-error > .ico { width: 24px; height: 24px; margin-top: 1px; color: #B3261E; }
+.estado-error-texto { display: grid; gap: 8px; min-width: 0; }
+.estado-error .fila-botones { gap: 8px; }
+.estado-error .fila-botones .btn { white-space: normal; }
+.estado-copia { font-size: 14px; font-weight: 600; }
+.estado-copia:empty { display: none; }
+
+/* ¡Solicitud enviada! */
+.form-exito {
+  display: grid; gap: 14px; justify-items: start; align-content: start; padding: clamp(24px, 3vw, 36px);
+  border-radius: var(--r-hoja); background: var(--blanco); box-shadow: var(--sombra-flotante);
+}
+.form-exito:focus { outline: none; }
+.exito-icono { display: grid; place-items: center; width: 56px; height: 56px; border-radius: 50%; background: var(--flotador); color: var(--abismo); }
+.exito-icono .ico { width: 30px; height: 30px; }
+.exito-titulo { margin: 0; font-size: clamp(24px, 2.4vw, 30px); }
+.exito-texto { font-size: 17px; line-height: 1.5; color: var(--tinta); max-width: 52ch; }
+.exito-ref { font-size: 14.5px; color: var(--tinta); }
+.exito-ref strong { font-family: var(--f-titulo); letter-spacing: .12em; color: var(--abismo); }
+.exito-wa { display: grid; gap: 10px; justify-items: start; width: 100%; padding: 14px 16px; border-radius: 16px; background: var(--espuma); }
+.exito-wa p { font-size: 15px; line-height: 1.45; }
+.exito-acciones { margin-top: 4px; }
+
+/* En la sección oscura («Hablemos de tu obra») */
+.formulario-oscuro .campo-etq, .formulario-oscuro .via legend { color: #fff; }
+.formulario-oscuro .ayuda, .formulario-oscuro .form-nota { color: #BFDDE4; }
+.formulario-oscuro .form-seccion { border-top-color: rgba(255, 255, 255, .14); color: var(--flotador); }
+.formulario-oscuro .via-caja { border-color: rgba(255, 255, 255, .28); background: rgba(255, 255, 255, .06); color: #fff; }
+.formulario-oscuro .via-caja .ico { color: var(--flotador); }
+.formulario-oscuro .via-opcion:hover .via-caja { border-color: rgba(255, 255, 255, .6); }
+.formulario-oscuro .via-opcion input:checked + .via-caja { border-color: var(--flotador); background: rgba(255, 200, 61, .14); box-shadow: inset 0 0 0 1px var(--flotador); }
+.formulario-oscuro .via-opcion input:focus-visible + .via-caja, .formulario-oscuro .fotos-boton:focus-within { outline-color: var(--flotador); }
+.formulario-oscuro .sugerencia { color: #fff; }
+.formulario-oscuro .enlace-boton { color: var(--flotador); }
+.formulario-oscuro .form-privacidad { color: #A9D6DF; }
+.formulario-oscuro .form-privacidad a { color: #fff; }
+.formulario-oscuro .foto-mini { background: rgba(255, 255, 255, .08); }
+.formulario-oscuro .estado-error { border-color: rgba(255, 180, 171, .55); background: rgba(255, 180, 171, .1); color: #fff; }
+.formulario-oscuro .estado-error > .ico { color: #FFB4AB; }
+.form-exito-oscuro { background: var(--abismo-2); box-shadow: none; color: #fff; }
+.form-exito-oscuro .exito-titulo { color: #fff; }
+.form-exito-oscuro .exito-texto, .form-exito-oscuro .exito-ref { color: #D2E9EE; }
+.form-exito-oscuro .exito-ref strong { color: var(--flotador); }
+.form-exito-oscuro .exito-wa { background: rgba(255, 255, 255, .07); }
+.form-exito-oscuro .btn-claro { background: transparent; color: #fff; border-color: rgba(255, 255, 255, .4); }
+.form-exito-oscuro .btn-claro:hover { border-color: #fff; color: #fff; }
+/* «.contacto a» pone los enlaces en blanco: los botones de color siguen con su texto oscuro */
+.contacto .formulario a.btn-wa, .contacto .form-exito a.btn-wa, .contacto .formulario a.btn-sol { color: var(--abismo); }
+
+/* El configurador ya solo tiene un botón (el email va dentro de la ventana) */
+.config-acciones { grid-template-columns: minmax(0, 1fr); }
+/* El asistente: «Pedir este presupuesto» */
+.chat-envio-nota { font-size: 14.5px; line-height: 1.45; color: var(--tinta); }
+
+/* ------------------------------------------------------------ la ventana «Pedir presupuesto» */
+html.con-solicitud { overflow: hidden; }
+dialog.solicitud {
+  position: fixed; inset: 0; width: 100%; max-width: none; height: 100%; max-height: none; margin: 0; padding: 0;
+  border: 0; background: var(--gresite); color: var(--abismo); overflow: hidden;
+}
+dialog.solicitud[open] { display: flex; flex-direction: column; animation: sol-subir .3s var(--curva); }
+dialog.solicitud::backdrop { background: rgba(3, 26, 41, .62); }
+dialog.solicitud[open]::backdrop { animation: sol-fondo .3s ease; }
+@keyframes sol-subir { from { transform: translateY(24px); opacity: 0; } }
+@keyframes sol-fondo { from { opacity: 0; } }
+.sol-marco { display: flex; flex-direction: column; flex: 1 1 auto; min-height: 0; }
+.sol-cab {
+  flex: none; display: flex; align-items: flex-start; justify-content: space-between; gap: 14px;
+  padding: calc(14px + env(safe-area-inset-top)) 16px 16px 20px; background: var(--abismo); color: #fff;
+}
+.sol-cab-textos { min-width: 0; padding-top: 4px; }
+.sol-ante { font-size: 13px; font-weight: 700; letter-spacing: .08em; text-transform: uppercase; color: var(--flotador); }
+.sol-titulo { margin: 6px 0 0; font-size: clamp(23px, 3vw, 30px); line-height: 1.12; letter-spacing: -.01em; color: #fff; }
+.sol-titulo:focus { outline: none; }
+.sol-cerrar {
+  flex: none; display: grid; place-items: center; width: 46px; height: 46px; padding: 0;
+  border: 2px solid rgba(255, 255, 255, .3); border-radius: 50%; background: transparent; color: #fff;
+}
+.sol-cerrar:hover { border-color: #fff; }
+.sol-cerrar:focus-visible { outline-color: var(--flotador); }
+.sol-cerrar[disabled] { opacity: .4; cursor: default; }
+.sol-cerrar .ico { width: 22px; height: 22px; }
+/* position: relative: lo que va posicionado dentro (el campo trampa, los textos para lectores de pantalla) se queda
+   en esta zona con scroll; si no, alarga la ventana por abajo y al bajar se esconde la cabecera */
+.sol-cuerpo {
+  position: relative; flex: 1 1 auto; min-height: 0; overflow-y: auto; overscroll-behavior: contain;
+  display: grid; gap: 16px; align-content: start; padding: 18px 20px calc(28px + env(safe-area-inset-bottom));
+}
+.sol-entradilla { font-size: 16.5px; line-height: 1.5; color: var(--tinta); }
+.sol-resumen { padding: 14px 16px 16px; border-radius: var(--r-tarjeta); background: var(--espuma); }
+.sol-resumen-etq { margin-bottom: 8px; font-size: 12.5px; font-weight: 700; letter-spacing: .08em; text-transform: uppercase; color: var(--piscina); }
+.sol-resumen dl { display: grid; gap: 6px; margin: 0; }
+.sol-resumen dl > div { display: grid; grid-template-columns: minmax(0, 8.5em) minmax(0, 1fr); gap: 12px; font-size: 15px; line-height: 1.35; }
+.sol-resumen dt { color: var(--tinta); }
+.sol-resumen dd { margin: 0; font-weight: 600; }
+.sol-resumen-precio { margin-top: 12px; font: 700 22px/1.15 var(--f-titulo); }
+.sol-resumen-nota { margin-top: 4px; font-size: 13px; line-height: 1.4; color: var(--tinta); }
+.sol-form { padding: 0; border-radius: 0; background: none; box-shadow: none; }
+.form-exito-dialogo { padding: 8px 0 0; border-radius: 0; background: none; box-shadow: none; }
+dialog.sol-enviada .sol-entradilla, dialog.sol-enviada .sol-resumen { display: none; }
+.solicitud :focus-visible { outline-offset: 2px; }
+
+@media (min-width: 700px) {
+  dialog.solicitud {
+    inset: 0; width: min(700px, 100% - 48px); height: fit-content; max-height: min(92vh, 940px); margin: auto;
+    border-radius: var(--r-hoja); box-shadow: 0 40px 90px -30px rgba(3, 26, 41, .7);
+  }
+  dialog.solicitud[open] { animation-name: sol-aparecer; }
+  @keyframes sol-aparecer { from { transform: translateY(12px) scale(.98); opacity: 0; } }
+  .sol-cab { padding: 22px 22px 20px 30px; }
+  .sol-cuerpo { padding: 22px 30px 30px; }
+}
+
+@media (prefers-reduced-motion: reduce) {
+  dialog.solicitud[open], dialog.solicitud[open]::backdrop { animation: none; }
+  .foto-cargando { animation: none; }
+  .btn.enviando::before { animation-duration: 2.4s; }
+}

@@ -48,6 +48,7 @@
 
   const doc = document, html = doc.documentElement;
   const AQF = window.AQF = window.AQF || {};
+  AQF.zonas = ZONAS;   // para la ventana «Pedir presupuesto» (js/solicitud.js)
   const $ = (s, c) => (c || doc).querySelector(s);
   const $$ = (s, c) => Array.prototype.slice.call((c || doc).querySelectorAll(s));
   const mqRM = window.matchMedia('(prefers-reduced-motion: reduce)');
@@ -354,6 +355,31 @@
         '¿Cuándo podrías venir a ver el terreno? Estoy en: '
       ].join('\n');
     }
+    /* «Pedir presupuesto con este diseño»: la ventana de la solicitud (js/solicitud.js) con el diseño de ahora */
+    function contextoPiscina() {
+      const [a] = precioPiscina(cfg);
+      const ex = extrasPiscina(cfg).filter((k) => k !== 'playa' && !(k === 'cascada' && cfg.tipo === 'cascada'));
+      return {
+        tipo: 'piscina',
+        origen: 'Configurador de piscinas',
+        titulo: 'Piscina ' + NOMBRES.tipo[cfg.tipo] + ' de ' + coma(cfg.largo) + ' × ' + coma(cfg.ancho) + ' m',
+        detalle: [
+          ['Tipo', mayuscula('piscina ' + NOMBRES.tipo[cfg.tipo]) + ', de hormigón proyectado'],
+          ['Medidas', coma(cfg.largo) + ' × ' + coma(cfg.ancho) + ' m, con ' + coma(cfg.prof) + ' m de profundidad máxima'],
+          ['Lámina de agua', coma(cfg.largo * cfg.ancho) + ' m² (unos ' + Math.round(volumen(cfg)) + ' m³ de agua)'],
+          ['Gresite', mayuscula(NOMBRES.gresite[cfg.gresite])],
+          ['Coronación', mayuscula(NOMBRES.coronacion[cfg.coronacion])],
+          ['Extras', ex.length ? mayuscula(ex.map((k) => NOMBRES.extras[k]).join(', ')) : 'Ninguno']
+        ],
+        precio: 'Desde ' + euros(a)
+      };
+    }
+    $$('[data-cfg-wa]').forEach((el) => el.addEventListener('click', (e) => {
+      if (!AQF.solicitud) return;
+      e.preventDefault();
+      leer();
+      AQF.solicitud.abrir(Object.assign(contextoPiscina(), { disparador: el }));
+    }));
     function pintarIlustracion() {
       const svg = $('[data-ilustracion]');
       if (!svg) return;
@@ -428,11 +454,9 @@
       mostrarPrecio(a, b, porUsuario);
       $('[data-cfg-m2]', panel).textContent = coma(cfg.largo * cfg.ancho) + NB + 'm²';
       $('[data-cfg-m3]', panel).textContent = Math.round(volumen(cfg)) + NB + 'm³';
+      // sin js/solicitud.js, «Pedir presupuesto» abre WhatsApp con el diseño escrito
       const texto = textoMensaje(a, b);
       $$('[data-cfg-wa]').forEach((el) => { el.href = enlaceWA(texto); });
-      $$('[data-cfg-email]').forEach((el) => {
-        el.href = enlaceEmail('Presupuesto de piscina ' + NOMBRES.tipo[cfg.tipo] + ' de ' + coma(cfg.largo) + ' × ' + coma(cfg.ancho) + ' m', texto);
-      });
       const selG = $('[data-sel="gresite"]', panel), selC = $('[data-sel="coronacion"]', panel);
       if (selG) selG.textContent = ': ' + NOMBRES.gresite[cfg.gresite];
       if (selC) selC.textContent = ': ' + NOMBRES.coronacion[cfg.coronacion];
@@ -620,7 +644,7 @@
     const raiz = $('[data-asistente]');
     if (!raiz) return;
     const log = $('[data-chat-log]', raiz), opc = $('[data-chat-opciones]', raiz);
-    let est = {}, historial = [], turno = null, ocupado = false, nombre = '';
+    let est = {}, historial = [], turno = null, ocupado = false;
 
     const tipoDe = (id) => TIPOS.find((t) => t.id === id);
     const nombreTrabajo = () => {
@@ -702,13 +726,13 @@
         '<dl>' + filasResumen().map((x) => '<dt>' + escapar(x[0]) + '</dt><dd>' + escapar(x[1]) + '</dd>').join('') + '</dl>' +
         '<p class="resumen-rango">' + escapar(textoPrecio(r)) + '</p>' +
         '<p class="nota-precio">' + (r ? NOTA_PRECIO : 'Esto mejor verlo: te damos el precio por escrito tras la visita.') + '</p>' +
-        '<p class="resumen-y">Y ahora:</p><ol><li>Me lo mandas por WhatsApp o por email.</li><li>Voy a ver la obra y medimos.</li>' +
+        '<p class="resumen-y">Y ahora:</p><ol><li>Me lo mandas con tus datos y eliges cómo te contesto: WhatsApp, llamada o email.</li><li>Voy a ver la obra y medimos.</li>' +
         '<li>Te doy el presupuesto detallado y por escrito en 24–48&nbsp;h. Gratis si hacemos la obra.</li></ol>';
       return div;
     }
     function mensajeResumen() {
       const r = calculo();
-      const lineas = [(nombre ? 'Hola Diego, soy ' + nombre + '.' : 'Hola Diego.') + ' Te escribo desde el asistente de reformas de la web:'];
+      const lineas = ['Hola Diego. Te escribo desde el asistente de reformas de la web:'];
       filasResumen().forEach((x) => { if (x[0] !== 'Plazo') lineas.push('- ' + x[0] + ': ' + x[1]); });
       lineas.push('- Precio orientativo: ' + textoPrecio(r) + (r && !r.desde ? ' (IVA no incluido)' : ''));
       lineas.push('', '¿Cuándo podrías venir a verlo?');
@@ -819,24 +843,28 @@
     function pintarEnvio() {
       const caja = doc.createElement('div');
       caja.className = 'chat-envio';
-      caja.innerHTML =
-        '<div class="resumen-nombre"><label for="chat-nombre">Tu nombre <span class="opcional">(opcional)</span></label>' +
-        '<input id="chat-nombre" type="text" autocomplete="given-name" value="' + escapar(nombre) + '"></div>' +
-        '<div class="fila-botones">' +
-          '<a class="btn btn-wa" data-chat-wa target="_blank" rel="noopener" href="#">' + ICONO('i-wa') + 'Enviar a Diego por WhatsApp</a>' +
-          '<a class="btn btn-claro" data-chat-email href="#">' + ICONO('i-mail') + 'Enviar por email</a>' +
-        '</div>';
-      const input = $('input', caja), aWa = $('[data-chat-wa]', caja), aMail = $('[data-chat-email]', caja);
-      const enlazar = () => {
-        nombre = input.value.trim();
-        const texto = mensajeResumen();
-        aWa.href = enlaceWA(texto);
-        aMail.href = enlaceEmail('Reforma: ' + nombreTrabajo() + ' en ' + est.zona, texto);
-      };
-      input.addEventListener('input', enlazar);
-      enlazar();
+      // sin js/solicitud.js, el botón abre WhatsApp con el resumen escrito
+      caja.innerHTML = '<a class="btn btn-sol" data-chat-pedir target="_blank" rel="noopener" href="' + escapar(enlaceWA(mensajeResumen())) + '">' +
+        ICONO('i-enviar') + 'Pedir este presupuesto</a>' +
+        '<p class="chat-envio-nota">Te pido tus datos y eliges cómo te contesto: por WhatsApp, con una llamada o por email.</p>';
+      const a = $('[data-chat-pedir]', caja);
+      a.addEventListener('click', (e) => {
+        if (!AQF.solicitud) return;
+        e.preventDefault();
+        const r = calculo();
+        AQF.solicitud.abrir({
+          tipo: 'reforma',
+          origen: 'Asistente de reformas',
+          titulo: nombreTrabajo() + (textoMedida() && est.sabe ? ' de ' + textoMedida() : ''),
+          // la zona va en su campo de la ventana (rellena si es de la lista), no en el resumen
+          detalle: filasResumen().filter((x) => x[0] !== 'Plazo' && x[0] !== 'Zona'),
+          precio: textoPrecio(r),
+          zona: ZONAS.indexOf(est.zona) >= 0 ? est.zona : '',
+          disparador: a
+        });
+      });
       opc.appendChild(caja);
-      return aWa;
+      return a;
     }
 
     function responder(paso, claves, etiqueta) {
@@ -1014,11 +1042,24 @@
       if (hay.length) {
         const lugar = hay.length > 1 ? hay.slice(0, -1).join(', ') + ' y ' + hay[hay.length - 1] : hay[0];
         salida.innerHTML = '<div class="respuesta"><p><strong>Sí, trabajamos en ' + escapar(lugar) + '.</strong> Vamos a ver la obra y te damos el presupuesto por escrito en 24–48&nbsp;h.</p>' +
-          '<a class="btn btn-wa btn-peq" target="_blank" rel="noopener" href="' + escapar(enlaceWA('Hola Diego, estoy en ' + hay[0] + ' y quería pedir una visita para ')) + '">' + ICONO('i-wa') + 'Pedir visita en ' + escapar(hay[0]) + '</a></div>';
+          '<a class="btn btn-sol btn-peq" data-zona-pedir target="_blank" rel="noopener" href="' + escapar(enlaceWA('Hola Diego, estoy en ' + hay[0] + ' y quería pedir una visita para ')) + '">' + ICONO('i-enviar') + 'Pedir visita en ' + escapar(hay[0]) + '</a></div>';
+        pedirVisita({ zona: hay[0], titulo: 'Visita en ' + hay[0], tituloVentana: 'Pide una visita en ' + hay[0] });
       } else {
-        salida.innerHTML = '<div class="respuesta"><p><strong>' + escapar(mayuscula(limpio)) + ' no está en nuestra lista habitual,</strong> pero trabajamos en toda la provincia de Málaga y nos desplazamos a provincias cercanas. Pregúntanos y te lo confirmamos.</p>' +
-          '<a class="btn btn-wa btn-peq" target="_blank" rel="noopener" href="' + escapar(enlaceWA('Hola Diego, ¿trabajáis en ' + mayuscula(limpio) + '? Quería pedir una visita para ')) + '">' + ICONO('i-wa') + 'Preguntar por ' + escapar(mayuscula(limpio)) + '</a></div>';
+        const lugar = mayuscula(limpio);
+        salida.innerHTML = '<div class="respuesta"><p><strong>' + escapar(lugar) + ' no está en nuestra lista habitual,</strong> pero trabajamos en toda la provincia de Málaga y nos desplazamos a provincias cercanas. Pregúntanos y te lo confirmamos.</p>' +
+          '<a class="btn btn-sol btn-peq" data-zona-pedir target="_blank" rel="noopener" href="' + escapar(enlaceWA('Hola Diego, ¿trabajáis en ' + lugar + '? Quería pedir una visita para ')) + '">' + ICONO('i-enviar') + 'Preguntar por ' + escapar(lugar) + '</a></div>';
+        pedirVisita({ zona: lugar, titulo: 'Visita en ' + lugar + ' (fuera de la lista habitual)', tituloVentana: '¿Trabajáis en ' + lugar + '?', ante: 'Fuera de nuestra lista habitual' });
       }
+    }
+    // El botón de la respuesta abre la ventana de la solicitud (js/solicitud.js); sin ella, WhatsApp
+    function pedirVisita(ctx) {
+      const a = $('[data-zona-pedir]', salida);
+      if (!a) return;
+      a.addEventListener('click', (e) => {
+        if (!AQF.solicitud) return;
+        e.preventDefault();
+        AQF.solicitud.abrir(Object.assign({ tipo: 'visita', origen: 'Comprobador de zonas', disparador: a }, ctx));
+      });
     }
     form.addEventListener('submit', (e) => { e.preventDefault(); responder(input.value); });
     input.addEventListener('input', () => { if (input.getAttribute('aria-invalid') === 'true' && input.value.trim()) { input.removeAttribute('aria-invalid'); salida.innerHTML = ''; } });
@@ -1026,77 +1067,7 @@
   }
 
   /* ------------------------------------------------------- formularios */
-  const ERRORES = {
-    'tr-nombre': 'Escribe tu nombre para que Diego sepa con quién habla.',
-    'tr-oficio': 'Elige tu oficio.',
-    'tr-exp': 'Elige tus años de experiencia.',
-    'tr-zona': 'Escribe la zona o el pueblo donde vives.',
-    'tr-tel': 'Escribe un teléfono para que podamos llamarte.',
-    'ct-nombre': 'Escribe tu nombre para que Diego sepa con quién habla.',
-    'ct-tipo': 'Elige qué necesitas.',
-    'ct-zona': 'Escribe el pueblo o la zona de la obra.',
-    'ct-msg': 'Cuéntanos en una frase qué necesitas.'
-  };
-  function formularios() {
-    $$('form[data-form]').forEach((form) => {
-      const tipo = form.dataset.form;
-      const aviso = $('[data-form-estado]', form);
-      const campos = $$('input, select, textarea', form).filter((c) => c.name);
-      let via = 'wa';
-      $$('[data-envio]', form).forEach((b) => b.addEventListener('click', () => { via = b.dataset.envio; }));
-      const errorDe = (c) => {
-        const v = c.value.trim();
-        if (c.required && !v) return ERRORES[c.id] || 'Rellena este campo.';
-        if (c.type === 'tel' && v) {
-          const cifras = v.replace(/\D/g, '');
-          if (!/^[+\d\s().-]+$/.test(v) || cifras.length < 9 || cifras.length > 15) return 'Escribe un teléfono válido, por ejemplo 600 123 456.';
-        }
-        return '';
-      };
-      const mostrar = (c, msg) => {
-        const p = doc.getElementById(c.id + '-err');
-        if (!p) return;
-        p.textContent = msg;
-        p.hidden = !msg;
-        if (msg) c.setAttribute('aria-invalid', 'true'); else c.removeAttribute('aria-invalid');
-      };
-      campos.forEach((c) => {
-        c.addEventListener('blur', () => mostrar(c, errorDe(c)));
-        c.addEventListener('input', () => { if (c.getAttribute('aria-invalid') === 'true') mostrar(c, errorDe(c)); });
-        if (c.tagName === 'SELECT') c.addEventListener('change', () => mostrar(c, errorDe(c)));
-      });
-      form.addEventListener('submit', (e) => {
-        e.preventDefault();
-        if (e.submitter && e.submitter.dataset && e.submitter.dataset.envio) via = e.submitter.dataset.envio;
-        let primero = null;
-        campos.forEach((c) => { const m = errorDe(c); mostrar(c, m); if (m && !primero) primero = c; });
-        if (primero) {
-          aviso.textContent = 'Falta algún dato: revisa los campos marcados.';
-          primero.focus();
-          return;
-        }
-        const v = (n) => { const c = form.elements[n]; return c ? c.value.trim() : ''; };
-        let texto, asunto;
-        if (tipo === 'trabajo') {
-          texto = ['Hola Diego, me llamo ' + v('nombre') + ' y me gustaría trabajar con vosotros.',
-            '- Oficio: ' + v('oficio'), '- Experiencia: ' + v('experiencia'), '- Zona: ' + v('zona'), '- Teléfono: ' + v('telefono')]
-            .concat(v('mensaje') ? ['', v('mensaje')] : []).join('\n');
-          asunto = 'Trabaja con nosotros: ' + v('oficio') + ', ' + v('nombre');
-        } else {
-          texto = ['Hola Diego, soy ' + v('nombre') + '.', '- Necesito: ' + v('tipo'), '- Zona: ' + v('zona')]
-            .concat(v('telefono') ? ['- Teléfono: ' + v('telefono')] : []).concat(['', v('mensaje')]).join('\n');
-          asunto = v('tipo') + ' en ' + v('zona');
-        }
-        if (via === 'email') {
-          aviso.textContent = 'Abriendo tu correo con el mensaje listo. Si no se abre, escríbenos a ' + EMAIL + '.';
-          window.location.href = enlaceEmail(asunto, texto);
-        } else {
-          aviso.textContent = 'Abriendo WhatsApp con tu mensaje listo. Si no se abre, llámanos al ' + TELEFONO_VER + '.';
-          window.open(enlaceWA(texto), '_blank', 'noopener');
-        }
-      });
-    });
-  }
+  // «Hablemos de tu obra», «Trabaja con nosotros» y la ventana «Pedir presupuesto»: js/solicitud.js
 
   /* --------------------------------------------- cabecera y menú del móvil */
   function navegacion() {
@@ -1228,7 +1199,6 @@
   tapado();
   comparador();
   zonas();
-  formularios();
   navegacion();
   preciosDeDiego();
 })();

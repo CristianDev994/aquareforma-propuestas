@@ -1,6 +1,8 @@
-# La web de Aquareforma en Cloudflare: solo archivos (los de dist/, que hace construir.mjs), sin código en el
-# servidor. Así cada visita es gratis y no cuenta en el límite diario de Workers. Cómo funciona: LEEME.md.
+# La web de Aquareforma en Cloudflare: los archivos de dist/ (los hace construir.mjs) y un poco de código para los
+# formularios (src/web.js), que solo atiende /api/. El resto lo sirve Cloudflare sin pasar por el código, así que
+# cada visita sigue siendo gratis y no cuenta en el límite diario de Workers. Cómo funciona: LEEME.md.
 name = "aquareforma-web"
+main = "src/web.js"
 compatibility_date = "2025-09-01"
 # La dirección de la web. www.aquareformaw.com lleva aquí con wrangler-www.toml.
 routes = [{ pattern = "aquareformaw.com", custom_domain = true }]
@@ -9,6 +11,25 @@ preview_urls = false
 
 [assets]
 directory = "./dist"
+binding = "ASSETS"
 # /aviso-legal sirve aviso-legal.html; lo que no existe, 404.html con el código 404
 html_handling = "auto-trailing-slash"
 not_found_handling = "404-page"
+# Solo los formularios pasan por src/web.js
+run_worker_first = ["/api/*"]
+
+# Los formularios le llegan a Diego por correo (Cloudflare Email Service). Solo puede escribir a su dirección, que
+# tiene que estar verificada en Cloudflare; el remitente es una dirección del dominio, dado de alta para enviar.
+[[send_email]]
+name = "CORREO"
+destination_address = "dwvg2025@hotmail.com"
+
+[vars]
+DESTINO = "dwvg2025@hotmail.com"
+REMITENTE = "web@aquareformaw.com"
+
+# Como mucho 5 envíos por minuto desde la misma conexión: frena a quien quiera llenarle el correo a Diego
+[[ratelimits]]
+name = "LIMITE"
+namespace_id = "1712"
+simple = { limit = 5, period = 60 }
