@@ -115,6 +115,11 @@ async function solicitud(peticion, env, url) {
     const codigo = e && e.code;
     if (codigo === 'E_RATE_LIMIT_EXCEEDED' || codigo === 'E_DAILY_LIMIT_EXCEEDED') return json({ error: 'ocupado' }, 503, { 'Retry-After': '300' });
     if (codigo === 'E_CONTENT_TOO_LARGE') return json({ error: 'grande' }, 413);
+    // Falta algo en Cloudflare (el dominio sin dar de alta, la dirección de Diego sin verificar…): volver a probar no
+    // sirve, así que la web lleva directamente a WhatsApp
+    if (/RECIPIENT|SENDER|DOMAIN|VERIF|NOT_ALLOWED|PLAN/i.test(String(codigo || '') + ' ' + String((e && e.message) || ''))) {
+      return json({ error: 'no-disponible' }, 503);
+    }
     return json({ error: 'envio' }, 502);
   }
   return json({ ok: true, ref });

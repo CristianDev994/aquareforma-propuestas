@@ -300,6 +300,7 @@
     limite: 'Se han enviado varias solicitudes seguidas desde tu conexión. Espera un minuto y vuelve a probar.',
     grande: 'Las fotos pesan demasiado para enviarlas. Quita alguna y vuelve a probar.',
     ocupado: 'Ahora mismo no se puede enviar. Prueba dentro de unos minutos.',
+    pausa: 'Ahora mismo la web no puede enviar solicitudes.',
     servidor: 'No se ha podido enviar ahora mismo. Tus datos siguen aquí: prueba otra vez.'
   };
 
@@ -480,7 +481,9 @@
       if (r && r.ok && j && j.ok) { exito(d, j.ref || ''); return; }
       if (!motivo) {
         const s = r ? r.status : 0;
-        motivo = s === 429 ? 'limite' : s === 413 ? 'grande' : s === 503 ? 'ocupado' : (s === 400 && j && j.campos) ? 'datos' : 'servidor';
+        motivo = s === 429 ? 'limite' : s === 413 ? 'grande'
+          : s === 503 ? (j && j.error === 'no-disponible' ? 'pausa' : 'ocupado')
+          : (s === 400 && j && j.campos) ? 'datos' : 'servidor';
       }
       fallo(d, motivo, j && j.campos);
     }
@@ -500,7 +503,7 @@
       const texto = textoSolicitud(d);
       estado.innerHTML = '<div class="estado-error" role="alert">' + ico('aviso') + '<div class="estado-error-texto">' +
         '<p><strong>No se ha enviado.</strong> ' + escapar(MOTIVOS[motivo] || MOTIVOS.servidor) + '</p>' +
-        '<p>O mándasela tú a Diego:</p>' +
+        '<p>' + (motivo === 'pausa' ? 'Mándasela tú a Diego: por WhatsApp ya va escrita.' : 'O mándasela tú a Diego:') + '</p>' +
         '<div class="fila-botones">' +
           '<a class="btn btn-wa btn-peq" target="_blank" rel="noopener" href="' + escapar(enlaceWA(texto)) + '">' + ico('wa') + 'Por WhatsApp</a>' +
           '<a class="btn btn-claro btn-peq" href="tel:+' + TELEFONO_WA + '">' + ico('tel') + 'Llamar al ' + TELEFONO_VER + '</a>' +
