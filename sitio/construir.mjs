@@ -96,7 +96,7 @@ async function portada() {
     + `<meta name="aqf-precios" content="${escapar(PRECIOS)}">\n`
     + `<link rel="preconnect" href="${escapar(new URL(PRECIOS).origin)}" crossorigin>\n`
     + SOLICITUDES);
-  html = pieLegal(html, 'Las fotos y los vídeos son de obras reales de Aquareforma; las escenas en 3D son recreaciones ilustrativas.', 'index.html');
+  html = pieLegal(html, 'Las fotos y los vídeos son de obras reales en las que ha trabajado Diego, la mayoría como empleado de otras empresas, antes de crear Aquareforma; las escenas en 3D son recreaciones ilustrativas.', 'index.html');
   sinRestos(html, 'index.html');
   await writeFile(path.join(DIST, 'index.html'), html);
 }
@@ -112,7 +112,7 @@ async function obras() {
   html = cambiar(html, BASE_PROPUESTA, `${WEB}/`, 1, donde);                            // la imagen para compartir
   html = cambiar(html, 'href="obras.html', 'href="/obras', 2, donde);                   // cabecera y pie
   html = cambiar(html, `<link rel="canonical" href="${WEB}/obras">\n`, `<link rel="canonical" href="${WEB}/obras">\n` + SOLICITUDES, 1, donde);
-  html = pieLegal(html, 'Las fotos y los vídeos son de obras reales de Aquareforma.', donde);
+  html = pieLegal(html, 'Las fotos y los vídeos son de obras reales en las que ha trabajado Diego, la mayoría como empleado de otras empresas, antes de crear Aquareforma.', donde);
   sinRestos(html, donde);
   await writeFile(path.join(DIST, 'obras.html'), html);
 }

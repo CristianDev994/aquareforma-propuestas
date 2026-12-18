@@ -200,7 +200,7 @@
       video: b.dataset.video, flujo: b.dataset.flujo, codec: b.dataset.codec, duracion: +b.dataset.duracion || 0, giros: giros, sonido: sonido,
       // La tira de miniaturas: un fotograma cada «paso» segundos, en celdas cuadradas de «celda» píxeles, «col» por fila
       tira: b.dataset.tira || '', tiraN: +b.dataset.tiraN || 0, tiraPaso: +b.dataset.tiraPaso || 1, tiraCelda: +b.dataset.tiraCelda || 160, tiraCol: +b.dataset.tiraCol || 10,
-      pie: (texto ? texto + '. ' : '') + (!conVideo ? 'Foto real de una obra de Aquareforma.' : sonido ? 'Vídeo real de una obra de Aquareforma.' : 'Vídeo real de una obra de Aquareforma, sin sonido.'),
+      pie: (texto ? texto + '. ' : '') + (!conVideo ? 'Foto real de una obra en la que ha trabajado Diego.' : sonido ? 'Vídeo real de una obra en la que ha trabajado Diego.' : 'Vídeo real de una obra en la que ha trabajado Diego, sin sonido.'),
     };
     b._visor = d;
     return d;
